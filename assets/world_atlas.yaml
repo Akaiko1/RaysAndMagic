@@ -12,6 +12,19 @@ prop_shapes:
   receiver: atlas_shrine
   stand: atlas_shrine
   wide_stand: atlas_shrine
+  ship: atlas_portal
+  laser_gate: atlas_portal
+  power_switch: atlas_shrine
+  reactor: atlas_shrine
+  helm: atlas_shrine
+  bunk: atlas_crates
+  war_table: atlas_shrine
+  cargo: atlas_crates
+  drone_rack: atlas_shrine
+  pylon: atlas_shrine
+  capsule_armour: atlas_shrine
+  capsule_sapling: atlas_shrine
+  monitors: atlas_shrine
 npc_types:
   thieves_guild: atlas_town
   loot_crate: atlas_chest
@@ -42,6 +55,10 @@ tiles:
   elf_sapling: atlas_tree
   highlands_pine: atlas_tree
   dragon_cliffs_wind_pine: atlas_tree
+  ship_hull_wall: atlas_wall
+  ship_engine_wall: atlas_wall
+  ship_quarters_wall: atlas_wall
+  ship_bridge_wall: atlas_wall
   solstice_fire_wall: atlas_wall
   solstice_water_wall: atlas_wall
   solstice_earth_wall: atlas_wall

@@ -359,10 +359,16 @@ func skyHasDayNightVariants(base string) bool {
 // currentMapHasOpenSky reports whether the current map is outdoor by the
 // day/night convention (its sky has a phase variant). Gates Fly.
 func (g *MMGame) currentMapHasOpenSky() bool {
-	if world.GlobalWorldManager == nil {
+	return mapHasOpenSky(currentMapKey())
+}
+
+// mapHasOpenSky is currentMapHasOpenSky for any map.
+func mapHasOpenSky(mapKey string) bool {
+	wm := world.GlobalWorldManager
+	if wm == nil {
 		return false
 	}
-	mc := world.GlobalWorldManager.GetCurrentMapConfig()
+	mc := wm.MapConfigs[mapKey]
 	return mc != nil && skyHasDayNightVariants(mc.SkyTexture)
 }
 

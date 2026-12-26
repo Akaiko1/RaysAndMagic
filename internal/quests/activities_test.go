@@ -120,6 +120,7 @@ func TestActivityConfigRejectsInvalidRules(t *testing.T) {
 		{"next_quest: test", "unknown next_quest"},
 		{"on_accept_spawns: [{id: one, map: highlands}]", "invalid on_accept_spawns entry"},
 		{"repeatable: day\n    on_accept_spawns: [{id: one, monster: wolf, map: highlands, x: 1, y: 1}]", "on_accept_spawns come once in a run"},
+		{"repeatable: day\n    on_complete_tiles: [{map: highlands, x: 1, y: 1, tile: empty}]", "on_complete_tiles would come and go"},
 		{"description: 'Bring {item_count} things'", "placeholder"},
 		{"rewards: {gold: -1}", "rewards cannot be negative"},
 	} {

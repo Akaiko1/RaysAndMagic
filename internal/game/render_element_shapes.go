@@ -15,6 +15,7 @@ const (
 	elementOverBowl
 	markOverStand
 	discOverStand
+	beamUnderShip
 )
 
 // floatingPlaces, in the units of the model it floats over: the middle of the
@@ -25,6 +26,7 @@ var floatingPlaces = [...]struct{ height, radius, spin float64 }{
 	elementOverBowl:  {receiverTopZ + .100, .060, .35},
 	markOverStand:    {.785, .235, .55},
 	discOverStand:    {.352, .330, .10}, // under the eye: the party looks down on its plates
+	beamUnderShip:    {shipEmitter / 2, shipEmitter / 2, .8},
 }
 
 // elementQuad is half the side of the quad element_shape.kage and
@@ -40,6 +42,19 @@ const (
 	discGlow = .3
 	discHaze = .7
 )
+
+// The beam of ship_beam.kage, in its radii: the shaft's half width at the
+// ground, how far the pool of light goes out from there, in feet, and half the
+// width of the quad that holds it all.
+const (
+	beamFoot  = .31
+	beamPool  = 1.45
+	beamReach = beamFoot*beamPool + .01
+)
+
+// beamSlant is how steeply the eye looks down on the beam's foot from away
+// tiles; the shader squashes the pool by it.
+func beamSlant(away float64) float64 { return max(eyeHeightTiles/away, .06) }
 
 // The marks of the Schedule's two shifts, as shift_mark.kage tells them.
 const (
@@ -101,6 +116,9 @@ func eachFloatingShape(npc *character.NPC, pose propPose, visit func(floatingSha
 	}
 	if pose.figure.there {
 		show(pose.figure, 0, 0)
+	}
+	if npc.PropModel.Shape == character.PropShapeShip {
+		show(standFigure{place: beamUnderShip, power: 1, there: true}, 0, 0)
 	}
 	if npc.QuestPanel != character.QuestPanelReceiver {
 		return
@@ -206,6 +224,10 @@ func (g *MMGame) floatingBounds(s *floatingShape, shed bool) (left, top, right, 
 			left, top, right, bottom = left-discGlow, min(top-discGlow, -discHaze), right+discGlow, bottom+discGlow
 		}
 	}
+	if s.place == beamUnderShip {
+		// Its pool on the ground lies round the foot: the nearer, the rounder.
+		left, top, right, bottom = -beamReach, -1, beamReach, 1+beamPool*beamFoot*beamSlant(s.depth/g.config.GetTileSize())
+	}
 	return max(0, s.screenX+left*s.radius), max(0, s.midY+top*s.radius),
 		min(float64(g.worldWidth()), s.screenX+right*s.radius), min(float64(g.worldHeight()), s.midY+bottom*s.radius)
 }
@@ -240,6 +262,10 @@ func (r *Renderer) drawFloatingShape(dst *ebiten.Image, s floatingShape, silhoue
 		program, look = "shift_mark.kage", markVertex(s.kind, now, spin, pitch, s.power, r.mapAmbient())
 	case discOverStand:
 		program, look = "hover_disc.kage", discVertex(s.kind, now, spin, g.discEye(&s), s.power, r.mapAmbient())
+	case beamUnderShip:
+		program = "ship_beam.kage"
+		look = weaponMaterialVertex(0, 0, 0, 0, s.npc.PropModel.Trim, 1)
+		look.Custom0, look.Custom1, look.Custom2 = float32(math.Mod(now, 3600)), float32(spin), float32(beamSlant(away))
 	}
 	left, top, right, bottom := g.floatingBounds(&s, !silhouette)
 	m := &r.actorSpell
@@ -274,7 +300,7 @@ func (r *Renderer) drawDeviceShaderWarm(dst *ebiten.Image) {
 	for i := range v {
 		v[i].Custom2, v[i].Custom3 = -1, 1
 	}
-	for _, name := range [...]string{"element_shape.kage", "shift_mark.kage", "hover_disc.kage", "receiver_panel.kage", "schedule_disc.kage"} {
+	for _, name := range [...]string{"element_shape.kage", "shift_mark.kage", "hover_disc.kage", "ship_beam.kage", "receiver_panel.kage", "schedule_disc.kage"} {
 		worldDrawTrianglesShader(dst, v[:], weaponTriangleIndices, shaderProgram(name), &r.elementOptions)
 	}
 	r.devicesWarmed = true

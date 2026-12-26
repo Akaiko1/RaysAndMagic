@@ -168,13 +168,8 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 		return v.overlayObjectFields(d)
 	case "choice":
 		return v.overlayChoiceFields(d)
-	case "special":
-		if p.selected < 0 || p.selected >= len(d.state.Data.SpecialTileSpawns) {
-			return nil
-		}
-		x := d.state.Data.SpecialTileSpawns[p.selected]
-		return []overlayField{overlayInfo("Special tile", x.TileKey, "Behavior is provided by the shared tile catalog."), overlayInfo("Trigger", "Party steps on tile", "Teleporters use the portal rules. Legacy trap tiles are visual only; use "+zoneToolLabel(config.EffectTrap)+" for damage."), overlayInfo("Position", fmt.Sprintf("Column %d, row %d", x.X, x.Y), "Remove and place again to change its position.")}
-
+	case "special", "laid":
+		return v.overlayLaidFields(d)
 	case "effect":
 		if p.selected < 0 || p.selected >= len(a.Effects) {
 			return nil

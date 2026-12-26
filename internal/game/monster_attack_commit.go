@@ -27,7 +27,10 @@ type monsterActionObservation struct {
 	begun       bool // partyCut and predicted are taken
 	partyCut    int  // the cut on the action's damage to the party (partyActionCut)
 	predicted   int  // a prediction's share of it
-	answered    bool // the attack on the party has had its answer
+	// partyHPTaken is the HP the action has taken off heroes, shares passed on
+	// to a protector included (heroLosesHP).
+	partyHPTaken int
+	answered     bool // the attack on the party has had its answer
 }
 
 // monsterActionScope runs one monster action - a committed attack, a boss
@@ -98,7 +101,7 @@ func (cs *CombatSystem) monsterAttackStillValid(m *monster.Monster3D, target mon
 	if !m.CurrentAIBehavior().Caps().MayAttack {
 		return false
 	}
-	if cs.game.monsterStunHeld(m, cadence == monsterAttackTurn) {
+	if cs.game.monsterActionHeld(m, cadence == monsterAttackTurn) {
 		return false
 	}
 	if target.foe != nil {
@@ -153,8 +156,9 @@ func (cs *CombatSystem) attackOutlivedPause(m *monster.Monster3D, target monster
 	return cs.game.monsterPresent(m) && (target.foe == nil || cs.game.monsterPresent(target.foe)) && cs.monsterAttackStillValid(m, target, cadence)
 }
 
-// deliverCommittedAttack is the body of a committed attack: the jam check, the
-// party abilities, then the swings of the cadence.
+// deliverCommittedAttack is the body of a committed attack: the jam check, a
+// boss's spell in its place, the party abilities, then the swings of the
+// cadence.
 func (cs *CombatSystem) deliverCommittedAttack(m *monster.Monster3D, target monsterAttackDestination, cadence monsterAttackCadence, actionReady bool) (spent bool) {
 	m.State = monster.StateAttacking
 	if cadence == monsterAttackTurn && m.PeekTurnBasedSwings() == 0 {
@@ -163,6 +167,9 @@ func (cs *CombatSystem) deliverCommittedAttack(m *monster.Monster3D, target mons
 		m.TakeTurnBasedSwings()
 		cs.armMonsterRTAttackCooldowns(m)
 		cs.game.logCombatLine(logToneGood, uitext.Text("combat.s_works_jam_its_attack_is", logSlot), logMonsterName(m))
+		return true
+	}
+	if actionReady && cadence != monsterAttackPounce && cs.tryBossSpellbook(m, cadence == monsterAttackTurn) {
 		return true
 	}
 	if target.foe == nil && actionReady {

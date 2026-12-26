@@ -203,19 +203,13 @@ func (l *wallTorchLayers) add(part wallTorchPart, build func(b *worldModelBuilde
 // turnToCorner turns a model authored with its corner along +X to the corner
 // (dx, dy) and measures its reach.
 func (m *wallTorchModel) turnToCorner(dx, dy int) {
-	for _, f := range m.flame {
-		for _, p := range f.points {
-			m.reach = max(m.reach, math.Hypot(p.x, p.y))
-		}
-	}
+	reach, _ := facesExtent(m.flame)
+	m.reach = max(m.reach, reach)
 	for _, layers := range [][]wallTorchLayer{m.near, m.far} {
 		for _, l := range layers {
 			rotatePropGeometry(l.faces, 0, 0, math.Atan2(float64(dy), float64(dx)))
-			for _, face := range l.faces {
-				for _, p := range face.points {
-					m.reach = max(m.reach, math.Hypot(p.x, p.y))
-				}
-			}
+			reach, _ = facesExtent(l.faces)
+			m.reach = max(m.reach, reach)
 		}
 	}
 }
@@ -391,7 +385,7 @@ func (r *Renderer) collectWallTorchModels() {
 			for _, f := range layer.faces {
 				// Emitters supply their own light, the fittings reflect the room.
 				light := brightness
-				if f.material == worldEmber || worldLampCore(f.material) {
+				if worldSelfLit(f.material) {
 					light = 1
 				} else if f.material == worldPaper {
 					light = flicker

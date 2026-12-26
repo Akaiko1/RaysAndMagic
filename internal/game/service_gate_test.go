@@ -317,6 +317,7 @@ func installPlacedNPCs(t *testing.T, cfg *config.Config, qm *quests.QuestManager
 	}
 	wm := world.NewWorldManager(cfg)
 	wm.LoadedMaps = map[string]*world.World3D{"forest": w}
+	wm.GlobalTeleporterRegistry = nil // these bare maps hold no other end for a quest's beam
 	for _, def := range qm.Definitions() {
 		mapKeys := []string{def.TargetMap, def.MarkerMap}
 		for _, tc := range def.OnCompleteTiles {
@@ -2285,6 +2286,26 @@ func TestCampaignPlacementsValidatedAtBoot(t *testing.T) {
 		setTestWorldManager(t, wm)
 		if err := g.validateCampaignPlacements(); err != nil {
 			t.Fatalf("merged=%v: shipped placements rejected: %v", merged, err)
+		}
+		// Fly needs the open sky: a beam may give it in the harbor, but not at the
+		// end its quest lays on the sea floor, nor at the one aboard the ship.
+		for _, tc := range []struct{ tile, refusedOn string }{
+			{"harbor_beam", ""}, {"depths_beam", "water"}, {"ship_beam", "oruun_ship"},
+		} {
+			props := world.GlobalTileManager.GetTileDataByKey(tc.tile).Properties
+			own := props.PortalBuff
+			props.PortalBuff = "fly"
+			err := g.validateCampaignPlacements()
+			props.PortalBuff = own
+			if tc.refusedOn == "" {
+				if err != nil {
+					t.Errorf("merged=%v: %s giving Fly outdoors rejected: %v", merged, tc.tile, err)
+				}
+				continue
+			}
+			if err == nil || !strings.Contains(err.Error(), `portal "`+tc.tile+`"`) || !strings.Contains(err.Error(), `map "`+tc.refusedOn+`"`) {
+				t.Errorf("merged=%v: %s giving Fly on %s: %v", merged, tc.tile, tc.refusedOn, err)
+			}
 		}
 		shipped := character.NPCConfigInstance
 		for _, tile := range [][2]int{{-1, 3}, {100000, 3}} {

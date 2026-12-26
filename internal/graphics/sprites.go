@@ -6,7 +6,6 @@ import (
 	"image/color"
 	"image/draw"
 	_ "image/png"
-	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -531,7 +530,7 @@ func (sm *SpriteManager) prepareResources(ctx context.Context, requests []Sprite
 	sm.ensureIndex()
 	type decodeJob struct {
 		request SpriteResourceRequest
-		path    string
+		paths   []string
 	}
 	jobs := make([]decodeJob, 0, len(requests))
 	for _, request := range requests {
@@ -539,13 +538,13 @@ func (sm *SpriteManager) prepareResources(ctx context.Context, requests []Sprite
 		if request.AnimationType != "" {
 			indexedName += "_" + request.AnimationType
 		}
-		path := sm.spritePaths[indexedName]
-		if path != "" {
+		paths := sm.sourcePaths(indexedName)
+		for i, path := range paths {
 			if absolute, err := filepath.Abs(path); err == nil {
-				path = absolute
+				paths[i] = absolute
 			}
 		}
-		jobs = append(jobs, decodeJob{request: request, path: path})
+		jobs = append(jobs, decodeJob{request: request, paths: paths})
 	}
 	budget := preparationBudget(budgets)
 	gate := sm.decodeGate
@@ -558,10 +557,10 @@ func (sm *SpriteManager) prepareResources(ctx context.Context, requests []Sprite
 	}
 	return PrepareOrdered(ctx, jobs, gate,
 		func(ctx context.Context, job decodeJob) (*PreparationLease, bool) {
-			return ReservePNGPreparation(ctx, job.path, budget)
+			return ReservePNGPreparation(ctx, budget, job.paths...)
 		},
 		func(job decodeJob, lease *PreparationLease) PreparedSpriteResource {
-			prepared := sm.decodePreparedWithMask(job.request, job.path, interactive)
+			prepared := sm.decodePreparedWithMask(job.request, job.paths, interactive)
 			prepared.QueueLease = lease
 			return prepared
 		})
@@ -575,15 +574,11 @@ func (sm *SpriteManager) decodePreparedResource(request SpriteResourceRequest) P
 	if request.AnimationType != "" {
 		indexedName += "_" + request.AnimationType
 	}
-	spritePath, ok := sm.spritePaths[indexedName]
-	if !ok {
-		return PreparedSpriteResource{Request: request}
-	}
-	return sm.decodePreparedResourceAtPath(request, spritePath)
+	return sm.decodePreparedResourceAtPath(request, sm.sourcePaths(indexedName)...)
 }
 
-func (sm *SpriteManager) decodePreparedResourceAtPath(request SpriteResourceRequest, spritePath string) PreparedSpriteResource {
-	return sm.decodePreparedWithMask(request, spritePath, false)
+func (sm *SpriteManager) decodePreparedResourceAtPath(request SpriteResourceRequest, paths ...string) PreparedSpriteResource {
+	return sm.decodePreparedWithMask(request, paths, false)
 }
 
 // keepsAlphaMask reports whether a prepared sprite keeps its hit mask: when
@@ -594,20 +589,13 @@ func (sm *SpriteManager) keepsAlphaMask(indexedName string, requested bool) bool
 
 // decodePreparedWithMask also prepares the hit mask when keepsAlphaMask says
 // so. Bounds and mask share one alpha plane.
-func (sm *SpriteManager) decodePreparedWithMask(request SpriteResourceRequest, spritePath string, mask bool) PreparedSpriteResource {
+func (sm *SpriteManager) decodePreparedWithMask(request SpriteResourceRequest, paths []string, mask bool) PreparedSpriteResource {
 	prepared := PreparedSpriteResource{Request: request}
-	if spritePath == "" {
-		return prepared
-	}
-	img, err := DecodeImageFile(spritePath)
-	if err != nil {
-		return prepared
-	}
 	indexedName := request.Name
 	if request.AnimationType != "" {
 		indexedName += "_" + request.AnimationType
 	}
-	prepared.Image = sm.prepareSpritePixels(indexedName, img)
+	prepared.Image = sm.decodeSpritePixels(indexedName, paths)
 	prepared.Found = prepared.Image != nil
 	if prepared.Found {
 		prepared.CPU = rgbaFromImage(prepared.Image)
@@ -1090,16 +1078,7 @@ func (sm *SpriteManager) AnimationVisibleBounds(name, kind string) (bounds image
 }
 
 func (sm *SpriteManager) loadSpriteVisibleFrameBounds(name string) spriteVisibleFrameBounds {
-	sm.ensureIndex()
-	spritePath, ok := sm.spritePaths[name]
-	if !ok {
-		return spriteVisibleFrameBounds{}
-	}
-	img, err := DecodeImageFile(spritePath)
-	if err != nil {
-		return spriteVisibleFrameBounds{}
-	}
-	return spriteVisibleFrameBoundsFromImage(sm.prepareSpritePixels(name, img))
+	return spriteVisibleFrameBoundsFromImage(sm.decodeSpritePixels(name, sm.sourcePaths(name)))
 }
 
 func spriteVisibleFrameBoundsFromImage(img image.Image) spriteVisibleFrameBounds {
@@ -1169,17 +1148,7 @@ func visibleCellBounds(alpha []uint8, stride int, cell image.Rectangle) image.Re
 }
 
 func (sm *SpriteManager) loadSpriteAlphaMask(name string) *spriteAlphaMask {
-	sm.ensureIndex()
-	spritePath, ok := sm.spritePaths[name]
-	if !ok {
-		return nil
-	}
-	img, err := DecodeImageFile(spritePath)
-	if err != nil {
-		return nil
-	}
-	img = sm.prepareSpritePixels(name, img)
-	return spriteAlphaMaskFromImage(img)
+	return spriteAlphaMaskFromImage(sm.decodeSpritePixels(name, sm.sourcePaths(name)))
 }
 
 func spriteAlphaMaskFromImage(img image.Image) *spriteAlphaMask {
@@ -1264,6 +1233,14 @@ func (sm *SpriteManager) SpriteNamesWithSuffix(suffix string) []string {
 	return sm.spriteNamesWith(suffix, strings.HasSuffix)
 }
 
+// SpriteNamesInFolder is SpriteNamesWithPrefix for the pictures lying in one
+// folder of the sprite tree, such as environment/walls ("walls").
+func (sm *SpriteManager) SpriteNamesInFolder(folder string) []string {
+	return sm.spriteNamesWith(folder, func(name, folder string) bool {
+		return filepath.Base(filepath.Dir(sm.spritePaths[name])) == folder
+	})
+}
+
 func (sm *SpriteManager) spriteNamesWith(part string, has func(name, part string) bool) []string {
 	if sm == nil || part == "" {
 		return nil
@@ -1285,7 +1262,7 @@ func (sm *SpriteManager) spriteExists(name string) bool {
 	}
 	sm.ensureIndex()
 	_, ok := sm.spritePaths[name]
-	return ok
+	return ok || (spritecatalog.IsStacked(name) && sm.sourcePaths(name) != nil)
 }
 
 // AnimationFrameCount reads only the PNG header for a cold sheet. Death
@@ -1317,16 +1294,11 @@ func AnimationSheetFrames(path string) []image.Rectangle {
 	if path == "" {
 		return nil
 	}
-	f, err := os.Open(path)
-	if err != nil {
+	size, ok := pngSize(path)
+	if !ok {
 		return nil
 	}
-	defer f.Close()
-	metadata, _, err := image.DecodeConfig(f)
-	if err != nil {
-		return nil
-	}
-	return animationFrameRects(image.Rect(0, 0, metadata.Width, metadata.Height))
+	return animationFrameRects(image.Rectangle{Max: size})
 }
 
 func (sm *SpriteManager) GetAnimation(name, animType string) *SpriteAnimation {

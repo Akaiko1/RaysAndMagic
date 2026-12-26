@@ -13,7 +13,22 @@ func (g *MMGame) partySpellContact(id string) {
 	if !ok || d.Graphics == nil || spellFxStyleKinds[d.Graphics.ProjectileFx] != spellVoidNeedle {
 		return
 	}
-	g.playCastOverlay(buffFxAnim{overlay: "alien_contact"})
+	crowd := 0
+	for _, a := range g.buffFxAnims {
+		if a.overlay == "alien_contact" {
+			crowd++
+		}
+	}
+	g.playCastOverlay(buffFxAnim{overlay: "alien_contact", tint: fxRGB(d.Graphics.Color), crowd: crowd})
+}
+
+// needleInk is the ink drawn for the violet void needle, or for a needle of a
+// red colour that colour.
+func needleInk(c, violet int) int {
+	if c>>16 <= c&0xff {
+		return violet
+	}
+	return c
 }
 
 // Control skips the damage path. Its flourish follows the affected actor.
@@ -71,7 +86,7 @@ func (g *MMGame) spawnContact(x, y float64, kind int, fromHand bool, anchor mons
 		g.addSpellImpactLight(x, y, light)
 	}
 	g.spellHitEffects = append(g.spellHitEffects, SpellHitEffect{Anchor: anchor, contact: kind, fromHand: fromHand, spellRadius: radius, Active: true,
-		Particles: []SpellHitParticle{{X: x, Y: y, Color: rgb, MaxLife: life, LifeTime: life, Active: true, DepthTest: true}}})
+		Particles: []SpellHitParticle{{X: x, Y: y, Color: rgb, MaxLife: life, LifeTime: life, Active: true}}})
 }
 
 func (b *magicBatch) acid(x, y, s, floor, t float64, c int) {
@@ -233,14 +248,14 @@ func (b *magicBatch) contact(e *SpellHitEffect, x, y, bottom, s float64) {
 		b.fan(0, 0, 104, c, u*1.32, .9, 17, .11, 14)
 		b.fountain(0, 0, u*1.12, magicGold, 120, 21, 33, .62)
 	case spellShadow, spellVoidNeedle:
-		b.disk(fxVoid, 0, 0, 127*spellBell(g), 0x6713eb, h, g, 1)
+		b.disk(fxVoid, 0, 0, 127*spellBell(g), needleInk(c, 0x6713eb), h, g, 1)
 		radius := 195 * math.Sqrt(g)
-		b.quad(fxSpiral, 0, 0, radius, radius, 0, magicPlum, h, g, 3, 2)
+		b.quad(fxSpiral, 0, 0, radius, radius, 0, needleInk(c, magicPlum), h, g, 3, 2)
 		for j := 0.; j < 55; j++ {
 			a, d := spellAngle(j)+g*3, (1-g)*(77+84*spellRand(j+27))
 			b.spark(d*math.Cos(a), d*math.Sin(a), 10, c, h, a)
 		}
-		b.blast(0, 0, g, 118, magicPlum, 23)
+		b.blast(0, 0, g, 118, needleInk(c, magicPlum), 23)
 	case spellHarm, spellFlyingFist:
 		r := 116.
 		if kind == spellHarm {

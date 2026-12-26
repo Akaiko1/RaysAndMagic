@@ -92,6 +92,9 @@ The main menu theme, [The Road at Daybreak](https://suno.com/song/7d9ef36e-0d7b-
 was generated with Suno for Rays and Magic. The stereo WAV was mastered for
 the game and encoded as `music/main_menu.ogg`.
 
+The chain gun shots (`combat/chain_gun_shot_01.ogg` to `_03.ogg`) were
+synthesized for Rays and Magic; no recorded material was used.
+
 These location themes were generated with Suno for Rays and Magic and
 mastered from the original stereo WAVs for the game:
 
@@ -101,3 +104,5 @@ mastered from the original stereo WAVs for the game:
 - [Return Current](https://suno.com/song/be4a57e4-bc88-47e2-9a31-db3695043561) - `music/solstice_water.ogg`
 - [Under Load](https://suno.com/song/a03a743e-dfb9-4e81-a4d2-93dd4adca8a4) - `music/solstice_earth.ogg`
 - [Lift Shaft](https://suno.com/song/99f2b248-53b7-482b-8c1a-d15564e44703) - `music/solstice_air.ogg`
+- [Warship Corridors](https://suno.com/song/910c5f35-1769-4aac-b085-2ce7a1fdf64b) - `music/oruun_ship.ogg`
+- [The Captain](https://suno.com/song/1a5b2cec-ab0b-496f-b5c9-a8a7800cd550) - `music/captain_oruun.ogg`

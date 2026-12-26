@@ -23,6 +23,7 @@ type overlayState struct {
 	Adventure   config.AdventureConfig
 	Data        *world.MapData
 	NPCs        map[string]*character.NPCData
+	Laid        []questPlacement // what quests put on this map
 }
 type overlayDocument struct {
 	originalNPCs                 map[string]*character.NPCData
@@ -47,7 +48,7 @@ func overlayClone[T any](in T) T {
 	return out
 }
 func (s overlayState) clone() overlayState {
-	return overlayState{Mechanics: overlayClone(s.Mechanics), RespawnDays: s.RespawnDays, Adventure: overlayClone(s.Adventure), Data: s.Data.Clone(), NPCs: overlayClone(s.NPCs)}
+	return overlayState{Mechanics: overlayClone(s.Mechanics), RespawnDays: s.RespawnDays, Adventure: overlayClone(s.Adventure), Data: s.Data.Clone(), NPCs: overlayClone(s.NPCs), Laid: slices.Clone(s.Laid)}
 }
 func overlaySame(a, b any) bool {
 	x, _ := json.Marshal(a)
@@ -58,7 +59,7 @@ func overlaySame(a, b any) bool {
 // Compare authored state directly; drawing must not serialize whole maps.
 func (d *overlayDocument) dirty() bool {
 	a, b := &d.state, &d.saved
-	return a.RespawnDays != b.RespawnDays || !reflect.DeepEqual(a.Mechanics, b.Mechanics) ||
+	return a.RespawnDays != b.RespawnDays || !samePlacements(a.Laid, b.Laid) || !reflect.DeepEqual(a.Mechanics, b.Mechanics) ||
 		!reflect.DeepEqual(a.Adventure, b.Adventure) || !reflect.DeepEqual(a.NPCs, b.NPCs) || !overlayMapSame(a.Data, b.Data)
 }
 func overlayMapSame(a, b *world.MapData) bool {
@@ -300,26 +301,15 @@ func (d *overlayDocument) lastOperator(i int) string {
 	return ""
 }
 func (d *overlayDocument) freeTile(x, y int, tm *world.TileManager) bool {
+	return d.freeTileFor(-1, x, y, tm)
+}
+
+// freeTileFor is freeTile for object i on the move, whose own building is no
+// obstacle.
+func (d *overlayDocument) freeTileFor(i, x, y int, tm *world.TileManager) bool {
 	data := d.state.Data
-	if x < 0 || y < 0 || x >= data.Width || y >= data.Height || !tm.IsWalkable(data.Tiles[y][x]) || data.StartX == x && data.StartY == y {
-		return false
-	}
-	for _, n := range data.NPCSpawns {
-		if n.X == x && n.Y == y {
-			return false
-		}
-	}
-	for _, n := range data.MonsterSpawns {
-		if n.X == x && n.Y == y {
-			return false
-		}
-	}
-	for _, n := range data.SpecialTileSpawns {
-		if n.X == x && n.Y == y {
-			return false
-		}
-	}
-	return true
+	return data.HasCell(x, y) && thingsAt(data, x, y, d.npc, i) == cellThings{} && tm.IsWalkable(data.Tiles[y][x]) &&
+		!slices.ContainsFunc(d.state.Laid, func(p questPlacement) bool { return p.at(x, y) })
 }
 
 // overlaySwitchGreeting greets on an object that holds a switch row and had
@@ -358,6 +348,17 @@ func (d *overlayDocument) actionOwners(action, id string) []string {
 	return keys
 }
 
+// doorsOfControl lists the placed shield doors a switch takes down.
+func (d *overlayDocument) doorsOfControl(id string) []string {
+	var keys []string
+	for _, spawn := range d.state.Data.NPCSpawns {
+		if n := d.npc(spawn.NPCKey); n != nil && n.DoorControl == id && !slices.Contains(keys, spawn.NPCKey) {
+			keys = append(keys, spawn.NPCKey)
+		}
+	}
+	return keys
+}
+
 // renameID renames an effect or a control and every link to it on this map,
 // the action rows of its objects included; shared refuses objects another map
 // places before anything changes.
@@ -383,8 +384,15 @@ func (d *overlayDocument) renameID(kind string, index int, id string, shared fun
 		action = "disarm_environment"
 	}
 	owners := d.actionOwners(action, old)
-	if err := shared(owners...); err != nil {
+	var doors []string
+	if kind == "control" {
+		doors = d.doorsOfControl(old)
+	}
+	if err := shared(slices.Concat(owners, doors)...); err != nil {
 		return err
+	}
+	for _, key := range doors {
+		d.editNPC(key).DoorControl = id
 	}
 	if kind == "effect" {
 		a.Effects[index].ID = id
@@ -491,6 +499,9 @@ func (d *overlayDocument) deleteControl(i int, shared func(keys ...string) error
 		if e.RequiresControl == id {
 			return fmt.Errorf("Required by %s; unlink it first", e.Name)
 		}
+	}
+	if doors := d.doorsOfControl(id); len(doors) > 0 {
+		return fmt.Errorf("Used by %s; unlink it first", d.npc(doors[0]).Name)
 	}
 	owners := d.actionOwners("adventure_control", id)
 	if err := shared(owners...); err != nil {

@@ -14,7 +14,7 @@ var arborealAnimations = []string{"climbing", "jumping", "descending", "perched"
 func monsterSpecialAnimations(key string) []string {
 	if monster.MonsterConfig != nil {
 		if def, ok := monster.MonsterConfig.Monsters[key]; ok {
-			if def.TBIdle != nil {
+			if _, idle := def.IdleSheet(); idle != nil {
 				return []string{monsterIdleKind}
 			}
 			if def.Disposition == monster.DispositionFish {

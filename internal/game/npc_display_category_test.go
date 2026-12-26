@@ -40,7 +40,10 @@ func TestNPCRenderCategoryValidation(t *testing.T) {
 
 func TestNPCVisualSizeValidation(t *testing.T) {
 	classes := map[string]float64{
-		"person": 0.6, "tiny_prop": 0.3, "small_prop": 0.5, "structure": 2,
+		"person": 0.6, "tiny_prop": 0.3, "small_prop": 0.5, "full_tile": 1, "structure": 2,
+	}
+	monitors := func(class, sheet string) *character.NPCData {
+		return &character.NPCData{RenderCategory: "scenery", SizeClass: class, Sprite: sheet, PropModel: &character.NPCPropModel{Shape: "monitors"}}
 	}
 	disc := func(class string) *character.NPCData {
 		return &character.NPCData{RenderCategory: "scenery", SizeClass: class, QuestPanel: character.QuestPanelPlates, PropModel: &character.NPCPropModel{Shape: "wide_stand"}}
@@ -49,7 +52,12 @@ func TestNPCVisualSizeValidation(t *testing.T) {
 		name    string
 		npc     *character.NPCData
 		wantErr bool
+		beside  *character.NPCData
 	}{
+		{name: "two panels of one sheet", npc: monitors("full_tile", "views"), beside: monitors("full_tile", "views")},
+		{name: "two panels of two sheets", npc: monitors("full_tile", "views"), beside: monitors("full_tile", "others"), wantErr: true},
+		{name: "panel without its sheet", npc: monitors("full_tile", ""), wantErr: true},
+		{name: "panel off its wall", npc: monitors("structure", "views"), wantErr: true},
 		{name: "disc under the eye", npc: disc("tiny_prop")},
 		{name: "disc over the eye", npc: disc("structure"), wantErr: true},
 		{name: "person", npc: &character.NPCData{RenderCategory: "npc", SizeClass: "person", Sprite: "art"}},
@@ -72,7 +80,7 @@ func TestNPCVisualSizeValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := ValidateNPCVisualSizes(map[string]*character.NPCData{"subject": tt.npc}, classes)
+			err := ValidateNPCVisualSizes(map[string]*character.NPCData{"subject": tt.npc, "beside": tt.beside}, classes)
 			if tt.wantErr && err == nil {
 				t.Fatal("invalid visual size accepted")
 			}

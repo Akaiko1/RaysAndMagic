@@ -119,8 +119,8 @@ func TestAncientCalendarUse(t *testing.T) {
 			}
 		})
 	}
-	// An ordinary mob and a boss may answer; a fish, wildlife, the caravan and
-	// a champion never do.
+	// An ordinary mob and a boss may answer; a fish, wildlife, the caravan, a
+	// champion, a fixed gun, a boss behind its waves and what never fights do not.
 	pool := summonableMonsterKeys()
 	if !monster.MonsterConfig.Monsters["old_samurai"].Boss {
 		t.Fatal("fixture: old_samurai is no longer an authored boss")
@@ -128,6 +128,7 @@ func TestAncientCalendarUse(t *testing.T) {
 	for key, want := range map[string]bool{
 		"goblin": true, "old_samurai": true,
 		"common_carp": false, "desert_rabbit": false, "desert_caravan": false, "hobbit_archer": false,
+		"ship_turret": false, "captain_oruun": false, "jungle_idol": false, "owed_chime": false,
 	} {
 		if _, ok := monster.MonsterConfig.Monsters[key]; !ok {
 			t.Fatalf("fixture: %s missing from monsters.yaml", key)
@@ -236,8 +237,8 @@ func talismanBaseDamageBonus(t *testing.T) int {
 	return d.WeaponBaseDamageBonus
 }
 
-// The castle armour sets drop from exactly one crate source with a real
-// chance and never from a generated loot pool.
+// The castle armour sets are named by exactly one crate source with a real
+// chance and stay out of the generated pools (a no_loot_too source aside).
 func TestOutdoorExclusiveSources(t *testing.T) {
 	g := crateTestGame(t)
 	for _, key := range []string{"scarlet_crane_do", "night_heron_do", "jade_tortoise_do", "white_fox_do"} {

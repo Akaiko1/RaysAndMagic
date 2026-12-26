@@ -31,9 +31,9 @@ func (v *viewer) fxCatalogControls() []catalogControl {
 		pause = "Resume"
 	}
 	return []catalogControl{
-		{rect{16, 80, list.w - 104, 30}, "Search name or key", "fx", nil},
+		{r: rect{16, 80, list.w - 104, 30}, label: "Search name or key", field: "fx"},
 		v.catalogFoldControl(rect{list.x + list.w - 96, 80, 96, 30}, v.fxCatalogRows),
-		{rect{stage.x, 80, 190, 30}, kind, "", func() {
+		{r: rect{stage.x, 80, 190, 30}, label: kind, action: func() {
 			v.catalogChoose("Effect category", fxCategoryChoices(fxPage.items), func(s string) {
 				if s == "All effects" {
 					s = ""
@@ -42,13 +42,13 @@ func (v *viewer) fxCatalogControls() []catalogControl {
 				fxPage.scroll = 0
 			})
 		}},
-		{rect{stage.x + 206, 80, 100, 30}, "Replay", "", func() {
+		{r: rect{stage.x + 206, 80, 100, 30}, label: "Replay", action: func() {
 			if fxPage.preview != nil && len(fxPage.items) > 0 {
 				fxPage.preview.Select(fxPage.items[fxPage.selIdx])
 				v.browser.fxPaused = false
 			}
 		}},
-		{rect{stage.x + 314, 80, 100, 30}, pause, "", func() { v.browser.fxPaused = !v.browser.fxPaused }},
+		{r: rect{stage.x + 314, 80, 100, 30}, label: pause, action: func() { v.browser.fxPaused = !v.browser.fxPaused }},
 	}
 }
 

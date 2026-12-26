@@ -7,7 +7,7 @@ The heroes' place in the story was added on 2026-11-29 with their camp talk.
 
 | Term | Meaning |
 | --- | --- |
-| A1-E4 | Work items of the work plan below, by stage (A engine, B content, C NPCs, D captain, E art and ending). |
+| A1-E5 | Work items of the work plan below, by stage (A engine, B content, C NPCs, D captain, E art and ending). |
 | Ash-walker | What the Tower calls the party: natives it sends where its own people cannot go. |
 | ASCII | American Standard Code for Information Interchange: the plain character set all game text uses. |
 | Beat | One story event: a full-screen plate shown once per run. |
@@ -49,7 +49,10 @@ Main line (required for victory):
    four Elder Dragons (`dragon_slayer`), then the Ancient God of Death.
 4. The Dragon Cliffs: `broodmother_nests`, then the Brood Mother.
 5. The sea: the lamps off Seabright, `water_purge`, then the Alien Enforcer.
-6. The Last Reckoning (`endgame_triad`) and the ending.
+6. The Last Reckoning (`endgame_triad`): the three bosses are dead.
+7. The Lamp-Captain (`lamp_captain`): Oruun's ship attacks the Mage Tower. The
+   party rides its beam up, drops the bridge shield from the engine rooms and
+   kills him on his bridge. That is the victory and the ending.
 
 Optional chapter: the Lich King and the Raising (`archmage_trial`). The Tower
 offers the trial only when a party member can be promoted to Archmage
@@ -90,7 +93,8 @@ jungle 18-24, Solstice 22-28, Elder Dragons 29-31, the three final bosses
 | lamps | first arrival in Seabright (the harbor watch) or on `water` (`maps: [city, water]`) | reveals `water_purge` | - | story_lamps |
 | enforcer | `water_purge` completed | the Enforcer surfaces | stage 4: "I will come up myself" | story_enforcer |
 | reckoning | the first of `dragon_slayer`, `broodmother_nests`, `water_purge` completed (its boss rises); reveals `endgame_triad` | the three enemies, any order: one awake, the rest wake with their kin dead | - | story_reckoning |
-| ending | victory | replaces the hard-coded victory text; later hosts the Noble/Selfish choice | final scene | story_ending |
+| tower_attack | `endgame_triad` completed | the ship over the Tower; reveals `lamp_captain` | "You cleared my road, so I came up myself"; his remarks from afar end | story_tower_attack |
+| lamp_out | victory (`lamp_captain`) | the captain is dead, the ship is pushed out to sea; may later host the Noble/Selfish choice | - | story_ending |
 
 The desert to jungle warning is the desert scout's dialogue, not a story
 screen.
@@ -117,16 +121,18 @@ Stages (his tone):
    - Raising: "It is in you now. I can see it from the sea."
    - No Raising: "The tower built those to stop me. You are killing them for
      me. Keep going."
-4. Reckoning: from the Enforcer's death. Openly hostile; the face of the
-   ending choice (Noble: he withdraws and waits; Selfish: the party takes his
+4. Reckoning: from the Enforcer's death. Openly hostile. He comes up with his
+   ship once the three great bosses are dead, and speaks through the first
+   phases of his own fight (`watcher.yaml` lines with `when: fight`). He is also
+   the face of the ending choice (Noble: he withdraws and waits; Selfish: the party takes his
    ship, as in the selfish ending draft).
 
 Channels:
 
 - Story plates: scripted, once each (first contact, Raising branch, Enforcer,
-  ending).
+  the attack on the Tower, ending).
 - Story bosses (the main-quest kills: elder dragon, Brood Mother, God of
-  Death, Enforcer): their lines always play.
+  Death, Enforcer): their lines always play until he comes himself.
 - Everything else is a rare random remark, at most 15 per run (config.yaml
   `watcher.max_random_lines`, raised from 5 on 2026-11-23), at least 2
   in-game days apart (`min_days_between`), a different few each run:
@@ -280,11 +286,10 @@ have the art, and the Tower raises only a hero who can be.
   candidate exists (the existing `ineligible` reply covers the rest).
 - [x] B5. Level gate on Sylwen's `dragon_slayer` offer (value to decide,
   around 24) with a reply that sends the party to train and to the Tower.
-- [x] B6. Ending: the `ending` story event plays over the victory screen,
-  after any beat still queued ahead of it (the screen freezes the world, so
-  the queue plays in order there). The victory screen keeps its own heading
-  and lines (changed from the plan: rewriting them would shift the approved
-  score layout).
+- [x] B6. Ending: the victory freezes the world, the beats still queued play in
+  order, the `lamp_out` event last, and only then the victory screen with the
+  score and the name opens. It keeps its own heading and layout; its lines name
+  the captain (text keys `ui.victory_*`).
 - [x] B7. Write every event's pages (MM register, lore rules above).
 - [x] B8. Update the main-story rumors in rumors.yaml to the new chain.
 
@@ -340,8 +345,13 @@ have the art, and the Tower raises only a hero who can be.
 - [x] E1. Import the plates and the portrait (see "Art brief").
 - [x] E2. Match the plates' brightness to the camp scenes.
 - [x] E3. Assemble and import the idle strips for the three new NPCs.
-- [ ] E4. The Noble/Selfish ending, once its form is decided: the `ending`
+- [ ] E4. The Noble/Selfish ending, once its form is decided: the `lamp_out`
   event hosts the choice.
+- [x] E5. The fight with Oruun (2026-12): the ship (`assets/oruun_ship.map`),
+  its crew and guns, and the captain in three phases: four pairs of turrets,
+  two waves of four engineers, then himself with dark magic and red bolts. The
+  numbers and the waves live in his `assets/monsters.yaml` entry; run
+  `bin/test_oruun.command` to play it.
 
 ## Decisions (2026-10-22)
 
@@ -350,17 +360,18 @@ have the art, and the Tower raises only a hero who can be.
 2. The three boot-started final-boss quests stay active from boot but are
    hidden in the journal, with no banner, until a story event reveals them.
 3. The captain is Oruun; Seabright's sailors call him the Lamp-Captain.
-4. He never appears as an enemy: a voice, his light and his story plates.
-   The Enforcer stays his fighting arm.
+4. He is a voice, his light and his story plates until the three great bosses
+   are dead; then he is the last enemy (changed 2026-12-25: the first plan kept
+   him out of every fight). The Enforcer stays his fighting arm until then.
 5. His comments are always on (they are rare); no settings switch.
 6. Sylwen offers the dragon hunt from party level 24.
 
 ## Art brief
 
-The [story art prompt](story-art-prompts.md) lists the 24 source images and their filenames.
+The [story art prompt](story-art-prompts.md) lists the 25 source images and their filenames.
 
-- 11 story plates, 1536x1024: prologue, tower, raising, four seals, dais,
-  crater, lamps, enforcer, captain, reckoning, ending.
+- 12 story plates, 1536x1024: prologue, tower, raising, four seals, dais,
+  crater, lamps, enforcer, captain, reckoning, tower attack, ending.
 - The captain's portrait, 1024x1024, shipped at 512x512.
 - Idle frames for the 3 new NPCs (tower envoy, desert scout, harbor watch),
   4 frames each, assembled into 2048x512 strips.

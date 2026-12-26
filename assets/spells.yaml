@@ -398,7 +398,7 @@ spells:
     is_special: false
     status_icon: shrapmetal
     physics: {speed_tiles: 14, range_tiles: *forward_spell_range, hitbox: standard}
-    graphics: {body_tiles: 0.129, color: [191, 219, 255], projectile_fx: shrapmetal}
+    graphics: {body_tiles: 0.129, color: [191, 219, 255], projectile_fx: shrapmetal, cast_overlay: shrapmetal}
     damage_base: 12
     mechanic:
       kind: "shrapmetal"
@@ -548,6 +548,26 @@ spells:
     graphics:
       body_tiles: 0.058
       color: [189, 41, 255]
+      projectile_fx: void_needle
+
+  # Captain Oruun's sidearm: the Alien Dark Bolt in red, with a longer reach and
+  # three times the chance to disintegrate.
+  alien_red_bolt:
+    name: "Alien Red Bolt"
+    description: "A captain's bolt, tuned to take a body apart"
+    school: "dark"
+    spell_points_cost: 2
+    cooldown_seconds: 0.8
+    disintegrate_chance: 0.03
+    is_special: false
+    monster_only: true
+    physics:
+      speed_tiles: 13.0
+      range_tiles: 10.0
+      hitbox: standard
+    graphics:
+      body_tiles: 0.072
+      color: [255, 58, 38]
       projectile_fx: void_needle
 
   ice_bolt:
@@ -1030,7 +1050,7 @@ spells:
     cooldown_seconds: 2.0
     is_special: false
     deals_no_damage: true        # the pacify, not damage, is the effect
-    pacify: true                 # living, not formless: target stops attacking; breaks on any hit
+    pacify: true                 # living, not formless, able to walk: target stops attacking; breaks on any hit
     pacify_duration_seconds: 120 # 2 minutes
     physics:
       speed_tiles: 16.0

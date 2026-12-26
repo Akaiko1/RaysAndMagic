@@ -3,6 +3,7 @@ package monster
 import "testing"
 
 func TestPartyAbilityConfigValidation(t *testing.T) {
+	waves := Abilities{Waves: WavesAbility{Groups: []WaveGroup{{Monster: "add", Count: 1, Total: 1, DistanceTiles: 1}}}}
 	for _, tc := range []struct {
 		name  string
 		def   MonsterDefinition
@@ -22,6 +23,9 @@ func TestPartyAbilityConfigValidation(t *testing.T) {
 		{"blink beyond reach", MonsterDefinition{ProjectileSpell: "lightning", RangedAttackRange: 4, Abilities: Abilities{RearBlink: RearBlinkAbility{Chance: .07, RangeTiles: 5}}}, false},
 		{"blink missing attack", MonsterDefinition{RangedAttackRange: 4, Abilities: Abilities{RearBlink: RearBlinkAbility{Chance: .07, RangeTiles: 4}}}, false},
 		{"blink missing chance", MonsterDefinition{ProjectileSpell: "lightning", RangedAttackRange: 4, Abilities: Abilities{RearBlink: RearBlinkAbility{RangeTiles: 4}}}, false},
+		{"waves of a sleeping boss", MonsterDefinition{Boss: true, PassiveUntilQuest: "q", Abilities: waves}, true},
+		{"waves of a boss passive until struck", MonsterDefinition{Boss: true, PassiveUntilHit: true, Abilities: waves}, false},
+		{"waves of an evading boss", MonsterDefinition{Boss: true, PassiveUntilQuest: "q", EvadeRadiusTiles: 3, BossCooldownSecs: 6, Abilities: waves}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.def.Name = "Trial"

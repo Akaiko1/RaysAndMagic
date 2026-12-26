@@ -41,12 +41,16 @@ type Abilities struct {
 	Summon       SummonAbility      `yaml:"summon,omitempty"`
 	Push         PushAbility        `yaml:"push,omitempty"`
 	Enrage       EnrageAbility      `yaml:"enrage,omitempty"`
+	Waves        WavesAbility       `yaml:"waves,omitempty"`
+	Spellbook    SpellbookAbility   `yaml:"spellbook,omitempty"`
 }
 
 // Clone is a copy that shares no slice or pointer with a.
 func (a Abilities) Clone() Abilities {
 	a.Summon.Monsters = slices.Clone(a.Summon.Monsters)
 	a.PartyAttacks = slices.Clone(a.PartyAttacks)
+	a.Waves.Groups, a.Waves.Lines = slices.Clone(a.Waves.Groups), slices.Clone(a.Waves.Lines)
+	a.Spellbook.Spells = slices.Clone(a.Spellbook.Spells)
 	if a.Telegraph != nil {
 		t := *a.Telegraph
 		a.Telegraph = &t
@@ -65,9 +69,12 @@ func (a *Abilities) PartyAttackByKey(key string) *PartyAttack {
 }
 
 // SpawnedMonsters lists every monster key the abilities bring into the world:
-// the summon roster and the toll's chime.
+// the summon roster, the waves and the toll's chime.
 func (a Abilities) SpawnedMonsters() []string {
 	keys := slices.Clone(a.Summon.Monsters)
+	for _, g := range a.Waves.Groups {
+		keys = append(keys, g.Monster)
+	}
 	if a.Toll.Chime != "" {
 		keys = append(keys, a.Toll.Chime)
 	}
@@ -301,7 +308,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 			kind: "rear_blink", present: set(a.RearBlink),
 			problems: func() []string {
 				return append(chance("rear_blink", a.RearBlink.Chance),
-					need(a.RearBlink.RangeTiles >= 2 && a.RearBlink.RangeTiles <= d.RangedAttackRange && (d.ProjectileSpell != "" || d.ProjectileWeapon != ""),
+					need(a.RearBlink.RangeTiles >= 2 && a.RearBlink.RangeTiles <= d.RangedAttackRange && d.HasProjectile(),
 						"rear_blink needs a ranged attack and range_tiles from 2 up to its range")...)
 			},
 			lines: func() []EffectLine {
@@ -428,7 +435,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 					return nil
 				}
 				return append(line(uitext.Text("monster.ability.toll", config.DurationText(t.CooldownSeconds), MonsterNameOf(t.Chime), t.MaxChimes)),
-					schoolLine(ring.School.String(), uitext.Text("monster.ability.toll_ring", ring.targetsText(), ring.damageText()))...)
+					schoolLine(ring.School.String(), uitext.Text("monster.ability.toll_ring", ring.targetsText(), ring.damageText()+ring.armorText()))...)
 			},
 		},
 		{
@@ -448,13 +455,9 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 				if attack == nil {
 					return nil
 				}
-				armor := ""
-				if attack.IgnoreArmor {
-					armor = uitext.Text("monster.party_attack.ignores_armor")
-				}
 				return append(line(uitext.Text("monster.ability.judgment", j.DecayPercent)),
 					schoolLine(attack.School.String(), uitext.Text("monster.ability.judgment_strike",
-						j.FeatherPercent, j.LowHPFeatherPercent, j.LowHPPercent, attack.damageText(), armor))...)
+						j.FeatherPercent, j.LowHPFeatherPercent, j.LowHPPercent, attack.damageText()+attack.armorText()))...)
 			},
 		},
 		{
@@ -510,6 +513,18 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 			lines: func() []EffectLine {
 				return line(uitext.Text("monster.ability.enrage", a.Enrage.AtHP, effectiveMultiplier(a.Enrage.DamageMult), effectiveMultiplier(a.Enrage.CooldownMult)))
 			},
+		},
+		{
+			kind: "waves", bossOnly: true, present: set(a.Waves),
+			problems: func() []string {
+				return append(a.Waves.problems(), need(!d.PassiveUntilHit && d.EvadeRadiusTiles == 0,
+					"waves begin when the boss sees the party: drop passive_until_attacked and evade_radius_tiles (passive_until_quest alone holds the waves back until its quest)")...)
+			},
+			lines: a.Waves.lines,
+		},
+		{
+			kind: "spellbook", bossOnly: true, present: set(a.Spellbook),
+			problems: a.Spellbook.problems, lines: a.Spellbook.lines,
 		},
 	}
 }

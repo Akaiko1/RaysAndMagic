@@ -646,7 +646,7 @@ func TestMeltedArmorMeetsPhysicalHitsLikeElementalOnes(t *testing.T) {
 		m := mkTestMonster("Melt target", 1000)
 		m.MeltArmor(frames, meltRounds())
 		for range meltRounds() {
-			cs.game.tickMonsterTurnStatuses(m, true)
+			cs.game.tickMonsterTurnStatuses(m)
 		}
 		if m.ArmorMelted() {
 			t.Fatal("a monster's melt outlived its rounds in TB")

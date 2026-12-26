@@ -167,8 +167,8 @@ func (gl *GameLoop) runMonsterPassTB() {
 		hurt := false
 		for _, m := range g.world.Monsters {
 			hp := m.HitPoints
-			if m.IsAlive() && g.tickMonsterTurnStatuses(m, true) {
-				g.turnBasedMonsterStunned[m] = true
+			if m.IsAlive() {
+				g.beginMonsterTurn(m)
 			}
 			hurt = hurt || hp != m.HitPoints
 		}
@@ -233,7 +233,7 @@ func (gl *GameLoop) takeMonsterTurnTB(m *monster.Monster3D, tileSize float64, ti
 	}
 
 	m.LimitPlayerEngagement(playerX, playerY)
-	if gl.game.turnBasedMonsterStunned[m] {
+	if gl.game.turnBasedMonsterLost[m] != turnKept {
 		gl.game.refreshMonsterCollisionState(m)
 		return
 	}
@@ -471,12 +471,11 @@ func (cs *CombatSystem) monsterAttackPointInReachTB(m *monster.Monster3D, x, y f
 		return false
 	}
 	ts := float64(cs.game.config.GetTileSize())
-	if cs.monsterMeleeAdjacentToPoint(m, x, y) && cs.monsterUsesMeleeAgainstPoint(m, x, y) {
+	if m.StrikesNeighbours() && cs.monsterMeleeAdjacentToPoint(m, x, y) {
 		return true
 	}
-	if !m.HasRangedAttack() {
-		// Authored long melee reach (for example, a dragon's bite) remains
-		// radial. Only projectile delivery requires a cardinal firing lane.
+	if m.StrikesRadially() {
+		// Every other projectile needs a cardinal firing lane.
 		return Distance(m.X, m.Y, x, y) <= m.GetAttackRangePixels() && cs.attackLineClear(m.X, m.Y, x, y)
 	}
 	dx, dy := TileIndex(x, ts)-TileIndex(m.X, ts), TileIndex(y, ts)-TileIndex(m.Y, ts)
@@ -994,45 +993,49 @@ func (g *MMGame) attackTargetTile(m *monster.Monster3D) *monster.TileCoord {
 	return &monster.TileCoord{X: TileIndex(x, ts), Y: TileIndex(y, ts)}
 }
 
-// tickMonsterTurnStatuses owns the status clock for visible and remote turns.
-// It returns whether stun or the slow cadence consumed this actor's turn.
-func (g *MMGame) tickMonsterTurnStatuses(m *monster.Monster3D, tickTurnStatuses bool) bool {
-	if tickTurnStatuses {
-		m.TickAbilityClocks(true)
-		m.TickPoisonTurn(config.RoundFrames(1, g.config.GetTPS())) // Venom-proc cards; ticks regardless of stun
-		m.TickBurnTurn(config.RoundFrames(1, g.config.GetTPS()))   // Drakefang ignite; stacks with poison
-		// The ticks weigh before the turn's blows and the party turn's wear.
-		g.combat.weighMonsterDoT(m)
-		m.TickDebuffs(true)
-		if !m.IsAlive() {
-			// Matches RT: HandleMonsterInteractions skips a monster the parallel
-			// Update's TickPoison just killed. finalizeIndirectKills (end of
-			// frame) does the actual XP/loot/collision cleanup for both modes.
-			return false
-		}
+// beginMonsterTurn runs the monster's status clocks for the turn and keeps what
+// they took it with for the turn's later passes.
+func (g *MMGame) beginMonsterTurn(m *monster.Monster3D) {
+	if lost := g.tickMonsterTurnStatuses(m); lost != turnKept {
+		g.turnBasedMonsterLost[m] = lost
 	}
-	if tickTurnStatuses && !m.ControlDRActive() {
+}
+
+// tickMonsterTurnStatuses owns the status clock for visible and remote turns:
+// one call per monster turn, whatever its passes (beginMonsterTurn). It returns
+// what consumed this actor's turn: a stun or the slow cadence.
+func (g *MMGame) tickMonsterTurnStatuses(m *monster.Monster3D) lostTurn {
+	m.TickAbilityClocks(true)
+	m.TickPoisonTurn(config.RoundFrames(1, g.config.GetTPS())) // Venom-proc cards; ticks regardless of stun
+	m.TickBurnTurn(config.RoundFrames(1, g.config.GetTPS()))   // Drakefang ignite; stacks with poison
+	// The ticks weigh before the turn's blows and the party turn's wear.
+	g.combat.weighMonsterDoT(m)
+	m.TickDebuffs(true)
+	if !m.IsAlive() {
+		// Matches RT: HandleMonsterInteractions skips a monster the parallel
+		// Update's TickPoison just killed. finalizeIndirectKills (end of
+		// frame) does the actual XP/loot/collision cleanup for both modes.
+		return turnKept
+	}
+	if !m.ControlDRActive() {
 		// Recovery starts only while free of every control in the shared chain.
 		m.StunDR().Forget(true)
 	}
-	if tickTurnStatuses && m.Stun.Turns > 0 {
-		// Expiry clears the RT clock too, or the stun-star overlay and
-		// bossDisabled keep reading the monster as stunned.
+	if m.Stun.Turns > 0 {
+		// The last turn also clears the real-time clock; the turn it still
+		// takes is held, stars included, by the caller's record.
 		m.Stun.TickTurn()
-		return true
+		return turnLostToStun
 	}
 	// Root (bear trap) burns one turn per monster TURN - whether it moves
 	// or stands adjacent and attacks (root pins movement, not actions).
 	// MUST tick before the Pacified/Bound branches: a bound undead still
 	// moves through monsterMoveTurnBased and its root must hold and decay.
-	if tickTurnStatuses {
-		m.TickRootTurn()
-	}
+	m.TickRootTurn()
 	// Slow costs one whole turn (movement and attacks) in every configured
 	// cadence; the root above still burned its turn.
-	if tickTurnStatuses && m.ConsumeSlowedTurn(config.SlowSkipEveryTurns()) {
-		return true
+	if m.ConsumeSlowedTurn(config.SlowSkipEveryTurns()) {
+		return turnLostToSlow
 	}
-
-	return false
+	return turnKept
 }

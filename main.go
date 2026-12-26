@@ -113,6 +113,7 @@ func main() {
 			{name: "magic schools", run: func() error { return audioManager.ValidateSchoolSounds(game.RequiredSoundSchools()) }},
 			{name: "ranged weapon categories", run: func() error { return audioManager.ValidateWeaponCategories(game.RequiredWeaponSoundCategories()) }},
 			{name: "music biomes", run: func() error { return audioManager.ValidateMusicBiomes(knownMusicBiomes(world.GlobalWorldManager)) }},
+			{name: "music bosses", run: func() error { return audioManager.ValidateMusicBosses(knownBosses()) }},
 		}
 		for _, validator := range validators {
 			if err := validator.run(); err != nil {
@@ -157,6 +158,16 @@ func main() {
 		}
 		log.Fatal(err)
 	}
+}
+
+func knownBosses() []string {
+	var keys []string
+	for key, def := range monster.MonsterConfig.Monsters {
+		if def.Boss {
+			keys = append(keys, key)
+		}
+	}
+	return keys
 }
 
 func knownMusicBiomes(manager *world.WorldManager) []string {

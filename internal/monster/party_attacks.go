@@ -66,7 +66,8 @@ type PartyAttackDelivery string
 const (
 	// PartyAttackSpell is a spell channel: magic wards absorb it.
 	PartyAttackSpell PartyAttackDelivery = "spell"
-	// PartyAttackShot is a weapon shot: the ranged ward stops it.
+	// PartyAttackShot is a weapon shot, for an attack-trigger entry only: the
+	// ranged ward cuts its damage.
 	PartyAttackShot PartyAttackDelivery = "shot"
 )
 
@@ -120,6 +121,8 @@ func (a PartyAttack) problems(boss bool) []string {
 	}
 	add(a.Delivery == PartyAttackSpell || a.Delivery == PartyAttackShot,
 		"delivery must be %q or %q, got %q", PartyAttackSpell, PartyAttackShot, a.Delivery)
+	add(a.Spell() || a.Trigger == PartyAttackOnAttack,
+		"a %s attack must be delivered as a %s: only an attack-trigger entry has the attack's line to shoot along", a.Trigger, PartyAttackSpell)
 	_, err := damagecalc.ParseType(a.School.String())
 	add(err == nil, "needs a known school, got %q", a.School)
 	if a.FiredByAbility() {
@@ -140,9 +143,17 @@ func (a PartyAttack) problems(boss bool) []string {
 	return out
 }
 
-// damageText is the card's "P% of attack as <school>".
+// damageText is the card's "P% of attack as <school>", armorText its note on
+// armor: every line that describes the attack ends with it.
 func (a PartyAttack) damageText() string {
 	return uitext.Text("monster.party_attack.damage", a.DamagePercent, a.School.String())
+}
+
+func (a PartyAttack) armorText() string {
+	if !a.IgnoreArmor {
+		return ""
+	}
+	return uitext.Text("monster.party_attack.ignores_armor")
 }
 
 // targetsText is the card's wording of whom the attack strikes.
@@ -161,11 +172,8 @@ func (a PartyAttack) line() EffectLine {
 	if a.RangeTiles > 0 {
 		extras += uitext.Text("monster.party_attack.reach", a.RangeTiles)
 	}
-	if a.IgnoreArmor {
-		extras += uitext.Text("monster.party_attack.ignores_armor")
-	}
 	return EffectLine{
-		Text:   uitext.Text("monster.ability.party_attack", a.Name, a.Chance*100, damage, targets, extras),
+		Text:   uitext.Text("monster.ability.party_attack", a.Name, a.Chance*100, damage, targets, extras+a.armorText()),
 		School: school,
 	}
 }

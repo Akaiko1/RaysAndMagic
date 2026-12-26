@@ -428,6 +428,7 @@ scenes:
     kind: event
     cast: [auberon, auralis]
     after: [captain_first]
+    until: [tower_attack]
     lines:
       - {by: auralis, text: "The Lamp-Captain says he has watched us since the forest."}
       - {by: auberon, text: "Then he has watched me pray every night. He is welcome to learn how."}

@@ -79,7 +79,7 @@ func monsterTelegraph(m *monster.Monster3D) *monster.TelegraphedAttack {
 
 // telegraphAllowed: every telegraph is elemental, so silence stops it.
 func (g *MMGame) telegraphAllowed(m *monster.Monster3D) bool {
-	return m != nil && !m.IsSilenced() && m.IsAlive() && !m.IsPartyControlled() && !m.Pacified && !m.BossDormant && m.CurrentAIBehavior().Caps().MayAttack && !g.monsterStunHeld(m, g.turnBasedMode)
+	return m != nil && !m.IsSilenced() && m.IsAlive() && !m.IsPartyControlled() && !m.Pacified && !m.BossDormant && m.CurrentAIBehavior().Caps().MayAttack && !g.monsterActionHeld(m, g.turnBasedMode)
 }
 
 // telegraphLOS: a telegraph is an attack, so its footprint and its release
@@ -89,10 +89,10 @@ func (g *MMGame) telegraphLOS(m *monster.Monster3D, x, y float64) bool {
 }
 
 // telegraphShieldReaches is the one rule for who a shield telegraph may cover,
-// at the pick and again at the release: a living, awake fellow monster without
-// a shield, in range on a clear line.
+// at the pick and again at the release: a living fellow monster that can be
+// hurt, without a shield, in range on a clear line.
 func (g *MMGame) telegraphShieldReaches(m *monster.Monster3D, a *monster.TelegraphedAttack, other *monster.Monster3D) bool {
-	if other == m || !other.IsAlive() || other.IsPartyControlled() || other.Pacified || other.BossDormant || m.CanAttackActor(other) || other.SoakDamage > 0 {
+	if other == m || !other.IsAlive() || other.IsPartyControlled() || other.Pacified || other.IsDamageInvulnerable() || m.CanAttackActor(other) || other.SoakDamage > 0 {
 		return false
 	}
 	return Distance(m.X, m.Y, other.X, other.Y) <= float64(a.Range)*g.config.GetTileSize() && g.telegraphLOS(m, other.X, other.Y)

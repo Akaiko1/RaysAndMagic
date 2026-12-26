@@ -42,6 +42,12 @@ type spellCastRequest struct {
 	Refusal func() (refused bool, message string)
 }
 
+// skyRefuses reports a spell that needs the open sky (outdoor_only) on a map
+// without one: a cast and a portal's buff both ask it.
+func skyRefuses(def spells.SpellDefinition, mapKey string) bool {
+	return def.OutdoorOnly && !mapHasOpenSky(mapKey)
+}
+
 // spellWorldRefusal is why the world turns def down now (message "" when it
 // says nothing): an entombed party, a spell that needs the open sky, a portal
 // with no destination. executeSpellCast refuses with it; every picker skips
@@ -50,7 +56,7 @@ func (cs *CombatSystem) spellWorldRefusal(def spells.SpellDefinition) (refused b
 	switch {
 	case cs.partyEntombed():
 		return true, ""
-	case def.OutdoorOnly && !cs.game.currentMapHasOpenSky():
+	case skyRefuses(def, currentMapKey()):
 		return true, uitext.Text("spell.needs_open_sky", def.Name)
 	case def.TownPortal && len(cs.game.townPortalRows()) == 0:
 		return true, uitext.Text("town_portal.no_destination")

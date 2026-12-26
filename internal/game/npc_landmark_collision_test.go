@@ -30,7 +30,7 @@ func TestLandmarkCollisionCases(t *testing.T) {
 		name     string
 		npcKey   string
 		register offset  // party position when collision is registered
-		refresh  *offset // party position for refreshLandmarkCollision, nil = no refresh
+		refresh  *offset // party position at the next refresh, nil = none
 		start    offset  // walk start; blocked/crossed walk north, escapes walks south
 		want     string
 	}{
@@ -55,11 +55,11 @@ func TestLandmarkCollisionCases(t *testing.T) {
 				g.collisionSystem.UpdateEntity("player", g.camera.X, g.camera.Y)
 			}
 			place(tc.register)
-			g.clearBuildingEntities()
-			g.registerBuildingFootprints()
+			g.clearNPCBlocks()
+			g.refreshNPCBlocks()
 			if tc.refresh != nil {
 				place(*tc.refresh)
-				g.refreshLandmarkCollision()
+				g.refreshNPCBlocks()
 			}
 			place(tc.start)
 

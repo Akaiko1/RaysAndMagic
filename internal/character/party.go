@@ -227,14 +227,15 @@ func newPartyBase(cfg *config.Config) *Party {
 	}
 }
 
-// addStartingItems seeds the shared new-game inventory from YAML definitions.
-func (p *Party) addStartingItems() {
-	p.AddItem(items.CreateWeaponFromYAML("iron_spear"))
-	p.AddItem(items.CreateItemFromYAML("leather_armor"))
-	p.AddItem(items.CreateItemFromYAML("health_potion"))
-	p.AddItem(items.CreateItemFromYAML("revival_potion"))
-	p.AddItem(items.CreateItemFromYAML("magic_ring"))
-	p.AddItem(items.CreateItemFromYAML("world_map"))
+// addStartingItems fills the bag every new party starts with (config.yaml,
+// characters.starting_weapons and starting_items).
+func (p *Party) addStartingItems(cfg *config.Config) {
+	for _, key := range cfg.Characters.StartingWeapons {
+		p.AddItem(items.CreateWeaponFromYAML(key))
+	}
+	for _, key := range cfg.Characters.StartingItems {
+		p.AddItem(items.CreateItemFromYAML(key))
+	}
 }
 
 func NewParty(cfg *config.Config) *Party {
@@ -261,7 +262,7 @@ func NewParty(cfg *config.Config) *Party {
 		}
 	}
 
-	party.addStartingItems()
+	party.addStartingItems(cfg)
 	party.GrantClassItems(cfg)
 	return party
 }
@@ -287,7 +288,7 @@ func NewPartyFromGroups(cfg *config.Config, active, captive, reserve []*MMCharac
 			party.Reserve = append(party.Reserve, c)
 		}
 	}
-	party.addStartingItems()
+	party.addStartingItems(cfg)
 	party.GrantClassItems(cfg)
 	return party
 }

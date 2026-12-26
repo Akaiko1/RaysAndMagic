@@ -201,8 +201,8 @@ func validateStoryEvents(events []StoryEventDef, questManager *quests.QuestManag
 			return fmt.Errorf("%s: unknown trigger %q", e.ID, t.On)
 		}
 		for _, id := range e.RevealsQuests {
-			if def := quest(id); def == nil || !def.Hidden {
-				return fmt.Errorf("%s reveals %q, which is not a hidden quest", e.ID, id)
+			if def := quest(id); def == nil || !def.Hidden || def.Unlisted() {
+				return fmt.Errorf("%s reveals %q, which is not a hidden quest that can be shown", e.ID, id)
 			}
 			revealed[id] = true
 		}
@@ -210,8 +210,8 @@ func validateStoryEvents(events []StoryEventDef, questManager *quests.QuestManag
 	// A hidden quest no beat reveals would stay out of the journal all run.
 	if questManager != nil {
 		for id, def := range questManager.Definitions() {
-			if def.Hidden && !revealed[id] {
-				return fmt.Errorf("hidden quest %q is revealed by no story event", id)
+			if def.Hidden && !revealed[id] && !def.Unlisted() {
+				return fmt.Errorf("hidden quest %q is revealed by no story event (one with auto_claim and on_complete_message needs none)", id)
 			}
 		}
 	}
@@ -303,6 +303,9 @@ func (g *MMGame) fireStoryTrigger(kind storyTriggerKind, key string, boss bool) 
 		if e.Trigger.On != kind || g.storyWasSeen(e.ID) || slices.Contains(g.storyQueue, e.ID) {
 			continue
 		}
+		if e.ID == watcherIntro() && g.watcherGone() {
+			continue // he has come himself: nobody is left to introduce
+		}
 		t := e.Trigger
 		switch kind {
 		case storyOnMonsterKilled:
@@ -366,9 +369,10 @@ func (g *MMGame) storyCalm() bool {
 }
 
 // nextStoryEvent is the queue index of the event that may take the screen
-// now, or -1. The victory screen freezes the world, so over it the queue plays
-// at once and in order, whatever still fights - the ending, queued at victory,
-// last; anywhere else the head waits for a calm frame.
+// now, or -1. The victory freezes the world, so the queue then plays at once and
+// in order, whatever still fights - the ending, queued at the victory, last - and
+// the victory panel waits for it (victoryPanelUp); anywhere else the head waits
+// for a calm frame.
 func (g *MMGame) nextStoryEvent() int {
 	if len(g.storyQueue) == 0 || g.storyScreen != nil || g.appScreen != AppScreenInGame {
 		return -1
@@ -513,7 +517,7 @@ func (g *MMGame) restoreStory(save *GameSave) {
 	if save.StoryVersion == 0 {
 		if g.questManager != nil {
 			for id, def := range g.questManager.Definitions() {
-				if def.Hidden {
+				if def.Hidden && save.holdsQuest(id) {
 					g.revealQuest(id)
 				}
 			}
@@ -541,8 +545,9 @@ func (g *MMGame) restoreStory(save *GameSave) {
 // resyncLegacyStory marks as seen what a save has lived through of the beats
 // added after it was made, read from its restored journal: the prologue, every
 // quest beat it has passed and every beat whose revealed quests it has already
-// completed (the order is carried out). Other kill and arrival beats stay
-// pending; they play at the next such moment.
+// completed (the order is carried out). A beat that reveals a quest the save's
+// journal never held is new to it. Other kill and arrival beats stay pending;
+// they play at the next such moment.
 func (g *MMGame) resyncLegacyStory(save *GameSave) {
 	if save.StoryVersion >= storyEventsVersion {
 		return
@@ -550,7 +555,8 @@ func (g *MMGame) resyncLegacyStory(save *GameSave) {
 	completed := func(id string) bool { return g.storyQuestReached(StoryTrigger{On: storyOnQuestCompleted}, id) }
 	for i := range globalStoryEvents {
 		e := &globalStoryEvents[i]
-		if max(1, e.Since) <= save.StoryVersion {
+		if max(1, e.Since) <= save.StoryVersion ||
+			slices.ContainsFunc(e.RevealsQuests, func(id string) bool { return !save.holdsQuest(id) }) {
 			continue
 		}
 		passed := e.Trigger.On == storyOnNewGame ||

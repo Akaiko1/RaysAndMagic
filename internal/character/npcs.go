@@ -9,14 +9,19 @@ import (
 
 const RenderLandmark = "landmark"
 
+// IsBuilding reports what the party walks around, never through: a tower, a
+// church, a gate, a monument.
+func IsBuilding(category string, span int) bool { return category == RenderLandmark || span >= 2 }
+
 // BuildingTiles is the permanent footprint shared by placement checks and
 // collision. A stitched region can turn an authored east/south span west/north.
 func BuildingTiles(x, y int, category string, span int, dir string) iter.Seq[[2]int] {
 	return func(yield func([2]int) bool) {
+		if !IsBuilding(category, span) {
+			return
+		}
 		if span < 2 {
-			if category == RenderLandmark {
-				yield([2]int{x, y})
-			}
+			yield([2]int{x, y})
 			return
 		}
 		dx, dy := 0, 0
@@ -87,6 +92,7 @@ type NPC struct {
 	SteamWhenVisited bool
 	HideWhenVisited  bool
 	MinPartyLevel    int
+	AppearsAfter     string
 	NightOnly        bool           // present only at night (see NPCData.NightOnly)
 	RejectsLich      bool           // Light-aligned ward (Mage Tower) - won't speak to a party with a Lich
 	TalkTag          string         // interact tag credited on every conversation (npc_config.go)
@@ -100,8 +106,10 @@ type NPC struct {
 	Summons          []*NPCSummon
 	Lectern          *NPCLectern // spell-teaching book (loot-crate cousin); crate loot lives in loots.yaml
 	// Door behavior and unlock spec copied from NPCData. Every render-category
-	// door has an explicit behavior: a persisted lock or an arena portcullis.
+	// door has an explicit behavior: a persisted lock, an arena portcullis or a
+	// shield the switch named by DoorControl takes down.
 	DoorBehavior    string
+	DoorControl     string
 	LockLabel       string
 	DoorKeyItemKeys []string // items.yaml keys; never display names
 	DoorStatReqs    []NPCDoorStatReq
@@ -146,9 +154,13 @@ const (
 
 	// NPCDoorBehaviorLocked is a persisted door opened by a matching key or a
 	// stat check. NPCDoorBehaviorChampionPortcullis opens while no arena champion
-	// remains alive on its map.
+	// remains alive on its map. NPCDoorBehaviorControlShield is an energy shield
+	// that is down while its map's switch (door_control) is thrown: for the rest
+	// of the run, or on a scheduled map (adventure.opening_owned) until its next
+	// fresh visit.
 	NPCDoorBehaviorLocked             = "locked"
 	NPCDoorBehaviorChampionPortcullis = "champion_portcullis"
+	NPCDoorBehaviorControlShield      = "control_shield"
 )
 
 // ValidNPCTypes is the closed set of authored NPC `type:` values. REQUIRED on
@@ -185,6 +197,12 @@ func IsLockedDoor(npc *NPC) bool {
 // state instead of a per-door persisted unlock state.
 func IsChampionPortcullisDoor(npc *NPC) bool {
 	return IsDoor(npc) && npc.DoorBehavior == NPCDoorBehaviorChampionPortcullis
+}
+
+// IsControlShieldDoor reports whether this door is an energy shield that a
+// switch on its map drops.
+func IsControlShieldDoor(npc *NPC) bool {
+	return IsDoor(npc) && npc.DoorBehavior == NPCDoorBehaviorControlShield
 }
 
 // IsWalkUpPropType reports whether a `type:` is a walk-up interactable prop
@@ -281,4 +299,16 @@ func (m *MerchantStockItem) Take() {
 	if m.Quantity > 0 {
 		m.Quantity--
 	}
+}
+
+// AdventureControl is the switch this NPC's choices throw
+// (map_configs.yaml adventure.controls), or "".
+func (n *NPC) AdventureControl() string {
+	if n.DialogueData == nil {
+		return ""
+	}
+	if c := n.DialogueData.FirstChoice(func(c *NPCDialogueChoice) bool { return c.Action == "adventure_control" }); c != nil {
+		return c.Control
+	}
+	return ""
 }

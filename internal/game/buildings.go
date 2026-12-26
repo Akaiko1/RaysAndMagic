@@ -5,11 +5,9 @@ import (
 	"iter"
 	"math"
 	"slices"
-	"strings"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
-	"ugataima/internal/collision"
 	"ugataima/internal/config"
 	"ugataima/internal/world"
 )
@@ -17,7 +15,7 @@ import (
 // Grid-span buildings (NPC grid_span_tiles >= 2, e.g. the clock tower):
 // rendered as ONE grid-aligned facade slab that genuinely occupies N adjacent
 // tiles - anchored to the tile grid (not centered-and-spinning on the anchor
-// tile like a landmark) - with a solid collision entity per footprint tile.
+// tile like a landmark) - with a solid block per footprint tile (npc_blocks.go).
 // The slab is as long as the span and as tall as the NPC's size_class says, by
 // the walls' own height formula.
 
@@ -73,8 +71,48 @@ func (g *MMGame) buildingWallOffset(npc *character.NPC) (float64, float64) {
 	return 0, 0
 }
 
+// isBuilding is character.IsBuilding of a placed NPC. It is used with a Space
+// press from within world.interaction_reach_tiles.
+func isBuilding(npc *character.NPC) bool {
+	return npc != nil && character.IsBuilding(npc.RenderCategory, npc.GridSpanTiles)
+}
+
 func buildingTiles(npc *character.NPC, ts float64) iter.Seq[[2]int] {
 	return character.BuildingTiles(TileIndex(npc.X, ts), TileIndex(npc.Y, ts), npc.RenderCategory, npc.GridSpanTiles, npc.GridSpanDir)
+}
+
+// tileClaim is cellClaim of a tile in the map's own coordinates.
+func tileClaim(mapKey string, x, y int) string {
+	tx, ty := projectTileToCurrentWorld(mapKey, x, y)
+	return cellClaim(mapKey, tx, ty)
+}
+
+// cellClaim says what has a tile of map mapKey for itself: a door or a building
+// on it, or a switch that changes it. "" when nothing does.
+func cellClaim(mapKey string, tx, ty int) string {
+	if w := world.GlobalWorldManager.WorldByKey(mapKey); w != nil {
+		ts := config.GlobalConfig.GetTileSize()
+		for _, npc := range w.NPCs {
+			if npc == nil {
+				continue
+			}
+			for x, y := range npcBlockCenters(npc, ts) {
+				if TileIndex(x, ts) == tx && TileIndex(y, ts) == ty {
+					return fmt.Sprintf("it stands inside %q", npc.Key)
+				}
+			}
+		}
+	}
+	if mc := world.GlobalWorldManager.MapConfigs[mapKey]; mc != nil && mc.Adventure != nil {
+		for _, c := range mc.Adventure.Controls {
+			for _, t := range c.Tiles {
+				if x, y := projectTileToCurrentWorld(mapKey, t.X, t.Y); x == tx && y == ty {
+					return fmt.Sprintf("switch %q changes that cell", c.ID)
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // buildingFootprintTiles lists the world-space tile centers the span covers.
@@ -130,15 +168,16 @@ func (r *Renderer) facadePartAt(x, y, yaw float64, i, n int) (part facadePart, m
 }
 
 // buildingOccupiedTiles shares authored building geometry with spatial travel
-// and gathering placement. Includes rotated spans in the stitched open world.
-func (g *MMGame) buildingOccupiedTiles() map[[2]int]bool {
+// and gathering placement, without the buildings skip names (nil: none).
+// Includes rotated spans in the stitched open world.
+func (g *MMGame) buildingOccupiedTiles(skip func(*character.NPC) bool) map[[2]int]bool {
 	occupied := map[[2]int]bool{}
 	if g.world == nil {
 		return occupied
 	}
 	ts := float64(g.config.GetTileSize())
 	for _, npc := range g.world.NPCs {
-		if npc == nil {
+		if npc == nil || skip != nil && skip(npc) {
 			continue
 		}
 		for tile := range buildingTiles(npc, ts) {
@@ -146,89 +185,6 @@ func (g *MMGame) buildingOccupiedTiles() map[[2]int]bool {
 		}
 	}
 	return occupied
-}
-
-// registerBuildingFootprints makes every grid-span building on the current map
-// solid: one static entity per footprint tile. Runs on every map arrival
-// (clearTransientCombatState drops the previous map's entities first).
-func (g *MMGame) registerBuildingFootprints() {
-	if g.collisionSystem == nil || g.world == nil {
-		return
-	}
-	if g.buildingEntityIDs == nil {
-		g.buildingEntityIDs = make(map[string]bool)
-	}
-	ts := float64(g.config.GetTileSize())
-	for _, npc := range g.world.NPCs {
-		if npc == nil {
-			continue
-		}
-		footprint := g.buildingFootprintTiles(npc)
-		if len(footprint) == 0 {
-			continue
-		}
-		if len(footprint) >= 2 {
-			for i, c := range footprint {
-				id := fmt.Sprintf("building_%.0f_%.0f_%d", npc.X, npc.Y, i)
-				if g.buildingEntityIDs[id] {
-					continue
-				}
-				g.buildingEntityIDs[id] = true
-				g.collisionSystem.RegisterEntity(collision.NewEntity(id, c[0], c[1], ts*0.95, ts*0.95, collision.CollisionTypeNPC, true))
-			}
-			continue
-		}
-		// A landmark NPC (tower, church, gate, monument) is a building the party
-		// must walk around, exactly like a landmark TILE - interaction stays a
-		// Space press from within world.interaction_reach_tiles.
-		// A save from before landmarks were solid can hold the party inside this
-		// box; entity collision has no already-overlapping allowance, so
-		// registering it around them would wall them in permanently. The test is
-		// the EXACT box intersection the mover uses (plus a 2px float-jitter
-		// margin), not a radius: a wider skip left a landmark passable for the
-		// whole visit from a save 0.7-0.99 tiles away. Map SWITCHES register
-		// against the old map's coordinates - refreshLandmarkCollision re-runs
-		// this at the final arrival position.
-		landmarkBox := collision.NewBoundingBox(npc.X, npc.Y, ts*0.95+2, ts*0.95+2)
-		partyBox := collision.NewBoundingBox(g.camera.X, g.camera.Y, partyCollisionBoxSize, partyCollisionBoxSize)
-		if landmarkBox.Intersects(partyBox) {
-			continue
-		}
-		id := fmt.Sprintf("landmark_%.0f_%.0f", npc.X, npc.Y)
-		if g.buildingEntityIDs[id] {
-			continue
-		}
-		g.buildingEntityIDs[id] = true
-		g.collisionSystem.RegisterEntity(collision.NewEntity(id, npc.X, npc.Y, ts*0.95, ts*0.95, collision.CollisionTypeNPC, true))
-	}
-}
-
-// refreshLandmarkCollision re-derives landmark solidity from the party's FINAL
-// position. Map switches run registerMapStaticCollision before finishMapArrival
-// places the party, so the on-tile skip above judged the OLD map's coordinates:
-// it could leave a destination landmark passable, or - worse - wall the party in
-// when the arrival point lands on a landmark tile.
-func (g *MMGame) refreshLandmarkCollision() {
-	if g.collisionSystem == nil {
-		return
-	}
-	for id := range g.buildingEntityIDs {
-		if strings.HasPrefix(id, "landmark_") {
-			g.collisionSystem.UnregisterEntity(id)
-			delete(g.buildingEntityIDs, id)
-		}
-	}
-	g.registerBuildingFootprints()
-}
-
-// clearBuildingEntities unregisters the map's building footprints (map switch).
-func (g *MMGame) clearBuildingEntities() {
-	if g.collisionSystem != nil {
-		for id := range g.buildingEntityIDs {
-			g.collisionSystem.UnregisterEntity(id)
-		}
-	}
-	g.buildingEntityIDs = nil
 }
 
 // ShopBuysError is why this shop cannot buy from the party, nil when it could.
@@ -357,7 +313,7 @@ func ValidateNPCCommerce(npcs map[string]*character.NPCData) error {
 			}
 		}
 		if npc.StockWeaponsRarity != "" {
-			if len(config.WeaponKeysByRarity(npc.StockWeaponsRarity)) == 0 {
+			if len(config.GeneratedWeaponKeys(npc.StockWeaponsRarity)) == 0 {
 				return fmt.Errorf("NPC %q stock_weapons_rarity %q names no weapon a monster can drop", key, npc.StockWeaponsRarity)
 			}
 			pricedTabs[""] = true // the generated weapon rack is untabbed coin stock

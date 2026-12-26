@@ -543,10 +543,7 @@ func setupSummonableWorld(t *testing.T, cs *CombatSystem) {
 	world.GlobalWorldManager = nil
 	t.Cleanup(func() { world.GlobalWorldManager = oldWorldManager })
 	monsterPkg.MustLoadMonsterConfig("../../assets/monsters.yaml")
-	world.GlobalTileManager = world.NewTileManager(testTileSizeClasses())
-	if err := world.GlobalTileManager.LoadTileConfig("../../assets/tiles.yaml"); err != nil {
-		t.Fatalf("load tile config: %v", err)
-	}
+	useShippedTiles(t)
 	tw := world.NewWorld3D(cs.game.config)
 	tw.Width, tw.Height = 30, 30
 	tw.Tiles = make([][]world.TileType3D, tw.Height)

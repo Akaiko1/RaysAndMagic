@@ -119,15 +119,21 @@ func (b *magicBatch) ignition(x, y, r, u, seed float64) {
 	b.blast(x, y, u/1.15, r*1.39, 0xff8422, 82)
 }
 
-// A burst at a wall occupies its visible face. Only extend visibility over
-// contiguous rays hitting that same plane. A nearer corner still occludes it.
+// contactSurface lets a contact at a wall show across the face it met.
 func (b *magicBatch) contactSurface(r *Renderer, x float64) {
-	g := b.game
+	b.surfaceL, b.surfaceR = r.wallFaceSpan(x, b.depth)
+}
+
+// wallFaceSpan is the run of columns [l, h) showing the wall face a hit at
+// (x, at) landed on, empty away from walls. It covers only contiguous rays
+// hitting that same plane: a nearer corner still hides the hit.
+func (r *Renderer) wallFaceSpan(x, at float64) (int, int) {
+	g := r.game
 	depth := g.depthBuffer
 	cx := int(math.Round(x))
 	ts := g.config.GetTileSize()
-	if cx < 0 || cx >= len(depth) || math.Abs(depth[cx]-b.depth) > .12*ts {
-		return
+	if cx < 0 || cx >= len(depth) || math.Abs(depth[cx]-at) > .12*ts {
+		return 0, 0
 	}
 	basis := r.cameraBasis()
 	point := func(col int) (float64, float64) {
@@ -149,7 +155,7 @@ func (b *magicBatch) contactSurface(r *Renderer, x float64) {
 	for h < len(depth) && same(h) {
 		h++
 	}
-	b.surfaceL, b.surfaceR = l, h
+	return l, h
 }
 
 // Follow the released projectile at f=0. A travelling bend runs from the

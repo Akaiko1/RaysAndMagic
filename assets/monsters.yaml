@@ -2542,6 +2542,121 @@ monsters:
     standee_core: silhouette_edge
     resistances: { air: 75, mind: 100, water: 100, physical: 40, dark: 50, spirit: -25 }
 
+  # ============ ORUUN'S SHIP (L35-40, assets/oruun_ship.map) ============
+  # The crew shoots at any range instead of clawing at a neighbour.
+  alien_guard:
+    name: "Ship Guard"
+    level: 35
+    max_hit_points: 2250
+    armor_class: 54
+    experience: 3900
+    damage_min: 90
+    damage_max: 136
+    alert_radius: 7
+    attack_radius: 1
+    point_blank: true
+    projectile_spell: "alien_dark_bolt"
+    ranged_attack_range: 5
+    speed: 2.4
+    sprite: "alien_guard"
+    size_class: person
+    letter: "g"
+    biomes: [alien_ship]
+    resistances: { dark: 40, physical: 20, air: -30 }
+
+  # Also Oruun's second waves: four at a time, two levels above the guards. HP
+  # at 0.8 of the curve.
+  alien_engineer:
+    name: "Ship Engineer"
+    level: 37
+    max_hit_points: 2000
+    armor_class: 46
+    experience: 4380
+    damage_min: 90
+    damage_max: 134
+    alert_radius: 7
+    attack_radius: 1
+    point_blank: true
+    projectile_spell: "alien_dark_bolt"
+    ranged_attack_range: 5
+    speed: 2.6
+    sprite: "alien_engineer"
+    size_class: person
+    letter: "e"
+    biomes: [alien_ship]
+    resistances: { dark: 40, fire: 25, physical: -15 }
+
+  # Archetype: a gun bolted to the deck; it never moves and turns to any side.
+  # Four bullets an action (attack_cooldown_multiplier 0.25), each half the
+  # ranged curve: armour and flat wards take most of a small hit. HP at 0.4 of
+  # the curve, for it comes in pairs and has nowhere to hide from lightning.
+  ship_turret:
+    type: "construct"
+    name: "Ship Turret"
+    level: 35
+    max_hit_points: 900
+    armor_class: 60
+    experience: 2600
+    damage_min: 46
+    damage_max: 68
+    alert_radius: 8
+    attack_radius: 1
+    speed: 0
+    emplacement: true
+    attack_cooldown_multiplier: 0.25
+    projectile_weapon: "ship_chain_gun"
+    ranged_attack_range: 8
+    sprite: "ship_turret"
+    model: ship_turret
+    size_class: person
+    letter: "t"
+    biomes: [alien_ship]
+    resistances: { physical: 25, dark: 25, air: -40, mind: 100, spirit: 100, body: 100 }
+
+  # The captain (docs/story-plan.md E5). He opens behind his guns and his crew
+  # and fights only when both are spent: abilities.waves, then his book of dark
+  # spells, read at the top of the school, or two red bolts an action.
+  captain_oruun:
+    type: "formless"
+    name: "Captain Oruun"
+    level: 40
+    max_hit_points: 9600
+    armor_class: 66
+    experience: 10200
+    damage_min: 100
+    damage_max: 150
+    true_damage: 20
+    alert_radius: 9
+    attack_radius: 1
+    point_blank: true
+    projectile_spell: "alien_red_bolt"
+    ranged_attack_range: 9
+    speed: 2.4
+    attack_cooldown_multiplier: 0.5
+    boss: true
+    abilities:
+      waves:
+        groups:
+          - {monster: ship_turret, count: 2, total: 8, distance_tiles: 3}
+          - {monster: alien_engineer, count: 4, total: 8, distance_tiles: 3}
+        lines: [fight_guns_1, fight_guns_2, fight_guns_3, fight_guns_4, fight_crew_1, fight_crew_2, fight_himself]
+      spellbook:
+        chance: 0.40
+        intellect: 99
+        mastery: grandmaster
+        spells:
+          - {spell: souldrinker}
+          - {spell: shrapmetal}
+          - {spell: darkbolt, overlay: alien_contact}
+          - {spell: darkness}
+          - {spell: disintegrate, overlay: alien_contact}
+    sprite: "captain_oruun"
+    idle_loop: {frame_ms: [620, 380, 620, 380]}
+    size_class: large
+    letter: "o"
+    biomes: [alien_ship]
+    resistances: { dark: 75, mind: 100, spirit: 50, physical: 25, light: -25 }
+
   # Quest-spawned (weigher_of_the_dunes on_accept_spawns) on the pyramid
   # approach; stands until killed. The damage each hero deals it weighs on
   # its scale; past the feather each of its blows also judges the heaviest

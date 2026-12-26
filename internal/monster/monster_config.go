@@ -48,6 +48,9 @@ type MonsterDefinition struct {
 	AnimateWhenIdle bool `yaml:"animate_when_idle,omitempty"`
 	// TBIdle plays a separate, intermittent gesture only between TB actions.
 	TBIdle *IdleAnimation `yaml:"tb_idle,omitempty"`
+	// IdleLoop plays the resting sheet over and over in both modes, in place
+	// of the walking sheet's first cell.
+	IdleLoop *IdleAnimation `yaml:"idle_loop,omitempty"`
 	// SizeClass (small/medium/person/large/huge) picks the sprite height from
 	// config graphics.size_classes and the collision body from world.monster_bodies.
 	SizeClass string `yaml:"size_class"`
@@ -102,6 +105,15 @@ type MonsterDefinition struct {
 	// Inert: an encounter prop that never moves or acts but can be struck (a
 	// toll's chime). An idol is inert by its own flag.
 	Inert bool `yaml:"inert,omitempty"`
+	// PointBlank: it shoots at a neighbour tile too instead of striking by hand.
+	PointBlank bool `yaml:"point_blank,omitempty"`
+	// Emplacement: a gun fixed to the floor. It never walks, runs away or
+	// strikes by hand, fires
+	// in any direction at any range it reaches, and no random summon calls it.
+	Emplacement bool `yaml:"emplacement,omitempty"`
+	// Model draws the monster as a 3D model of this shape in the world; its
+	// sprite stays its picture elsewhere.
+	Model string `yaml:"model,omitempty"`
 	// Banding: while calm, same-type banding mobs stack onto one tile (rendered as
 	// a small fanned pile, centred) and patrol as a flock; on aggro/being hit they
 	// scatter to a ring of nearby tiles. BandGroup opts into a named mixed
@@ -131,6 +143,15 @@ const IdleFrameCount = 4
 type IdleAnimation struct {
 	FrameMS []int `yaml:"frame_ms"`
 	Order   []int `yaml:"order,omitempty"`
+}
+
+// IdleSheet is the animation that plays the monster's resting sheet and the
+// field it comes from, nil without one.
+func (d *MonsterDefinition) IdleSheet() (string, *IdleAnimation) {
+	if d.IdleLoop != nil {
+		return "idle_loop", d.IdleLoop
+	}
+	return "tb_idle", d.TBIdle
 }
 
 func (a *IdleAnimation) validate() error {
@@ -198,12 +219,12 @@ func validateMonsterConfiguration(config *MonsterYAMLConfig) error {
 		if reflection := monster.GoldReflection; !(0 <= reflection && reflection <= 1) {
 			conflicts = append(conflicts, fmt.Sprintf("monster %q: gold_reflection must be between 0 and 1", key))
 		}
-		if monster.TBIdle != nil {
-			if monster.AnimateWhenIdle || monster.IsAmbient() || monster.Arboreal != nil || monster.IsPermanentSetPiece() {
-				conflicts = append(conflicts, fmt.Sprintf("monster %q: tb_idle conflicts with continuous idle, ambient or inert presentation", key))
+		if field, idle := monster.IdleSheet(); idle != nil {
+			if monster.AnimateWhenIdle || monster.TBIdle != nil && monster.IdleLoop != nil || monster.IsAmbient() || monster.Arboreal != nil || monster.IsPermanentSetPiece() {
+				conflicts = append(conflicts, fmt.Sprintf("monster %q: %s conflicts with another resting animation, ambient or inert presentation", key, field))
 			}
-			if err := monster.TBIdle.validate(); err != nil {
-				conflicts = append(conflicts, fmt.Sprintf("monster %q: tb_idle: %v", key, err))
+			if err := idle.validate(); err != nil {
+				conflicts = append(conflicts, fmt.Sprintf("monster %q: %s: %v", key, field, err))
 			}
 		}
 		if monster.Arboreal != nil {
@@ -276,6 +297,9 @@ func validateMonsterConfiguration(config *MonsterYAMLConfig) error {
 		}
 		if monster.requiresBossClassification() && !monster.Boss {
 			conflicts = append(conflicts, fmt.Sprintf("Monster '%s' authors boss-only behavior but lacks boss: true", key))
+		}
+		if err := monster.emplacementProblem(); err != "" {
+			conflicts = append(conflicts, fmt.Sprintf("Monster '%s' %s", key, err))
 		}
 		// Abilities name their own numbers: combat has no hidden fallbacks, so
 		// the monster card always shows what the ability does.
@@ -373,6 +397,55 @@ func (m MonsterDefinition) requiresBossClassification() bool {
 		m.WardedByIdols || m.AggroWholeMap || m.DeathRalliesType != ""
 }
 
+// emplacementProblem is what an authored emplacement lacks, "" when nothing.
+func (m MonsterDefinition) emplacementProblem() string {
+	ranged := m.HasProjectile()
+	switch {
+	case m.PointBlank && !ranged:
+		return "point_blank needs a projectile_spell or projectile_weapon"
+	case m.Emplacement && (!ranged || m.Speed != 0 || m.Flying):
+		return "emplacement needs a projectile_spell or projectile_weapon, speed: 0 and no flying"
+	}
+	return ""
+}
+
+// JoinsFights reports a monster an encounter may bring, bosses included: no
+// ambient actor, no arena champion and nothing that never fights (an idol, a
+// chime).
+func (m MonsterDefinition) JoinsFights() bool {
+	return !m.IsAmbient() && m.Champion == "" && !m.IsPermanentSetPiece()
+}
+
+// Summonable reports a monster a random summon may call: any encounter
+// monster, bosses included, but no ambient actor, champion, fixed gun or boss
+// that fights behind its waves.
+func (m MonsterDefinition) Summonable() bool {
+	return m.JoinsFights() && !m.Emplacement && len(m.Abilities.Waves.Groups) == 0
+}
+
+// waveCycle is the chain of waves that calls the monster of key again as an add,
+// nil when none does. Each of them waits for its adds to fall.
+func (c *MonsterYAMLConfig) waveCycle(key string) []string {
+	seen := map[string]bool{}
+	var walk func(at string) []string
+	walk = func(at string) []string {
+		for _, g := range c.Monsters[at].Abilities.Waves.Groups {
+			if g.Monster == key {
+				return []string{at, key}
+			}
+			if seen[g.Monster] {
+				continue
+			}
+			seen[g.Monster] = true
+			if rest := walk(g.Monster); rest != nil {
+				return append([]string{at}, rest...)
+			}
+		}
+		return nil
+	}
+	return walk(key)
+}
+
 // ValidateCatalogReferences checks monster links that can only resolve after
 // the spell, weapon and loot catalogs have loaded.
 func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.Config) error {
@@ -455,6 +528,23 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 		for i, summonKey := range def.Abilities.Summon.Monsters {
 			if _, ok := monsters.Monsters[summonKey]; !ok {
 				return fmt.Errorf("monster %q abilities.summon.monsters[%d] references unknown monster %q", key, i, summonKey)
+			}
+		}
+		for i, g := range def.Abilities.Waves.Groups {
+			add, ok := monsters.Monsters[g.Monster]
+			if !ok {
+				return fmt.Errorf("monster %q abilities.waves.groups[%d] references unknown monster %q", key, i, g.Monster)
+			}
+			if !add.JoinsFights() {
+				return fmt.Errorf("assets/monsters.yaml: monster %q abilities.waves.groups[%d]: %q is wildlife, a fish, a caravan, an arena champion or a thing that never fights; name a monster that fights the party", key, i, g.Monster)
+			}
+		}
+		if cycle := monsters.waveCycle(key); cycle != nil {
+			return fmt.Errorf("assets/monsters.yaml: monster %q abilities.waves.groups: its waves call it again (%s), so the fight never ends; take one of these calls out", key, strings.Join(cycle, " -> "))
+		}
+		for i, page := range def.Abilities.Spellbook.Spells {
+			if _, err := def.Abilities.Spellbook.Cast(page); err != nil {
+				return fmt.Errorf("monster %q abilities.spellbook.spells[%d]: %w", key, i, err)
 			}
 		}
 		if chime := def.Abilities.Toll.Chime; chime != "" {
@@ -593,7 +683,7 @@ func (m *Monster3D) SetupMonsterFromConfig(def *MonsterDefinition) {
 	m.AttackRadius = def.AttackRadius * tileSize
 	m.Speed = def.Speed
 	m.AnimateWhenIdle = def.AnimateWhenIdle
-	m.TBIdle = def.TBIdle
+	m.TBIdle, m.IdleLoop = def.TBIdle, def.IdleLoop
 
 	// Gold comes from the monster's loot table, rolled once at spawn.
 	m.Gold = 0
@@ -636,6 +726,9 @@ func (m *Monster3D) SetupMonsterFromConfig(def *MonsterDefinition) {
 	m.DeathRalliesType = def.DeathRalliesType
 	m.WarlordIdol = def.WarlordIdol
 	m.Inert = def.Inert
+	m.PointBlank = def.PointBlank
+	m.Emplacement = def.Emplacement
+	m.Model = def.Model
 	m.Banding = def.Banding
 	m.BandGroup = def.BandGroup
 

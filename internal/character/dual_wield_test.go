@@ -12,6 +12,7 @@ package character
 import (
 	"testing"
 
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 )
 
@@ -123,7 +124,7 @@ func TestUnequipGuardBlocksOnlyAZeroWeaponSkillCharacter(t *testing.T) {
 }
 
 // TestUniversalFallbacks: a firearm needs no Blaster skill (only some real
-// weapon training), and cloth remains a true no-skill armor category.
+// weapon training) unless it is a monster's own, and cloth remains a true no-skill armor category.
 func TestUniversalFallbacks(t *testing.T) {
 	weaponless := &MMCharacter{Skills: map[SkillType]*Skill{}, Equipment: make(map[items.EquipSlot]items.Item)}
 	if weaponless.CanEquipWeapon(testWeapon("Alien Blaster")) {
@@ -148,6 +149,11 @@ func TestUniversalFallbacks(t *testing.T) {
 	trained.Skills[SkillBlaster] = &Skill{Mastery: MasteryNovice}
 	if !trained.CanEquipWeapon(testWeapon("Alien Blaster")) {
 		t.Error("Blaster training must keep Blasters equippable")
+	}
+	for key, def := range config.GlobalWeapons.Weapons {
+		if def.MonsterOnly && trained.CanEquipWeapon(items.CreateWeaponFromYAML(key)) {
+			t.Errorf("a hero can hold %s, a monster's own weapon", key)
+		}
 	}
 	if !trained.CanEquipArmor(items.CreateItemFromYAML("wizard_robe")) {
 		t.Error("a character with a real armor skill should still get the universal cloth pass")

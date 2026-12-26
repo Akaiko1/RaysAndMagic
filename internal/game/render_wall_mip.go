@@ -320,11 +320,11 @@ const wallMipBatchVertexLimit = 1 << 16
 // instead of hopping between full-res columns. A Panini world raster takes the
 // quad whenever the slice interval and the ripmap are ready
 // (drawSpriteTexturedWallSlice).
-func wallTextureUsesMipmappedSlice(textureWidth, textureHeight, screenWidth int, leftU, rightU, wallHeight float64) bool {
+func wallTextureUsesMipmappedSlice(textureWidth int, textureHeight float64, screenWidth int, leftU, rightU, wallHeight float64) bool {
 	if screenWidth <= 0 {
 		screenWidth = 1
 	}
-	return math.Abs(rightU-leftU)*float64(textureWidth) > float64(screenWidth) || math.Abs(wallHeight) < float64(textureHeight)*0.5
+	return math.Abs(rightU-leftU)*float64(textureWidth) > float64(screenWidth) || math.Abs(wallHeight) < textureHeight*0.5
 }
 
 // wallSliceFootprint is how many source texels one screen pixel of this slice
@@ -547,7 +547,7 @@ func (r *Renderer) drawWallMipLayers(screen *ebiten.Image, rm *wallRipmap, tileW
 			continue
 		}
 		_, height := outline.middle()
-		sel := wallMipSelect(rm, leftU, rightU, tileWidth/gx, width, textureHeight/gy, height)
+		sel := wallMipSelect(rm, leftU, rightU, tileWidth/gx, width, textureHeight*outline.shown()/gy, height)
 		if end != nil {
 			sel = sel.nearest() // one draw is enough for a strip this narrow
 		}
@@ -673,8 +673,8 @@ func appendWallMipSliceVertices(vertices []ebiten.Vertex, levelTileWidth, fullTi
 	leftSourceX := float32(middle + (leftU-wrap+halfFullTexelU)*levelTileWidth)
 	rightSourceX := float32(middle + (rightU-wrap+halfFullTexelU)*levelTileWidth)
 	verticalGutter := float64(wallMipVerticalGutterRows)
-	topSourceY := float32(verticalGutter + halfFullTexelV*levelTexHeight)
-	bottomSourceY := float32(verticalGutter + (1-halfFullTexelV)*levelTexHeight)
+	topSourceY := float32(verticalGutter + (o.skip[0]+halfFullTexelV)*levelTexHeight)
+	bottomSourceY := float32(verticalGutter + (1-o.skip[1]-halfFullTexelV)*levelTexHeight)
 	color := float32(brightness * alpha)
 	a := float32(alpha)
 	return append(vertices,

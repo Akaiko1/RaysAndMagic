@@ -113,7 +113,8 @@ func TestRoundEligibilityPrecedesStunExpiry(t *testing.T) {
 		}
 	}
 	// A bonus supplied by ANOTHER member still cannot go to the fastest
-	// character whose final stun was consumed in this round.
+	// character whose final stun takes this round.
+	g.endPartyTurn()
 	g.party.Members[0].ApplyCharStun(120, 1)
 	g.party.Members[1].Speed = 26
 	g.startPartyTurn()

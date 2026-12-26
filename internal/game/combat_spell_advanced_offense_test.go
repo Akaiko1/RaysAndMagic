@@ -145,6 +145,9 @@ func TestShrapmetalConeThroughInput(t *testing.T) {
 				if len(g.magicProjectiles) != d.Mechanic.Projectiles(tier) {
 					t.Fatalf("wrong fragment count: %d", len(g.magicProjectiles))
 				}
+				if len(g.buffFxAnims) != 1 {
+					t.Fatalf("one cast plays its fan %d times", len(g.buffFxAnims))
+				}
 				if c.SpellPoints != 1000-c.MeditatedSPCost(d.SpellPointsCost) || tb && c.ActionsRemaining != 1 || !tb && c.RTCooldown <= 0 {
 					t.Fatal("volley did not spend exactly one spell action")
 				}

@@ -93,6 +93,11 @@ Special tiles in `assets/special_tiles.yaml` can be placed by key using:
 ```
 This replaces the `@` with the special tile matching `spike_trap`.
 
+A tile that appears with a finished quest is not in the `.map` file: the quest
+lays it with [`on_complete_tiles`](docs/adding-quests.md). The map editor shows
+both kinds on the Maps and Overlay pages and moves them. For a teleport beam,
+**Appears** on the Overlay page turns one kind into the other.
+
 ### Teleporters
 Teleporter behavior is driven by `special_tiles.yaml` properties. Example:
 ```yaml
@@ -114,6 +119,22 @@ special_tiles:
       random_destination: true
       exclude_self: true
 ```
+
+`portal_buff: <spell id>` on a teleporter keeps that timed party buff (the
+Water Breathing of `depths_beam`) on a party that arrives by this end. It has no
+running time and ends when the party leaves the map, whichever way it leaves; the
+party's own cast of the same spell waits and keeps its time. An end without
+the field gives nothing. A buff whose spell is `outdoor_only` (Fly) is refused at
+load on a map without a day/night sky. A portal that opens with a quest is laid
+by the quest's [`on_complete_tiles`](docs/adding-quests.md).
+
+`auto_activate: false` makes an end that only receives. `random_destination:
+false` needs exactly one other end.
+
+Loading refuses a teleporter without another end of its group, one on a cell of
+a building (its whole `grid_span_tiles`), a quest tile over a standing
+teleporter, a switch that lays one or changes the cell of one, and one as the
+ground under an object or a monster.
 
 ### Non-teleporter special tiles
 Special tiles like `spike_trap` or `magic_circle` are now placeable by key, but their gameplay effects are still not implemented.
@@ -184,10 +205,21 @@ inheriting objects take the surrounding floor without that neighbor tint.
 
 ## Supported fields
 Core fields are fully supported:
-- `solid`, `transparent`, `walkable`
+- `solid`, `transparent`, `walkable`. Sight and shots stop at a tile that is
+  `solid` or not `transparent`; they cross an open pit or water, a floor that is
+  neither. A `solid`, `transparent` floor is ground under something that hides
+  what is behind it (`ship_machine_deck`)
 - `fly_over` for transparent, non-solid, non-walkable floor terrain such as
   water or a chasm; never use it on walls, doors, or opaque terrain
-- `wall_height_multiplier` for `wall`
+- `wall_height_multiplier` for `wall`. With `wall_upper_mirror_y: true` a wall of
+  `2.0` repeats its one-tile picture upside down in the upper half, which suits
+  stone. A wall with gauges, letters or anything else that must not stand on its
+  head leaves the mirror out and takes one picture twice as high as wide
+- `wall_upper_sprite: <picture>` stands a second square picture on the second tile
+  of a wall, over `sprite`. Both must have one size. It sets the height itself, so
+  it goes without `wall_height_multiplier` and `wall_upper_mirror_y`. The map
+  editor sets the height and the second picture: Maps, click the wall in the
+  palette, **Edit wall...**
 - `size_class` for `standee` and `landmark_standee`; valid prop classes live
   under `graphics.size_classes` in `config.yaml`
 - `crossed_standee` normally uses `size_class: tree` (2-tile frame width), but may

@@ -12,6 +12,19 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+// awaitArt loads until get has its picture, nil when it never comes. The limit
+// only stops a hang: a covered window draws seldom, and the upload takes a step
+// a frame.
+func awaitArt(v *viewer, get func() *ebiten.Image) *ebiten.Image {
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		v.iconImages.Advance(256 << 10)
+		if img := get(); img != nil {
+			return img
+		}
+	}
+	return nil
+}
+
 func TestEditorArtUsesSharedAsyncCache(t *testing.T) {
 	t.Chdir("../..")
 	for _, kind := range []string{"tile", "card", "portrait fallback"} {
@@ -31,13 +44,7 @@ func TestEditorArtUsesSharedAsyncCache(t *testing.T) {
 			if get() != nil {
 				t.Fatal("editor loaded cold art synchronously")
 			}
-			deadline := time.Now().Add(5 * time.Second)
-			var img *ebiten.Image
-			for img == nil && time.Now().Before(deadline) {
-				v.iconImages.Advance(256 << 10)
-				img = get()
-				time.Sleep(time.Millisecond)
-			}
+			img := awaitArt(v, get)
 			if img == nil {
 				t.Fatal("editor never displayed prepared art")
 			}
@@ -56,13 +63,8 @@ func TestMapPaletteThumbnailsSurviveSourceEviction(t *testing.T) {
 	warm := map[string]*ebiten.Image{}
 	pixels := map[string][]byte{}
 	for _, key := range keys {
-		deadline := time.Now().Add(5 * time.Second)
-		for warm[key] == nil && time.Now().Before(deadline) {
-			v.iconImages.Advance(256 << 10)
-			warm[key] = v.tileSpriteThumbnail(key)
-			time.Sleep(time.Millisecond)
-		}
-		img := warm[key]
+		img := awaitArt(v, func() *ebiten.Image { return v.tileSpriteThumbnail(key) })
+		warm[key] = img
 		if img == nil {
 			t.Fatalf("%s did not load", key)
 		}

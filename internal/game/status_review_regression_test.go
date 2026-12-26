@@ -86,11 +86,11 @@ func TestStatusReviewTurnVisualLifetime(t *testing.T) {
 				g.turnBasedMode = true
 				tc.monster(g, m)
 				for range 2 {
-					g.tickMonsterTurnStatuses(m, true)
+					g.tickMonsterTurnStatuses(m)
 					gl.endMonsterTurn()
 				}
 				g.currentTurn = 1
-				g.tickMonsterTurnStatuses(m, true)
+				g.tickMonsterTurnStatuses(m)
 				if got := monsterStatusVisuals(m, true); got != tc.flag {
 					t.Fatal("final monster turn lost its cue")
 				}

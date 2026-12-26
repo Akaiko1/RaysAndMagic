@@ -4,15 +4,20 @@ import (
 	"ugataima/internal/monster"
 )
 
-// monsterStunHeld is the one "stunned, takes no action" gate for strikes,
-// telegraphs and previews, in the clock the caller runs on: the monster's own
-// stun (the frame it ran out on included) or the TB start-of-turn latch.
-func (g *MMGame) monsterStunHeld(m *monster.Monster3D, turnBased bool) bool {
-	return m.StunHeld(turnBased) || (turnBased && g.turnBasedMonsterStunned[m])
+// monsterActionHeld is the one "takes no action" gate for strikes, telegraphs
+// and previews, in the clock the caller runs on: the monster's own stun (the
+// frame it ran out on included) or a TB turn already lost, to Slow as well.
+func (g *MMGame) monsterActionHeld(m *monster.Monster3D, turnBased bool) bool {
+	return m.StunHeld(turnBased) || (turnBased && g.turnBasedMonsterLost[m] != turnKept)
+}
+
+// monsterShowsStun: the stun mark stands through the last turn the stun takes.
+func (g *MMGame) monsterShowsStun(m *monster.Monster3D) bool {
+	return m.Stun.Active() || (g.turnBasedMode && g.turnBasedMonsterLost[m] == turnLostToStun)
 }
 
 func (g *MMGame) monsterMovementHeld(m *monster.Monster3D) bool {
-	return m.MovementHeld(g.turnBasedMode) || (g.turnBasedMode && g.turnBasedMonsterStunned[m])
+	return m.MovementHeld(g.turnBasedMode) || (g.turnBasedMode && g.turnBasedMonsterLost[m] != turnKept)
 }
 
 // monsterCanStepTB gates one movement action, before trying alternative path
@@ -23,7 +28,8 @@ func (gl *GameLoop) monsterCanStepTB(m *monster.Monster3D) bool {
 }
 
 // monsterCanBeDisplaced gates external pushes and stack separation alike.
-// Canopy trajectories and scripted set pieces must retain their anchors.
+// Canopy trajectories and scripted set pieces must retain their anchors, and
+// whatever never walks (a fixed gun, a nest) is always held.
 func (g *MMGame) monsterCanBeDisplaced(m *monster.Monster3D) bool {
 	return m != nil && m.Arbor.Phase == "" && !m.IsInertSetPiece() && !g.monsterMovementHeld(m)
 }

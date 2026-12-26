@@ -28,9 +28,13 @@ func (r *Renderer) collectMonsterCorpses(sprites []UnifiedSpriteRenderData, camX
 		if !ok {
 			continue
 		}
-		anim := r.game.sprites.GetAnimation(c.spriteName, c.animation)
-		if anim == nil || len(anim.Frames) == 0 {
-			continue
+		var strip []*ebiten.Image
+		if c.model == "" {
+			anim := r.game.sprites.GetAnimation(c.spriteName, c.animation)
+			if anim == nil || len(anim.Frames) == 0 {
+				continue
+			}
+			strip = anim.Frames
 		}
 		frame, opacity := r.game.corpseFrameAndOpacity(c)
 		if opacity <= 0 {
@@ -41,15 +45,19 @@ func (r *Renderer) collectMonsterCorpses(sprites []UnifiedSpriteRenderData, camX
 			continue
 		}
 		bottom, size = r.game.corpseFrame(c, depth, bottom, size, sx)
-		sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeMonsterCorpse,
+		s := UnifiedSpriteRenderData{spriteType: SpriteTypeMonsterCorpse,
 			screenX: int(sx), screenY: int(bottom - size), spriteSize: int(size), screenXF: sx, bottomF: bottom, sizeF: size,
-			depthPerp: depth, distance: distance, sprite: anim.Frames[min(frame, len(anim.Frames)-1)], corpse: c})
+			depthPerp: depth, distance: distance, corpse: c}
+		if len(strip) > 0 {
+			s.sprite = strip[min(frame, len(strip)-1)]
+		}
+		sprites = append(sprites, s)
 	}
 	return sprites
 }
 
 func (r *Renderer) drawMonsterCorpse(screen *ebiten.Image, s UnifiedSpriteRenderData) {
-	if s.corpse == nil || s.sprite == nil || !r.tokenShowsPastWalls(s) {
+	if s.corpse == nil || s.sprite == nil || s.corpse.model != "" || !r.tokenShowsPastWalls(s) {
 		return
 	}
 	c := s.corpse

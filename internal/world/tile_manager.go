@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"ugataima/internal/config"
+	"ugataima/internal/spritecatalog"
 	"ugataima/internal/strictyaml"
 )
 
@@ -19,6 +20,9 @@ type TileManager struct {
 	// replaces the two map hops (type -> key -> data). Derived from typeToKey
 	// in createTypeMapping; YAML stays the source of truth.
 	denseTileData []*config.TileData
+	// wallPairs names the picture of each wall that has two
+	// (TileData.WallPicture): asked per screen column, it is never built there.
+	wallPairs map[TileType3D]string
 	// biomeLetterToType / anyBiomeLetterToType answer GetTileTypeFromLetterForBiome
 	// per map cell without a scan of every tile; validation keeps both unique.
 	biomeLetterToType    map[biomeLetter]TileType3D
@@ -67,6 +71,9 @@ func (tm *TileManager) validateTileConfiguration() error {
 		if err := data.ValidateMarker(tm.keyToType[key] == TileSpawn); err != nil {
 			return fmt.Errorf("tile %q: %w", key, err)
 		}
+		if data.Properties != nil && !data.IsTeleporter() {
+			return fmt.Errorf("tile %q: properties belong to a teleporter", key)
+		}
 		if data.ExcludeAsUnderFloor && data.RenderType != config.TileRenderFloor {
 			return fmt.Errorf("tile %q exclude_as_under_floor requires render_type floor", key)
 		}
@@ -79,7 +86,7 @@ func (tm *TileManager) validateTileConfiguration() error {
 			}
 			seen := make(map[string]bool, len(data.SpriteVariants))
 			for _, name := range data.SpriteVariants {
-				if name == "" || strings.TrimSpace(name) != name || strings.ContainsAny(name, "/\\.") || seen[name] {
+				if !spritecatalog.IsName(name) || seen[name] {
 					return fmt.Errorf("tile %q has invalid or duplicate sprite variant %q", key, name)
 				}
 				seen[name] = true
@@ -122,8 +129,8 @@ func (tm *TileManager) validateTileConfiguration() error {
 		if data.FlyOver && (data.Walkable || data.Solid || !data.Transparent || data.RenderType != config.TileRenderFloor) {
 			return fmt.Errorf("tile %q uses fly_over but is not a transparent, non-solid, non-walkable floor", key)
 		}
-		if data.WallUpperMirrorY && (data.RenderType != config.TileRenderWall || data.Sprite == "" || data.WallHeightMultiplier != config.MirroredWallHeight) {
-			return fmt.Errorf("tile %q uses wall_upper_mirror_y but is not a sprite wall with wall_height_multiplier: 2", key)
+		if err := data.ValidateWall(); err != nil {
+			return fmt.Errorf("tile %q: %w", key, err)
 		}
 		if data.RemovedSizeTiles != nil {
 			return fmt.Errorf("tile %q uses removed size_tiles - visual sizing is class-based", key)
@@ -242,9 +249,13 @@ func (tm *TileManager) LoadTileConfig(filename string) error {
 	if err != nil {
 		return fmt.Errorf("failed to read tile config file: %w", err)
 	}
+	return tm.ParseTileConfig(filename, data)
+}
 
+// ParseTileConfig is LoadTileConfig on the bytes of filename.
+func (tm *TileManager) ParseTileConfig(filename string, data []byte) error {
 	var tileConfig config.TileConfig
-	err = strictyaml.Decode(data, &tileConfig)
+	err := strictyaml.Decode(data, &tileConfig)
 	if err != nil {
 		return fmt.Errorf("failed to parse tile config: %w", err)
 	}
@@ -368,6 +379,22 @@ func (tm *TileManager) createTypeMapping() {
 	for tileType, key := range tm.typeToKey {
 		tm.denseTileData[tileType] = tm.tileData[key]
 	}
+	tm.nameWallPairs()
+}
+
+func (tm *TileManager) nameWallPairs() {
+	tm.wallPairs = make(map[TileType3D]string)
+	for tileType, key := range tm.typeToKey {
+		if d := tm.tileData[key]; d.WallUpperSprite != "" {
+			tm.wallPairs[tileType] = d.WallPicture()
+		}
+	}
+}
+
+// SetTileData changes a loaded tile in place, for the map editor.
+func (tm *TileManager) SetTileData(key string, d config.TileData) {
+	*tm.tileData[key] = d
+	tm.nameWallPairs()
 }
 
 type biomeLetter struct{ letter, biome string }
@@ -483,11 +510,11 @@ func (tm *TileManager) BlocksPickup(tileType TileType3D, terrainPassage bool) bo
 }
 
 // CanFlyOver reports whether a flying monster may ignore this tile's ordinary
-// movement block. Transparent solid scenery keeps its established fly-over
-// behavior; open gaps such as water and chasms opt in explicitly in content.
+// movement block: scenery that stands on its tile and can be seen past, and
+// open gaps such as water and chasms, which opt in explicitly in content.
 func (tm *TileManager) CanFlyOver(tileType TileType3D) bool {
 	data := tm.GetTileData(tileType)
-	return data != nil && (data.FlyOver || (data.Solid && data.Transparent))
+	return data != nil && (data.FlyOver || data.Solid && data.Transparent && config.IsStandeeRenderType(data.RenderType))
 }
 
 // IsWater reports authored water, including walkable streams.
@@ -503,17 +530,11 @@ func (tm *TileManager) IsBareFloor(tileType TileType3D) bool {
 	return data != nil && data.Type == "floor"
 }
 
-// IsOpaque returns whether a tile type blocks sight
+// IsOpaque returns whether a tile type blocks sight: a wall, or ground with
+// something solid on it. Transparent alone only says how the tile is drawn.
 func (tm *TileManager) IsOpaque(tileType TileType3D) bool {
 	data := tm.GetTileData(tileType)
-	if data == nil {
-		return false // Default to transparent (not opaque) for unknown tiles
-	}
-	if data.Solid && config.IsStandeeRenderType(data.RenderType) {
-		return true
-	}
-	// Opaque means NOT transparent
-	return !data.Transparent
+	return data != nil && (data.Solid || !data.Transparent)
 }
 
 // GetHeightMultiplier returns the height multiplier for a tile type
@@ -522,13 +543,7 @@ func (tm *TileManager) GetHeightMultiplier(tileType TileType3D) float64 {
 	if data == nil {
 		return 1.0 // Default height
 	}
-	if data.WallHeightMultiplier > 0 {
-		return data.WallHeightMultiplier
-	}
-	if data.HeightMultiplier <= 0 {
-		return 1.0
-	}
-	return data.HeightMultiplier
+	return data.WallHeight()
 }
 
 // GetSizeTiles resolves the visual frame span for billboard-style tiles from
@@ -559,11 +574,14 @@ func (tm *TileManager) IsLinkedPanel(tileType TileType3D) bool {
 	return data != nil && data.LinkedPanels
 }
 
-// GetSprite returns the sprite name for a tile type
+// GetSprite returns the sprite a tile type is drawn with.
 func (tm *TileManager) GetSprite(tileType TileType3D) string {
 	data := tm.GetTileData(tileType)
 	if data == nil {
 		return ""
+	}
+	if data.WallUpperSprite != "" {
+		return tm.wallPairs[tileType]
 	}
 	return data.Sprite
 }

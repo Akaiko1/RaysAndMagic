@@ -101,7 +101,7 @@ func (v *viewer) catalogFoldControl(r rect, rows func() []catalogEntryRow) catal
 	if v.catalogAllFolded(rows()) {
 		label = "Unfold all"
 	}
-	return catalogControl{r, label, "", func() { v.foldCatalogGroups(rows()) }}
+	return catalogControl{r: r, label: label, action: func() { v.foldCatalogGroups(rows()) }}
 }
 
 func catalogSelectedRow(rows []catalogEntryRow, selected catalogEntryRow, source int) int {

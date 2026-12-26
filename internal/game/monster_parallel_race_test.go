@@ -150,7 +150,7 @@ func TestRace_ProjectileImpactScreenShake(t *testing.T) {
 		}
 	}
 
-	alwaysBlocked := func(x, y float64) bool { return false } // force OnCollision every tick
+	alwaysBlocked := func(_, _, _, _ float64) bool { return false } // force OnCollision every tick
 
 	for tick := 0; tick < 20; tick++ {
 		for i := range g.magicProjectiles {

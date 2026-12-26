@@ -2,15 +2,18 @@ package game
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"testing"
 
 	"ugataima/internal/arena"
 	"ugataima/internal/character"
+	"ugataima/internal/collision"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/storage"
+	"ugataima/internal/world"
 )
 
 // TestChampionBuilds verifies champions build as auto-leveled fighters at the
@@ -342,7 +345,9 @@ func TestChampionMeleeAoEOnce(t *testing.T) {
 
 // TestChampionVolley: the archer's weapon looses its authored volley of darts
 // per attack, each its own projectile (each rolls its own crit inside
-// monsterAttackDamage). The expected count derives from the weapon def.
+// monsterAttackDamage). The expected count derives from the weapon def. With a
+// wall at the archer's back every dart still starts in the open and reaches as
+// far as the first.
 func TestChampionVolley(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	primeTestChampions(t, cs.game)
@@ -356,14 +361,34 @@ func TestChampionVolley(t *testing.T) {
 	if !ok || def == nil {
 		t.Fatalf("projectile weapon %q missing from weapons.yaml", m.ProjectileWeapon)
 	}
-	want := def.Volley
-	if want < 1 {
-		want = 1
+	if def.Volley < 2 {
+		t.Fatalf("fixture: %s looses one dart", m.ProjectileWeapon)
 	}
-	before := len(cs.game.arrows)
-	cs.spawnMonsterWeaponProjectile(m, m.ProjectileWeapon, 320, 0, ProjectileOwnerMonster)
-	if got := len(cs.game.arrows) - before; got != want {
-		t.Fatalf("volley spawned %d darts, want weapon def's %d", got, want)
+	ts := cs.game.config.GetTileSize()
+	for _, walled := range []bool{false, true} {
+		cs.game.world = newTestWorldSized(cs.game.config, 12, 12)
+		cs.game.collisionSystem = collision.NewCollisionSystem(cs.game.world, ts)
+		if walled {
+			cs.game.world.Tiles[5][2] = world.TileWall
+		}
+		m.X, m.Y = 3.2*ts, 5.5*ts
+		cs.game.arrows = nil
+		cs.spawnMonsterWeaponProjectile(m, m.ProjectileWeapon, 9*ts, m.Y, ProjectileOwnerMonster)
+		if got := len(cs.game.arrows); got != def.Volley {
+			t.Fatalf("walled=%v: volley spawned %d darts, want weapon def's %d", walled, got, def.Volley)
+		}
+		end := func(a Arrow) float64 { return a.X + a.VelX*float64(a.LifeTime) }
+		for i, a := range cs.game.arrows {
+			if a.X < 3*ts && walled || a.X > m.X {
+				t.Errorf("walled=%v: dart %d starts at %.2f tiles", walled, i, a.X/ts)
+			}
+			if off := end(a) - end(cs.game.arrows[0]); math.Abs(off) > a.VelX {
+				t.Errorf("walled=%v: dart %d ends %.0f px off the first", walled, i, off)
+			}
+		}
+		if last := cs.game.arrows[def.Volley-1]; !walled && last.X >= m.X {
+			t.Error("in the open the last dart does not trail behind the first")
+		}
 	}
 }
 
@@ -535,7 +560,7 @@ func checkArenaShop(t *testing.T, npc *character.NPC, data *character.NPCData) {
 		t.Fatalf("%s authors no weapon rack", npc.Name)
 	}
 	rack := map[string]bool{}
-	for _, key := range config.WeaponKeysByRarity(data.StockWeaponsRarity) {
+	for _, key := range config.GeneratedWeaponKeys(data.StockWeaponsRarity) {
 		rack[config.GlobalWeapons.Weapons[key].Name] = true
 	}
 	authored := map[string]*character.NPCItem{}
@@ -587,7 +612,7 @@ func checkArenaShop(t *testing.T, npc *character.NPC, data *character.NPCData) {
 		t.Fatalf("weapon rack = %d, want every %s weapon (%d)", rackSeen, data.StockWeaponsRarity, len(rack))
 	}
 	// The arena is the unique tier's shop: every unique weapon is sold here.
-	for _, key := range config.WeaponKeysByRarity("unique") {
+	for _, key := range config.GeneratedWeaponKeys("unique") {
 		if name := config.GlobalWeapons.Weapons[key].Name; !soldUniques[name] {
 			t.Fatalf("unique weapon %s is not sold by %s", name, npc.Name)
 		}

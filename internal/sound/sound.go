@@ -61,12 +61,15 @@ type MusicDefinition struct {
 	Tracks          map[string]MusicTrackDefinition `yaml:"tracks"`
 }
 
-// MusicTrackDefinition describes a streamed track for a scene or a set of biomes.
+// MusicTrackDefinition describes a streamed track for a scene, a set of biomes
+// or the fight with one of the named bosses (monster keys), which plays it
+// instead of boss_track.
 // The optional loop window skips an authored intro on repeats (loop_start_ms)
 // and an authored outro (loop_end_ms, where the loop crossfade ends).
 type MusicTrackDefinition struct {
 	File        string   `yaml:"file"`
 	Biomes      []string `yaml:"biomes"`
+	Bosses      []string `yaml:"bosses"`
 	Volume      float64  `yaml:"volume"`
 	LoopStartMS int      `yaml:"loop_start_ms"`
 	LoopEndMS   int      `yaml:"loop_end_ms"`
@@ -346,7 +349,7 @@ func validateCatalog(catalog *Catalog) error {
 		} else if catalog.Music.BossCrossfadeMS < 0 {
 			return fmt.Errorf("music boss_crossfade_ms must be >= 0")
 		}
-		seenBiomes := make(map[string]string)
+		seenBiomes, seenBosses := make(map[string]string), make(map[string]string)
 		for _, key := range sortedMusicKeys(catalog.Music.Tracks) {
 			def := catalog.Music.Tracks[key]
 			if strings.TrimSpace(key) == "" {
@@ -368,22 +371,36 @@ func validateCatalog(catalog *Catalog) error {
 			if sceneTrack && len(def.Biomes) > 0 {
 				return fmt.Errorf("scene music %q must not define biomes", key)
 			}
-			if !sceneTrack && len(def.Biomes) == 0 {
-				return fmt.Errorf("music %q must define at least one biome", key)
+			if len(def.Bosses) > 0 && (sceneTrack || len(def.Biomes) > 0 || music.BossTrack == "") {
+				return fmt.Errorf("music %q: a track with bosses needs boss_track, no biomes and no scene of its own", key)
 			}
-			for i, rawBiome := range def.Biomes {
-				biome := strings.ToLower(strings.TrimSpace(rawBiome))
-				if biome == "" {
-					return fmt.Errorf("music %q contains an empty biome", key)
-				}
-				if previous, exists := seenBiomes[biome]; exists {
-					return fmt.Errorf("music biome %q is assigned to both %q and %q", biome, previous, key)
-				}
-				seenBiomes[biome] = key
-				def.Biomes[i] = biome
+			if !sceneTrack && len(def.Biomes)+len(def.Bosses) == 0 {
+				return fmt.Errorf("music %q must define at least one biome or boss", key)
+			}
+			if err := claimMusicRoutes("biome", key, def.Biomes, seenBiomes); err != nil {
+				return err
+			}
+			if err := claimMusicRoutes("boss", key, def.Bosses, seenBosses); err != nil {
+				return err
 			}
 			catalog.Music.Tracks[key] = def
 		}
+	}
+	return nil
+}
+
+// claimMusicRoutes normalizes a track's biomes or bosses and gives each to that
+// track alone.
+func claimMusicRoutes(kind, track string, routes []string, seen map[string]string) error {
+	for i, raw := range routes {
+		route := strings.ToLower(strings.TrimSpace(raw))
+		if route == "" {
+			return fmt.Errorf("music %q contains an empty %s", track, kind)
+		}
+		if previous, exists := seen[route]; exists {
+			return fmt.Errorf("music %s %q is assigned to both %q and %q", kind, route, previous, track)
+		}
+		seen[route], routes[i] = track, route
 	}
 	return nil
 }
@@ -578,6 +595,7 @@ type Manager struct {
 	musicTracks  map[string]*musicTrack
 	musicVoices  []*musicVoice
 	musicBiome   map[string]string
+	musicBoss    map[string]string // the track of a boss's own fight
 	desiredMusic string
 	// duck is the music's dip in dB; ducks are the cues still sounding, and
 	// the dip follows the deepest of them.
@@ -614,6 +632,7 @@ func LoadGlobal(path, settingsPath string) (*Manager, error) {
 		playerGains:  make(map[*audio.Player]float64),
 		musicTracks:  make(map[string]*musicTrack, len(catalog.Music.Tracks)),
 		musicBiome:   make(map[string]string),
+		musicBoss:    make(map[string]string),
 		volumes:      volumes,
 		settingsPath: settingsPath,
 		lastPlayed:   make(map[string]time.Time),
@@ -690,6 +709,9 @@ func (m *Manager) prepareMusicPlayers() error {
 		m.musicTracks[key] = track
 		for _, biome := range def.Biomes {
 			m.musicBiome[biome] = key
+		}
+		for _, boss := range def.Bosses {
+			m.musicBoss[boss] = key
 		}
 	}
 	return nil
@@ -950,6 +972,15 @@ func (m *Manager) ValidateWeaponCategories(categories []string) error {
 // ValidateMusicBiomes rejects catalog typos while allowing known biomes to
 // intentionally have no soundtrack.
 func (m *Manager) ValidateMusicBiomes(knownBiomes []string) error {
+	return m.validateMusicRoutes("biomes", knownBiomes, func() map[string]string { return m.musicBiome })
+}
+
+// ValidateMusicBosses rejects a track of a monster that is no boss.
+func (m *Manager) ValidateMusicBosses(knownBosses []string) error {
+	return m.validateMusicRoutes("bosses", knownBosses, func() map[string]string { return m.musicBoss })
+}
+
+func (m *Manager) validateMusicRoutes(kind string, knownRoutes []string, routes func() map[string]string) error {
 	if m == nil {
 		return fmt.Errorf("sound manager is unavailable")
 	}
@@ -958,19 +989,19 @@ func (m *Manager) ValidateMusicBiomes(knownBiomes []string) error {
 	if m.closed {
 		return fmt.Errorf("sound manager is closed")
 	}
-	known := make(map[string]struct{}, len(knownBiomes))
-	for _, biome := range knownBiomes {
-		known[strings.ToLower(strings.TrimSpace(biome))] = struct{}{}
+	known := make(map[string]struct{}, len(knownRoutes))
+	for _, route := range knownRoutes {
+		known[strings.ToLower(strings.TrimSpace(route))] = struct{}{}
 	}
 	unknown := make([]string, 0)
-	for biome := range m.musicBiome {
-		if _, ok := known[biome]; !ok {
-			unknown = append(unknown, biome)
+	for route := range routes() {
+		if _, ok := known[route]; !ok {
+			unknown = append(unknown, route)
 		}
 	}
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
-		return fmt.Errorf("sound catalog references unknown music biomes: %s", strings.Join(unknown, ", "))
+		return fmt.Errorf("sound catalog references unknown music %s: %s", kind, strings.Join(unknown, ", "))
 	}
 	return nil
 }
@@ -1199,10 +1230,11 @@ const (
 	MusicMainMenu
 )
 
-// SetMusicState resumes location music or starts a new menu or boss theme.
+// SetMusicState resumes location music or starts a new menu or boss theme: in
+// MusicBoss the track of that boss (a monster key), else boss_track.
 // A voice still fading out is reused on a quick return. An unassigned
 // location or menu fades to silence.
-func (m *Manager) SetMusicState(biome string, scene MusicScene) {
+func (m *Manager) SetMusicState(biome string, scene MusicScene, boss string) {
 	if m == nil {
 		return
 	}
@@ -1220,6 +1252,9 @@ func (m *Manager) SetMusicState(biome string, scene MusicScene) {
 		startMode = musicStartFresh
 	case scene == MusicBoss && m.catalog.Music.BossTrack != "":
 		trackKey = m.catalog.Music.BossTrack
+		if own := m.musicBoss[strings.ToLower(boss)]; own != "" {
+			trackKey = own
+		}
 		fadeDuration = time.Duration(m.catalog.Music.BossCrossfadeMS) * time.Millisecond
 		startMode = musicStartFresh
 	}

@@ -146,6 +146,7 @@ func (g *MMGame) resetTimedEffects() {
 	g.replaceFrozenWater(nil)
 	g.identifiedMonster = nil
 	g.nextPersistentDamageZoneFieldID = 0
+	g.portalBuff = PortalBuff{}
 	for _, b := range g.timedBuffs() {
 		*b.active = false
 		*b.clock = status.DualClock{}

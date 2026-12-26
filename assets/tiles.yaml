@@ -2951,3 +2951,114 @@ tiles:
     wall_mounted: true
     short_label: "blueprint"
     biomes: ["clock_tower_workshop", "clock_tower_gearworks", "clock_tower_belfry"]
+
+  # Captain Oruun's warship (oruun_ship.map). Its walls are pictures two tiles
+  # high (1:2), both storeys painted: gauges and berths may not stand on their
+  # heads the way a reflected course would show them.
+  ship_hull_wall:
+    name: "Hull Plating"
+    type: "wall"
+    solid: true
+    transparent: false
+    walkable: false
+    wall_height_multiplier: 2.0
+    sprite: "ship_hull_wall"
+    render_type: "wall"
+    wall_color: [66, 78, 90]
+    letter: "X"
+    biomes: ["alien_ship"]
+
+  ship_engine_wall:
+    name: "Engine Bulkhead"
+    type: "wall"
+    solid: true
+    transparent: false
+    walkable: false
+    wall_height_multiplier: 2.0
+    sprite: "ship_engine_wall"
+    render_type: "wall"
+    wall_color: [70, 74, 78]
+    letter: "E"
+    biomes: ["alien_ship"]
+
+  ship_quarters_wall:
+    name: "Quarters Bulkhead"
+    type: "wall"
+    solid: true
+    transparent: false
+    walkable: false
+    wall_height_multiplier: 2.0
+    sprite: "ship_quarters_wall"
+    render_type: "wall"
+    wall_color: [76, 84, 92]
+    letter: "U"
+    biomes: ["alien_ship"]
+
+  ship_bridge_wall:
+    name: "Bridge Bulkhead"
+    type: "wall"
+    solid: true
+    transparent: false
+    walkable: false
+    wall_height_multiplier: 2.0
+    sprite: "ship_bridge_wall"
+    render_type: "wall"
+    wall_color: [62, 70, 84]
+    letter: "G"
+    biomes: ["alien_ship"]
+
+  ship_grating_floor:
+    name: "Engine Grating"
+    type: "floor"
+    solid: false
+    transparent: true
+    walkable: true
+    sprite: ""
+    render_type: "floor"
+    floor_color: [52, 58, 64]
+    floor_texture_group: "ship_grating"
+    letter: "1"
+    biomes: ["alien_ship"]
+
+  ship_matting_floor:
+    name: "Quarters Matting"
+    type: "floor"
+    solid: false
+    transparent: true
+    walkable: true
+    sprite: ""
+    render_type: "floor"
+    floor_color: [60, 58, 62]
+    floor_texture_group: "ship_matting"
+    letter: "2"
+    biomes: ["alien_ship"]
+
+  ship_bridge_floor:
+    name: "Bridge Plates"
+    type: "floor"
+    solid: false
+    transparent: true
+    walkable: true
+    sprite: ""
+    render_type: "floor"
+    floor_color: [48, 60, 76]
+    floor_texture_group: "ship_bridge"
+    letter: "3"
+    biomes: ["alien_ship"]
+
+  # The deck under a machine. Solid: the machine on it stops steps, sight and
+  # shots. Transparent: the raycaster draws the deck as floor, not as a wall.
+  # A machine NPC names it as its ground_tile.
+  ship_machine_deck:
+    name: "Machine Mounting"
+    type: "floor"
+    solid: true
+    transparent: true
+    walkable: false
+    sprite: ""
+    render_type: "floor"
+    map_color: [96, 108, 120]
+    floor_color: [52, 58, 64]
+    floor_texture_group: "ship_grating"
+    letter: "O"
+    biomes: ["alien_ship"]

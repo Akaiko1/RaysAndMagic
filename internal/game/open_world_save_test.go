@@ -447,6 +447,30 @@ func TestOpenWorldTavernRegionScoping(t *testing.T) {
 			}
 		}
 	}
+
+	// So must a 3D model's heading: in either world it points at the same spot
+	// of its map. A door takes its heading from its doorway.
+	ts, turned := cfg.GetTileSize(), 0
+	for _, npc := range wm.OpenWorld.NPCs {
+		if npc.PropModel == nil || character.IsDoor(npc) {
+			continue
+		}
+		key, x, y, ok := wm.LocalizeWorldPos(npc.X, npc.Y)
+		if !ok {
+			t.Fatalf("%s stands in no region", npc.Key)
+		}
+		authored, placed := world.LoadedNPC(npc.Key).PropModel.Yaw(), npc.PropModel.Yaw()
+		wantX, wantY := wm.ProjectWorldPos(key, x+math.Cos(authored)*ts, y+math.Sin(authored)*ts)
+		if math.Hypot(npc.X+math.Cos(placed)*ts-wantX, npc.Y+math.Sin(placed)*ts-wantY) > 1e-6 {
+			t.Errorf("%s on %s heads %.3f in the open world and %.3f on its map", npc.Key, key, placed, authored)
+		}
+		if placed != authored {
+			turned++
+		}
+	}
+	if turned == 0 {
+		t.Error("no 3D model stands in a turned region")
+	}
 }
 
 // TestOpenWorldClearedRegionStaysCleared: a fully cleared region must

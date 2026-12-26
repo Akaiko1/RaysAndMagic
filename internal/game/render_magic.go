@@ -2,7 +2,6 @@ package game
 
 import (
 	"math"
-	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -10,8 +9,7 @@ import (
 // A batch never spans a depth-sorted sprite. Source coordinates are material
 // coordinates, while Custom carries the material, age, seed and shape parameter.
 type magicBatch struct {
-	verts                  []ebiten.Vertex
-	indices                []uint16
+	cutMesh
 	opts                   ebiten.DrawTrianglesShaderOptions
 	shader                 string
 	detailed               bool // the queued material shows a texture (magicInk.detailed)
@@ -138,11 +136,10 @@ func (b *magicBatch) flush() {
 	}
 	draw := worldDrawSoftShader
 	if b.detailed {
-		draw = worldDrawTrianglesShader
+		draw = worldDrawTrianglesShader32
 	}
 	draw(b.dst, b.verts, b.indices, shaderProgram(b.shader), &b.opts)
-	b.verts = b.verts[:0]
-	b.indices = b.indices[:0]
+	b.reset()
 }
 
 // drawMagicWarm submits every material once, unseen, so the first spell of a
@@ -157,23 +154,6 @@ func (r *Renderer) drawMagicWarm(dst *ebiten.Image) {
 	b.flush()
 }
 
-func (b *magicBatch) polygon(v []ebiten.Vertex) {
-	if len(v) < 3 {
-		return
-	}
-	if len(b.verts)+len(v) > 60000 {
-		b.flush()
-	}
-	base := uint16(len(b.verts))
-	b.verts = append(b.verts, v...)
-	for j := 2; j < len(v); j++ {
-		b.indices = append(b.indices, base, base+uint16(j-1), base+uint16(j))
-	}
-}
-
-// wallTopStep is the screen step, in pixels, of the wall tops art is cut to.
-const wallTopStep = 4
-
 func (b *magicBatch) submit(k magicInk, v []ebiten.Vertex) {
 	b.submitSurface(k, v, b.flat)
 }
@@ -183,47 +163,14 @@ func (b *magicBatch) submitSurface(k magicInk, v []ebiten.Vertex, floor bool) {
 		b.flush()
 		b.shader, b.detailed = program, detailed
 	}
-	if (!floor && b.depth <= 0) || len(b.game.depthBuffer) == 0 {
+	switch {
+	case floor && len(b.game.depthBuffer) > 0:
+		b.floorRuns(v)
+	case floor:
 		b.polygon(v)
-		return
+	default:
+		b.pastWalls(b.game, v, b.depth, b.surfaceL, b.surfaceR)
 	}
-	lo, hi := v[0].DstX, v[0].DstX
-	top, bottom := v[0].DstY, v[0].DstY
-	for _, p := range v[1:] {
-		lo, hi = min(lo, p.DstX), max(hi, p.DstX)
-		top, bottom = min(top, p.DstY), max(bottom, p.DstY)
-	}
-	left, right := max(0, int(math.Floor(float64(lo)))), min(len(b.game.depthBuffer), int(math.Ceil(float64(hi))))
-	if right <= left || top >= float32(b.game.worldHeight()) || bottom <= 0 {
-		return
-	}
-	// No wall over these columns stands before the piece: nothing to cut.
-	nearest := slices.Min(b.game.depthBuffer[left:right])
-	if floor && b.floorFoot(nearest) <= top || !floor && b.depth <= nearest {
-		var cut [10]ebiten.Vertex
-		b.polygon(clipVertexSlab(cut[:0], v, float32(left), float32(right)))
-		return
-	}
-	if floor {
-		b.floorRuns(v, left, right, top, bottom)
-		return
-	}
-	// A nearer wall hides only what lies below its top. The top is rounded so
-	// that a slanting one does not cut a piece per column.
-	columnLimitRuns(left, right, func(x int) float64 {
-		if x >= b.surfaceL && x < b.surfaceR {
-			return math.Inf(1)
-		}
-		limit := math.Floor(b.game.wallLimit(x, b.depth, 0)/wallTopStep) * wallTopStep
-		return limitSpan(limit, float64(top), float64(bottom))
-	}, func(start, end int, limit float64) {
-		var cut, below [10]ebiten.Vertex
-		part := clipVertexSlab(cut[:0], v, float32(start), float32(end))
-		if !math.IsInf(limit, 1) {
-			part = clipVertexPolygon(below[:0], part, 1, float32(limit), false)
-		}
-		b.polygon(part)
-	})
 }
 
 func magicVertex(x, y, u, v float64, k magicInk, c int, alpha, age, seed, shape float64) ebiten.Vertex {

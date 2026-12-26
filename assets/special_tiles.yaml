@@ -18,6 +18,87 @@ special_tiles:
       random_destination: true      # Picks random teleporter from group
       exclude_self: true           # Won't teleport to same teleporter
 
+  # The boarding beam under Oruun's warship: one end aboard, the other laid by
+  # the Mage Tower when the last of the three great bosses falls
+  # (quests.yaml endgame_triad on_complete_tiles).
+  ship_beam:
+    name: "Boarding Beam"
+    type: "teleporter"
+    solid: false
+    transparent: true
+    walkable: true
+    sprite: ""
+    render_type: "floor"
+    floor_color: [96, 236, 226]
+    inherit_floor: true
+    properties:
+      cooldown_seconds: 5
+      teleporter_group: "oruun_ship"
+      cross_map: true
+      auto_activate: true
+      random_destination: true
+      exclude_self: true
+
+  # Both ends of the beam between the reliquary hall of the pyramid and the
+  # desert seals (quests.yaml dragon_statuettes on_complete_tiles).
+  reliquary_beam:
+    name: "Reliquary Beam"
+    type: "teleporter"
+    solid: false
+    transparent: true
+    walkable: true
+    sprite: ""
+    render_type: "floor"
+    floor_color: [255, 206, 64]
+    inherit_floor: true
+    properties:
+      cooldown_seconds: 5
+      teleporter_group: "pyramid_seals"
+      cross_map: true
+      auto_activate: true
+      random_destination: true
+      exclude_self: true
+
+  # The beam between the ocean floor and Seabright (quests.yaml water_purge
+  # on_complete_tiles). Its two ends differ in one thing: portal_buff keeps a
+  # timed party buff on whoever arrives at this end, until they leave the map.
+  depths_beam:
+    name: "Depths Beam"
+    type: "teleporter"
+    solid: false
+    transparent: true
+    walkable: true
+    sprite: ""
+    render_type: "floor"
+    floor_color: [40, 84, 214]
+    inherit_floor: true
+    properties:
+      cooldown_seconds: 5
+      teleporter_group: "ocean_depths"
+      cross_map: true
+      auto_activate: true
+      random_destination: true
+      exclude_self: true
+      portal_buff: water_breathing
+
+  harbor_beam:
+    name: "Harbor Beam"
+    type: "teleporter"
+    solid: false
+    transparent: true
+    walkable: true
+    sprite: ""
+    render_type: "floor"
+    floor_color: [40, 84, 214]
+    inherit_floor: true
+    properties:
+      cooldown_seconds: 5
+      teleporter_group: "ocean_depths"
+      cross_map: true
+      auto_activate: true
+      random_destination: true
+      exclude_self: true
+
   # Red Teleporter - different group for variety, also cross-map
   rteleporter:
     name: "Red Teleporter"

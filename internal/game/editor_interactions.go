@@ -111,10 +111,10 @@ func EditorTimedBuffIDs() []string {
 }
 
 // ValidateNPCCatalog runs the boot's checks on a loaded NPC catalog that need
-// no game: presentation, commerce, doors, duel tiers and item currencies kept
+// no game: presentation, commerce, doors, duel tiers, fights and item currencies kept
 // off alchemy recipes. The game adds validateNPCDispatch when it starts.
 func ValidateNPCCatalog(npcs map[string]*character.NPCData, classes map[string]float64) error {
-	for _, check := range []func(map[string]*character.NPCData) error{ValidateNPCRenderCategories, ValidateNPCCommerce, ValidateDoorNPCs, validateDuelChoices} {
+	for _, check := range []func(map[string]*character.NPCData) error{ValidateNPCRenderCategories, ValidateNPCCommerce, ValidateDoorNPCs, validateDuelChoices, validateEncounters} {
 		if err := check(npcs); err != nil {
 			return npcFileError(err)
 		}
@@ -171,6 +171,32 @@ func validateDuelChoices(npcs map[string]*character.NPCData) error {
 			return nil
 		}); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// validateEncounters: a fight an NPC starts brings a foe, and one that can be won.
+func validateEncounters(npcs map[string]*character.NPCData) error {
+	for _, key := range sortedMapKeys(npcs) {
+		n := npcs[key]
+		if n == nil || n.Encounter == nil {
+			continue
+		}
+		e := n.Encounter
+		if len(e.Monsters) == 0 {
+			return fmt.Errorf("NPC %q: encounter needs a monster group", key)
+		}
+		for i, group := range e.Monsters {
+			if group == nil || group.CountMin < 1 || group.CountMax < group.CountMin {
+				return fmt.Errorf("NPC %q: encounter group %d: count_min must be at least 1, and count_max at least count_min", key, i+1)
+			}
+			if def, ok := monster.MonsterConfig.Monsters[group.Type]; !ok || !def.JoinsFights() {
+				return fmt.Errorf("NPC %q: encounter group %d: %q is no monster that fights", key, i+1, group.Type)
+			}
+		}
+		if r := e.Rewards; r != nil && (r.Gold < 0 || r.Experience < 0) {
+			return fmt.Errorf("NPC %q: encounter rewards cannot be negative", key)
 		}
 	}
 	return nil

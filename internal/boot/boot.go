@@ -12,6 +12,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
+	"ugataima/internal/graphics"
 	"ugataima/internal/monster"
 	"ugataima/internal/spritecatalog"
 	"ugataima/internal/storage"
@@ -47,7 +48,7 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	if err := config.ValidateDeviceSpellReferences(config.GlobalItems, config.GlobalSpells); err != nil {
 		log.Fatalf("Device actions: %v", err)
 	}
-	if err := config.ValidateClassItems(cfg); err != nil {
+	if err := config.ValidateStartingSupplies(cfg); err != nil {
 		log.Fatalf("Class supplies: %v", err)
 	}
 	if _, err := config.LoadAlchemyConfig("assets/alchemy_recipes.yaml"); err != nil {
@@ -110,6 +111,12 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	spritePaths, _ := spritecatalog.BuildIndex()
 	if err := game.ValidateMonsterIdleSheets(monsterCfg, spritePaths); err != nil {
 		log.Fatalf("Monster idle sheets: %v", err)
+	}
+	if err := game.ValidateBookOverlays(monsterCfg); err != nil {
+		log.Fatalf("assets/monsters.yaml: %v", err)
+	}
+	if err := graphics.ValidateWallPictures(world.GlobalTileManager.ListTiles(), spritePaths); err != nil {
+		log.Fatalf("assets/tiles.yaml: %v", err)
 	}
 	if err := game.LoadWorldAtlas("assets/world_atlas.yaml", spritePaths); err != nil {
 		log.Fatalf("World atlas: %v", err)

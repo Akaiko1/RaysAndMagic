@@ -316,12 +316,10 @@ func (c *BenchCatalog) buildFor(e config.RosterEntry, level int) (BenchBuild, bo
 	return BenchBuild{}, false
 }
 
-// applyBenchPartyState adds the party-wide part of a build after the party
-// exists: the card collection, carried items and gold.
-func (g *MMGame) applyBenchPartyState(p BenchParty, level int) error {
-	cards := p.Cards[level]
+// slotCards puts an authored build's cards into the collection, one a slot.
+func (g *MMGame) slotCards(cards []string) error {
 	if len(cards) > MaxCardSlots {
-		return fmt.Errorf("bench: %d cards exceed %d slots", len(cards), MaxCardSlots)
+		return fmt.Errorf("%d cards exceed %d slots", len(cards), MaxCardSlots)
 	}
 	for i, key := range cards {
 		it, err := items.TryCreateItemFromYAML(key)
@@ -330,8 +328,17 @@ func (g *MMGame) applyBenchPartyState(p BenchParty, level int) error {
 		}
 		items.EnsureInstanceID(&it)
 		if !g.setCardCollectionSlot(i, it) {
-			return fmt.Errorf("bench: %s is not a collectible card", key)
+			return fmt.Errorf("%s is not a collectible card", key)
 		}
+	}
+	return nil
+}
+
+// applyBenchPartyState adds the party-wide part of a build after the party
+// exists: the card collection, carried items and gold.
+func (g *MMGame) applyBenchPartyState(p BenchParty, level int) error {
+	if err := g.slotCards(p.Cards[level]); err != nil {
+		return fmt.Errorf("bench: %w", err)
 	}
 	// The build lists everything carried: the new game's starting kit gives
 	// way to it. Key items (the world map) stay.

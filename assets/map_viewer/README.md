@@ -13,6 +13,28 @@ for Show Desktop; click the tab there):
    An object with a 3D model and no sprite shows that model, with the shape, the
    sign or the disc that floats over it. The palette, the Shift preview and the
    object's own page show the same picture.
+   With a wall on the brush, **Edit wall...** in the toolbar opens a page about
+   that wall type in place of the palette; painting never opens it. It asks how
+   high the wall stands and shows the answer on the wall's own pictures:
+   **One tile** (on a map with a ceiling the game mirrors it up to the ceiling),
+   **Two tiles, mirrored** (the picture upside down on the second tile) or
+   **Two tiles, another picture on top** (a second square picture, picked from
+   those walls take already and every new one in
+   `assets/sprites/environment/walls`; restart the editor to see it). A wall
+   whose picture is twice as high as wide covers both tiles with it (one that is
+   still set to one tile offers **Two tiles**), and a wall
+   without a picture chooses between one tile and two. The wall type looks the
+   same on every map that has it, so the page names those maps and the number of
+   places. **Save wall type** writes `wall_height_multiplier`,
+   `wall_upper_mirror_y` and `wall_upper_sprite` of that wall into
+   `assets/tiles.yaml` and nothing else, and refuses a wall that changed on disk
+   meanwhile. **< Palette** and Esc leave the page, and an unsaved change asks
+   first; another tab keeps the page and the change for your return.
+   What quests put on a map stands on the grid too, in a purple frame (with a
+   `Q` in a large cell): beams and other tiles, monsters that come with a quest, story props. The
+   hover text names the quest and when the thing appears, and for a teleport
+   beam where it leads. Selecting a beam on the Overlay page also draws an arrow
+   to its other end on the same map.
 2. **Items** (F2) - every weapon and item, grouped by category, full stats on hover.
 3. **Spells** (F3) - every spell grouped by school and level.
 4. **Characters** (F4) - every shipped starting hero, captive and tavern recruit:
@@ -82,7 +104,12 @@ Controls:
 - Click legend entry to choose a brush
 - Click on the map to paint (in-memory only); HOLD to paint a stroke (tile/decor/eraser brushes)
 - Hold the left button on a monster, NPC, special tile or prop to DRAG it to another cell
-  (drop on the source cell changes nothing, Esc cancels the drag)
+  (drop on the source cell changes nothing, Esc cancels the drag). What a quest
+  puts here is dragged the same way and is saved into `quests.yaml` together
+  with the map; it cannot be copied. An object that hangs over its beam (the
+  warship) takes the beam along. A cell where a quest puts something takes
+  nothing that would be in its way; a building counts with all the cells it
+  covers
 - Hold Shift while releasing a drag to COPY instead of move (ghost turns green)
 - The start (+) cell takes floor only: paint + elsewhere before putting a tile
   or anything else there, since the file keeps one marker per cell
@@ -182,7 +209,17 @@ Interactive scene editing (Overlay, F10):
   loot object or teleporter. Select a placement to see its interaction first.
   Expand Identity for the name and prompt verb, Availability for conditions
   and interaction tags, and Placement for a ground override on just this tile.
-  Loot object changes this placement's catalog key. The rewards, trap and any
+  Clicking the same cell again selects the next thing on it: the beam under the
+  warship is the second click.
+- Special tiles and what quests put on the map are in the scene tree too
+  (Special tiles, Put here by quests). Move on map picks a new cell. A teleport
+  beam shows its Route: every end it leads to with the map and the cell, and an
+  arrow when that end is on this map. A beam that only receives says so. Beam
+  changes its kind. Appears chooses when it is there: From the start keeps it in
+  the .map file, a quest keeps it under that quest's `on_complete_tiles`.
+  Save overlay writes both files and refuses a beam with no other end, two
+  quests that change one cell, and a map that a quest needs and no way leads to.
+- Loot object changes this placement's catalog key. The rewards, trap and any
   buff are read from loots.yaml. A spell book teaches a fixed spell or one
   from a pool. Choosing a fixed spell replaces the pool.
 - Select a dialogue action to edit its targets and parameters. Info actions
@@ -242,5 +279,7 @@ Interactive scene editing (Overlay, F10):
   Undo and Redo also work across Save. Reload discards this map's in-memory edits
   in both Maps and Overlay and reads the files again; every Maps grid takes its
   objects' ground from the reloaded npcs.yaml.
-- Switching tabs does not save or discard drafts. Closing with unsaved overlays
-  asks before discarding them.
+- After Save map an overlay without unsaved edits opens again on what was saved.
+  One with unsaved edits is kept, and its Save asks for a Reload.
+- Switching tabs does not save or discard drafts. Closing with unsaved maps,
+  overlays, a wall or an open-world layout asks before discarding them.

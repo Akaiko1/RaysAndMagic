@@ -325,6 +325,50 @@ func TestEditorSceneProjectionThroughRuntime(t *testing.T) {
 			}
 		})
 	}
+	// Two regions of the merged world each have a shield and a switch named gate.
+	t.Run("switch keeps to its region", func(t *testing.T) {
+		g.world = wm.OpenWorld
+		placed := g.world.NPCs
+		defer func() { g.world.NPCs = placed }()
+		g.world.NPCs = append([]*character.NPC(nil), placed...)
+		x, y, ok := wm.OpenWorldRegionStart("deep_jungle")
+		if !ok {
+			t.Fatal("fixture: deep_jungle has no start")
+		}
+		g.setPartyPosition(x, y)
+		shields := map[string]*character.NPC{}
+		for _, key := range []string{"forest", "highlands"} {
+			mc := wm.MapConfigs[key]
+			old := mc.Adventure
+			defer func() { mc.Adventure = old }()
+			mc.Adventure = &config.AdventureConfig{Controls: []config.EnvironmentControl{{ID: "gate"}}}
+			sx, sy, ok := wm.OpenWorldRegionStart(key)
+			if !ok {
+				t.Fatalf("fixture: %s has no start", key)
+			}
+			shields[key] = &character.NPC{
+				X: sx, Y: sy, Name: "Shield", Type: character.NPCTypeDoor, RenderCategory: "door",
+				DoorBehavior: character.NPCDoorBehaviorControlShield, DoorControl: "gate",
+			}
+			g.world.NPCs = append(g.world.NPCs, shields[key])
+		}
+		check := func(partyIn string, forestOpen bool) {
+			t.Helper()
+			wm.CurrentMapKey = partyIn
+			g.refreshNPCBlocks()
+			for key, open := range map[string]bool{"forest": forestOpen, "highlands": false} {
+				s := shields[key]
+				passes, drawnOpen := g.collisionSystem.CanMoveTo("player", s.X, s.Y), g.deviceSwitched(s)
+				if passes != open || drawnOpen != open {
+					t.Errorf("party in %s, shield of %s: passes=%v drawn open=%v, want %v", partyIn, key, passes, drawnOpen, open)
+				}
+			}
+		}
+		check("forest", false)
+		dialogActions["adventure_control"].run(&InputHandler{game: g}, nil, &character.NPCDialogueChoice{Control: "gate"})
+		check("forest", true)
+		check("highlands", true)
+	})
 	// A retained stitched manager must not project indoor coordinates.
 	g.world = wm.LoadedMaps["solstice_water"]
 	a := g.adventureConfig("forest")

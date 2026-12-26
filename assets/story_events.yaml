@@ -102,13 +102,27 @@ events:
       - "A rider brings a map from the Mage Tower. Three places are marked in red wax: the Ember Crater, the Pyramid Sanctum and the Ocean Depths."
       - "'The Brood Mother, the Ancient God of Death and the Alien Enforcer. One is awake. The others wake when their kin are dead. Kill all three, in any order, and the realm is safe.'"
 
-  - id: ending
+  # A run already won before Oruun came up sees this one too: the quest it
+  # reveals is new to that journal, so the finished triad queues it on the
+  # first calm moment.
+  - id: tower_attack
+    trigger: {on: quest_completed, quests: [endgame_triad]}
+    art: story_tower_attack
+    title: "The Ship Over the Tower"
+    reveals_quests: [lamp_captain]
+    pages:
+      - "The Brood Mother, the God of Death and the Enforcer are dead. That night a ship comes up out of the sea and stops in the air over the Misty Highlands. It is burning the upper galleries of the Mage Tower."
+      - "'Two of those three stood between my ship and the tower,' says a voice from the hull. 'You cleared my road, ash-walkers, so I came up myself. Stay by your fire. This will not take long.'"
+      - "A magister runs out through the gate. 'There is a beam beside the tower, and it lifts whatever stands in it. Go up it. Kill their captain before the Tower falls!'"
+
+  - id: lamp_out
     trigger: {on: victory}
     art: story_ending
     title: "The Realm Is Saved"
     pages:
-      - "The Brood Mother, the Ancient God of Death and the Alien Enforcer are dead. The Tower lights its white fires again."
-      - "Far out at sea, a light blinks three times. Then it goes out."
+      - "Captain Oruun is dead on his own bridge. His ship hangs over the Mage Tower with nobody to steer it."
+      - "It takes the magisters a month to push it out to sea, where it breaks its back on the water. They put up scaffolding and light the white fires again. None of them will say what the captain came for."
+      - "Seabright's sailors still count the lamps on the sea floor every night. There are fewer now."
 
   # Pell's journal (solstice_expedition) and the page that ends the Solstice
   # chain. Pell bars his sevens; Mara knows the hand (camp_talk).

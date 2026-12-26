@@ -172,10 +172,10 @@ func (g *MMGame) championTemplateFor(m *monster.Monster3D) *character.MMCharacte
 	return g.championTemplate(m.ChampionKey, championTierOf(m))
 }
 
-// livingChampion returns a living champion mob on the current map, or nil.
+// livingChampion returns a living champion mob of world w, or nil.
 // The ONE definition of "a duel is underway" - doors and the duel guard share it.
-func (g *MMGame) livingChampion() *monster.Monster3D {
-	for _, m := range g.world.Monsters {
+func livingChampion(w *world.World3D) *monster.Monster3D {
+	for _, m := range w.Monsters {
 		if m != nil && m.IsChampion() && m.IsAlive() {
 			return m
 		}
@@ -731,7 +731,7 @@ func (ih *InputHandler) startArenaDuel(choice *character.NPCDialogueChoice) {
 	g := ih.game
 	g.closeConversation()
 
-	if g.livingChampion() != nil {
+	if livingChampion(g.world) != nil {
 		g.AddCombatMessage(uitext.Text("combat.a_duel_is_already_underway_finish"))
 		return
 	}

@@ -251,6 +251,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 				LaneCD:                  mon.LaneCD.Saved(),
 				Toll:                    mon.Toll,
 				Judgment:                mon.Judgment.Clone(),
+				Waves:                   mon.Waves,
 				SummonedBy:              mon.SummonedBy,
 				SummonerName:            mon.SummonerName,
 			}
@@ -425,13 +426,15 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 			})
 		}
 	}
-	var turnBasedMonsterStunned []string
-	for mon, stunned := range g.turnBasedMonsterStunned {
-		if stunned && mon != nil && mon.ID != "" {
-			turnBasedMonsterStunned = append(turnBasedMonsterStunned, mon.ID)
+	lostTurns := map[lostTurn][]string{}
+	for mon, cause := range g.turnBasedMonsterLost {
+		if mon != nil && mon.ID != "" {
+			lostTurns[cause] = append(lostTurns[cause], mon.ID)
 		}
 	}
-	sort.Strings(turnBasedMonsterStunned)
+	for _, ids := range lostTurns {
+		sort.Strings(ids)
+	}
 
 	// Local canon: every unified-world position persists as (region key +
 	// map-local coords). The save format never records the merged grid, so
@@ -540,7 +543,9 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		TurnBasedMonsterPassesLeft:  g.turnBasedMonsterPassesLeft,
 		TurnBasedMonsterPassDelay:   g.turnBasedMonsterPassDelay,
 		TurnBasedMonsterStatusTick:  g.turnBasedMonsterStatusTick,
-		TurnBasedMonsterStunned:     turnBasedMonsterStunned,
+		TurnBasedMonsterStunned:     lostTurns[turnLostToStun],
+		TurnBasedMonsterSlowed:      lostTurns[turnLostToSlow],
+		LostTurnFrames:              g.lostTurnFrames,
 		CardSummonClocks:            g.snapshotCardSummonCooldowns(),
 		TorchLightActive:            g.torchLightActive,
 		TorchLightDuration:          g.torchLightClock.Frames,
@@ -569,6 +574,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		Traps:                  trapSaves,
 		WaterBreathingActive:   g.waterBreathingActive,
 		WaterBreathingDuration: g.waterBreathingClock.Frames,
+		PortalBuff:             g.portalBuff,
 		UnderwaterReturnX:      uwX,
 		UnderwaterReturnY:      uwY,
 		UnderwaterReturnMap:    g.underwaterReturnMap,

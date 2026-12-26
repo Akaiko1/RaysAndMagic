@@ -1952,9 +1952,9 @@ func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
 	// The title is GAME OVER's heading in gold.
 	drawScaledMetalCenteredText(screen, "VICTORY", centerX, titleY, 4.0, rarityGold)
 	drawMetalPlate(screen, centerX-250, titleY+30, 500, 2, metalPlateBase(rarityGold))
-	drawCenteredTextWithShadow(screen, "THE LAST RECKONING IS COMPLETE", centerX-280, titleY+43, 560, 18, rarityGold)
-	drawCenteredTextWithShadow(screen, "The Brood Mother, Ancient God of Death, and Alien Enforcer have fallen.", centerX-300, titleY+67, 600, 18, color.RGBA{232, 224, 198, 255})
-	drawCenteredTextWithShadow(screen, "The realm is saved.", centerX-220, titleY+87, 440, 18, color.RGBA{232, 224, 198, 255})
+	drawCenteredTextWithShadow(screen, uitext.Text("ui.victory_subtitle"), centerX-280, titleY+43, 560, 18, rarityGold)
+	drawCenteredTextWithShadow(screen, uitext.Text("ui.victory_deed"), centerX-300, titleY+67, 600, 18, color.RGBA{232, 224, 198, 255})
+	drawCenteredTextWithShadow(screen, uitext.Text("ui.victory_outcome"), centerX-220, titleY+87, 440, 18, color.RGBA{232, 224, 198, 255})
 
 	const panelW, panelH = 460, 250
 	panelX := centerX - panelW/2
@@ -1981,10 +1981,18 @@ func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
 		fieldY := controlsY + 27
 		ui.drawThemeFrame(screen, fieldX, fieldY, fieldW, fieldH)
 		drawUITextColored(screen, fmt.Sprintf("> %s_", g.victoryNameInput), fieldX+14, uiRowTextY(layoutRect{fieldX, fieldY, fieldW, fieldH}), color.RGBA{244, 236, 210, 255})
-		drawCenteredTextWithShadow(screen, "ENTER - save score", centerX-180, fieldY+53, 360, 18, color.RGBA{205, 198, 175, 255})
+		hint := uitext.Text("ui.victory_save")
+		if g.victoryName() == "" {
+			hint = uitext.Text("ui.victory_name_needed")
+		}
+		drawCenteredTextWithShadow(screen, hint, centerX-180, fieldY+53, 360, 18, color.RGBA{205, 198, 175, 255})
 		drawCenteredTextWithShadow(screen, "ESC - continue in free mode", centerX-200, fieldY+74, 400, 18, color.RGBA{205, 198, 175, 255})
 	} else {
-		drawCenteredTextWithShadow(screen, "SCORE RECORDED", centerX-220, controlsY+8, 440, 20, rarityGold)
+		result := uitext.Text("ui.victory_recorded")
+		if g.victoryRank < 0 {
+			result = uitext.Text("ui.victory_missed", highscore.MaxKeep)
+		}
+		drawCenteredTextWithShadow(screen, result, centerX-220, controlsY+8, 440, 20, rarityGold)
 		drawCenteredTextWithShadow(screen, "H - view High Scores", centerX-180, controlsY+43, 360, 18, color.RGBA{205, 198, 175, 255})
 		drawCenteredTextWithShadow(screen, "ESC - continue in free mode", centerX-200, controlsY+65, 400, 18, color.RGBA{205, 198, 175, 255})
 	}

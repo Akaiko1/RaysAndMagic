@@ -380,12 +380,12 @@ func (g *MMGame) spawnImpactSparks(x, y float64, target *monsterPkg.Monster3D, a
 // still reads out to its full radius.
 const tileScatterMaxTiles = 84
 
-// spawnTileScatterFx files what perTile throws up off each covered patch of
-// ground (forSpellTiles) as one effect. The lock lives here.
-func (g *MMGame) spawnTileScatterFx(cx, cy, radiusTiles float64, allowed func(wx, wy float64) bool, perTile func(wx, wy float64) []SpellHitParticle) {
+// spawnTileScatterFx files what perTile throws up off each patch of ground a
+// burst at (cx, cy) reaches (forSpellTiles) as one effect. The lock lives here.
+func (g *MMGame) spawnTileScatterFx(cx, cy, radiusTiles float64, perTile func(wx, wy float64) []SpellHitParticle) {
 	g.hitEffectsMu.Lock()
 	defer g.hitEffectsMu.Unlock()
-	g.forSpellTiles(cx, cy, radiusTiles, allowed, func(wx, wy float64) {
+	g.forSpellTiles(cx, cy, radiusTiles, g.clearFrom(cx, cy), func(wx, wy float64) {
 		if particles := perTile(wx, wy); len(particles) > 0 {
 			g.spellHitEffects = append(g.spellHitEffects, SpellHitEffect{Particles: particles, Active: true})
 		}
@@ -533,8 +533,7 @@ func (g *MMGame) spawnQuakeGroundFx(cx, cy, radiusTiles float64) {
 	dust := [3]int{150, 126, 92}                                                               // dry dust off the same ground
 	ground := g.groundOffsetY()
 	perTileHeight := g.offsetYPerTileHeight()
-	inSight := func(wx, wy float64) bool { return g.attackLineClear(cx, cy, wx, wy) }
-	g.spawnTileScatterFx(cx, cy, radiusTiles, inSight, func(wx, wy float64) []SpellHitParticle {
+	g.spawnTileScatterFx(cx, cy, radiusTiles, func(wx, wy float64) []SpellHitParticle {
 		clods := 4 + rand.Intn(3)
 		particles := make([]SpellHitParticle, 0, clods+1)
 		for i := 0; i < clods; i++ {

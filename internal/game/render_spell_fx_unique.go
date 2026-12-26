@@ -88,8 +88,8 @@ func validateSpellArt(def *config.SpellDefinitionConfig) error {
 		if !known {
 			return fmt.Errorf("unknown cast_overlay style %q", style)
 		}
-		if def.IsProjectile() {
-			return fmt.Errorf("cast_overlay requires a non-projectile spell")
+		if def.IsProjectile() && (def.Mechanic == nil || def.Mechanic.Kind != config.MechanicShrapmetal) {
+			return fmt.Errorf("cast_overlay requires a non-projectile spell or shrapmetal")
 		}
 		if overlay.card != castCardNone && art.CastOverlayScale != 0 {
 			return fmt.Errorf("cast_overlay_scale: %q is sized by the party cards", style)

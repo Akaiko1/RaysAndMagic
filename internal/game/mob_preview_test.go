@@ -97,6 +97,9 @@ func TestMobPreviewStageClearance(t *testing.T) {
 				if m.X-p.g.camera.X < float64(cfg.GetTileSize()) {
 					t.Fatal("specimen entered camera foreground")
 				}
+				if m.IsDamageInvulnerable() {
+					t.Fatal("specimen stands behind a shield")
+				}
 			}
 			if p.g.uiFrameCount != before+1 {
 				t.Fatal("presentation clock did not advance exactly once")

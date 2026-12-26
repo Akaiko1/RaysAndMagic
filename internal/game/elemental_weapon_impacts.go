@@ -7,13 +7,13 @@ import (
 )
 
 // Ability activation feedback is distinct from the weapon's ordinary attack.
-// These particles use the shared presentation clock and wall-depth clipping.
+// These particles use the shared presentation clock.
 func (g *MMGame) createElementalAbilityImpact(x, y float64, school string, target *monster.Monster3D) {
 	fx := SpellHitEffect{Active: true, Anchor: visualAnchorFor(target)}
 	life := g.framesForSeconds(.8)
 	for i := 0; i < 18; i++ {
 		a := mathutil.RingAngle(i, 18)
-		p := SpellHitParticle{X: x, Y: y, LifeTime: life, MaxLife: life, Size: 4, DepthTest: true, Active: true}
+		p := SpellHitParticle{X: x, Y: y, LifeTime: life, MaxLife: life, Size: 4, Active: true}
 		switch school {
 		case "fire":
 			// Six narrow pressure jets, each with three consecutive sparks.

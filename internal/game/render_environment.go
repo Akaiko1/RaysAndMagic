@@ -78,7 +78,7 @@ func (r *Renderer) prepareGroundFields() {
 	for _, tp := range r.teleporterTiles {
 		cx, cy := TileCenterFromTile(tp.tx, tp.ty, ts)
 		if g.sightLineClear(g.camera.X, g.camera.Y, cx, cy) {
-			appendVisible(groundField{rect: oneGroundTile(tp.tx, tp.ty), rgb: tp.color, style: config.GroundRunes, alpha: 1, rise: teleporterRiseFraction, maxDepth: teleporterMaxDepthTiles * ts})
+			appendVisible(teleporterField(tp.tx, tp.ty, tp.color, ts))
 		}
 	}
 	key := currentMapKey()
@@ -177,35 +177,39 @@ func (r *Renderer) collectEnvironmentEffects() {
 	r.collectMonsterTelegraphs()
 	_, density := r.auraEdgeParams()
 	ts := r.game.config.GetTileSize()
-	for _, f := range r.groundFX.fields {
-		traits := config.GroundStyleTraits(f.style)
-		if !traits.Edges {
-			continue
-		}
-		box := f.rect
-		for y := box[1]; y <= box[3]; y++ {
-			for x := box[0]; x <= box[2]; x++ {
-				for i, e := range tileEdges(x, y) {
-					d := auraCardinalDirections[i]
-					ax, ay := x+d[0], y+d[1]
-					if fieldEdgeSkipped(d, ax >= box[0] && ax <= box[2] && ay >= box[1] && ay <= box[3], traits.InteriorEdges) {
+	for i := range r.groundFX.fields {
+		r.collectFieldEdges(&r.groundFX.fields[i], ts, density)
+	}
+}
+
+func (r *Renderer) collectFieldEdges(f *groundField, ts, density float64) {
+	traits := config.GroundStyleTraits(f.style)
+	if !traits.Edges {
+		return
+	}
+	box := f.rect
+	for y := box[1]; y <= box[3]; y++ {
+		for x := box[0]; x <= box[2]; x++ {
+			for i, e := range tileEdges(x, y) {
+				d := auraCardinalDirections[i]
+				ax, ay := x+d[0], y+d[1]
+				if fieldEdgeSkipped(d, ax >= box[0] && ax <= box[2] && ay >= box[1] && ay <= box[3], traits.InteriorEdges) {
+					continue
+				}
+				x0, y0, x1, y1 := e.points(ts)
+				style := f.style
+				u := (x0 + y0) / ts
+				if traits.Bank {
+					if e.vertical {
 						continue
 					}
-					x0, y0, x1, y1 := e.points(ts)
-					style := f.style
-					u := (x0 + y0) / ts
-					if traits.Bank {
-						if e.vertical {
-							continue
-						}
-						if y0 > float64(box[1])*ts {
-							style = -style
-						}
-						u = x0 / ts
+					if y0 > float64(box[1])*ts {
+						style = -style
 					}
-					edge := r.collectAuraSegmentUV(x0, y0, x1, y1, u, u+1, ts, f.rise, density, f.alpha, f.maxDepth, f.rgb)
-					edge.setGroundStyle(style)
+					u = x0 / ts
 				}
+				edge := r.collectAuraSegmentUV(x0, y0, x1, y1, u, u+1, ts, f.rise, density, f.alpha, f.maxDepth, f.rgb)
+				edge.setGroundStyle(style)
 			}
 		}
 	}

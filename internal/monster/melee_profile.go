@@ -6,15 +6,15 @@ import (
 )
 
 // MeleeProfile is the shared ordinary-monster rule, independent of delivery.
-// A ranged capability does not exclude an adjacent melee swing.
+// Whoever does not strike by hand (strikesByHand) has none.
 type MeleeProfile struct {
 	School          string
 	ElementalSchool string
 	ElementalAttack config.ElementalAttackConfig
 }
 
-func meleeProfile(champion, inert bool, rules config.ElementalAttackConfig, school string) MeleeProfile {
-	if champion || inert {
+func meleeProfile(champion, inert, byHand bool, rules config.ElementalAttackConfig, school string) MeleeProfile {
+	if champion || inert || !byHand {
 		return MeleeProfile{}
 	}
 	if parsed, err := damagecalc.ParseType(school); err == nil && parsed != damagecalc.Physical {
@@ -32,14 +32,14 @@ func (m *Monster3D) MeleeProfile(rules config.ElementalAttackConfig, school stri
 	if m.IsAmbient() {
 		school = ""
 	}
-	return meleeProfile(m.IsChampion(), m.IsPermanentSetPiece(), rules, school)
+	return meleeProfile(m.IsChampion(), m.IsPermanentSetPiece(), m.MeleesAdjacent(), rules, school)
 }
 
 func (d MonsterDefinition) MeleeProfile(rules config.ElementalAttackConfig, school string) MeleeProfile {
 	if d.IsAmbient() {
 		school = ""
 	}
-	return meleeProfile(d.Champion != "", d.IsPermanentSetPiece(), rules, school)
+	return meleeProfile(d.Champion != "", d.IsPermanentSetPiece(), d.MeleesAdjacent(), rules, school)
 }
 
 // Resolve rolls at most once, before target defenses, and preserves one hit.

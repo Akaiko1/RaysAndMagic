@@ -360,7 +360,9 @@ func TestAuditSameWorldTravelAllies(t *testing.T) {
 				g.world.StartX, g.world.StartY = 20, 20
 				ally := monster.NewMonster3DFromConfig(3.5*ts, 3.5*ts, "bandit", g.config)
 				ally.Bound = true
-				g.world.Monsters = []*monster.Monster3D{ally}
+				gun := monster.NewMonster3DFromConfig(7.5*ts, 7.5*ts, "ship_turret", g.config)
+				gun.Bound = true
+				g.world.Monsters = []*monster.Monster3D{ally, gun}
 				g.turnBasedMode = turn
 				if portal {
 					g.townPortalTeleport("other")
@@ -369,6 +371,9 @@ func TestAuditSameWorldTravelAllies(t *testing.T) {
 				}
 				if !ally.IsAlive() || !ally.Bound || Distance(ally.X, ally.Y, g.camera.X, g.camera.Y) > 3*ts {
 					t.Fatal("same-world fast travel stranded its ally")
+				}
+				if gun.X != 7.5*ts || gun.Y != 7.5*ts {
+					t.Fatal("travel carried a monster that never walks")
 				}
 				saved := readTravelAutosave(t)
 				if len(saved.MapMonsters["other"])+len(saved.MapMonsters["forest"]) == 0 {
@@ -445,6 +450,7 @@ func TestAuditCorruptBoardsPreserved(t *testing.T) {
 					t.Fatal(err)
 				}
 				if name == "highscores.json" {
+					g.victoryNameInput = "Company"
 					(&InputHandler{game: g}).saveVictoryScore()
 					if g.victoryScoreSaved {
 						t.Fatal("failed score write marked saved")

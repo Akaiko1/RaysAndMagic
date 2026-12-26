@@ -8,6 +8,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/monster"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -40,7 +41,7 @@ func TestTrapInGrassKeepsTwoLayerPasses(t *testing.T) {
 	// The bodies stand on the view's axis, as the trap does, or beside it.
 	body := func(kind SpriteType, tiles, aside float64) UnifiedSpriteRenderData {
 		x, y := TileCenterFromTile(3, 2, ts)
-		return UnifiedSpriteRenderData{spriteType: kind, depthPerp: tiles * ts, screenXF: float64(g.worldWidth()) * (.5 + aside), sizeF: 40, monsterRenderX: x, monsterRenderY: y}
+		return UnifiedSpriteRenderData{spriteType: kind, monster: &monster.Monster3D{}, depthPerp: tiles * ts, screenXF: float64(g.worldWidth()) * (.5 + aside), sizeF: 40, monsterRenderX: x, monsterRenderY: y}
 	}
 	crate := &character.NPC{RenderCategory: "scenery"}
 	crate.X, crate.Y = TileCenterFromTile(3, 2, ts)

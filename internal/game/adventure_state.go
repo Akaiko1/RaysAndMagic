@@ -332,7 +332,6 @@ func (g *MMGame) commitAdventureVisit(key string, v *AdventureVisit) {
 		}
 	}
 	g.harvestRuntime = harvestRuntime{}
-	g.terrainChanges = slices.DeleteFunc(g.terrainChanges, func(c TerrainChange) bool { return c.Map == key })
 }
 
 // AdventureMonsterStats is a monster's combat numbers at an adventure level.

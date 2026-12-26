@@ -67,6 +67,11 @@ ui.camp_rested: "The party rests. HP and SP restored; conditions cured."
 
 combat.party_uses_timed_buff: "The party uses %s - %s"
 npc.unlock_party_level: "Permanently available at average party level %d"
+npc.unlock_quest: "Permanently available once quest %s is done"
+npc.night_only: "Available only at night"
+npc.until_used: "Available until used"
+npc.services_quest: "Services available once quest %s is claimed"
+npc.rejects_lich: "Not available to a party that includes a Lich"
 
 adventure.arena_barrier: "The arena is sealed until the boss falls. Only Town Portal can carry you out."
 adventure.arena_pull: "The regulator draws the party into its arena. Defeat it or escape with Town Portal."
@@ -233,6 +238,14 @@ ui.pause_menu_title: "Main Menu"
 ui.back_esc: "Back (Esc)"
 ui.game_over_title: "GAME OVER"
 ui.game_over_subtitle: "Your party has fallen."
+# The victory screen, once the victory quest (quests.yaml victory) is done.
+ui.victory_subtitle: "THE LAMP-CAPTAIN IS DEAD"
+ui.victory_deed: "Captain Oruun fell on the bridge of his own warship."
+ui.victory_outcome: "The Mage Tower stands. The realm is saved."
+ui.victory_save: "ENTER - save score"
+ui.victory_name_needed: "Type a name to save the score"
+ui.victory_recorded: "SCORE RECORDED"
+ui.victory_missed: "THIS SCORE IS NOT IN THE TOP %d"
 
 # Character hub tabs (ui_screen_layouts.go tabbedMenuTabs): label (key).
 ui.tab_inventory: "Inventory"

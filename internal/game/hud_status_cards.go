@@ -60,6 +60,8 @@ func (g *MMGame) buffStatusCardRows(s *BuffStatus) (rows character.CardRows, pla
 			until = uitext.Text("buff.until_dawn")
 		}
 		duration.Add("%s", until)
+	} else if g.portalHolds(spells.SpellID(id)) {
+		duration.Add("%s", uitext.Text("buff.portal_holds"))
 	} else if s.Duration < 0 {
 		duration.Add("%s", uitext.Text("advanced.until_spent"))
 	} else {

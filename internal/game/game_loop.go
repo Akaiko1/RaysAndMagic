@@ -260,6 +260,7 @@ func (gl *GameLoop) updateExploration() {
 	// Track the party's region on the unified open world BEFORE anything below
 	// reads the current map key (sky, packs, quest scoping).
 	gl.game.syncOpenWorldRegion()
+	gl.game.leavePortalBuff()
 	if gl.renderer != nil {
 		gl.renderer.syncVisibleMapRenderResidency()
 	}
@@ -269,6 +270,7 @@ func (gl *GameLoop) updateExploration() {
 	// independent cadences back-to-back.
 	gl.game.updatePartyClocks()
 	gl.game.combat.knockOutLethalDoTVictims()
+	gl.game.updateCollectQuests()
 	gl.game.flushPendingQuestSpawns() // deferred boss arrivals land between frames
 	gl.game.checkBossFireTraps()      // Brood Mother field: detonate under the party, both modes
 
@@ -287,8 +289,9 @@ func (gl *GameLoop) updateExploration() {
 }
 
 // runWorldFrame is the world's step of a frame: monsters, then shots and
-// impacts, then the bosses' answers to every hero blow of the frame (adds
-// join after this frame's combat, as attack summons do), then the bodies.
+// impacts, then the bosses' answers to every hero blow of the frame and the
+// next waves (adds join after this frame's combat, as attack summons do),
+// then the bodies.
 func (gl *GameLoop) runWorldFrame() {
 	// Require a fresh target pass after the last action. An enemy whose
 	// cached foe just died can still be fighting the party next frame.
@@ -299,6 +302,7 @@ func (gl *GameLoop) runWorldFrame() {
 	gl.game.advanceRemoteEcologyProjectiles()
 
 	gl.game.combat.answerBossHurt()
+	gl.game.combat.advanceBossWaves()
 
 	// Remove dead monsters - only if there are any to remove
 	if len(gl.game.deadMonsterIDs) > 0 {
@@ -599,7 +603,7 @@ func (gl *GameLoop) updateProjectiles() {
 	if len(allProjectiles) > 0 {
 		// Doors and terrain as they stand before any shot of this tick moves.
 		airspace := gl.game.collisionSystem.SightSnapshot()
-		entities.UpdateProjectiles(allProjectiles, airspace.CanAttackFrom)
+		entities.UpdateProjectiles(allProjectiles, airspace.AttackLineClear)
 	}
 
 	gl.game.combat.turnSpentBlades()
@@ -908,7 +912,7 @@ func (g *MMGame) buildTimedBuffs() []timedBuff {
 		{
 			// The dive itself records where to surface (mapArrivalUnderwater), so a
 			// recast in the depths keeps that point.
-			id:     "water_breathing",
+			id:     underwaterBuffID,
 			active: &g.waterBreathingActive,
 			clock:  &g.waterBreathingClock,
 			onExpire: func() {
@@ -966,9 +970,9 @@ func (g *MMGame) activateTimedBuffFrames(id spells.SpellID, frames int, preserve
 		buff.onActivate()
 	}
 	if preserveLonger {
-		g.updateBuffStatus(string(buff.id), buff.clock.Frames, true)
+		g.showTimedBuff(buff)
 	} else {
-		g.setBuffStatus(string(buff.id), buff.clock.Frames)
+		g.setBuffStatus(string(buff.id), g.timedBuffSpan(buff))
 	}
 	return timedBuffApplied
 }

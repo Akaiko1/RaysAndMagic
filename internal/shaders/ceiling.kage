@@ -42,6 +42,40 @@ func window(p vec2, b float) vec3 {
 
 //include elemental_vault.kageinc
 
+// The underside of a steel deck: girders every three tiles with a lit trough
+// between them, cross ribs, a bundle of pipes along one side.
+func deckhead(p vec2, aa, grain float) vec3 {
+	b := vec2(mod(p.x+1.5, 3.)-1.5, mod(p.y+1.5, 3.)-1.5)
+	steel := vec3(.128, .168, .196) * (.5 + grain)
+	plate := max(mask(wave(p.x*1.333+.5*floor(p.y*.667)), .012, aa*1.4), mask(wave(p.y*.667), .009, aa))
+	c := steel * (.94 + .14*noise(floor(p*vec2(1.333, .667))+7.)) * (1. - .55*plate)
+	// Girders and ribs stand below the plates: a lit lip and a dark foot.
+	girder := 1.5 - abs(b.x)
+	rib := 1.5 - abs(b.y)
+	c *= .55 + .45*smoothstep(.10, .38, min(girder, rib))
+	c = mix(c, steel*1.28, mask(girder, .15, aa))
+	c = mix(c, steel*1.12, mask(rib, .10, aa))
+	c += vec3(.20, .28, .31) * (mask(girder-.142, .012, aa) + .7*mask(rib-.093, .010, aa))
+	bolt := length(vec2(girder-.075, wave(p.y*2.)*.5))
+	c += vec3(.26, .33, .35) * mask(bolt, .022, aa) * (1. - smoothstep(.02, .06, aa))
+	// Three pipes hung under the plates, strapped at every rib.
+	run := b.x - .86
+	if abs(run) < .30 {
+		lane := clamp(floor((run+.30)/.20), 0., 2.)
+		d := run + .20 - lane*.20
+		body := mask(d, .072, aa)
+		lit := .34 + .60*mask(d+.022, .020, .045) + .22*mask(rib-.30, .05, aa)
+		tone := mix(vec3(.24, .31, .34), vec3(.36, .25, .17), step(1.5, lane))
+		c = mix(c*(1.-.45*mask(d, .10, .05)), tone*lit*(.8+.4*grain), body)
+	}
+	// The trough: cold light behind a grille, out where a rib crosses it.
+	tube := 1. - smoothstep(.10, .10+aa, abs(b.x+.18))
+	grille := .72 + .28*mask(wave(p.y*5.), .16, aa*5.)
+	open := smoothstep(.12, .20, rib)
+	c = mix(c, vec3(.42, .93, .90)*grille, tube*open)
+	return c + vec3(.05, .15, .15)*exp(-3.4*max(.0, abs(b.x+.18)-.1))*open
+}
+
 // Shared surface grain. The lava and geode roofs draw their own stone.
 func ceilingGrain(p vec2) float {
 	return .43*noise(p*12.) + .29*noise(p*45.) + .28*noise(p*3.)
@@ -141,6 +175,9 @@ func Fragment(raw vec4, src vec2, col vec4, q vec4) vec4 {
 		}
 		line := mask(dist-.155, .016, aa)
 		c += vec3(.29, .749, .85) * line
+	}
+	if roof == CeilingDeckhead {
+		c = deckhead(p-Anchors.xy, aa, grain)
 	}
 	if roof == CeilingDome {
 		// Shallow spherical shell above a circular drum.

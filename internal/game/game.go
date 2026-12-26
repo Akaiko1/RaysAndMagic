@@ -183,7 +183,6 @@ type SpellHitParticle struct {
 	MaxLife          int     // Initial lifetime for alpha calculation
 	Size             int     // Full-face size in impact-plane units
 	Solid            bool    // matte dirt/rubble instead of reflective mirror fragments
-	DepthTest        bool    // hide particles behind world walls at their projected position
 	Active           bool
 }
 
@@ -528,16 +527,12 @@ type MMGame struct {
 	// monster update; see refreshMonsterAIState.
 	boundAllies []*monster.Monster3D
 
-	// Door state (render_category "door"): closed iff a living champion is on
-	// the current map; doorEntityIDs tracks the solid collision entities the
-	// per-frame reconciler currently has registered. See doors.go.
-	doorsClosed   bool
-	doorEntityIDs map[string]bool
-	// buildingEntityIDs: solid footprint entities of grid-span buildings on the current map
-	buildingEntityIDs map[string]bool
-	// lockedDoorEntityIDs: solid entities of still-closed lockable doors on the
-	// current map (doors_locked.go).
-	lockedDoorEntityIDs map[string]bool
+	// doorsClosed: a living champion held the portcullises of the current map down
+	// at the last look (refreshDuelDoors), so their rise is told once. npcBlocks:
+	// the doors and buildings that bar the way now, each with the ids of its solid
+	// bodies (npc_blocks.go).
+	doorsClosed bool
+	npcBlocks   map[*character.NPC][]string
 
 	// dayNightDay counts phase changes for arena refresh, rumors and old saves.
 	// arenaTierFoughtDay: difficulty tier -> phase last challenged;
@@ -560,6 +555,7 @@ type MMGame struct {
 	underwaterReturnX    float64          // X position to return to when spell expires
 	underwaterReturnY    float64          // Y position to return to when spell expires
 	underwaterReturnMap  string           // Map to return to when spell expires
+	portalBuff           PortalBuff       // the buff the portal behind us keeps on the party
 
 	// Per-map last-known player pose so two-way map transitions (e.g. enter /
 	// leave a church) drop the player back where they left, not at the map's
@@ -823,6 +819,7 @@ type MMGame struct {
 	turnBasedTurnSuspended      bool
 	currentTurn                 int   // 0 = party turn, 1 = monster turn
 	partyTurnSerial             int   // counts party turns: each resetTurnBasedRound starts one
+	lostTurnFrames              int   // how long this party turn has been held on screen (holdLostPartyTurn)
 	strikeSerial                int64 // last strike's opening hold token
 	partyActionsUsed            int   // Actions used this turn
 	partyPenaltyFreeActionsUsed int   // Subset exempt from the movement penalty
@@ -866,6 +863,7 @@ type MMGame struct {
 	arenaBoardStale   bool
 	victoryNameInput  string
 	victoryScoreSaved bool
+	victoryRank       int // the saved run's place among the high scores, -1 below them all
 
 	// Top-level screen state (entry menu / party creation / gameplay). See
 	// AppScreen. The entry menu and party-creation screens live in
@@ -1115,13 +1113,18 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 
 	// Register all monsters with collision system
 	currentWorld.RegisterMonstersWithCollisionSystem(game.collisionSystem)
-	game.registerMapStaticCollision()
+	game.refreshNPCBlocks()
 
 	// Initialize systems
 	game.combat = NewCombatSystem(game)
 	game.gameLoop = NewGameLoop(game)
 	if err := game.validateTraversalBuffs(); err != nil {
 		panic(err)
+	}
+	if world.GlobalTileManager != nil {
+		if err := game.validatePortalBuffs(world.GlobalTileManager.ListSpecialTiles()); err != nil {
+			panic(err)
+		}
 	}
 
 	// Connect global quest manager
@@ -1170,6 +1173,7 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	validateFlaskFxStyles()
 	validateProjectileFxStyles()
 	validateTrapFxStyles()
+	validateMonsterModels()
 
 	if wm := world.GlobalWorldManager; wm != nil {
 		if err := validateCeilingPanoramas(wm.MapConfigs); err != nil {
@@ -1402,14 +1406,16 @@ func (g *MMGame) updateFocusedNPC() {
 }
 
 // npcTakesInteraction reports whether an NPC can be acted on: present
-// (npcAbsent), not a raised portcullis, not an emptied prop. ONE predicate for
-// interact focus, clicks and the hover target (selectWorldHover).
+// (npcAbsent), not an open door, not an emptied prop, not a ship in the air.
+// ONE predicate for interact focus, clicks and the hover target
+// (selectWorldHover).
 func (g *MMGame) npcTakesInteraction(npc *character.NPC) bool {
-	return !g.npcAbsent(npc) && !g.npcDoorOpen(npc) && !g.npcPropSpent(npc)
+	return !g.npcAbsent(npc) && !g.npcDoorOpen(g.world, npc) && !g.npcPropSpent(npc) && !(npc.PropModel != nil && npc.PropModel.Overhead())
 }
 
 // npcAbsent reports whether an NPC is not in the world right now: a spent
-// hide_when_visited prop, or a night_only NPC during the day. Rendering skips
+// hide_when_visited prop, one whose appears_after_quest is not done, or a
+// night_only NPC during the day. Rendering skips
 // it directly, interaction through npcTakesInteraction - a gate applied at only
 // some of the sites leaves an invisible NPC still talkable (or a talkable one
 // invisible).
@@ -1424,6 +1430,9 @@ func (g *MMGame) npcAbsent(npc *character.NPC) bool {
 		return true
 	}
 	if npc.HideWhenVisited && npc.Visited {
+		return true
+	}
+	if npc.AppearsAfter != "" && !g.questCompleted(npc.AppearsAfter) {
 		return true
 	}
 	return !g.partyLevelUnlocked(npc.MinPartyLevel) || (npc.NightOnly && !g.dayNightIsNight)
@@ -1531,11 +1540,6 @@ func (g *MMGame) npcScreenHitTest(npc *character.NPC, ex, ey float64, x, y int) 
 // walkableSearchRadiusTiles is the normal walkable-tile search radius: the
 // single-shot lookup's cap, and the expanding search's first tier and step.
 const walkableSearchRadiusTiles = 10
-
-// FindNearestWalkableTile finds the closest walkable tile to the given position (DRY helper)
-func (g *MMGame) FindNearestWalkableTile(targetX, targetY float64) (float64, float64) {
-	return g.findNearestWalkableTileWithMaxRadius(targetX, targetY, walkableSearchRadiusTiles, nil)
-}
 
 // FindNearestWalkableTileMustSucceed finds walkable tile with expanding search - MUST find one
 func (g *MMGame) FindNearestWalkableTileMustSucceed(targetX, targetY float64) (float64, float64) {
@@ -1722,15 +1726,8 @@ func (g *MMGame) settleAfterTerrainPassage() {
 
 // Keep the authored panorama for region illustrations even under a ceiling.
 // The renderer and sky preloader must agree on which backdrop is active.
-func (g *MMGame) sceneCeiling(mc *config.MapConfig) *config.CeilingConfig {
-	if mc == nil || !g.config.Graphics.DungeonCeilings {
-		return nil
-	}
-	return mc.Ceiling
-}
-
 func (g *MMGame) scenePanorama(mc *config.MapConfig) string {
-	if mc == nil || g.sceneCeiling(mc) != nil {
+	if mc == nil || g.config.SceneCeiling(mc) != nil {
 		return ""
 	}
 	return mc.SkyTexture
@@ -2235,6 +2232,13 @@ func (g *MMGame) checkVictory() {
 	}
 }
 
+// victoryPanelUp: the victory panel is on screen and takes the keys. The world
+// stops at the victory, but what the story still has to tell, the ending last,
+// comes first.
+func (g *MMGame) victoryPanelUp() bool {
+	return g.topModalLayer() == modalLayerVictory && len(g.storyQueue) == 0
+}
+
 func (g *MMGame) enterPostVictoryFreeMode() {
 	g.turnBasedMode = false
 	g.resetTurnBasedRound()
@@ -2263,13 +2267,12 @@ func (g *MMGame) appendCombatLog(entry combatLogEntry) {
 	}
 }
 
-// summonableMonsterKeys is the roster random summons draw from: every
-// encounter monster, bosses included, never an ambient actor (fish, wildlife,
-// caravan). Sorted so a seeded roll is reproducible.
+// summonableMonsterKeys is the roster random summons draw from
+// (MonsterDefinition.Summonable). Sorted so a seeded roll is reproducible.
 func summonableMonsterKeys() []string {
 	var keys []string
 	for key, def := range monster.MonsterConfig.Monsters {
-		if !def.IsAmbient() && def.Champion == "" {
+		if def.Summonable() {
 			keys = append(keys, key)
 		}
 	}
@@ -2295,12 +2298,12 @@ func (g *MMGame) prepareRandomSummon(distanceTiles float64) *monster.Monster3D {
 	}
 	px, py := g.camera.X, g.camera.Y
 	tileSize := float64(g.config.GetTileSize())
-	// Choose a random angle and target exactly distanceTiles away, then find nearest walkable
+	// Choose a random angle and target exactly distanceTiles away, then find the nearest free tile
 	angle := rand.Float64() * 2 * math.Pi
 	targetX := px + math.Cos(angle)*distanceTiles*tileSize
 	targetY := py + math.Sin(angle)*distanceTiles*tileSize
-	sx, sy := g.FindNearestWalkableTile(targetX, targetY)
-	if sx == -1 && sy == -1 {
+	sx, sy, ok := g.combat.findNearestSummonTile(targetX, targetY, walkableSearchRadiusTiles)
+	if !ok {
 		return nil
 	}
 
@@ -3071,9 +3074,6 @@ func (g *MMGame) ensureSelectedCanActRT() {
 	}
 }
 
-// startPartyTurn resets ActionsRemaining for every able-bodied party member,
-// then grants a small party-wide pool of Speed bonus actions to the fastest
-// living members (tie-break: lower party slot). Called on a fresh entry into
 // sweepLethalDoTVictims routes members a DoT tick just dropped to 0 HP through
 // the real knockOut (Lich Card save + message). Nil-safe for tests that build a
 // game without a CombatSystem.
@@ -3083,6 +3083,9 @@ func (g *MMGame) sweepLethalDoTVictims() {
 	}
 }
 
+// startPartyTurn resets ActionsRemaining for every able-bodied party member,
+// then grants a small party-wide pool of Speed bonus actions to the fastest
+// living members (tie-break: lower party slot). Called on a fresh entry into
 // turn-based mode and at the end of each monster turn. KO members get 0 slots.
 func (g *MMGame) startPartyTurn(initial ...bool) {
 	if len(initial) == 0 || !initial[0] {
@@ -3152,8 +3155,7 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 	for _, m := range g.party.Members {
 		m.NextTBAttackOffHand = false // fresh round: next swing starts on the main hand
 		m.TBRoundActionFloor = 0
-		if m.IsStunned() {
-			m.TickStunTurn() // consume one stunned turn
+		if m.HoldStunTurn() {
 			m.ActionsRemaining = 0
 			continue
 		}
@@ -3347,11 +3349,23 @@ func (g *MMGame) endPartyTurn() {
 	inCombat := g.partyInCombat()
 	for _, member := range g.party.Members {
 		member.TickRegen(true, inCombat)
+		member.SpendStunTurn()
 	}
 
 	g.logTurnDivider("Enemy turn")
 	g.currentTurn = 1 // Monster turn
 	g.monsterTurnResolved = false
+}
+
+// holdLostPartyTurn keeps a party turn that gave nobody an action on screen for
+// ui.lost_turn_seconds, so the player sees it pass and what took it.
+func (g *MMGame) holdLostPartyTurn() bool {
+	if g.currentTurn != 0 || g.lostTurnFrames >= g.framesForSeconds(g.config.UI.LostTurnSeconds) ||
+		slices.ContainsFunc(g.party.Members, func(m *character.MMCharacter) bool { return m.TBRoundActionFloor > 0 }) {
+		return false
+	}
+	g.lostTurnFrames++
+	return true
 }
 
 // skipTurnBasedPartyTurnWithoutActor hands control to monsters when the party

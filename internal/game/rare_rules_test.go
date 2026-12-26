@@ -352,7 +352,7 @@ func TestRareRulesBuildingFoldAndHarvest(t *testing.T) {
 					}
 					n.X, n.Y = TileCenterFromTile(tx, ty, ts)
 					g.world.NPCs = append(g.world.NPCs, n)
-					g.registerBuildingFootprints()
+					g.refreshNPCBlocks()
 					if entry == "fold" {
 						c.Skills[character.SkillTranslocation] = &character.Skill{Mastery: character.MasteryGrandMaster}
 						x, y := g.camera.X, g.camera.Y
@@ -458,13 +458,14 @@ func TestRareRulesCatalogEligibility(t *testing.T) {
 		}
 		t.Run(key, func(t *testing.T) {
 			config.GlobalItems = &config.ItemSystemConfig{Items: map[string]*config.ItemDefinitionConfig{key: def}}
-			_, ok := rollCatalogItem(def.Type, exactRarity(def.Rarity))
-			if ok != want || config.CatalogItemMatchesFilter(key, def.Type, exactRarity(def.Rarity)) != want {
+			own := config.CatalogFilter{ItemType: def.Type, Tiers: exactRarity(def.Rarity)}
+			_, ok := rollCatalogItem(own)
+			if ok != want || own.MatchesItem(key) != want {
 				t.Fatal("runtime and validation eligibility disagree")
 			}
 			if !want {
 				for i := 0; i < 100; i++ {
-					it, ok := rollCatalogItem("any", exactRarity(def.Rarity))
+					it, ok := rollCatalogItem(config.CatalogFilter{ItemType: "any", Tiers: exactRarity(def.Rarity)})
 					if ok && it.Name == def.Name {
 						t.Fatal("forbidden material escaped rarity pool")
 					}

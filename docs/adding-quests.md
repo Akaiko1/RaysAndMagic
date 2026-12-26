@@ -33,11 +33,17 @@ objective, `{gold}` the gold reward. They resolve in the journal description,
 the NPC's `confirmation_body` and the quest's own choice labels; any other
 placeholder fails the load.
 
-Supported quest types are `kill`, `encounter`, and `interact`. An `interact`
+Supported quest types are `kill`, `encounter`, `interact` and `collect`. An `interact`
 quest matches a runtime interaction tag through `target_monster` and requires
 `progress_text`; it needs a real producer of that tag, unless it has an `activity`,
 which counts its own objectives. `target_monsters` supports
 mixed target lists. A new quest type needs code, not just a new YAML string.
+
+A `collect` quest completes once the party has each of its `target_items`
+(`items.yaml` keys, one of each; `target_count` is their number), carried or
+already set in the seal that takes it. The items stay where they are. It cannot
+repeat. `dragon_statuettes` opens the beam between the pyramid and the desert
+this way.
 
 For example, this objective uses the existing arena victory event. It starts
 active, so it does not need a new giver:
@@ -89,22 +95,29 @@ The load refuses these errands, which would leave a run stuck:
   quest with no `activity` always counts as needed, even when there are more props
   than `target_count` asks for.
 - The same holds for a quest that waits on something else: a kill target or a
-  `requires_boss` sealed by `passive_until_quest`, and a map whose only way in is
-  an NPC choice or a schedule behind a `requires_quest`. The load does not judge
-  terrain, spells, tiles laid during play, the controls inside a chamber or what a
+  `requires_boss` sealed by `passive_until_quest`, an NPC with
+  `appears_after_quest`, and a map whose only way in is an NPC choice or a
+  schedule behind a `requires_quest` or a beam another quest lays
+  (`on_complete_tiles`), or that has no way in at all. The regions of the open
+  world are entered through the passages of `open_world.yaml`, so an island
+  without one needs a ship. Every beam that takes the party away needs a second
+  end it can jump to, one that stands on a map from the start included; an end
+  with `auto_activate: false` only receives. The load does not judge
+  terrain, spells, other tiles laid during play, the controls inside a chamber or what a
   shop has in stock. Of a hunt it follows only the seal and the `target_map`, not
   how many targets are left, which quest brings them or where they live. It takes
   a prop laid out by `active_prop_layouts` for one the party can come to. Check all
   of these by playing the quest.
-- `quest_step` is for talk. A `prop` or `give_quest` choice with it, or under an
-  `info` choice with it, never counts as the way to a quest: another one must be
-  there without it.
+- `quest_step` is for talk. A `prop`, `give_quest` or travel choice with it, or
+  under an `info` choice with it, never counts as the way to a quest or into a
+  map: another one must be there without it.
 - An NPC that offers or takes in quests does props of those quests only: it is
   done after the last of them. A prop of a quest with no `activity` works once and
   its NPC is done with it: give it to the giver of that very quest, or to an NPC
   with no `give_quest` and no `turn_in_quest`. A `repeatable` quest needs
   `activity.objectives` for its props, except the delivery to its own giver, and
-  takes no `on_accept_spawns`, which come once in a run.
+  takes no `on_accept_spawns`, which come once in a run, and no
+  `on_complete_tiles`, which would go when the quest starts over.
 - An NPC with a prop of a quest with an `activity` stands on the map only while
   the party holds that quest. It cannot offer or take in a quest, or carry a prop
   of another one. An NPC with `shop_dialogue` always stands, so it can. A receiver
@@ -115,7 +128,13 @@ The load refuses these errands, which would leave a run stuck:
   `leave`: its summons are its choices. The same goes for a locked door and its
   lock. A loot crate and a spell lectern open no dialog: no choices, no summons.
 - Every tile a quest names (`from`, `to`, `marker_x` and `marker_y`,
-  `on_complete_tiles` and both kinds of spawns) lies inside its own map.
+  `on_complete_tiles` and both kinds of spawns) lies inside its own map. A tile
+  it lays, a prop and a monster keep off the cells of doors, of buildings and of
+  switches (`adventure.controls`). No monster is placed on a map with
+  `respawn_days` or `opening_owned`: it puts back only its own monsters, and one
+  that comes once in a run would be lost. An NPC with `summons`, or with an
+  `encounter` that comes once (`quest_id`, `first_visit_only` or
+  `hide_when_visited`), does not stand on such a map either.
 - `from` and `to` belong to a jump or a crossing; an `interact` objective takes
   neither.
 - `dormant_sprite` is the sprite of an NPC in the other half of the day than its
@@ -241,9 +260,14 @@ Coordinate quest targets with the actual spawn source and its `quest_progress`
 policy; spawning a monster does not automatically opt every source into quests.
 
 `on_complete_tiles` applies tile-key changes on completion and reapplies them
-on save load. `on_complete_spawns` fires once; each entry requires a stable `id`,
+on save load. `on_complete_message` is a log line for that moment, told
+whether or not the journal shows the quest. A `hidden` quest needs a story
+event that reveals it, unless it is `auto_claim` and has this line. `on_complete_spawns` fires once; each entry requires a stable `id`,
 `map`, `x`, `y`, and `monster`. Optional `on_entry` defers it until arrival.
-Coordinates and quest markers stay map-local. Never change a spawn ID just to
+One cell is changed by one quest only. Coordinates and quest markers stay
+map-local. A marker of the world map is a tile (`marker_x`, `marker_y`,
+`marker_map`), or `marker_tile_of: <quest>`: the one tile that quest lays on
+`marker_map`, so the marker follows when the map editor moves the beam. Never change a spawn ID just to
 reorder a list: that ID records whether the event has already happened.
 
 ## Verify

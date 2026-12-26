@@ -2,7 +2,8 @@ package character
 
 import (
 	"fmt"
-	"strings"
+
+	"ugataima/internal/config"
 )
 
 // TrainingCost offers only the next tier of a skill the character already has.
@@ -11,7 +12,7 @@ func (n *NPC) TrainingCost(current SkillMastery) (int, bool) {
 	if n == nil || n.Type != NPCTypeSkillTrainer || current < MasteryNovice || current >= MasteryGrandMaster {
 		return 0, false
 	}
-	cost := n.Training[strings.ToLower((current + 1).String())]
+	cost := n.Training[config.MasteryKey(int(current+1))]
 	return cost, cost > 0
 }
 
@@ -19,7 +20,7 @@ func (n *NPC) TrainingCost(current SkillMastery) (int, bool) {
 func TrainingOfferLines(training map[string]int) []string {
 	var lines []string
 	for next := MasteryExpert; next <= MasteryGrandMaster; next++ {
-		if cost := training[strings.ToLower(next.String())]; cost > 0 {
+		if cost := training[config.MasteryKey(int(next))]; cost > 0 {
 			lines = append(lines, fmt.Sprintf("%s -> %s: %d gold", next-1, next, cost))
 		}
 	}

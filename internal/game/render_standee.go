@@ -2008,16 +2008,7 @@ func (r *Renderer) appendStandeeStep(verts []ebiten.Vertex, idx []uint32, slab s
 	if lo > hi {
 		return verts, idx
 	}
-	emit := func(poly []ebiten.Vertex) {
-		if len(poly) < 3 {
-			return
-		}
-		base := uint32(len(verts))
-		verts = append(verts, poly...)
-		for i := uint32(2); i < uint32(len(poly)); i++ {
-			idx = append(idx, base, base+i-1, base+i)
-		}
-	}
+	emit := func(poly []ebiten.Vertex) { verts, idx = appendConvex(verts, idx, poly) }
 	var cut, clipped [10]ebiten.Vertex
 	start := lo
 	span := func(end int) {

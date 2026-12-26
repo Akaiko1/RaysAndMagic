@@ -16,15 +16,22 @@ import (
 // outline runs straight between them. A negative height grows up from top.
 type wallOutline struct {
 	top, height [2]float64
+	// skip is the share of the picture left out before the first row and after
+	// the last: a course can show its own half of a picture two tiles high.
+	skip [2]float64
 }
 
 func flatWall(top, height float64) wallOutline {
-	return wallOutline{[2]float64{top, top}, [2]float64{height, height}}
+	return wallOutline{top: [2]float64{top, top}, height: [2]float64{height, height}}
 }
 
 func (o wallOutline) flipped() wallOutline {
-	return wallOutline{o.top, [2]float64{-o.height[0], -o.height[1]}}
+	o.height = [2]float64{-o.height[0], -o.height[1]}
+	return o
 }
+
+// shown is the share of the picture on the outline.
+func (o wallOutline) shown() float64 { return 1 - o.skip[0] - o.skip[1] }
 
 // courses are the courses of a slice, the ground one first: the last has the
 // wall's outer top.
@@ -52,7 +59,8 @@ func (o wallOutline) part(from, to float64) wallOutline {
 	at := func(v [2]float64) [2]float64 {
 		return [2]float64{v[0] + (v[1]-v[0])*from, v[0] + (v[1]-v[0])*to}
 	}
-	return wallOutline{at(o.top), at(o.height)}
+	o.top, o.height = at(o.top), at(o.height)
+	return o
 }
 
 // nearestWall is the hit that closes the ray at ground level, nil where it runs
@@ -84,9 +92,31 @@ func onOnePlane(a, b *RaycastHit) bool {
 // mirrored under a ceiling.
 func (r *Renderer) drawnWallHeight(tile world.TileType3D) float64 {
 	if r.mirroredWall(tile) {
-		return config.MirroredWallHeight
+		return config.CeilingHeight
 	}
 	return world.GetTileHeight(tile)
+}
+
+// wallMeetsCeiling reports whether a tile's wall is drawn in two courses' height.
+func (r *Renderer) wallMeetsCeiling(tile world.TileType3D) bool {
+	return r.drawnWallHeight(tile) == config.CeilingHeight
+}
+
+// wallCourseOutline makes the outline of a wall's first tile of height that of
+// one course: the upper course of a mirrored wall is its reflection, any other
+// course shows its half of the picture.
+func (r *Renderer) wallCourseOutline(tile world.TileType3D, first wallOutline, course wallCourse) wallOutline {
+	mirror := r.mirroredWall(tile)
+	switch {
+	case course == upperCourse && mirror:
+		return first.flipped()
+	case course == upperCourse:
+		first.top = [2]float64{first.top[0] - first.height[0], first.top[1] - first.height[1]}
+		first.skip = [2]float64{0, .5}
+	case course == lowerCourse && !mirror:
+		first.skip = [2]float64{.5, 0}
+	}
+	return first
 }
 
 // columnRay is the ray through a place in ray columns: i is the left side of

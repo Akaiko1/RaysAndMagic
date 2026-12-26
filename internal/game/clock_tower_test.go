@@ -174,7 +174,7 @@ func TestGridSpanBuildingFootprint(t *testing.T) {
 		Name: "Tower", X: 10*ts + ts/2, Y: 10*ts + ts/2,
 		RenderCategory: "landmark", GridSpanTiles: 2, GridSpanDir: "e",
 	})
-	g.registerBuildingFootprints()
+	g.refreshNPCBlocks()
 
 	for i, tx := range []float64{10, 11} {
 		x := tx*ts + ts/2
@@ -198,9 +198,9 @@ func TestGridSpanBuildingFootprint(t *testing.T) {
 	}
 
 	// Map switch cleanup frees the tiles again.
-	g.clearBuildingEntities()
+	g.clearNPCBlocks()
 	if !g.collisionSystem.CanMoveTo("player", 10*ts+ts/2, 10*ts+ts/2) {
-		t.Error("clearBuildingEntities must free the footprint")
+		t.Error("clearNPCBlocks must free the footprint")
 	}
 }
 

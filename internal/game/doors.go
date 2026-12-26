@@ -1,12 +1,10 @@
 package game
 
 import (
-	"fmt"
 	"math"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
-	"ugataima/internal/collision"
 	"ugataima/internal/world"
 )
 
@@ -16,29 +14,36 @@ import (
 // here" - no persisted door state, so it self-heals across save-load and map
 // switches (same pattern as ward idols).
 
-// npcIsDoor is the single category test for the door render class. Unlike
-// npcIsWall it does not depend on standee mode: the collision block applies in
-// both render modes.
-func (g *MMGame) npcIsDoor(npc *character.NPC) bool {
-	return npcRenderCatOf(npc) == catDoor
-}
-
-// npcDoorOpen: an open door is invisible and non-interactive. The render
-// collector skips it through this test, interaction through
-// npcTakesInteraction. Two
-// explicit door behaviors share the render class: a lockable door is open once
-// unlocked (Visited); the champion portcullis is open while no champion lives.
-func (g *MMGame) npcDoorOpen(npc *character.NPC) bool {
-	if !g.npcIsDoor(npc) {
-		return false
-	}
+// npcDoorOpen reports an open door, which bars nothing and takes no
+// interaction (a sprite door is not drawn then, a gate with a model shows its
+// open pose): a lockable door once unlocked (Visited), the champion portcullis
+// while no champion lives, a control shield while the switch on its own map is
+// thrown (how long that lasts: character.NPCDoorBehaviorControlShield). w is the
+// world the door stands in.
+func (g *MMGame) npcDoorOpen(w *world.World3D, npc *character.NPC) bool {
 	if character.IsLockedDoor(npc) {
 		return npc.Visited // a closed locked door stays interactive so it can be opened
 	}
 	if character.IsChampionPortcullisDoor(npc) {
-		return !g.doorsClosed
+		return livingChampion(w) == nil
+	}
+	if character.IsControlShieldDoor(npc) {
+		return g.switchThrown(w, npc, npc.DoorControl)
 	}
 	return false
+}
+
+// switchThrown reports whether the switch named control has been thrown on the
+// map the device (a shield or its lever) of world w stands on.
+func (g *MMGame) switchThrown(w *world.World3D, npc *character.NPC, control string) bool {
+	visit := g.deviceVisit(w, npc)
+	return visit != nil && visit.Controls[control]
+}
+
+// deviceVisit is the running visit of the map a device of world w stands on,
+// nil before the first.
+func (g *MMGame) deviceVisit(w *world.World3D, npc *character.NPC) *AdventureVisit {
+	return g.adventure.Visits[g.npcMapKey(w, npc)]
 }
 
 // doorPose returns the render pose for a door: centered on its tile with the
@@ -64,58 +69,27 @@ func (g *MMGame) doorPose(npcX, npcY float64) (x, y, yaw float64, ok bool) {
 	return 0, 0, 0, false
 }
 
-// refreshDoors recomputes the shared closed state each frame and reconciles
-// the solid door collision entities only on the closed/open TRANSITION (door
-// NPC sets are static per map; map switches reset the state via
-// clearDoorState, so arrival on a duel map re-runs the reconcile).
-func (g *MMGame) refreshDoors() {
-	closed := g.livingChampion() != nil
-	if closed == g.doorsClosed {
-		return
+// doorwayOf is doorPose for an NPC, not ok for anything but a door.
+func (g *MMGame) doorwayOf(npc *character.NPC) (x, y, yaw float64, ok bool) {
+	if !character.IsDoor(npc) {
+		return 0, 0, 0, false
 	}
+	return g.doorPose(npc.X, npc.Y)
+}
+
+// doorBars reports whether a door of world w stands in the way: it is there
+// (npcAbsent) and shut.
+func (g *MMGame) doorBars(w *world.World3D, npc *character.NPC) bool {
+	return character.IsDoor(npc) && !g.npcAbsent(npc) && !g.npcDoorOpen(w, npc)
+}
+
+// refreshDuelDoors closes the champion portcullises for as long as a champion
+// lives on the map.
+func (g *MMGame) refreshDuelDoors() {
+	closed := livingChampion(g.world) != nil
 	if g.doorsClosed && !closed {
 		g.AddCombatMessage(uitext.Text("combat.the_portcullises_rise_the_way_is"))
 		g.playSound(soundDoorOpen)
 	}
 	g.doorsClosed = closed
-
-	if g.collisionSystem == nil {
-		return
-	}
-	if !closed {
-		g.clearDoorEntities()
-		return
-	}
-	if g.doorEntityIDs == nil {
-		g.doorEntityIDs = make(map[string]bool)
-	}
-	ts := float64(g.config.GetTileSize())
-	for _, npc := range g.world.NPCs {
-		if !character.IsChampionPortcullisDoor(npc) {
-			continue // locked doors have their own persisted per-door registration
-		}
-		id := fmt.Sprintf("door:%.0f:%.0f", npc.X, npc.Y)
-		if !g.doorEntityIDs[id] {
-			g.collisionSystem.RegisterEntity(collision.NewSightBlockingEntity(id, npc.X, npc.Y, ts*0.9, ts*0.9, collision.CollisionTypeNPC, true))
-			g.doorEntityIDs[id] = true
-		}
-	}
-}
-
-// clearDoorEntities unregisters every door collision entity.
-func (g *MMGame) clearDoorEntities() {
-	for id := range g.doorEntityIDs {
-		if g.collisionSystem != nil {
-			g.collisionSystem.UnregisterEntity(id)
-		}
-		delete(g.doorEntityIDs, id)
-	}
-}
-
-// clearDoorState drops the door state on map switch/load: entities unregister
-// and doorsClosed resets, so the rise message can never fire on a map the duel
-// isn't on, and arriving back on the duel map re-closes the gates cleanly.
-func (g *MMGame) clearDoorState() {
-	g.clearDoorEntities()
-	g.doorsClosed = false
 }

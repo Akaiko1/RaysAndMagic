@@ -10,6 +10,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
+	"ugataima/internal/graphics"
 	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -58,7 +59,7 @@ func TestOverlayObjectInspectorOnEveryMap(t *testing.T) {
 			check("Guild membership", n.Type == character.NPCTypeThievesGuild)
 			check("Facade width (tiles)", n.RenderCategory == "wide_landmark")
 			drawn := n.RenderCategory != "invisible"
-			check("Sprite", drawn && (n.PropModel == nil || !n.PropModel.AlwaysSolid()))
+			check("Sprite", drawn && (n.PropModel == nil || n.PropModel.TakesSprite()))
 			if model := game.SampleModel(n, v.overlay.questDefs) != (game.ModelSample{}); (model || n.Sprite != "") != drawn {
 				t.Fatalf("%s / %s is drawn %t, pictured by a model %t or by %q", m.Key, s.NPCKey, drawn, model, n.Sprite)
 			}
@@ -125,6 +126,7 @@ func TestOverlayObjectInspectorOnEveryMap(t *testing.T) {
 		sources []config.CrateRollSource
 		want    string
 	}{
+		{"goods other chests never hold", mob, []config.CrateRollSource{{Pool: "catalog", ItemType: "any", Rarity: "legendary", NoLootToo: true, Weight: 100}}, "100% catalog any legendary (no_loot too)."},
 		{"all available", mob, []config.CrateRollSource{{Pool: "map", Weight: 25}, {Pool: "catalog", ItemType: "consumable", Weight: 75}}, "25% map, 75% catalog consumable."},
 		{"a span with nothing here", mob, []config.CrateRollSource{{Pool: "map", Weight: 50}, {Pool: "map", Rarity: "legendary", Weight: 30}, {Pool: "catalog", ItemType: "consumable", Weight: 20}}, "71.4% map, map legendary (none on this map), 28.6% catalog consumable."},
 		{"no monsters", nil, []config.CrateRollSource{{Pool: "map", Weight: 60}, {Pool: "map", Rarity: "rare", Weight: 40}}, "No source has loot on this map: map (none on this map), map rare (none on this map)."},
@@ -544,6 +546,29 @@ func TestOverlayObjectPageHidesNothing(t *testing.T) {
 	if n := d.npc(key); n.LockLabel != "" || n.DoorKeyItemKeys != nil || n.DoorStatReqs != nil {
 		t.Errorf("a portcullis keeps the lock of the door it was: %+v", n)
 	}
+	// A shield door hangs on a switch of its map, also once that is renamed.
+	controls := d.state.Adventure.Controls
+	d.state.Adventure.Controls = nil
+	if err := v.overlayApplyField(d, field("Door kind"), character.NPCDoorBehaviorControlShield); err == nil {
+		t.Error("a map without a switch takes a shield door")
+	}
+	d.state.Adventure.Controls = []config.EnvironmentControl{{ID: "old_lever"}}
+	if err := v.overlayApplyField(d, field("Door kind"), character.NPCDoorBehaviorControlShield); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.renameID("control", 0, "new_lever", v.overlayShared(d)); err != nil || d.npc(key).DoorControl != "new_lever" {
+		t.Errorf("the renamed switch is not the door's %q: %v", d.npc(key).DoorControl, err)
+	}
+	if err := d.deleteControl(0, v.overlayShared(d)); err == nil || len(d.state.Adventure.Controls) != 1 {
+		t.Error("the switch of a shield door was deleted")
+	}
+	if err := v.overlayApplyField(d, field("Door kind"), character.NPCDoorBehaviorLocked); err != nil || d.npc(key).DoorControl != "" {
+		t.Errorf("a locked door keeps the switch %q: %v", d.npc(key).DoorControl, err)
+	}
+	if err := d.deleteControl(0, v.overlayShared(d)); err != nil || len(d.state.Adventure.Controls) != 0 {
+		t.Errorf("a switch no door uses stays: %v", err)
+	}
+	d.state.Adventure.Controls = controls
 
 	// Talk may keep to a quest, a row that does a part of one may not: that
 	// condition is there only to be cleared.
@@ -595,6 +620,7 @@ func TestOverlayObjectPageHidesNothing(t *testing.T) {
 // model with what it holds.
 func TestPalettePictures(t *testing.T) {
 	v := overlayTestViewer(t)
+	v.gameSprites = graphics.NewSpriteManager() // a wall of screens shows art
 	v.tileDataByKey = maps.Clone(v.tileDataByKey)
 	bare := *v.tileDataByKey["dragon_cliffs_chasm_floor"]
 	bare.TerrainEdge = ""

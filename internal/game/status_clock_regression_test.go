@@ -429,12 +429,13 @@ func TestStatusClockRatedProductionRemainders(t *testing.T) {
 					g.endPartyTurn()
 				case "hero_stun":
 					g.startPartyTurn()
+					g.endPartyTurn()
 				case "pounce":
 					m.TickAbilityClocks(true)
 				case "volley":
 					m.TickAbilityClocks(true)
 				default:
-					g.tickMonsterTurnStatuses(m, true)
+					g.tickMonsterTurnStatuses(m)
 				}
 				if *f != tps || *turns != 1 || *rate != 2*tps {
 					t.Fatalf("one round refunded RT progress: frames/turns/rate=%d/%d/%d, want %d/1/%d", *f, *turns, *rate, tps, 2*tps)

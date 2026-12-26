@@ -75,7 +75,7 @@ func (v *viewer) overlayInspectorRows(fields []overlayField, scroll int) ([]over
 	rows := make([]overlayInspectorRow, 0, len(fields))
 	y := view.y
 	for i, f := range fields {
-		height := 60
+		width, height := view.w-18-f.depth*16, 60
 		switch f.presentation() {
 		case "zone-preview":
 			height = 100
@@ -95,14 +95,19 @@ func (v *viewer) overlayInspectorRows(fields []overlayField, scroll int) ([]over
 		case "navigation":
 			height = 64
 		case "note":
-			height = len(wrapTooltipLines(f.value, game.ShadedTextColumns(view.w-28-f.depth*16)))*16 + 16
+			height = len(overlayNoteLines(f.value, width))*16 + 16
 		case "info":
 			height = 52
 		}
-		rows = append(rows, overlayInspectorRow{i, rect{view.x + 6 + f.depth*16, y - scroll, view.w - 18 - f.depth*16, height}})
+		rows = append(rows, overlayInspectorRow{i, rect{view.x + 6 + f.depth*16, y - scroll, width, height}})
 		y += height
 	}
 	return rows, max(0, y-view.y-view.h)
+}
+
+// overlayNoteLines is a note as a row of this width shows it.
+func overlayNoteLines(text string, width int) []string {
+	return wrapTooltipLines(text, game.ShadedTextColumns(width-8))
 }
 func (v *viewer) overlayInspectorHit(fields []overlayField, scroll, x, y int) int {
 	if view := v.overlayGeometry().fields; !pointInRect(x, y, view.x, view.y, view.w, view.h) {
@@ -118,7 +123,7 @@ func (v *viewer) overlayInspectorHit(fields []overlayField, scroll, x, y int) in
 }
 func (v *viewer) overlayInspectorTitle(d *overlayDocument) (string, string) {
 	crumb := "SCENE"
-	titles := map[string]string{"overview": "Scene overview", "settings": "Map rules", "boss": "Boss encounter", "mechanics": "Mechanics", "regeneration": "Regeneration", "armor": "Armor reduction", "arena": "Movement area", "attacks": "Attack patterns", "phase": "Health phase", "effect": "Area trigger", "control": "Switch", "link": "Jump link", "object": "Interactive object", "choice": "Dialogue action", "special": "Special tile"}
+	titles := map[string]string{"overview": "Scene overview", "settings": "Map rules", "boss": "Boss encounter", "mechanics": "Mechanics", "regeneration": "Regeneration", "armor": "Armor reduction", "arena": "Movement area", "attacks": "Attack patterns", "phase": "Health phase", "effect": "Area trigger", "control": "Switch", "link": "Jump link", "object": "Interactive object", "choice": "Dialogue action", "special": "Special tile", "laid": "Put here by a quest"}
 	section := v.overlay.section
 	title := titles[section]
 	switch section {
@@ -142,6 +147,14 @@ func (v *viewer) overlayInspectorTitle(d *overlayDocument) (string, string) {
 			if n := d.npc(d.state.Data.NPCSpawns[i].NPCKey); n != nil {
 				crumb, title = "SCENE / OBJECTS", n.Name
 			}
+		}
+	case "special":
+		if key, _, _, _, ok := d.selectedTile(section, v.overlay.selected); ok {
+			crumb, title = "SCENE / SPECIAL TILES", v.tileName(key)
+		}
+	case "laid":
+		if i := v.overlay.selected; i >= 0 && i < len(d.state.Laid) {
+			crumb, title = "SCENE / PUT HERE BY QUESTS", v.placementName(d.state.Laid[i], d.npc)
 		}
 	case "notice":
 		crumb, title = "SCENE / NOTICES", "Notice"
@@ -215,7 +228,7 @@ func (v *viewer) drawOverlayInspector(screen *ebiten.Image, d *overlayDocument, 
 		case "heading":
 			game.DrawShadedText(clip, strings.ToUpper(f.label), r.x, r.y+12, overlayAccent)
 		case "note":
-			for i, line := range wrapTooltipLines(f.value, game.ShadedTextColumns(r.w-8)) {
+			for i, line := range overlayNoteLines(f.value, r.w) {
 				game.DrawShadedText(clip, line, r.x, r.y+4+i*16, overlayMuted)
 			}
 		case "button":

@@ -791,9 +791,15 @@ func TestRareCraftedSourceProductionGuards(t *testing.T) {
 		config.GlobalLoots = oldLoot
 		monster.MonsterConfig = oldMonsters
 	})
-	for _, key := range []string{"health_potion", "brewed_health_potion", "harm_flask"} {
-		d, _ := config.GetItemDefinition(key)
+	for _, tc := range []struct{ key, kind, refused string }{
+		{"health_potion", "item", ""}, {"brewed_health_potion", "item", "crafted-only"}, {"harm_flask", "item", "crafted-only"},
+		{"iron_sword", "weapon", ""}, {"monk_fists", "weapon", "kit-only"},
+	} {
+		key := tc.key
 		for _, source := range []string{"merchant", "monster", "boss", "weighted", "quest", "quest_pool"} {
+			if tc.kind == "weapon" && strings.HasPrefix(source, "quest") {
+				continue // quest rewards list items only
+			}
 			t.Run(source+"/"+key, func(t *testing.T) {
 				var err error
 				switch source {
@@ -805,13 +811,13 @@ func TestRareCraftedSourceProductionGuards(t *testing.T) {
 					}
 					err = character.LoadNPCConfig(p)
 				case "monster", "boss", "weighted":
-					entry := fmt.Sprintf("{type: item, key: %s, chance: 1}", key)
+					entry := fmt.Sprintf("{type: %s, key: %s, chance: 1}", tc.kind, key)
 					body := "loots:\n  test:\n    - " + entry + "\n"
 					if source == "boss" {
 						body = "boss_loot:\n  - " + entry + "\n"
 					}
 					if source == "weighted" {
-						body = fmt.Sprintf("loot_tables:\n  test:\n    rolls: 1\n    entries:\n      - {type: item, key: %s, weight: 1}\n", key)
+						body = fmt.Sprintf("loot_tables:\n  test:\n    rolls: 1\n    entries:\n      - {type: %s, key: %s, weight: 1}\n", tc.kind, key)
 					}
 					p := filepath.Join(t.TempDir(), "loots.yaml")
 					if err = os.WriteFile(p, []byte(body), 0600); err != nil {
@@ -828,9 +834,9 @@ func TestRareCraftedSourceProductionGuards(t *testing.T) {
 					qm := quests.NewQuestManager(&quests.QuestConfig{Quests: map[string]*quests.QuestDefinition{"test": {Rewards: reward}}})
 					err = g.validateQuestWorldReferences(qm)
 				}
-				if d.CraftedOnly {
-					if err == nil || !strings.Contains(err.Error(), "crafted-only") {
-						t.Fatalf("crafted item guard: %v", err)
+				if tc.refused != "" {
+					if err == nil || !strings.Contains(err.Error(), tc.refused) {
+						t.Fatalf("%s guard: %v", tc.refused, err)
 					}
 				} else if err != nil {
 					t.Fatalf("ordinary source refused: %v", err)

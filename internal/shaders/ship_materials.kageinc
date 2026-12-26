@@ -1,0 +1,133 @@
+// The warship's plating and its shield. Every pattern goes to its own mean
+// before its cells narrow to pixels (templeFade), so nothing crawls as the
+// party walks. wide is how far one pixel reaches along each coordinate.
+
+// Plates half lapped, p.x along the keel and p.y about it, with a welded seam
+// round each, a row of rivets inside the seam and streaks run down with age.
+func shipHull(p vec2, base vec3, light, shine float, wide vec2) vec3 {
+	q := vec2(p.x+.5*mod(floor(p.y), 2), p.y)
+	cell, f := floor(q), fract(q)
+	keep := templeFade(max(wide.x, wide.y))
+	tone := mix(.5, fxHash(cell+vec2(5.3, 2.1)), keep)
+	edge := .5 - abs(f-.5)
+	seam := min(templeSeam(edge.x, .008, .026, wide.x), templeSeam(edge.y, .020, .055, wide.y))
+	// Domes catch the light above and shade the plate below.
+	const rivets = 7.0
+	from := vec2(fract(q.x*rivets)-.5, (edge.y-.11)*rivets)
+	studs := templeFade(max(wide.x, wide.y)*rivets) * (1 - smoothstep(.17, .30, length(from)))
+	dome := .5 + .5*clamp(from.y*sign(.5-f.y)*4, -1, 1)
+	grime := templeNoise(p*vec2(1.7, 5.3)+11, wide*vec2(1.7, 5.3))
+	grit := templeNoise(templeTurn(p*vec2(23, 13)), templeReach(wide*vec2(23, 13)))
+	rgb := base * (.36 + .94*light) * (.80 + .30*tone) * (.80 + .28*grime + .12*grit)
+	rgb *= mix(.42, 1, seam)
+	rgb = mix(rgb, base*(.45+1.05*light)*(.55+.95*dome), studs)
+	return rgb + vec3(.42, .55, .62)*shine*(.35+.25*tone)*seam
+}
+
+// laserRows is laserBars in render_ship_gate.go: the beams across the pane.
+const laserRows = 8.0
+
+// Level beams over a faint sheet, p from 0 to 1 across and up. It returns light
+// laid on what stands behind, premultiplied.
+func shipLaser(p vec2, base vec3, wide vec2) vec4 {
+	rows := p.y * laserRows
+	row := floor(rows)
+	d := abs(fract(rows) - .5)
+	w := wide.y * laserRows
+	keep := templeFade(w)
+	flicker := .90 + .10*sin(Time*19+row*2.3) + .05*sin(p.x*26-Time*31+row)
+	core := mix(.16, 1-smoothstep(.030, .075+w, d), keep)
+	halo := mix(.42, exp(-d*d*42), keep)
+	// A crest climbs the sheet; the beams bloom where they leave the posts.
+	crest := abs(fract(p.y-Time*.30) - .5) * 2
+	crest = exp(-(1 - crest) * (1 - crest) * 60)
+	mouth := exp(-min(p.x, 1-p.x) * 17)
+	power := flicker * (.62*halo + .13 + .22*crest + .45*mouth*halo)
+	rgb := base*power + mix(base, vec3(1), .78)*core*flicker
+	return vec4(rgb, clamp(.16+.62*core+.26*halo, 0, .92))
+}
+
+// chartStep is how much further along x each next chart of a desk, or monitor of
+// a wall, lies.
+const chartStep = 4.0
+
+// shipPane is which chart or monitor p lies on, and where on it, from -1 to 1.
+func shipPane(p vec2) (float, vec2) {
+	n := floor(p.x/chartStep + .5)
+	return n, vec2(p.x-n*chartStep, p.y)
+}
+
+// A lit chart behind dark glass: the contours of a country that drifts under a
+// slow sweep. p runs from -1 to 1 on the first chart of a desk, a chartStep
+// further along x on each next one, which shows another country.
+func shipScreen(p vec2, base vec3, wide vec2) vec3 {
+	chart, at := shipPane(p)
+	q := at*1.9 + vec2(chart*31+Time*.06, chart*17)
+	high := .72*templeNoise(q, wide*1.9) + .28*templeNoise(q*2.7+9, wide*5.1)
+	reach := (wide.x + wide.y) * 9
+	line := templeFade(reach) * (1 - smoothstep(.05, .12+reach, abs(fract(high*7)-.5)))
+	sweep := fract(at.y*.5 + .5 + Time*.16)
+	edge := smoothstep(1, .84, max(abs(at.x), abs(at.y)))
+	power := .13 + .20*smoothstep(.45, .8, high) + .80*line + .26*sweep*sweep*sweep*sweep
+	return base*power*(.35+.65*edge) + vec3(.7)*line*line*.22*edge
+}
+
+// How the pictures lie on the monitors' sheet, as render_ship_monitors.go has it.
+const monitorColumns = 4
+const monitorRows = 2
+const monitorLevels = 4
+
+// monitorShare is how much of its picture a monitor shows at a time.
+const monitorShare = 0.90
+
+// A picture of the sheet at one of its sizes, level 0 the full one: at runs from
+// 0 to 1 across it and down. The full pictures fill the top of the sheet, and
+// under them each smaller size stands beside the last (monitorSheet).
+func shipMonitorLevel(cell, at, view vec2, level float) vec3 {
+	size := view * exp2(-level)
+	corner := cell * size
+	if level > 0 {
+		corner += vec2(view.x*monitorColumns*(1-exp2(1-level)), view.y*monitorRows)
+	}
+	q := clamp(at*size, vec2(.5), size-.5) - .5
+	c, f := imageSrc0Origin()+corner+floor(q)+.5, fract(q)
+	return mix(mix(imageSrc2UnsafeAt(c).rgb, imageSrc2UnsafeAt(c+vec2(1, 0)).rgb, f.x),
+		mix(imageSrc2UnsafeAt(c+vec2(0, 1)).rgb, imageSrc2UnsafeAt(c+vec2(1, 1)).rgb, f.x), f.y)
+}
+
+// A monitor with a picture from somewhere else on it: seen as if from a thing
+// that hovers there, in the light of its glass, under fine lines and a slow
+// brighter band. p is as shipScreen's; it runs to the left of whoever looks.
+func shipMonitor(p vec2, base vec3, wide vec2) vec3 {
+	n, on := shipPane(p)
+	view := imageSrc2Size() / vec2(monitorColumns, 1.5*monitorRows)
+	drift := .5 * (1 - monitorShare) * sin(Time*vec2(.23, .17)+n*vec2(1.7, 2.9))
+	at := .5 - .5*monitorShare*on + drift
+	reach := .5 * monitorShare * max(wide.x*view.x, wide.y*view.y)
+	level := clamp(log2(max(reach, 1)), 0, monitorLevels-1)
+	low := floor(level)
+	cell := vec2(mod(n, monitorColumns), floor(n/monitorColumns))
+	rgb := shipMonitorLevel(cell, at, view, low)
+	if level > low {
+		rgb = mix(rgb, shipMonitorLevel(cell, at, view, low+1), level-low)
+	}
+	const lines = 46.0
+	tint := base * (.10 + 1.25*dot(rgb, vec3(.30, .59, .11)))
+	rgb = mix(rgb*1.12, tint, .30)
+	rgb *= .92 + .16*combOf(on.y*lines, .25, wide.y*lines)
+	band := fract(on.y*.5 - Time*.07 + n*.37)
+	rgb += base * .10 * band * band * band * band
+	edge := smoothstep(1.04, .80, abs(on.x)) * smoothstep(1.06, .76, abs(on.y))
+	return rgb * (.38 + .62*edge)
+}
+
+// A thing drawn in light: brightest where it turns from the eye, in level lines
+// that climb it. facing is how squarely the face looks at the eye. It returns
+// light laid on what stands behind, premultiplied.
+func shipHologram(p vec2, base vec3, facing float, wide vec2) vec4 {
+	rim := 1 - clamp(facing, 0, 1)
+	rows := p.y*26 - Time*1.1
+	level := mix(.5, smoothstep(.22, .34, abs(fract(rows)-.5)), templeFade((wide.x+wide.y)*26))
+	power := (.34 + .95*rim*rim) * (.62 + .50*level) * (.94 + .06*sin(Time*11))
+	return vec4(base*power+vec3(.30)*rim*rim*rim, .10+.22*rim)
+}

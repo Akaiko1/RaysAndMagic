@@ -215,8 +215,15 @@ func TestStoryStateSavesAndResyncsLegacySaves(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	legacy := g.buildSave(wm)
-	legacy.StoryVersion, legacy.StorySeen, legacy.StoryQueue, legacy.StoryRevealed = 0, nil, nil, nil
+	// A save of the version before story events: its journal showed every quest
+	// it held, and it held no Lamp-Captain.
+	before := func() GameSave {
+		old := g.buildSave(wm)
+		old.StoryVersion, old.StorySeen, old.StoryQueue, old.StoryRevealed = 0, nil, nil, nil
+		old.Quests = slices.DeleteFunc(old.Quests, func(q QuestSave) bool { return q.ID == "lamp_captain" })
+		return old
+	}
+	legacy := before()
 	if err := g.applySave(wm, &legacy); err != nil {
 		t.Fatal(err)
 	}
@@ -228,8 +235,8 @@ func TestStoryStateSavesAndResyncsLegacySaves(t *testing.T) {
 			}
 		}
 		for id, def := range g.questManager.Definitions() {
-			if def.Hidden && g.questManager.GetQuest(id) != nil && !journalLists(g, id) {
-				t.Errorf("legacy save (reloaded %v): %s left the journal", reload, id)
+			if want := id != "lamp_captain"; def.Hidden && g.questManager.GetQuest(id) != nil && journalLists(g, id) != want {
+				t.Errorf("legacy save (reloaded %v): the journal lists %s: %v, want %v", reload, id, !want, want)
 			}
 		}
 	}
@@ -244,8 +251,7 @@ func TestStoryStateSavesAndResyncsLegacySaves(t *testing.T) {
 	// An order the old journal has carried out was lived through: the dive
 	// before Seabright, with its Enforcer beat; the cliffs, not done, still wait.
 	g.questManager.MarkCompleted("water_purge")
-	done := g.buildSave(wm)
-	done.StoryVersion, done.StorySeen, done.StoryQueue, done.StoryRevealed = 0, nil, nil, nil
+	done := before()
 	if err := g.applySave(wm, &done); err != nil {
 		t.Fatal(err)
 	}
@@ -253,6 +259,20 @@ func TestStoryStateSavesAndResyncsLegacySaves(t *testing.T) {
 		if g.storyWasSeen(id) != want {
 			t.Errorf("legacy save with the depths cleared: %s seen = %v, want %v", id, !want, want)
 		}
+	}
+	// A run that version won: the attack on the Tower is new to it and comes on
+	// the first calm moment, and only then the captain's quest shows.
+	g.questManager.MarkCompleted("endgame_triad")
+	won := before()
+	if err := g.applySave(wm, &won); err != nil {
+		t.Fatal(err)
+	}
+	if g.storyWasSeen("tower_attack") || !g.storyWasSeen("reckoning") || journalLists(g, "lamp_captain") {
+		t.Errorf("won legacy save: seen %v, the captain listed %v", g.storySeen, journalLists(g, "lamp_captain"))
+	}
+	g.syncStoryQuestBeats()
+	if !slices.Equal(g.storyQueue, []string{"tower_attack"}) {
+		t.Errorf("won legacy save queues %v, want the attack on the Tower", g.storyQueue)
 	}
 
 	// Tools and fixtures run without a quest manager: restoring, reading the
@@ -406,13 +426,13 @@ func TestStoryBeatsAnnounceAndOpenOnTime(t *testing.T) {
 	}
 	g.gameVictory = true
 	g.tickStoryEvents()
-	if g.storyScreen == nil || g.storyScreen.event.ID != "captain_first" || !slices.Equal(g.storyQueue, []string{"ending"}) {
+	if g.storyScreen == nil || g.storyScreen.event.ID != "captain_first" || !slices.Equal(g.storyQueue, []string{"lamp_out"}) {
 		t.Fatalf("over the victory screen: open %v, queue %v; want the queue in order, captain_first first", g.storyScreen, g.storyQueue)
 	}
 	g.closeStoryScreen()
 	g.tickStoryEvents()
-	if g.storyScreen == nil || g.storyScreen.event.ID != "ending" || len(g.storyQueue) != 0 {
-		t.Fatalf("over the victory screen: open %v, queue %v; want the ending last", g.storyScreen, g.storyQueue)
+	if g.storyScreen == nil || g.storyScreen.event.ID != "lamp_out" || len(g.storyQueue) != 0 {
+		t.Fatalf("over the victory screen: open %v, queue %v; want lamp_out last", g.storyScreen, g.storyQueue)
 	}
 }
 
@@ -442,18 +462,7 @@ func TestStoryLoadReconciliationReadsTheSavesReveals(t *testing.T) {
 			}
 		}
 	}
-	for id, def := range g.questManager.Definitions() {
-		for _, sp := range def.OnAcceptSpawns {
-			if target(sp.Monster) {
-				g.questSpawnsDone[id+"#accept:"+sp.ID] = true
-			}
-		}
-		for _, sp := range def.OnCompleteSpawns {
-			if target(sp.Monster) {
-				g.questSpawnsDone[id+"#"+sp.ID] = true
-			}
-		}
-	}
+	g.eachUnfiredQuarry(q.Definition, g.markQuestSpawnFired)
 	if q.Completed {
 		t.Fatal("fixture: the hunt finished before the save")
 	}
@@ -563,7 +572,7 @@ func TestStoryEventConfigRejectsBadEvents(t *testing.T) {
 	// loader demands; the rows break one thing each.
 	var hidden []string
 	for id, def := range g.questManager.Definitions() {
-		if def.Hidden {
+		if def.Hidden && !def.Unlisted() {
 			hidden = append(hidden, id)
 		}
 	}
@@ -589,6 +598,7 @@ func TestStoryEventConfigRejectsBadEvents(t *testing.T) {
 		"no pages":                   strings.Replace(good, "[\"P\"]", "[]", 1),
 		"four pages":                 strings.Replace(good, "[\"P\"]", "[\"P\", \"P\", \"P\", \"P\"]", 1),
 		"reveals shown":              good + "    reveals_quests: [goblin_hunt]\n",
+		"reveals never listed":       good + "    reveals_quests: [dragon_statuettes]\n",
 		"unknown map":                strings.Replace(good, "{on: new_game}", "{on: region_entered, maps: [city, nowhere]}", 1),
 		"unknown speaker":            good + "    speaker: wizard\n",
 		"new game map":               strings.Replace(good, "{on: new_game}", "{on: new_game, maps: [city]}", 1),

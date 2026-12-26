@@ -1,14 +1,15 @@
 //include atmosphere.kageinc
 
 const (
-	CeilingGlass  = 1
-	CeilingTimber = 2
-	CeilingGears  = 3
-	CeilingDome   = 4
-	CeilingLava   = 5
-	CeilingTide   = 6
-	CeilingGeode  = 7
-	CeilingVent   = 8
+	CeilingGlass    = 1
+	CeilingTimber   = 2
+	CeilingGears    = 3
+	CeilingDome     = 4
+	CeilingLava     = 5
+	CeilingTide     = 6
+	CeilingGeode    = 7
+	CeilingVent     = 8
+	CeilingDeckhead = 9
 )
 
 const moonRadius = .069

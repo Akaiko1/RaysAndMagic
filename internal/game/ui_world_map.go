@@ -140,10 +140,10 @@ func (ui *UISystem) atlasTerrain(bounds image.Rectangle) *ebiten.Image {
 			}
 			fc := g.floorColorForTile(x, y, [3]int{60, 110, 60})
 			c := atlasMix(fc, atlasPaper, 2)
-			solid, natural, water := false, false, false
+			solid, natural, water, portal := false, false, false, false
 			if a.tiles != nil {
 				if td := a.tiles.GetTileData(tile); td != nil {
-					solid = td.Solid
+					solid, portal = td.Solid, td.IsTeleporter()
 					natural = td.RenderType == "crossed_standee"
 					if solid {
 						c = atlasMix(config.TileMapColor(td), atlasInk, 2)
@@ -157,16 +157,15 @@ func (ui *UISystem) atlasTerrain(bounds image.Rectangle) *ebiten.Image {
 				if tile == world.TileDeepWater {
 					c = color.RGBA{66, 105, 122, 255}
 				}
-			case world.TileVioletTeleporter, world.TileRedTeleporter:
+			}
+			if portal {
 				c = atlasPortal
+				a.portals = append(a.portals, image.Pt(x, y))
 			}
 			if a.tiles != nil {
 				if icon := g.atlasStyle.Tiles[a.tiles.GetTileKey(tile)]; icon != "" {
 					a.tileMarks = append(a.tileMarks, atlasTileMark{image.Pt(x, y), icon})
 				}
-			}
-			if tile == world.TileVioletTeleporter || tile == world.TileRedTeleporter {
-				a.portals = append(a.portals, image.Pt(x, y))
 			}
 			px, py := (x-bounds.Min.X)*atlasTilePixels, (y-bounds.Min.Y)*atlasTilePixels
 			for iy := range atlasTilePixels {
@@ -405,7 +404,8 @@ func (ui *UISystem) drawAtlasMarkers(screen *ebiten.Image, p atlasProjection) {
 		// none, so the numbers hold still frame to frame.
 		wm := world.GlobalWorldManager
 		active := slices.DeleteFunc(g.questManager.GetActiveQuests(), func(q *quests.Quest) bool {
-			return !g.questVisible(q) || q.Definition.MarkerX == 0 && q.Definition.MarkerY == 0
+			_, _, marked := q.Definition.Marker()
+			return !marked || !g.questVisible(q)
 		})
 		sortQuestJournal(active)
 		slot := 0
@@ -414,7 +414,7 @@ func (ui *UISystem) drawAtlasMarkers(screen *ebiten.Image, p atlasProjection) {
 				break
 			}
 			d := q.Definition
-			x, y := d.MarkerX, d.MarkerY
+			x, y, _ := d.Marker()
 			if wm != nil {
 				key := d.MarkerMap
 				if key == "" {

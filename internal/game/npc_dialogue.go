@@ -250,6 +250,9 @@ func (g *MMGame) npcDialogueStateText(npc *character.NPC) string {
 		if (g.dialogTab == 1 || !g.npcServiceGateOpen(npc) || g.npcPassageShut(npc)) && d.QuestGreeting != "" {
 			return d.QuestGreeting
 		}
+		if d.VisitedMessage != "" && g.mechanismsDone(npc) {
+			return d.VisitedMessage
+		}
 	}
 	return d.Greeting
 }
@@ -802,7 +805,8 @@ func (g *MMGame) choiceKeepsIn(npc *character.NPC, c *character.NPCDialogueChoic
 		// errand is under way: Accept stands in for it before, the payout ends it.
 		return !g.propSpent(c.QuestID, c.Prop) && (!npcGivesQuest(npc, c.QuestID) || g.questManager.Underway(c.QuestID))
 	default:
-		return true
+		_, done := g.mechanismRow(npc, c)
+		return !done
 	}
 }
 

@@ -40,7 +40,7 @@ func (cs *CombatSystem) tryPartyJump(name string, tiles float64, onCommit func()
 	landY := g.camera.Y + dy*tiles*ts
 
 	// A stationary enemy cannot make room, so its tile is no landing.
-	if g.collisionSystem == nil || !g.canMovePartyTo(landX, landY) ||
+	if !g.canMovePartyTo(landX, landY) ||
 		livingMonsterOnTile(g.world, TileIndex(landX, ts), TileIndex(landY, ts), ts, stationaryEnemy) != nil {
 		g.AddCombatMessage(uitext.Text("combat.there_is_no_room_to_land"))
 		return castNoEffect
@@ -52,7 +52,7 @@ func (cs *CombatSystem) tryPartyJump(name string, tiles float64, onCommit func()
 	g.AddCombatMessage(uitext.Text("combat.carries_the_party_forward", name))
 	// Landing on a teleporter or in deep water must resolve like any other arrival.
 	if g.gameLoop != nil && g.gameLoop.inputHandler != nil {
-		g.gameLoop.inputHandler.applyLandingTileEffects()
+		g.gameLoop.inputHandler.applyLandingTileEffects(true)
 	}
 	// A jump IS party movement: in TB it ends the turn like a step, so it cannot
 	// be used to reposition after attacking while keeping the others' actions.
@@ -114,7 +114,7 @@ func (cs *CombatSystem) topplePropsInRadius(cx, cy, radius, chance float64) {
 	if len(toppled) == 0 {
 		return
 	}
-	g.AddCombatMessage(uitext.Text("combat.the_shaking_topples", pluralizeCount(len(toppled), "standing thing", "standing things")))
+	g.AddCombatMessage(uitext.Text("combat.the_shaking_topples", PluralizeCount(len(toppled), "standing thing", "standing things")))
 	// Props were only REMOVED, so the caches need filtering, not a world rescan.
 	g.dropPropTilesFromRenderCaches(toppled)
 }
@@ -149,8 +149,8 @@ func (g *MMGame) biomeAt(x, y float64) config.BiomeConfig {
 	return world.GlobalWorldManager.Biomes[g.biomeAtTile(TileIndex(x, ts), TileIndex(y, ts))]
 }
 
-// pluralizeCount renders "1 tree" / "3 trees" for combat-log lines.
-func pluralizeCount(n int, one, many string) string {
+// PluralizeCount renders "1 tree" / "3 trees".
+func PluralizeCount(n int, one, many string) string {
 	if n == 1 {
 		return fmt.Sprintf("%d %s", n, one)
 	}

@@ -85,7 +85,7 @@ func (w *FlaskProjectileWrapper) SetLifetime(lifetime int) { w.Flask.LifeTime = 
 // IgnoresWalls: a flask bursts on solid terrain.
 func (w *FlaskProjectileWrapper) IgnoresWalls() bool { return false }
 
-// OnCollision runs in a worker goroutine and touches only this flask.
+// OnCollision: see MagicProjectileWrapper.OnCollision.
 func (w *FlaskProjectileWrapper) OnCollision(hitX, hitY float64) {
 	if !w.Flask.Active {
 		return
@@ -95,7 +95,7 @@ func (w *FlaskProjectileWrapper) OnCollision(hitX, hitY float64) {
 	w.impactX, w.impactY = hitX, hitY
 }
 
-// ApplyCollisionEffects bursts the flask serially, after every worker returned.
+// ApplyCollisionEffects bursts the flask once every shot has moved.
 func (w *FlaskProjectileWrapper) ApplyCollisionEffects() {
 	if !w.pendingImpact {
 		return

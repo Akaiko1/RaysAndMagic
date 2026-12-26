@@ -98,7 +98,7 @@ func TestSaveLoad_PersistsTurnBasedAndBuffs(t *testing.T) {
 	game.turnBasedMonsterPassesLeft = 1
 	game.turnBasedMonsterPassDelay = 3
 	game.turnBasedMonsterStatusTick = true
-	game.turnBasedMonsterStunned = map[*monster.Monster3D]bool{schedulerMob: true}
+	game.turnBasedMonsterLost = map[*monster.Monster3D]lostTurn{schedulerMob: turnLostToStun}
 
 	game.torchLightActive = true
 	game.torchLightClock = framesClock(120)
@@ -167,8 +167,8 @@ func TestSaveLoad_PersistsTurnBasedAndBuffs(t *testing.T) {
 			loaded.turnBasedMonsterPassesLeft, loaded.turnBasedMonsterPassDelay, loaded.turnBasedMonsterStatusTick,
 			game.turnBasedMonsterPassesLeft, game.turnBasedMonsterPassDelay, game.turnBasedMonsterStatusTick)
 	}
-	if len(worldLoad.Monsters) != 1 || !loaded.turnBasedMonsterStunned[worldLoad.Monsters[0]] {
-		t.Fatalf("stunned monster was not restored into the mid-pass scheduler: monsters=%d stunned=%v", len(worldLoad.Monsters), loaded.turnBasedMonsterStunned)
+	if len(worldLoad.Monsters) != 1 || loaded.turnBasedMonsterLost[worldLoad.Monsters[0]] != turnLostToStun {
+		t.Fatalf("stunned monster was not restored into the mid-pass scheduler: monsters=%d stunned=%v", len(worldLoad.Monsters), loaded.turnBasedMonsterLost)
 	}
 
 	if loaded.torchLightActive != game.torchLightActive || loaded.torchLightClock.Frames != game.torchLightClock.Frames {
@@ -414,7 +414,8 @@ func TestSaveLoad_PersistsDualClockExchangeRates(t *testing.T) {
 	if want := (status.DualClock{Frames: 361, Turns: 4, Rate: 120}); loadedMember.ArmorMelt != want || loaded.party.Members[1].ArmorMelted() {
 		t.Fatalf("character melt after load = %+v (unmelted member melted: %v), want %+v", loadedMember.ArmorMelt, loaded.party.Members[1].ArmorMelted(), want)
 	}
-	loadedMember.TickStunTurn()
+	loadedMember.HoldStunTurn()
+	loadedMember.SpendStunTurn()
 	if loadedMember.Stun.Frames != 241 || loadedMember.Stun.Turns != 3 {
 		t.Fatalf("character clock after load/tick = %d frames/%d turns, want 241/3",
 			loadedMember.Stun.Frames, loadedMember.Stun.Turns)
@@ -965,7 +966,7 @@ func TestSaveLoad_ResumesMidMonsterPassWithoutRestartingIt(t *testing.T) {
 	game.turnBasedMonsterPassesLeft = 1
 	game.turnBasedMonsterPassDelay = 2
 	game.turnBasedMonsterStatusTick = true
-	game.turnBasedMonsterStunned = map[*monster.Monster3D]bool{mob: true}
+	game.turnBasedMonsterLost = map[*monster.Monster3D]lostTurn{mob: turnLostToStun}
 	save := game.buildSave(wmSave)
 
 	wmLoad := world.NewWorldManager(cfg)
@@ -985,7 +986,7 @@ func TestSaveLoad_ResumesMidMonsterPassWithoutRestartingIt(t *testing.T) {
 	if loaded.turnBasedMonsterPassesLeft != 1 || loaded.turnBasedMonsterPassDelay != 1 {
 		t.Fatalf("resumed scheduler restarted instead of consuming delay: passes=%d delay=%d", loaded.turnBasedMonsterPassesLeft, loaded.turnBasedMonsterPassDelay)
 	}
-	if !loaded.turnBasedMonsterStatusTick || !loaded.turnBasedMonsterStunned[worldLoad.Monsters[0]] {
+	if !loaded.turnBasedMonsterStatusTick || loaded.turnBasedMonsterLost[worldLoad.Monsters[0]] != turnLostToStun {
 		t.Fatal("resumed scheduler lost its already-ticked/stunned pass state")
 	}
 }

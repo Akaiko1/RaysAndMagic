@@ -426,7 +426,7 @@ func (t spatialTerrain) IsTileBlocking(x, y int) bool {
 	}
 	if tm := world.GlobalTileManager; tm != nil {
 		if def := tm.GetTileData(g.world.Tiles[y][x]); def != nil {
-			if _, ok := def.Properties["teleporter_group"]; ok || def.Type == "teleporter" {
+			if def.IsTeleporter() {
 				return true
 			}
 		}
@@ -441,7 +441,7 @@ func (g *MMGame) performSpatialStep(c *character.MMCharacter, d *config.Techniqu
 	oldX, oldY := g.camera.X, g.camera.Y
 	region, lx, ly := g.canonicalPosition(oldX, oldY)
 	maxTiles := config.TierValue(d.Range, tier)
-	terrain := spatialTerrain{World3D: g.world, g: g, region: region, buildings: g.buildingOccupiedTiles()}
+	terrain := spatialTerrain{World3D: g.world, g: g, region: region, buildings: g.buildingOccupiedTiles(g.npcAbsent)}
 	pathTerrain := terrain
 	pathTerrain.passOpenAir = true
 	legalLanding := func(x, y float64) bool {
@@ -509,7 +509,7 @@ func (g *MMGame) performSpatialStep(c *character.MMCharacter, d *config.Techniqu
 	g.spatialReuse = status.DualClock{}
 	g.spatialReuse.Arm(d.ReuseSeconds, g.config.GetTPS())
 	if g.gameLoop != nil && g.gameLoop.inputHandler != nil {
-		g.gameLoop.inputHandler.applyLandingTileEffects()
+		g.gameLoop.inputHandler.applyLandingTileEffects(true)
 	}
 	return true
 }

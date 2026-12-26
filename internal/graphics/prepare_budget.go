@@ -2,8 +2,6 @@ package graphics
 
 import (
 	"context"
-	"image"
-	"os"
 	"sync"
 )
 
@@ -113,20 +111,20 @@ func preparationBudget(budgets []*PreparationBudget) *PreparationBudget {
 
 // ReservePNGPreparation checks dimensions before decoding. Twelve bytes per
 // pixel covers the decoded image, its keyed RGBA and copied animation frames.
-func ReservePNGPreparation(ctx context.Context, path string, budget *PreparationBudget) (*PreparationLease, bool) {
+func ReservePNGPreparation(ctx context.Context, budget *PreparationBudget, paths ...string) (*PreparationLease, bool) {
 	if budget == nil {
 		return nil, true
 	}
-	f, err := os.Open(path)
-	if err != nil {
+	var pixels int64
+	for _, path := range paths {
+		if size, ok := pngSize(path); ok {
+			pixels += int64(size.X) * int64(size.Y)
+		}
+	}
+	if pixels == 0 {
 		return nil, true
 	}
-	cfg, _, err := image.DecodeConfig(f)
-	f.Close()
-	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
-		return nil, true
-	}
-	return budget.Acquire(ctx, int64(cfg.Width)*int64(cfg.Height)*12)
+	return budget.Acquire(ctx, pixels*12)
 }
 
 // ReleaseOnCancel attaches cleanup only AFTER CPU preparation finishes. A

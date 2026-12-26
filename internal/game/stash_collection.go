@@ -13,17 +13,16 @@ import (
 
 // The Storage Clerk keeps two cross-save collections inside the shared stash:
 // a showcase with a place per legendary (weapons and gear; never quest items,
-// cards or a class's starting kit) that holds up to stash.ShowcaseCopies of
+// cards or a weapon nothing gives) that holds up to stash.ShowcaseCopies of
 // it, and a card binder with a pocket per monster card that holds up to
 // stash.AlbumCopies of it. Both live in the same stash file, journal and
 // lineage claims as the chest.
 
 // collectionCatalog is the showcase and binder order, built once per loaded
-// catalog and class config (the class kits are excluded).
+// catalog.
 type collectionCatalog struct {
 	items     *config.ItemSystemConfig
 	weapons   *config.WeaponSystemConfig
-	classes   *config.Config
 	legendary []string
 	cards     []string
 	isStamp   map[string]bool // showcase keys
@@ -36,20 +35,10 @@ var collectionCache collectionCatalog
 var collectionGearOrder = map[string]int{"armor": 0, "accessory": 1, "trinket": 2, "device": 3}
 
 func collectionLists() collectionCatalog {
-	if collectionCache.legendary != nil && collectionCache.items == config.GlobalItems && collectionCache.weapons == config.GlobalWeapons && collectionCache.classes == config.GlobalConfig {
+	if collectionCache.legendary != nil && collectionCache.items == config.GlobalItems && collectionCache.weapons == config.GlobalWeapons {
 		return collectionCache
 	}
-	c := collectionCatalog{items: config.GlobalItems, weapons: config.GlobalWeapons, classes: config.GlobalConfig, isStamp: map[string]bool{}, isCard: map[string]bool{}}
-	// A class's starting kit is not a find (the Monk's Fists never leave his hands).
-	kit := map[string]bool{}
-	if config.GlobalConfig != nil {
-		for _, class := range config.GlobalConfig.Characters.Classes {
-			kit[class.MainHand] = true
-			for _, key := range class.Equipment {
-				kit[key] = true
-			}
-		}
-	}
+	c := collectionCatalog{items: config.GlobalItems, weapons: config.GlobalWeapons, isStamp: map[string]bool{}, isCard: map[string]bool{}}
 	type entry struct {
 		key, name string
 		group     int
@@ -57,7 +46,7 @@ func collectionLists() collectionCatalog {
 	var stamps []entry
 	if config.GlobalWeapons != nil {
 		for key, d := range config.GlobalWeapons.Weapons {
-			if d.Rarity == "legendary" && !kit[key] {
+			if d.Rarity == "legendary" && config.ValidateOrdinaryItemGrant(key) == nil {
 				stamps = append(stamps, entry{key, d.Name, -1})
 			}
 		}
@@ -68,7 +57,7 @@ func collectionLists() collectionCatalog {
 			switch {
 			case d.Type == "card":
 				cards = append(cards, entry{key, d.Name, 0})
-			case d.Rarity == "legendary" && d.Type != "quest" && !kit[key]:
+			case d.Rarity == "legendary" && d.Type != "quest":
 				group, ok := collectionGearOrder[d.Type]
 				if !ok {
 					group = len(collectionGearOrder)

@@ -337,6 +337,8 @@ func TestEquipmentComparisonMechanicsAndContext(t *testing.T) {
 func TestEquipmentComparisonWeaponCatalog(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	keys := slices.Sorted(maps.Keys(config.GlobalWeapons.Weapons))
+	// No hero holds a monster's weapon.
+	keys = slices.DeleteFunc(keys, func(key string) bool { return config.GlobalWeapons.Weapons[key].MonsterOnly })
 	minW, minH := MinimumWindowSize()
 	// The old and the new weapon are computed apart, so one old weapon of each
 	// category stands for the rest.

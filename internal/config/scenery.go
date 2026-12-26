@@ -98,8 +98,9 @@ func (w WeatherConfig) validate(phaseSeconds int) error {
 	return nil
 }
 
-// MirroredWallHeight counts the original course and its reflection.
-const MirroredWallHeight = 2
+// CeilingHeight is the height of a ceiling in tiles. Two courses of wall reach
+// it: a one-tile wall and its reflection, or a picture two tiles high.
+const CeilingHeight = 2
 
 // Ceiling coordinates are in local map tiles. The origin is the central
 // motif, and Light is the source of its shaft on the ceiling.
@@ -108,6 +109,15 @@ type CeilingConfig struct {
 	Style       string      `yaml:"style"`
 	Center      *[2]float64 `yaml:"center"`
 	Light       *[2]float64 `yaml:"light,omitempty"`
+}
+
+// SceneCeiling is the ceiling a map is drawn with: nil under an open sky and
+// while graphics.dungeon_ceilings is off.
+func (c *Config) SceneCeiling(mc *MapConfig) *CeilingConfig {
+	if mc == nil || !c.Graphics.DungeonCeilings {
+		return nil
+	}
+	return mc.Ceiling
 }
 
 const (
@@ -119,6 +129,7 @@ const (
 	CeilingTide
 	CeilingGeode
 	CeilingVent
+	CeilingDeckhead
 )
 
 func (c *CeilingConfig) Material() int {
@@ -139,6 +150,8 @@ func (c *CeilingConfig) Material() int {
 		return CeilingGeode
 	case "wind_wells":
 		return CeilingVent
+	case "deckhead":
+		return CeilingDeckhead
 	}
 	return 0
 }

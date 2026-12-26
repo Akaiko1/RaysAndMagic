@@ -45,11 +45,11 @@ func (r *Renderer) drawFirePlume(dst *ebiten.Image, wx, wy, width, height, maxDe
 		top = min(1, 1.28*reach)
 	}
 	alpha *= math.Min(1, (maxDepth-depth)/(maxDepth*.3))
-	verts, indices := r.standeeVerts[:0], r.standeeIdx[:0]
+	verts, indices := r.standeeVerts[:0], r.softIdx[:0]
 	visibleColumnRuns(lo, hi+1, func(x int) bool {
 		return !(x < len(r.game.depthBuffer) && depth >= r.game.depthBuffer[x])
 	}, func(a, b int) {
-		base := uint16(len(verts))
+		base := uint32(len(verts))
 		for _, p := range [4][2]float64{{float64(a), top}, {float64(b), top}, {float64(a), 0}, {float64(b), 0}} {
 			v := weaponMaterialVertex(p[0], floor-p[1]*rise, (p[0]-sx)/half, p[1], rgb, alpha)
 			v.Custom0, v.Custom1, v.Custom2, v.Custom3 = float32(phase), float32(seed), look, float32(reach)
@@ -69,7 +69,7 @@ func (r *Renderer) drawFirePlume(dst *ebiten.Image, wx, wy, width, height, maxDe
 		worldDrawSoftShader(dst, verts, indices, shaderProgram("zone_plume.kage"), o)
 		o.Images[0] = nil
 	}
-	r.standeeVerts, r.standeeIdx = verts[:0], indices[:0]
+	r.standeeVerts, r.softIdx = verts[:0], indices[:0]
 }
 
 // burningShape sets the burning look's per-draw constants (zone_plume.kage

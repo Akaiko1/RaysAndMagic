@@ -38,7 +38,7 @@ func spellAreaLines(def spells.SpellDefinition) []string {
 			lines = append(lines, uitext.Text("tooltip.radius_tiles", def.ZoneRadiusTiles))
 		}
 		if def.ZoneEdgeTiles > 0 {
-			lines = append(lines, uitext.Text("tooltip.zone_edge", pluralizeCount(def.ZoneEdgeTiles, uitext.Text("tooltip.unit_tile"), uitext.Text("tooltip.unit_tiles")), def.ZoneEdgeDamagePercent))
+			lines = append(lines, uitext.Text("tooltip.zone_edge", PluralizeCount(def.ZoneEdgeTiles, uitext.Text("tooltip.unit_tile"), uitext.Text("tooltip.unit_tiles")), def.ZoneEdgeDamagePercent))
 		}
 		if def.ZoneBurnSeconds > 0 {
 			lines = append(lines, uitext.Text("tooltip.zone_burn",

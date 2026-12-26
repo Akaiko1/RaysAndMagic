@@ -171,25 +171,28 @@ func (g *MMGame) updateLocationMusic() {
 	if g == nil || g.soundManager == nil {
 		return
 	}
-	biome := ""
+	biome, boss := "", ""
 	scene := sound.MusicLocation
 	if g.appScreen == AppScreenMainMenu {
 		scene = sound.MusicMainMenu
 	} else if g.appScreen == AppScreenInGame && world.GlobalWorldManager != nil {
 		biome = world.GlobalWorldManager.CurrentBiomeKey()
-		if g.world != nil && bossMusicCombatActive(g.world.Monsters) {
-			scene = sound.MusicBoss
+		if g.world != nil {
+			if fighting := fightingBoss(g.world.Monsters); fighting != nil {
+				scene, boss = sound.MusicBoss, fighting.Key
+			}
 		}
 	}
-	g.soundManager.SetMusicState(biome, scene)
+	g.soundManager.SetMusicState(biome, scene, boss)
 }
 
-func bossMusicCombatActive(monsters []*monsterPkg.Monster3D) bool {
+// fightingBoss is the boss whose fight the music plays for, or nil.
+func fightingBoss(monsters []*monsterPkg.Monster3D) *monsterPkg.Monster3D {
 	for _, candidate := range monsters {
 		if candidate != nil && candidate.IsBoss() && candidate.IsAlive() &&
-			(candidate.IsInCombat() || candidate.CurrentAIBehavior() == monsterPkg.AIBehaviorFleeing) {
-			return true
+			(candidate.IsInCombat() || candidate.WavesRunning() || candidate.CurrentAIBehavior() == monsterPkg.AIBehaviorFleeing) {
+			return candidate
 		}
 	}
-	return false
+	return nil
 }

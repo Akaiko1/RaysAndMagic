@@ -81,8 +81,10 @@ type NPCData struct {
 	SteamWhenVisited bool            `yaml:"steam_when_visited,omitempty"` // show a pale aurora once Visited (e.g. a shut culvert valve)
 	HideWhenVisited  bool            `yaml:"hide_when_visited,omitempty"`  // stop rendering/interacting once Visited (e.g. a spent dragon statue), so the spent state persists via the saved Visited flag
 	MinPartyLevel    int             `yaml:"min_party_level,omitempty"`
-	NightOnly        bool            `yaml:"night_only,omitempty"`   // present only during the night half-cycle (e.g. the lake bather, who shares the night with the spiders)
-	RejectsLich      bool            `yaml:"rejects_lich,omitempty"` // Light-aligned ward (the Mage Tower) that won't speak to a party containing a Lich
+	// AppearsAfter keeps this NPC out of the world until that quest is done.
+	AppearsAfter string `yaml:"appears_after_quest,omitempty"`
+	NightOnly    bool   `yaml:"night_only,omitempty"`   // present only during the night half-cycle (e.g. the lake bather, who shares the night with the spiders)
+	RejectsLich  bool   `yaml:"rejects_lich,omitempty"` // Light-aligned ward (the Mage Tower) that won't speak to a party containing a Lich
 	// TalkTag is an interact tag credited whenever the party speaks to this
 	// NPC (the Mage Tower takes the envoy's letter).
 	TalkTag string `yaml:"talk_tag,omitempty"`
@@ -136,6 +138,9 @@ type NPCData struct {
 	LockLabel       string           `yaml:"lock_label,omitempty"`
 	DoorKeyItemKeys []string         `yaml:"door_key_items,omitempty"`
 	DoorStatReqs    []NPCDoorStatReq `yaml:"door_stat_reqs,omitempty"`
+	// DoorControl is the adventure switch (map_configs.yaml adventure.controls,
+	// by id) that drops a control_shield door on its map.
+	DoorControl string `yaml:"door_control,omitempty"`
 }
 
 // NPCDoorStatReq is one "force it open" option: a single member whose effective
@@ -327,6 +332,12 @@ func (d *NPCDialogue) FirstChoice(match func(*NPCDialogueChoice) bool) (found *N
 		})
 	}
 	return found
+}
+
+// HasActionOn reports whether any authored choice at any depth uses action on
+// that adventure control or effect.
+func (d *NPCDialogue) HasActionOn(action, control string) bool {
+	return d.FirstChoice(func(choice *NPCDialogueChoice) bool { return choice.Action == action && choice.Control == control }) != nil
 }
 
 // HasAction reports whether any authored choice at any depth uses action.
@@ -723,6 +734,7 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 		HideWhenVisited:  data.HideWhenVisited,
 		NightOnly:        data.NightOnly,
 		MinPartyLevel:    data.MinPartyLevel,
+		AppearsAfter:     data.AppearsAfter,
 		VisitedSprite:    data.VisitedSprite,
 		NoSpin:           data.NoSpin,
 		WallBacked:       data.WallBacked,
@@ -739,6 +751,7 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 		Summons:          data.Summons,
 		Lectern:          data.Lectern,
 		DoorBehavior:     data.DoorBehavior,
+		DoorControl:      data.DoorControl,
 		LockLabel:        data.LockLabel,
 		DoorKeyItemKeys:  data.DoorKeyItemKeys,
 		DoorStatReqs:     data.DoorStatReqs,
@@ -749,7 +762,7 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 	// Shop stock is capability-driven, not type-driven: ANY NPC that authors an
 	// inventory (or a rarity weapon rack) trades - the arena gladiators carry a
 	// points shop alongside their dialogue choices.
-	if data.trades() {
+	if data.hasStock() {
 		npc.MerchantStock = authoredStock(data)
 		npc.Currency = data.Currency
 	}
@@ -767,9 +780,12 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 	return npc
 }
 
-func (data *NPCData) trades() bool {
+func (data *NPCData) hasStock() bool {
 	return len(data.Inventory) > 0 || data.StockWeaponsRarity != ""
 }
+
+// Trades reports an NPC that sells something or buys from the party.
+func (data *NPCData) Trades() bool { return data.hasStock() || data.SellAvailable }
 
 // authoredStock builds a shop's shelf as npcs.yaml lists it, nothing sold.
 func authoredStock(data *NPCData) []*MerchantStockItem {
@@ -787,7 +803,7 @@ func (npc *NPC) Restock() {
 	if NPCConfigInstance == nil {
 		return
 	}
-	if data, ok := NPCConfigInstance.GetNPCData(npc.Key); ok && data.trades() {
+	if data, ok := NPCConfigInstance.GetNPCData(npc.Key); ok && data.hasStock() {
 		npc.MerchantStock = authoredStock(data)
 	}
 }
@@ -893,7 +909,7 @@ func groupMerchantWeapons(stock []*MerchantStockItem) {
 // as UNLIMITED stock (quantity -1) at one flat price, sorted by name so the
 // rack renders stably.
 func buildRarityWeaponStock(rarity string, cost int) []*MerchantStockItem {
-	keys := config.WeaponKeysByRarity(rarity)
+	keys := config.GeneratedWeaponKeys(rarity)
 	stock := make([]*MerchantStockItem, 0, len(keys))
 	for _, key := range keys {
 		weapon, err := items.TryCreateWeaponFromYAML(key)
@@ -910,7 +926,7 @@ func buildRarityWeaponStock(rarity string, cost int) []*MerchantStockItem {
 // ingredients) or an ordinary grant.
 func (e *NPCItem) SourceError() error {
 	if _, ok := config.GetWeaponDefinition(e.Key); ok {
-		return nil
+		return config.ValidateOrdinaryItemGrant(e.Key)
 	}
 	if _, ok := config.GetItemDefinition(e.Key); !ok {
 		return fmt.Errorf("unknown ware %q", e.Key)
@@ -933,7 +949,7 @@ func validateNPCItemSources(c *NPCConfig) error {
 				chests = append(chests, *r.TreasureChest)
 			}
 			for _, chest := range chests {
-				for _, itemKey := range chest.Items {
+				for _, itemKey := range slices.Concat(chest.Items, chest.Weapons) {
 					if err := config.ValidateOrdinaryItemGrant(itemKey); err != nil {
 						return fmt.Errorf("NPC %q encounter chest: %w", key, err)
 					}

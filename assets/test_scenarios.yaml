@@ -134,6 +134,57 @@ scenarios:
     safe_radius: 6
     gold: 20000
     items: [solstice_everflow_retort, solstice_aureth_card, solstice_neressa_card, solstice_talura_card, solstice_vaelith_card, fire_flask, fire_flask, fire_flask, harm_flask, harm_flask, harm_flask, health_potion, health_potion, health_potion, health_potion, mana_potion, mana_potion, mana_potion, mana_potion]
+  # The last dungeon and the fight with Captain Oruun: a level-41 party in full
+  # gear with eight cards. oruun starts on the road to the Mage Tower, his ship
+  # ahead, the three great bosses already dead; oruun_bridge starts in the ship's hall
+  # before the bridge, the shields down and the crew near the start gone.
+  oruun: &oruun
+    level: 41
+    auto_stats: true
+    party:
+      - name: Gareth
+        class: knight
+        skills: {sword: grandmaster, plate: grandmaster, impenetrable_defense: grandmaster, shield: grandmaster, bodybuilding: grandmaster}
+        equipment: [drakefang_blade, parma_shield, clockplate_cuirass, clockplate_helm, clockplate_greaves, chrono_cape, clockplate_gauntlets, belt_of_strength, lucky_paw, warlords_signet, warlords_signet]
+      - name: Lysander
+        class: sorcerer
+        skills: {elemental_mastery: grandmaster, meditation: grandmaster}
+        schools: {fire: grandmaster, air: grandmaster, water: grandmaster, earth: grandmaster}
+        equipment: [verdant_eye_scepter, archmage_robe, feathered_headdress, cogleather_boots, fivefold_ceremonial_ribbon, cogleather_gloves, kitsune_shrine_bell, onmyoji_talisman, foxfire_ofuda]
+        action: fireball
+        quick: [fireball, lightning, summon_ice_elemental, stone_skin, town_portal]
+      - name: Celestine
+        class: cleric
+        skills: {meditation: grandmaster, chain: grandmaster, natural_healer: grandmaster}
+        schools: {body: grandmaster, spirit: grandmaster, mind: grandmaster}
+        equipment: [morningstar, ringmail_vambraces, ringmail_hauberk, ringmail_coif, ringmail_boots, isis_feather, ringmail_gloves, serpent_idol_amulet, onmyoji_talisman, warlords_signet]
+        action: harm
+        quick: [heal_other, bless, heroism, mass_heal, raise_dead]
+      - name: Silvelyn
+        class: archer
+        skills: {bow: grandmaster, leather: grandmaster, disarm_trap: grandmaster, bodybuilding: grandmaster}
+        schools: {air: grandmaster}
+        equipment: [wyrmspine_bow, cogleather_pauldrons, cogleather_jacket, cogleather_helm, cogleather_boots, chrono_cape, cogleather_gloves, belt_of_speed, accuracy_talisman, thief_king_signet, thief_king_signet]
+        action: wizard_eye
+        quick: [lightning, starburst, wizard_eye, fly, town_portal]
+    cards: [troll_card, wolf_card, lich_card, samurai_card, gorilla_titan_card, orc_warlord_card, mountain_troll_card, treant_card]
+    completed_quests: [endgame_triad]
+    story_seen: [prologue, tower, captain_first, lamps, crater, enforcer, four_seals, dais, reckoning, tower_attack]
+    map: highlands
+    x: 32
+    y: 15
+    angle: 3.141592653589793
+    safe_radius: 12
+    gold: 50000
+    food: 60
+    items: [health_potion, health_potion, health_potion, health_potion, health_potion, health_potion, health_potion, health_potion, mana_potion, mana_potion, mana_potion, mana_potion, mana_potion, mana_potion, mana_potion, mana_potion]
+  oruun_bridge:
+    <<: *oruun
+    map: oruun_ship
+    x: 18
+    y: 16
+    safe_radius: 10.5
+    switches: [bridge_shield]
   # Benchmark parties (assets/bench_parties.yaml): one per party and level.
   bench_seabright_15: {bench_party: seabright, level: 15}
   bench_seabright_20: {bench_party: seabright, level: 20}

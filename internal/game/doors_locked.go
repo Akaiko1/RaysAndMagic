@@ -7,7 +7,6 @@ import (
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
-	"ugataima/internal/collision"
 	"ugataima/internal/config"
 )
 
@@ -78,12 +77,15 @@ func ValidateDoorNPCs(npcs map[string]*character.NPCData) error {
 					return fmt.Errorf("locked door NPC %q key item %q lacks door_key", key, itemKey)
 				}
 			}
-		case character.NPCDoorBehaviorChampionPortcullis:
+		case character.NPCDoorBehaviorChampionPortcullis, character.NPCDoorBehaviorControlShield:
 			if npc.LockLabel != "" || len(npc.DoorKeyItemKeys) > 0 || len(npc.DoorStatReqs) > 0 {
-				return fmt.Errorf("champion portcullis NPC %q cannot define lock requirements", key)
+				return fmt.Errorf("%s NPC %q cannot define lock requirements", npc.DoorBehavior, key)
 			}
 		default:
-			return fmt.Errorf("door NPC %q has unknown door_behavior %q (valid: %s, %s)", key, npc.DoorBehavior, character.NPCDoorBehaviorLocked, character.NPCDoorBehaviorChampionPortcullis)
+			return fmt.Errorf("door NPC %q has unknown door_behavior %q (valid: %s, %s, %s)", key, npc.DoorBehavior, character.NPCDoorBehaviorLocked, character.NPCDoorBehaviorChampionPortcullis, character.NPCDoorBehaviorControlShield)
+		}
+		if (npc.DoorBehavior == character.NPCDoorBehaviorControlShield) != (npc.DoorControl != "") {
+			return fmt.Errorf("door NPC %q: door_control names the switch of a %s door, and only of one", key, character.NPCDoorBehaviorControlShield)
 		}
 	}
 	return nil
@@ -94,54 +96,6 @@ func ValidateDoorNPCs(npcs map[string]*character.NPCData) error {
 // walkable.
 func lockedDoorClosed(npc *character.NPC) bool {
 	return character.IsLockedDoor(npc) && !npc.Visited
-}
-
-// registerMapStaticCollision restores every authored, non-monster collision
-// block for the current map. It is deliberately called only after NPC Visited
-// flags have been restored, so an opened locked door cannot become an invisible
-// wall after loading a save.
-func (g *MMGame) registerMapStaticCollision() {
-	g.registerBuildingFootprints()
-	g.registerLockedDoors()
-}
-
-// registerLockedDoors makes every still-closed locked door on the current map
-// solid: one static entity per door tile. Runs on map arrival AFTER the door
-// NPCs' Visited state is restored, so an already-opened door never re-bars.
-func (g *MMGame) registerLockedDoors() {
-	if g.collisionSystem == nil || g.world == nil {
-		return
-	}
-	if g.lockedDoorEntityIDs == nil {
-		g.lockedDoorEntityIDs = make(map[string]bool)
-	}
-	ts := float64(g.config.GetTileSize())
-	for _, npc := range g.world.NPCs {
-		if !lockedDoorClosed(npc) {
-			continue
-		}
-		id := lockedDoorEntityID(npc)
-		if g.lockedDoorEntityIDs[id] {
-			continue
-		}
-		g.lockedDoorEntityIDs[id] = true
-		g.collisionSystem.RegisterEntity(collision.NewSightBlockingEntity(id, npc.X, npc.Y, ts*0.9, ts*0.9, collision.CollisionTypeNPC, true))
-	}
-}
-
-func lockedDoorEntityID(npc *character.NPC) string {
-	return fmt.Sprintf("lockeddoor:%.0f:%.0f", npc.X, npc.Y)
-}
-
-// clearLockedDoorEntities unregisters every locked-door collision entity (map
-// switch / save load rebuild).
-func (g *MMGame) clearLockedDoorEntities() {
-	for id := range g.lockedDoorEntityIDs {
-		if g.collisionSystem != nil {
-			g.collisionSystem.UnregisterEntity(id)
-		}
-		delete(g.lockedDoorEntityIDs, id)
-	}
 }
 
 // doorUnlockOption is one available way to open a specific door this instant,
@@ -329,10 +283,7 @@ func (g *MMGame) resolveDoorUnlock(npc *character.NPC, optIdx, roll int) {
 		g.party.NonKeyDoorsOpened++
 	}
 	npc.Visited = true
-	if g.collisionSystem != nil {
-		g.collisionSystem.UnregisterEntity(lockedDoorEntityID(npc))
-	}
-	delete(g.lockedDoorEntityIDs, lockedDoorEntityID(npc))
+	g.refreshNPCBlocks()
 	g.closeConversation()
 }
 

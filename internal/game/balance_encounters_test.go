@@ -58,7 +58,7 @@ func balanceEncounters(a *balanceArena, wm *world.WorldManager) []balanceEncount
 	boss := map[string]bool{}
 	for key, def := range monster.MonsterConfig.Monsters {
 		m := monster.NewMonster3DFromConfig(0, 0, key, cfg)
-		if m == nil || def.Champion != "" || m.IsAmbient() || m.CurrentAIBehavior() == monster.AIBehaviorInert || def.WarlordIdol {
+		if m == nil || def.Champion != "" || m.IsAmbient() || def.IsPermanentSetPiece() {
 			continue
 		}
 		fighter[key], level[key], boss[key] = true, def.Level, m.IsBoss()

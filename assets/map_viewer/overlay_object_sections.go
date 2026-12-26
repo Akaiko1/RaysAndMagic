@@ -261,6 +261,9 @@ func overlayLootDetails(d *overlayDocument, key string) string {
 			if s.Amount > 0 {
 				source += fmt.Sprintf(" %d", s.Amount)
 			}
+			if s.NoLootToo {
+				source += " (no_loot too)"
+			}
 			if weights[i] == 0 {
 				entries = append(entries, source+" (none on this map)")
 			} else {
@@ -272,6 +275,13 @@ func overlayLootDetails(d *overlayDocument, key string) string {
 			table = "No source has loot on this map: " + table
 		}
 		result = append(result, fmt.Sprintf("Loot rolls %d. %s.", c.Rolls, table))
+		if len(c.ConsumablePacks) > 0 {
+			var packs []string
+			for _, key := range slices.Sorted(maps.Keys(c.ConsumablePacks)) {
+				packs = append(packs, fmt.Sprintf("%s x%d", key, c.ConsumablePacks[key]))
+			}
+			result = append(result, "Catalog consumables come in packs: "+strings.Join(packs, ", ")+".")
+		}
 	}
 	if c.TrapDamage > 0 {
 		result = append(result, fmt.Sprintf("Trap damage %d (%s).", c.TrapDamage, strings.Join(c.TrapDamageTypes, " / ")))

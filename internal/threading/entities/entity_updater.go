@@ -137,10 +137,11 @@ func (eu *EntityUpdater) UpdateMonstersParallel(monsters []MonsterUpdateInterfac
 }
 
 // UpdateProjectiles moves every projectile one tick, then applies the hit
-// effects/screen shake of the impacts the moves recorded. A plain loop: one
-// projectile's move is a few additions and a tile lookup, far cheaper than
-// handing it to a worker.
-func UpdateProjectiles(projectiles []ProjectileUpdateInterface, canMoveTo func(x, y float64) bool) {
+// effects/screen shake of the impacts the moves recorded. clear is the attack
+// line rule, asked for the whole step: a shot does not cut a corner between two
+// ticks. A plain loop: one projectile's move is a few additions and a short
+// line check, far cheaper than handing it to a worker.
+func UpdateProjectiles(projectiles []ProjectileUpdateInterface, clear func(x1, y1, x2, y2 float64) bool) {
 	for _, p := range projectiles {
 		if !p.IsActive() {
 			continue
@@ -148,7 +149,7 @@ func UpdateProjectiles(projectiles []ProjectileUpdateInterface, canMoveTo func(x
 		x, y := p.GetPosition()
 		vx, vy := p.GetVelocity()
 		newX, newY := x+vx, y+vy
-		if p.IgnoresWalls() || canMoveTo(newX, newY) {
+		if p.IgnoresWalls() || clear(x, y, newX, newY) {
 			p.SetPosition(newX, newY)
 		} else {
 			p.OnCollision(x, y)

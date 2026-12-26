@@ -59,7 +59,7 @@ func lavaGroup(x, y, count int) []worldModelTriangle {
 				high[i] = worldModelPoint{
 					cx + r*math.Cos(a) + .068*t*math.Sin(angle),
 					cy + r*math.Sin(a) - .068*t*math.Cos(angle),
-					config.MirroredWallHeight - length*drop,
+					config.CeilingHeight - length*drop,
 				}
 			}
 			if k > 0 {

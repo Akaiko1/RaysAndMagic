@@ -1049,6 +1049,25 @@ loots:
       key: "diamond"
       chance: 0.4
 
+  alien_guard:
+    - {type: gold, min: 500, max: 800}
+    - {type: weapon, key: alien_blaster, chance: 0.06}
+    - {type: weapon, key: suppressor_gun, chance: 0.02}
+
+  alien_engineer:
+    - {type: gold, min: 500, max: 800}
+    - {type: weapon, key: alien_blaster, chance: 0.06}
+    - {type: weapon, key: longlance_rifle, chance: 0.02}
+
+  ship_turret:
+    - {type: gold, min: 200, max: 350}
+
+  captain_oruun:
+    - {type: gold, min: 14000, max: 20000}
+    - {type: weapon, key: suppressor_gun, chance: 0.5}
+    - {type: weapon, key: longlance_rifle, chance: 0.5}
+    - {type: item, key: diamond, chance: 1.0}
+
   # Sekhat the Weigher: a one-time quest boss, so its feather always drops.
   sekhat_weigher:
     - {type: gold, min: 8000, max: 12000}
@@ -1082,7 +1101,10 @@ boss_loot:
 # rarity gates map and catalog: "rare" exactly, "common-uncommon" a span,
 # "uncommon+" that tier and up. A map source with nothing in its span on this
 # map sits the chest out and its share falls to the others. Quest items and
-# arena uniques never roll from a catalog; cards are ordinary loot.
+# arena uniques never roll from a catalog; cards are ordinary loot. Goods marked
+# no_loot roll only from a catalog source with no_loot_too: true.
+# consumable_packs sizes the stack a catalog source gives of a consumable: by
+# item key, "default" for the rest, one unit without it.
 # Traps: trap_damage blasts every hero (element from trap_damage_types),
 # trap_ignite burns them for trap_ignite_seconds (required with it); Disarm
 # Trap mastery may avoid either (disarm_trap in assets/skills.yaml).
@@ -1403,6 +1425,31 @@ crates:
         weight: 3.5    # about 10% a chest
     trap_damage: 60
     trap_damage_types: [physical]
+
+  # --- Oruun's warship ---
+  ship_locker:
+    treasure_chest: true
+    interaction_sound: "chest_open"
+    rolls: 2
+    consumable_packs: {default: 10, health_potion: 20, mana_potion: 20}
+    roll_sources:
+      - {pool: catalog, item_type: consumable, weight: 40}
+      - {pool: gold, amount: 1500, weight: 30}
+      - {pool: catalog, item_type: any, rarity: "uncommon-rare", weight: 25}
+      - {pool: map, weight: 5}
+
+  ship_strongbox:
+    treasure_chest: true
+    interaction_sound: "chest_open"
+    rolls: 3
+    consumable_packs: {default: 10, lost_collectors_album: 1}
+    roll_sources:
+      - {pool: catalog, item_type: any, rarity: "rare", weight: 80}
+      # Any legendary at all, the ones other chests never hold included.
+      - {pool: catalog, item_type: any, rarity: "legendary", no_loot_too: true, weight: 15}
+      - {pool: gold, amount: 5000, weight: 5}
+    trap_damage: 150
+    trap_damage_types: [physical, dark]
 
 # Named weighted pools (config.WeightedLootTable). Sword racks roll castle_armory:
 # one random ZONE item + a little gold, never a unique (uniques aren't listed).

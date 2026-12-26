@@ -362,6 +362,7 @@ type Monster3D struct {
 	// Presentation policy from YAML, restored from the definition rather than saved.
 	AnimateWhenIdle bool
 	TBIdle          *IdleAnimation
+	IdleLoop        *IdleAnimation
 
 	// Pathfinding state - prevents oscillation when stuck between obstacles
 	LastChosenDir float64 // Last direction chosen by pathfinding
@@ -403,6 +404,7 @@ type Monster3D struct {
 	AttackAnimFrames int     // Frames remaining for attack animation (TB mode)
 	BodyCenterFrac   float64 // Render-only: visible body centre as a share of frame height (0 = unmeasured)
 	StandeeYaw       float64 // Render-only: displayed token yaw (eases toward heading)
+	ModelYaw         float64 // Render-only: where a monster drawn as a model points
 	StandeeYawTick   int64   // Render-only: frame the token yaw was last advanced
 	StandeeMirror    bool    // Render-only: art flip so the walk faces the heading (held while heading is camera-aligned)
 	FaceAccX         float64 // Render-only: accumulated per-tick WALK displacement since the last facing commit (band snaps / teleports excluded)
@@ -575,6 +577,9 @@ type Monster3D struct {
 	WardedByIdols     bool    // static: this boss is warded while any WarlordIdol lives
 	WarlordIdol       bool    // static: this monster is a ward idol (immobile, vulnerable, counts toward the ward)
 	Inert             bool    // static: an authored prop that never moves or acts (a toll's chime)
+	PointBlank        bool    // static: shoots at a neighbour tile too (MeleesAdjacent)
+	Emplacement       bool    // static: a fixed gun (MonsterDefinition.Emplacement)
+	Model             string  // static: the 3D model it is drawn as ("" = its sprite)
 	RallyOnAggroTiles float64 // alarm bell: on aggro, wake every monster within N tiles
 	RallyMaxTargets   int     // alarm bell: 0 = no cap; otherwise wake at most this many calm monsters
 	// RallyDone is persisted. It is consumed either by ringing or by being
@@ -638,6 +643,9 @@ type Monster3D struct {
 	// abilities.summon.cooldown_seconds, abilities.push.cooldown_seconds and
 	// the chamber boss's lane cadence (its adventure config).
 	SummonCD, PushCD, LaneCD status.DualClock
+
+	// Waves is how far the boss's waves have come (Abilities.Waves). Save-backed.
+	Waves WaveState
 
 	// Toll and Judgment (Abilities.Toll, Abilities.Judgment): the boss's
 	// account of booked blows and its scale of hero weights. Save-backed.
@@ -749,7 +757,7 @@ func (m *Monster3D) IsInertSetPiece() bool {
 	return m != nil && (m.bossSealed() || m.IsPermanentSetPiece())
 }
 
-func (m *Monster3D) bossSealed() bool { return m.BossDormant || m.BossWarded }
+func (m *Monster3D) bossSealed() bool { return m.BossDormant || m.BossWarded || m.WavesPending() }
 
 // IsCombatInert excludes both stationary set pieces and roaming guardians
 // from combat AI. Destructible idols still take damage from the party.
@@ -1051,9 +1059,17 @@ func (m *Monster3D) IsEnraged() bool {
 	return m.Abilities.Enrage.AtHP > 0 && m.HitPoints > 0 && m.HitPoints <= m.Abilities.Enrage.AtHP
 }
 
+// HasRangedAttack: this monster can shoot now; a silenced one cannot.
 func (m *Monster3D) HasRangedAttack() bool {
-	return (m.ProjectileSpell != "" || m.ProjectileWeapon != "") && !m.IsSilenced()
+	return hasProjectile(m.ProjectileSpell, m.ProjectileWeapon) && !m.IsSilenced()
 }
+
+// HasProjectile reports a definition whose monsters shoot.
+func (d MonsterDefinition) HasProjectile() bool {
+	return hasProjectile(d.ProjectileSpell, d.ProjectileWeapon)
+}
+
+func hasProjectile(spell, weapon string) bool { return spell != "" || weapon != "" }
 
 // TickRootTurn consumes one TB turn of a root effect; the monster stays
 // pinned for the WHOLE turn it started rooted (RootHeld), so an adjacent
@@ -1428,6 +1444,9 @@ func (m *Monster3D) TickHurtReactionTurn() {
 // GetAttackRangePixels returns the effective attack range in pixels.
 // For ranged monsters, this uses the projectile range from config when available.
 func (m *Monster3D) GetAttackRangePixels() float64 {
+	if m.Emplacement && m.IsSilenced() {
+		return 0 // a gun that cannot fire reaches nobody
+	}
 	attackRange := m.AttackRadius
 	if !m.HasRangedAttack() || m.config == nil {
 		return attackRange
@@ -1559,13 +1578,17 @@ func (m *Monster3D) CanMoveWithinTether(newX, newY float64) bool {
 
 // StunHeld: a stun denies this monster its action now. RT keeps the frame the
 // stun ran out on - the AI skipped that frame too, so nothing else may act on
-// it. The TB scheduler adds its own start-of-turn latch (monsterStunHeld).
+// it. The TB scheduler adds its own start-of-turn latch (monsterActionHeld).
 func (m *Monster3D) StunHeld(turnBased bool) bool {
 	if turnBased {
 		return m.Stun.Turns > 0
 	}
 	return m.stunHeldThisFrame || m.Stun.Frames > 0
 }
+
+// BoundForGood: bound with no time left to run (a card's summon), so it never
+// goes back to its old side.
+func (m *Monster3D) BoundForGood() bool { return m.Bound && !m.BoundClock.Active() }
 
 // IsStationary uses the authored speed, independent of temporary movement holds.
 func (m *Monster3D) IsStationary() bool {

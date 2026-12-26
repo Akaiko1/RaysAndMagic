@@ -11,6 +11,8 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 type propPose struct {
@@ -19,6 +21,8 @@ type propPose struct {
 	fired                   bool        // the model's effects run with its progress
 	filled                  uint8       // the sockets that shine, a bit each: a receiver's elements, or a stand's well
 	figure                  standFigure // what floats over a stand
+	aim                     gunAim      // how a gun's parts stand
+	flash, fade             float64     // the red of a fresh hit, and how much of a wreck is gone
 }
 
 // sceneryPropFront is the nearest painter depth of one drawn scenery prop: its
@@ -104,11 +108,34 @@ func (g *MMGame) poseWith(npc *character.NPC, figure standFigure, stands bool, f
 	m := build(*npc.PropModel, gem)
 	height, _ := config.ResolveSizeClassTiles(g.config.Graphics.SizeClasses, npc.SizeClass)
 	angle := npc.PropModel.Yaw()
-	return propPose{model: m, scale: height / m.height, co: math.Cos(angle), si: math.Sin(angle), progress: g.propUseProgress(npc), filled: filled, figure: figure}
+	if _, _, yaw, ok := g.doorwayOf(npc); ok {
+		angle += yaw // a gate lies across its doorway
+	}
+	progress := g.propUseProgress(npc)
+	if m.switches {
+		filled = 1 << int(progress)
+	}
+	return propPose{model: m, scale: height / m.height, co: math.Cos(angle), si: math.Sin(angle), progress: progress, filled: filled, figure: figure}
+}
+
+// deviceSwitched reports a device in its second state: an open gate, or the
+// switch of a mechanism that has been thrown.
+func (g *MMGame) deviceSwitched(npc *character.NPC) bool {
+	if character.IsDoor(npc) {
+		return g.npcDoorOpen(g.world, npc)
+	}
+	control := npc.AdventureControl()
+	return control != "" && g.switchThrown(g.world, npc, control)
 }
 
 func (g *MMGame) propUseProgress(npc *character.NPC) float64 {
 	p := 0.0
+	if !npc.PropModel.UsedUp() {
+		if g.deviceSwitched(npc) {
+			p = 1
+		}
+		return p
+	}
 	if npc.Visited {
 		p = 1
 		if npc.PropUseStarted > 0 {
@@ -134,7 +161,7 @@ func (pose propPose) eachFace(visit func(worldModelTriangle)) {
 // parts move, their faces, far to near among themselves, pass through each
 // moving part's tree in turn, then the flame's, then the still faces' tree;
 // waves, listed far to near, pass with them.
-func (pose propPose) eachFaceBackToFront(eye worldModelPoint, waves []worldModelTriangle, s *worldFaceMerge, visit func(worldModelTriangle)) {
+func (pose propPose) eachFaceBackToFront(eye worldModelPoint, waves []worldModelTriangle, s *worldFaceMerge, visit func(*worldModelTriangle)) {
 	if faces, ok := pose.restFaces(); ok {
 		if faces == propTreeUnopened && pose.lit() {
 			faces = propTreeLit
@@ -146,12 +173,12 @@ func (pose propPose) eachFaceBackToFront(eye worldModelPoint, waves []worldModel
 }
 
 // eachMovingFaceBackToFront is eachFaceBackToFront while parts move.
-func (pose propPose) eachMovingFaceBackToFront(eye worldModelPoint, waves []worldModelTriangle, s *worldFaceMerge, visit func(worldModelTriangle)) {
+func (pose propPose) eachMovingFaceBackToFront(eye worldModelPoint, waves []worldModelTriangle, s *worldFaceMerge, visit func(*worldModelTriangle)) {
 	s.moving = append(s.moving[:0], waves...)
 	merge := func(tree *worldFaceTree, move propTransform) {
 		s.merged = s.merged[:0]
-		tree.eachBackToFrontAmong(move.toLocal(eye), s.moving, s, func(f worldModelTriangle) {
-			s.merged = append(s.merged, move.face(f))
+		tree.eachBackToFrontAmong(move.toLocal(eye), s.moving, s, func(f *worldModelTriangle) {
+			s.merged = append(s.merged, move.face(*f))
 		})
 		s.moving, s.merged = s.merged, s.moving
 	}
@@ -161,8 +188,8 @@ func (pose propPose) eachMovingFaceBackToFront(eye worldModelPoint, waves []worl
 		move.scale = 1
 		tree := pose.faceTree(pose.model.partTree(part.index))
 		if pose.model.apart {
-			tree.eachBackToFront(move.toLocal(eye), func(f worldModelTriangle) {
-				s.moving = append(s.moving, move.face(f))
+			tree.eachBackToFront(move.toLocal(eye), func(f *worldModelTriangle) {
+				s.moving = append(s.moving, move.face(*f))
 			})
 			continue
 		}
@@ -240,10 +267,15 @@ type propTreeSlot struct {
 	tree atomic.Pointer[worldFaceTree]
 }
 
+// aims reports a gun: its parts, all of them aimed, never come to rest.
+func (m *propModel) aims() bool { return len(m.parts) > 0 && m.parts[0].aimed != nil }
+
 // restFaces is the tree a still pose draws from: every pose of a model
 // without moving parts, and the unopened and spent poses of one with them.
 func (pose propPose) restFaces() (int, bool) {
 	switch {
+	case pose.model.aims():
+		return 0, false
 	case len(pose.model.parts) == 0 || pose.progress == 0:
 		return propTreeUnopened, true
 	case pose.model.settled > 0 && pose.progress >= pose.model.settled:
@@ -254,7 +286,10 @@ func (pose propPose) restFaces() (int, bool) {
 
 // faceTrees lists every tree the pose can draw from.
 func (pose propPose) faceTrees() []int {
-	trees := []int{propTreeUnopened}
+	var trees []int
+	if !pose.model.aims() {
+		trees = append(trees, propTreeUnopened)
+	}
 	if len(pose.model.flame) > 0 {
 		trees = append(trees, propTreeLit)
 	}
@@ -310,7 +345,7 @@ func (pose propPose) faceTree(faces int) *worldFaceTree {
 				collect(size.face(f))
 			}
 		}
-		s.tree.Store(buildWorldFaceTree(list))
+		s.tree.Store(buildWorldFaceTree(list, pose.model.faceStrip()))
 	})
 	return s.tree.Load()
 }
@@ -334,6 +369,11 @@ func propTurn(co, si float64) [3]worldModelPoint {
 	return [3]worldModelPoint{{co, -si, 0}, {si, co, 0}, {0, 0, 1}}
 }
 
+// propPitch lowers +x by the angle of cos co, sin si, about the axis across it.
+func propPitch(co, si float64) [3]worldModelPoint {
+	return [3]worldModelPoint{{co, 0, si}, {0, 1, 0}, {-si, 0, co}}
+}
+
 func (t propTransform) vector(v worldModelPoint) worldModelPoint {
 	r := t.turn
 	return worldModelPoint{r[0].dot(v), r[1].dot(v), r[2].dot(v)}
@@ -344,10 +384,15 @@ func (t propTransform) point(p worldModelPoint) worldModelPoint {
 	return worldModelPoint{q.x*t.scale + t.shift.x, q.y*t.scale + t.shift.y, q.z*t.scale + t.shift.z}
 }
 
+// turnColumns is the rotation that takes the axes to these three.
+func turnColumns(c [3]worldModelPoint) [3]worldModelPoint {
+	return [3]worldModelPoint{{c[0].x, c[1].x, c[2].x}, {c[0].y, c[1].y, c[2].y}, {c[0].z, c[1].z, c[2].z}}
+}
+
 // unturn is vector's inverse: the turn's transpose.
 func (t propTransform) unturn(v worldModelPoint) worldModelPoint {
 	r := t.turn
-	return propTransform{turn: [3]worldModelPoint{{r[0].x, r[1].x, r[2].x}, {r[0].y, r[1].y, r[2].y}, {r[0].z, r[1].z, r[2].z}}}.vector(v)
+	return propTransform{turn: turnColumns(r)}.vector(v)
 }
 
 // toLocal takes a posed point back to model units.
@@ -362,6 +407,12 @@ func (t propTransform) localFace(f worldModelTriangle) worldModelTriangle {
 	}
 	f.center = t.toLocal(f.center)
 	f.normal = t.unturn(f.normal)
+	if f.rounded {
+		for i, n := range f.round {
+			f.round[i] = t.unturn(n)
+		}
+	}
+	f.fit = f.fit.scaled(1 / t.scale)
 	return f
 }
 
@@ -371,6 +422,12 @@ func (t propTransform) face(f worldModelTriangle) worldModelTriangle {
 	}
 	f.center = t.point(f.center)
 	f.normal = t.vector(f.normal)
+	if f.rounded {
+		for i, n := range f.round {
+			f.round[i] = t.vector(n)
+		}
+	}
+	f.fit = f.fit.scaled(t.scale)
 	return f
 }
 
@@ -394,11 +451,23 @@ func (pose propPose) eachPosedFace(visit func(worldModelTriangle)) {
 }
 
 // partTransform poses a moving part at the pose's progress; false once the
-// part has left the scene. A part with its own motion ignores the pose's turn
-// and scale: its model is drawn as authored.
+// part has left the scene. A part with its own motion moves in the
+// model's space, then turns and scales with the pose; an aimed part takes only
+// the scale, its turn is its aim.
 func (pose propPose) partTransform(part *propPart) (propTransform, bool) {
+	if part.aimed != nil {
+		t, shows := part.aimed(pose.aim)
+		t.scale *= pose.scale
+		t.shift = worldModelPoint{t.shift.x * pose.scale, t.shift.y * pose.scale, t.shift.z * pose.scale}
+		return t, shows
+	}
 	if part.pose != nil {
-		return part.pose(pose.progress), true
+		if part.gone && pose.progress > 0 {
+			return propTransform{}, false
+		}
+		t := part.pose(pose.progress)
+		turned := propTransform{turn: propTurn(pose.co, pose.si), scale: pose.scale}
+		return t.then(turned), true
 	}
 	angle, dx, dy, dz := 0.0, 0.0, 0.0, 0.0
 	if part.falling {
@@ -437,11 +506,7 @@ func (pose propPose) partTransform(part *propPart) (propTransform, bool) {
 	}
 	columns := [3]worldModelPoint{turn(worldModelPoint{1, 0, 0}), turn(worldModelPoint{0, 1, 0}), turn(worldModelPoint{0, 0, 1})}
 	move := propTransform{scale: pose.scale}
-	move.turn = [3]worldModelPoint{
-		{columns[0].x, columns[1].x, columns[2].x},
-		{columns[0].y, columns[1].y, columns[2].y},
-		{columns[0].z, columns[1].z, columns[2].z},
-	}
+	move.turn = turnColumns(columns)
 	// The pivot stays where it was, carried by the slide.
 	slide := worldModelPoint{dx*co - dy*si, dx*si + dy*co, dz}
 	rest := move.vector(part.pivot)
@@ -479,11 +544,14 @@ type propProjectionKey struct {
 }
 
 type projectedProp struct {
-	key     propProjectionKey
-	faces   []worldMeshFace
-	bounds  hoverHaloFlat
-	nearest float64
-	ready   bool
+	key       propProjectionKey
+	projected bool // faces are the key's; they wait until a wall lets the model show
+	faces     []worldMeshFace
+	body      layerBody // faces as a layered model draws them
+	depth     float64   // where the painter puts a layered model
+	bounds    hoverHaloFlat
+	nearest   float64
+	ready     bool
 }
 
 // At most three lanes on the render pool. Only independent projections run
@@ -491,15 +559,28 @@ type projectedProp struct {
 const maxPropLanes = 3
 
 type propProjectionJob struct {
-	npc     *character.NPC // nil for a trap
+	modelOwner
 	key     propProjectionKey
 	canCull bool
 	visible bool
 }
 
+// shownBuild is the build of a model standing at x, y that the camera sees:
+// its far one beyond farModelTiles. Drawing and picking both ask it.
+func (g *MMGame) shownBuild(m *propModel, x, y float64) *propModel {
+	if m.far != nil && math.Hypot(x-g.camera.X, y-g.camera.Y) > farModelTiles*g.config.GetTileSize() {
+		return m.far
+	}
+	return m
+}
+
 // queueModel adds a placed model to the frame's projection jobs.
-func (r *Renderer) queueModel(npc *character.NPC, pose propPose, placement modelPlacement, brightness float64, canCull bool) {
+func (r *Renderer) queueModel(owner modelOwner, pose propPose, placement modelPlacement, brightness float64, canCull bool) {
 	m := &r.worldMesh
+	pose.model = r.game.shownBuild(pose.model, placement.x, placement.y)
+	if npc := owner.npc; npc != nil && npc.PropModel != nil && npc.PropModel.Screens() {
+		m.monitors.sprite = normalizedAuthoredSpriteName(npc.Sprite)
+	}
 	i := len(m.propJobs)
 	if i == len(m.projectedProps) {
 		// A slot past the count kept its face storage (collectPropModels).
@@ -513,7 +594,7 @@ func (r *Renderer) queueModel(npc *character.NPC, pose propPose, placement model
 	if m.projectedProps[i].key != key {
 		m.changedProps++
 	}
-	m.propJobs = append(m.propJobs, propProjectionJob{npc: npc, key: key, canCull: canCull})
+	m.propJobs = append(m.propJobs, propProjectionJob{modelOwner: owner, key: key, canCull: canCull})
 }
 
 // startPropModels queues the frame's props and starts their projection
@@ -529,6 +610,7 @@ func (r *Renderer) startPropModels() {
 	m := &r.worldMesh
 	clear(m.propJobs) // of the props they point at
 	m.propJobs, m.changedProps, m.propsQueued = m.propJobs[:0], 0, true
+	m.monitors.sprite = ""
 	clear(r.floatingShapes)
 	r.floatingShapes = r.floatingShapes[:0]
 	for _, npc := range g.world.NPCs {
@@ -545,12 +627,13 @@ func (r *Renderer) startPropModels() {
 		// A whole-object extent test retains triangles crossing the near
 		// plane. Wholly beside the view, every face would be dropped after it
 		// was posed, lit and projected (projectTriangle).
-		ox, oz, outside := g.modelOutsideView(npc.X, npc.Y, pose.scale*ts*1.5, pose.model.reach*pose.scale*ts)
+		reach := pose.model.reach * pose.scale * ts
+		ox, oz, outside := g.modelOutsideView(npc.X, npc.Y, max(pose.scale*ts*1.5, reach), reach)
 		if outside {
 			continue
 		}
 		brightness := r.calculateBrightnessWithTorchLight(npc.X, npc.Y, dist)
-		r.queueModel(npc, pose, r.placedModel(npc.X, npc.Y, ox, oz, ts).modelPlacement, brightness, npc.ActiveWard() == nil)
+		r.queueModel(modelOwner{npc: npc}, pose, r.placedModel(npc.X, npc.Y, ox, oz, ts).modelPlacement, brightness, npc.ActiveWard() == nil)
 	}
 	m.startProps(g, 0, propLanes(m.changedProps))
 }
@@ -567,9 +650,9 @@ func (r *Renderer) collectPropModels() {
 	m.joinProps()
 	props := len(m.propJobs)
 	for i, job := range m.propJobs {
-		// Keep the original front for same-tile actors even when walls
-		// hide every fragment. Wards extend beyond their owner.
-		if depth := m.projectedProps[i].bounds.depth; npcIsSceneryProp(job.npc) && !math.IsInf(depth, 1) {
+		// A model that walls hide covers nobody, and one never projected has
+		// no depth yet. A warded one is not culled: its motes reach past it.
+		if depth := m.projectedProps[i].bounds.depth; job.visible && npcIsSceneryProp(job.npc) && !math.IsInf(depth, 1) {
 			r.sceneryPropFronts = append(r.sceneryPropFronts, sceneryPropFront{npc: job.npc, depth: depth})
 		}
 	}
@@ -589,37 +672,50 @@ func (r *Renderer) collectPropModels() {
 	r.paintMonstersOverSceneryProps(r.unifiedSprites)
 	changed := m.changedProps
 	r.queueTraps()
+	r.queueMonsterModels()
 	jobs := m.propJobs
 	// Props leaving view free their slots but not the face storage, which
 	// the next prop to come into view projects into.
 	for i := len(jobs); i < len(m.projectedProps); i++ {
 		slot := &m.projectedProps[i]
-		*slot = projectedProp{faces: slot.faces[:0]}
+		*slot = projectedProp{faces: slot.faces[:0], body: slot.body.emptied()}
 	}
 	m.projectedProps = m.projectedProps[:len(jobs)]
 	m.projectProps(g, props, propLanes(m.changedProps-changed))
 	// Of two faces level in depth the first paints first: a trap's lies under
 	// the prop standing on it.
-	for i := props; i < len(jobs); i++ {
-		if jobs[i].visible {
-			m.faces = append(m.faces, m.projectedProps[i].faces...)
-		}
-	}
-	for i, job := range jobs[:props] {
+	add := func(i int) {
+		job := &jobs[i]
 		if !job.visible {
-			continue
+			return
 		}
-		firstFace := len(m.faces)
-		m.faces = append(m.faces, m.projectedProps[i].faces...)
+		firstFace, slot := len(m.faces), &m.projectedProps[i]
+		m.paintFaces(slot)
 		// The face range feeds the hover rim, which outlines what the pointer
 		// picks (the body and its flame), and a ward's motes.
-		if last := len(m.faces); last > firstFace {
-			m.props = append(m.props, propFaceRange{npc: job.npc, first: firstFace, last: last})
+		if last := len(m.faces); last > firstFace && job.modelOwner != (modelOwner{}) {
+			m.props = append(m.props, propFaceRange{modelOwner: job.modelOwner, first: firstFace, last: last, faces: slot.faces})
 		}
 	}
-	// Do not retain NPCs after a map change.
+	for i := props; i < len(jobs); i++ {
+		add(i)
+	}
+	for i := range props {
+		add(i)
+	}
+	// Do not retain their owners after a map change.
 	clear(jobs)
 	m.propJobs = jobs[:0]
+}
+
+// paintFaces adds a projected model to the faces the painter sorts: a layered
+// one as one body, any other face by face.
+func (m *worldMeshRenderer) paintFaces(slot *projectedProp) {
+	if slot.key.pose.model.layered && len(slot.faces) > 0 {
+		m.faces = append(m.faces, worldMeshFace{depth: slot.depth, layered: true, body: &slot.body})
+		return
+	}
+	m.faces = append(m.faces, slot.faces...)
 }
 
 // queueTraps adds the armed traps and the ones still bursting.
@@ -639,7 +735,7 @@ func (r *Renderer) queueTraps() {
 		if ox, oz, outside := g.modelOutsideView(x, y, ts, ts); !outside {
 			placement := r.placedModel(x, y, ox, oz, ts).modelPlacement
 			placement.within = r.bodyWithin(ox, oz, ts/2)
-			r.queueModel(nil, trapPose(def, fired, progress), placement, 1, true)
+			r.queueModel(modelOwner{}, trapPose(def, fired, progress), placement, 1, true)
 		}
 	}
 	for _, t := range g.traps {
@@ -688,7 +784,7 @@ func (r *Renderer) bodyWithin(x, z, reach float64) float64 {
 }
 
 // propBehindWalls proves that the whole model fails the wall test in
-// world_material.kage. Use the nearest possible vertex, never a centroid
+// world_material.kageinc. Use the nearest possible vertex, never a centroid
 // or a painter depth. Leave a border for raster and inverse projection
 // rounding, and keep any model reaching above even one wall column.
 func (g *MMGame) propBehindWalls(bounds hoverHaloFlat, nearest float64, panini paniniProjection) bool {
@@ -739,8 +835,8 @@ func (m *worldMeshRenderer) projectProps(g *MMGame, first, lanes int) {
 }
 
 func (m *worldMeshRenderer) projectInline(g *MMGame, first int) {
-	m.laneGame, m.laneFirst, m.laneStride = g, first, 1
-	defer func() { m.laneGame = nil }()
+	m.laneGame, m.laneRaster, m.laneFirst, m.laneStride = g, activeWorldRaster, first, 1
+	defer func() { m.laneGame, m.laneRaster = nil, nil }()
 	m.RunLane(0)
 }
 
@@ -755,7 +851,7 @@ func (m *worldMeshRenderer) startProps(g *MMGame, first, lanes int) {
 		m.projectInline(g, first)
 		return
 	}
-	m.laneGame, m.laneFirst, m.laneStride = g, first, lanes
+	m.laneGame, m.laneRaster, m.laneFirst, m.laneStride = g, activeWorldRaster, first, lanes
 	g.threading.ParallelRenderer.StartLanes(lanes, m)
 }
 
@@ -764,7 +860,7 @@ func (m *worldMeshRenderer) startProps(g *MMGame, first, lanes int) {
 func (m *worldMeshRenderer) joinProps() {
 	m.propsQueued = false
 	if g := m.laneGame; g != nil {
-		defer func() { m.laneGame = nil }()
+		defer func() { m.laneGame, m.laneRaster = nil, nil }()
 		g.threading.ParallelRenderer.JoinLanes()
 	}
 }
@@ -774,7 +870,7 @@ func (m *worldMeshRenderer) RunLane(lane int) {
 	for i := m.laneFirst + lane; i < len(m.propJobs); i += m.laneStride {
 		job := &m.propJobs[i]
 		slot := &m.projectedProps[i]
-		job.visible = slot.project(m.laneGame, job.key, job.canCull, &m.lanes[lane])
+		job.visible = slot.project(m.laneGame, job.key, job.canCull, m.laneRaster, &m.lanes[lane])
 	}
 }
 
@@ -783,15 +879,49 @@ type propLane struct {
 	overlap worldOverlapScratch
 	merge   worldFaceMerge
 	builder worldModelBuilder // its triangles hold a pose's effects
+	raster  paniniRasterizer  // the frame's tables with this lane's scratch
+	flat    []ebiten.Vertex   // a body's faces before they are bent, and
+	corners []uint32          // the indices of that many corners in a row
 }
 
-func (slot *projectedProp) project(g *MMGame, key propProjectionKey, canCull bool, lane *propLane) bool {
+// box is the view rectangle the model's reach and top keep it in, and its
+// nearest depth; ok is false for one that comes up to the camera.
+func (key *propProjectionKey) box() (flat hoverHaloFlat, nearest float64, ok bool) {
+	size := key.pose.scale * key.ts
+	reach, top := key.pose.model.reach*size, key.pose.model.top*size
+	// Across the view it is measured in halves of the view (cameraSpaceXY).
+	side := key.pose.model.reach * key.pose.scale * math.Hypot(key.axisX[0], key.axisY[0])
+	x, z := key.origin[0], key.origin[1]
+	nearest = z - reach
+	if nearest <= worldModelNear {
+		return flat, nearest, false
+	}
+	flat = hoverHaloFlat{left: math.Inf(1), top: math.Inf(1), right: math.Inf(-1), bottom: math.Inf(-1)}
+	half := float64(key.view.width) * .5
+	for _, far := range [2]float64{nearest, z + reach} {
+		flat.left, flat.right = min(flat.left, half*(1+(x-side)/far)), max(flat.right, half*(1+(x+side)/far))
+		flat.top = min(flat.top, key.view.horizon+key.view.focal*(eyeHeightTiles*key.ts-top)/far)
+		flat.bottom = max(flat.bottom, key.view.horizon+key.view.focal*eyeHeightTiles*key.ts/far)
+	}
+	return flat, nearest, true
+}
+
+func (slot *projectedProp) project(g *MMGame, key propProjectionKey, canCull bool, raster *paniniRasterizer, lane *propLane) bool {
 	if slot.key != key {
-		slot.key, slot.ready = key, false
+		slot.key, slot.projected, slot.ready = key, false, false
 		slot.faces = slot.faces[:0]
+	}
+	if !slot.projected {
+		if key.pose.model.layered && canCull {
+			if bounds, nearest, ok := key.box(); ok && g.propBehindWalls(bounds, nearest, key.panini) {
+				return false
+			}
+		}
+		slot.projected = true
 		b := &lane.builder
 		b.place(key.modelPlacement, &slot.faces)
 		b.projectProp(key.pose, key.brightness, &lane.merge)
+		slot.depth = b.bodyDepth()
 		slot.bounds, _, slot.nearest = propFaceBounds(slot.faces)
 		slot.bounds.faces = nil
 	}
@@ -799,13 +929,15 @@ func (slot *projectedProp) project(g *MMGame, key propProjectionKey, canCull boo
 	if canCull && g.propBehindWalls(slot.bounds, slot.nearest, key.panini) {
 		return false
 	}
-	if !slot.ready {
-		// A layered model's faces share one depth and keep their tree's order.
-		if !key.pose.model.layered {
-			lane.overlap.order(slot.faces, worldOverlapView{key.view.width, key.view.height, key.panini})
+	if key.pose.model.layered {
+		// The faces of a body painted as one share a depth and keep their tree's order.
+		if !slot.ready || !slot.body.through(raster) {
+			slot.body.build(slot.faces, raster, lane)
 		}
-		slot.ready = true
+	} else if !slot.ready {
+		lane.overlap.order(slot.faces, worldOverlapView{key.view.width, key.view.height, key.panini})
 	}
+	slot.ready = true
 	return true
 }
 
@@ -814,6 +946,14 @@ func (b *worldModelBuilder) placeSeed() float64 { return auraHash(int(b.x), int(
 
 func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *worldFaceMerge) {
 	b.layered = pose.model.layered
+	if pose.model.backdrop {
+		b.behind = pose.model.reach * pose.scale * b.ts
+	}
+	if pose.fade > 0 {
+		b.alpha = 1 - pose.fade
+	}
+	light := hitTint(brightness, pose.flash)
+	scorch := 1 - .72*pose.aim.wreck // a broken gun goes dark, its lamps with it
 	if pose.lit() {
 		b.fireScale, b.fireSeed = pose.scale, b.placeSeed()
 	}
@@ -824,7 +964,11 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *wo
 			pose.model.waves(b)
 		}
 	}
-	pose.eachFaceBackToFront(b.view.eye, b.triangles, s, func(f worldModelTriangle) {
+	pose.eachFaceBackToFront(b.view.eye, b.triangles, s, func(own *worldModelTriangle) {
+		if _, hidden := b.facing(own); hidden {
+			return
+		}
+		f := *own
 		if worldVolume(f.material) {
 			// A tree holds its flame lit; it fades as the fire burns down.
 			f.alpha = pose.flameAlpha()
@@ -839,6 +983,9 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *wo
 		if f.socket > 0 && pose.filled>>(f.socket-1)&1 == 0 {
 			f.rgb = shadeRGB(f.rgb, float64(f.dark))
 		}
+		if scorch < 1 {
+			f.rgb = shadeRGB(f.rgb, scorch)
+		}
 		if f.material == worldEmber {
 			if pose.progress >= 1 {
 				f.material = worldStone
@@ -850,8 +997,10 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *wo
 				}
 			}
 		}
-		if f.material != worldEmber {
-			f.rgb = shadeRGB(f.rgb, brightness)
+		if !worldSelfLit(f.material) {
+			for i, k := range light {
+				f.rgb[i] = max(0, min(255, int(float64(f.rgb[i])*k)))
+			}
 		}
 		b.projectTriangle(&f)
 	})
@@ -889,38 +1038,57 @@ func (pose propPose) eachFlameFace(visit func(worldModelTriangle)) {
 	}
 }
 
-// The inverse of the production world projection. Intersection distance is
-// perpendicular camera depth, matching wall columns, including low wall tops.
+// modelRay goes from the eye through a screen point, in the tiles of a model
+// standing somewhere (modelEye): the inverse of the production world
+// projection. nearest is where it first meets the model, in perpendicular
+// camera depth as the wall columns are.
+type modelRay struct {
+	x, y                 int
+	origin, dir, forward worldModelPoint
+	nearest              float64
+}
+
+func (g *MMGame) modelRayTo(wx, wy float64, x, y int) modelRay {
+	b := g.cameraBasis()
+	dx, dy := standeeRayAtScreenX(float64(x)+.5, g.worldWidth(), b.dirX, b.dirY, b.planeX, b.planeY)
+	return modelRay{x: x, y: y, origin: g.modelEye(wx, wy), nearest: math.Inf(1), forward: worldModelPoint{b.dirX, b.dirY, 0},
+		dir: worldModelPoint{dx, dy, (g.viewHorizon() - float64(y) - .5) / g.viewFocal()}}
+}
+
+// passes reports a ray that comes within reach tiles of the model's axis.
+func (m *modelRay) passes(reach float64) bool {
+	return math.Abs(m.origin.x*m.dir.y-m.origin.y*m.dir.x) <= reach*math.Hypot(m.dir.x, m.dir.y)
+}
+
+func (m *modelRay) meet(f worldModelTriangle) {
+	if t, ok := worldTriangleRay(m.origin, m.dir, f.points); ok && t < m.nearest {
+		m.nearest = t
+	}
+}
+
+// modelRayDepth is the depth, in world units, at which the ray meets what it
+// has been tried on, unless nothing or a wall is there first.
+func (g *MMGame) modelRayDepth(m modelRay) (float64, bool) {
+	depth := m.nearest * g.config.GetTileSize()
+	return depth, !math.IsInf(depth, 1) && !g.wallHides(m.x, depth, worldWallDepthSlack, float64(m.y)+.5)
+}
+
 func (g *MMGame) propModelHitTest(npc *character.NPC, x, y int) bool {
 	if x < 0 || x >= g.worldWidth() || y < 0 || y >= g.worldHeight() {
 		return false
 	}
-	ts := g.config.GetTileSize()
-	b := g.cameraBasis()
-	rayX, rayY := standeeRayAtScreenX(float64(x)+.5, g.worldWidth(), b.dirX, b.dirY, b.planeX, b.planeY)
-	ray := worldModelPoint{rayX, rayY, (g.viewHorizon() - float64(y) - .5) / g.viewFocal()}
-	origin := g.modelEye(npc.X, npc.Y)
-	nearest := math.Inf(1)
-	testFace := func(f worldModelTriangle) {
-		if t, ok := worldTriangleRay(origin, ray, f.points); ok && t < nearest {
-			nearest = t
-		}
-	}
+	ray := g.modelRayTo(npc.X, npc.Y, x, y)
 	pose := g.propPose(npc)
-	pose.eachFace(testFace)
-	pose.eachFlameFace(testFace)
+	pose.model = g.shownBuild(pose.model, npc.X, npc.Y)
+	pose.eachFace(ray.meet)
+	pose.eachFlameFace(ray.meet)
 	eachFloatingShape(npc, pose, func(s floatingShape) {
-		if t, ok := s.hit(origin, ray, worldModelPoint{b.dirX, b.dirY, 0}); ok && t < nearest {
-			nearest = t
+		if t, ok := s.hit(ray.origin, ray.dir, ray.forward); ok && t < ray.nearest {
+			ray.nearest = t
 		}
 	})
-	if math.IsInf(nearest, 1) {
-		return false
-	}
-	if g.wallHides(x, nearest*ts, worldWallDepthSlack, float64(y)+.5) {
-		return false
-	}
-	return true
+	_, ok := g.modelRayDepth(ray)
+	return ok
 }
 
 func worldTriangleRay(origin, ray worldModelPoint, p [3]worldModelPoint) (float64, bool) {

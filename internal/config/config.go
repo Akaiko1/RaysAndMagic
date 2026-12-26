@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math"
@@ -770,6 +771,7 @@ type CameraConfig struct {
 
 type UIConfig struct {
 	ClassicPhaseSeconds float64               `yaml:"classic_phase_seconds"`
+	LostTurnSeconds     float64               `yaml:"lost_turn_seconds"`
 	InputStaggerSeconds float64               `yaml:"input_stagger_seconds"` // gap between accepted gameplay inputs (actions, Space pickup/talk, tabbed menus)
 	DamageBlinkSeconds  float64               `yaml:"damage_blink_seconds"`  // a hit party card's red blink
 	TurnBasedMouseHold  MouseHoldTimingConfig `yaml:"turn_based_mouse_hold"`
@@ -790,12 +792,15 @@ func (c MouseHoldTimingConfig) validate() error {
 }
 
 type CharacterConfig struct {
-	AutoDrink    AutoDrinkConfig       `yaml:"auto_drink"`
-	StartingGold int                   `yaml:"starting_gold"`
-	StartingFood int                   `yaml:"starting_food"`
-	HitPoints    HitPointsConfig       `yaml:"hit_points"`
-	SpellPoints  SpellPointsConfig     `yaml:"spell_points"`
-	Classes      map[string]ClassStats `yaml:"classes"`
+	AutoDrink    AutoDrinkConfig `yaml:"auto_drink"`
+	StartingGold int             `yaml:"starting_gold"`
+	StartingFood int             `yaml:"starting_food"`
+	// StartingWeapons and StartingItems are in the bag of every new party.
+	StartingWeapons []string              `yaml:"starting_weapons"`
+	StartingItems   []string              `yaml:"starting_items"`
+	HitPoints       HitPointsConfig       `yaml:"hit_points"`
+	SpellPoints     SpellPointsConfig     `yaml:"spell_points"`
+	Classes         map[string]ClassStats `yaml:"classes"`
 	// ProvidencePool is the party buff spells Celestial Providence draws from
 	// at each dawn and dusk, cast at Master.
 	ProvidencePool []string `yaml:"providence_pool"`
@@ -1821,6 +1826,7 @@ type SpriteConfig struct {
 type MonsterDeathRenderConfig struct {
 	FPS                int     `yaml:"fps"`
 	FallSeconds        float64 `yaml:"fall_seconds"`
+	ModelSeconds       float64 `yaml:"model_seconds"` // a 3D model breaks down
 	FadeSeconds        float64 `yaml:"fade_seconds"`
 	LootHopSeconds     float64 `yaml:"loot_hop_seconds"`
 	LootHopHeightTiles float64 `yaml:"loot_hop_height_tiles"`
@@ -1828,9 +1834,9 @@ type MonsterDeathRenderConfig struct {
 
 func (c MonsterDeathRenderConfig) Validate() error {
 	if c.FPS <= 0 || c.FPS > 120 || !(c.FadeSeconds > 0 && c.FadeSeconds <= 60) ||
-		!(c.FallSeconds > 0 && c.FallSeconds <= 5) ||
+		!(c.FallSeconds > 0 && c.FallSeconds <= 5) || !(c.ModelSeconds > 0 && c.ModelSeconds <= 5) ||
 		!(c.LootHopSeconds > 0 && c.LootHopSeconds <= 5) || !(c.LootHopHeightTiles > 0 && c.LootHopHeightTiles <= 2) {
-		return fmt.Errorf("graphics.monster.death: invalid FPS, fall, fade or loot hop settings")
+		return fmt.Errorf("graphics.monster.death: invalid FPS, fall, model, fade or loot hop settings")
 	}
 	return nil
 }
@@ -2053,7 +2059,10 @@ type TileData struct {
 	WallHeightMultiplier float64 `yaml:"wall_height_multiplier,omitempty"`
 	// WallUpperMirrorY draws a two-tile wall as an unchanged lower tile and
 	// the same texture flipped vertically above it, sharing their top edge.
-	WallUpperMirrorY bool    `yaml:"wall_upper_mirror_y,omitempty"`
+	WallUpperMirrorY bool `yaml:"wall_upper_mirror_y,omitempty"`
+	// WallUpperSprite is the picture of a wall's second tile, over Sprite on
+	// the first. It makes the wall two tiles high by itself.
+	WallUpperSprite  string  `yaml:"wall_upper_sprite,omitempty"`
 	HeightMultiplier float64 `yaml:"height_multiplier,omitempty"`
 	SizeClass        string  `yaml:"size_class,omitempty"`
 	// RemovedSizeTiles catches the retired raw YAML key so a stale or mistyped
@@ -2126,11 +2135,25 @@ type TileData struct {
 	Abyss TileAbyss `yaml:"abyss,omitempty"`
 	// SpansAbyss marks a bridge deck: the abyss on both sides of a row of such
 	// tiles goes on underneath.
-	SpansAbyss          bool                   `yaml:"spans_abyss,omitempty"`
-	Light               *TileLightConfig       `yaml:"light,omitempty"`
-	NightMotes          *TileNightMoteConfig   `yaml:"night_motes,omitempty"`
-	AlphaFromBrightness float64                `yaml:"alpha_from_brightness,omitempty"`
-	Properties          map[string]interface{} `yaml:"properties,omitempty"`
+	SpansAbyss          bool                  `yaml:"spans_abyss,omitempty"`
+	Light               *TileLightConfig      `yaml:"light,omitempty"`
+	NightMotes          *TileNightMoteConfig  `yaml:"night_motes,omitempty"`
+	AlphaFromBrightness float64               `yaml:"alpha_from_brightness,omitempty"`
+	Properties          *TeleporterProperties `yaml:"properties,omitempty"`
+}
+
+// TeleporterProperties is the properties block of a teleporter tile
+// (special_tiles.yaml). A switch left out is on.
+type TeleporterProperties struct {
+	TeleporterGroup   string   `yaml:"teleporter_group,omitempty"` // tiles of one group lead to each other; default the tile's own key
+	CooldownSeconds   *float64 `yaml:"cooldown_seconds,omitempty"` // default 5
+	AutoActivate      *bool    `yaml:"auto_activate,omitempty"`
+	RandomDestination *bool    `yaml:"random_destination,omitempty"`
+	ExcludeSelf       *bool    `yaml:"exclude_self,omitempty"`
+	CrossMap          *bool    `yaml:"cross_map,omitempty"`
+	// PortalBuff is the timed party buff kept on whoever arrives here, for as
+	// long as the party stays on this map.
+	PortalBuff string `yaml:"portal_buff,omitempty"`
 }
 
 // Tile render classes describe HOW a tile is drawn, never WHAT the content is.
@@ -2221,6 +2244,11 @@ func (td *TileData) InheritsNeighbourFloor() bool {
 	return td != nil && (td.InheritFloor || (td.RenderType != TileRenderFloor && !td.HasExplicitFloor()))
 }
 
+// IsTeleporter reports a tile that carries the party to its group.
+func (td *TileData) IsTeleporter() bool {
+	return td != nil && strings.EqualFold(td.Type, "teleporter")
+}
+
 type SpecialTileConfig struct {
 	SpecialTileData map[string]TileData `yaml:"special_tiles"`
 }
@@ -2273,6 +2301,13 @@ type MapConfig struct {
 	WaterBodies []MapWaterBody `yaml:"water_bodies,omitempty"`
 }
 
+// RebuildsRoster reports a map whose monsters are all put back as the map file has
+// them, every respawn_days days or for every opening: one that comes only once in
+// a run would be lost there.
+func (m *MapConfig) RebuildsRoster() bool {
+	return m != nil && (m.RespawnDays > 0 || m.Adventure != nil && m.Adventure.OpeningOwned)
+}
+
 // Path is where the game reads the map's grid: under assets/, as authored and
 // never cleaned, so ".." after a linked folder leaves that folder's target.
 func (c *MapConfig) Path() string { return "assets/" + c.File }
@@ -2302,13 +2337,19 @@ type BiomeConfig struct {
 	// Unlisted groups keep hard edges. Cliff profiles name the drop side.
 	FloorTransitions map[string]FloorTransition `yaml:"floor_transitions,omitempty"`
 	// OutOfBoundsTile is the tile key painted beyond the map edges for maps of
-	// this biome (the off-map backdrop wall). Empty -> the global "seaview"
-	// default. Lets each biome frame itself (jungle = dense foliage wall, etc.).
+	// this biome (Backdrop). Lets each biome frame itself (jungle = dense
+	// foliage wall, etc.).
 	OutOfBoundsTile string `yaml:"out_of_bounds_tile,omitempty"`
 	// Weather lists the events this open-sky biome rolls, each phase on its
 	// own; absent means clear skies. Chance and timing: day_night.weather.
 	Weather []WeatherKind `yaml:"weather,omitempty"`
 }
+
+// DefaultBackdropTile is the off-map backdrop of a biome that names none.
+const DefaultBackdropTile = "oob_cliff"
+
+// Backdrop is the key of the tile painted past the edges of the biome's maps.
+func (b BiomeConfig) Backdrop() string { return cmp.Or(b.OutOfBoundsTile, DefaultBackdropTile) }
 
 type MapClearEncounterConfig struct {
 	Rewards *MapEncounterRewardsConfig `yaml:"rewards,omitempty"`
@@ -2421,12 +2462,18 @@ type WeaponDefinitionConfig struct {
 	Rarity         string  `yaml:"rarity"`
 	Value          int     `yaml:"value,omitempty"`
 	Set            string  `yaml:"set,omitempty"` // equipment-set key from items.yaml
-	// NoLoot excludes the weapon from every GENERATED rarity pool (chest
-	// catalog rolls, rarity-rack merchant stock) - for class-kit weapons like
-	// the Monk's fists that exist only pre-equipped. Authored loot tables and
-	// explicit merchant entries can still name the key directly.
-	NoLoot  bool               `yaml:"no_loot,omitempty"`
-	BonusVs map[string]float64 `yaml:"bonus_vs,omitempty"`
+	// NoLoot excludes the weapon from every GENERATED pool (CatalogFilter).
+	// Authored loot tables, explicit merchant entries and a crate source with
+	// no_loot_too still give it.
+	NoLoot bool `yaml:"no_loot,omitempty"`
+	// KitOnly marks a class's own body weapon (the Monk's fists): it exists only
+	// pre-equipped, so nothing gives it (ValidateOrdinaryItemGrant) and the
+	// legendary showcase keeps no place for it.
+	KitOnly bool `yaml:"kit_only,omitempty"`
+	// MonsterOnly marks a weapon only monsters fire (projectile_weapon): nothing
+	// gives it to the party (ValidateOrdinaryItemGrant).
+	MonsterOnly bool               `yaml:"monster_only,omitempty"`
+	BonusVs     map[string]float64 `yaml:"bonus_vs,omitempty"`
 	// CooldownMultiplier overrides the weapon's category attack-cooldown
 	// multiplier in real time (the per-skill defaults live in weapons.yaml
 	// `weapon_cooldown_multipliers`, read via WeaponCooldownMultiplierForSkill).
@@ -2683,6 +2730,9 @@ func parseConfig(data []byte, dir string) (*Config, error) {
 	}
 	if !(config.UI.ClassicPhaseSeconds > 0 && config.UI.ClassicPhaseSeconds <= 1) {
 		return nil, fmt.Errorf("ui.classic_phase_seconds must be in (0, 1]")
+	}
+	if !(config.UI.LostTurnSeconds > 0 && config.UI.LostTurnSeconds <= 3) {
+		return nil, fmt.Errorf("ui.lost_turn_seconds must be in (0, 3]")
 	}
 	if !(config.UI.InputStaggerSeconds > 0) || !(config.UI.DamageBlinkSeconds > 0) {
 		return nil, fmt.Errorf("ui.input_stagger_seconds and ui.damage_blink_seconds must be positive")
@@ -3386,6 +3436,9 @@ func validateWeaponConfig(cfg *WeaponSystemConfig) error {
 			}
 			def.ProjectileSchool = school
 		}
+		if def.MonsterOnly && (def.KitOnly || def.NoLoot) {
+			return fmt.Errorf("weapon %q: monster_only already keeps it from every source; drop kit_only and no_loot", key)
+		}
 		if err := def.ElementalAbility.validate(def); err != nil {
 			return fmt.Errorf("weapon %q: %w", key, err)
 		}
@@ -3662,7 +3715,13 @@ func (d *WeaponDefinitionConfig) StrikeCount() int {
 // one authored with melee reach would swing and do nothing.
 func projectileCategory(def *WeaponDefinitionConfig) bool {
 	category := strings.ToLower(strings.TrimSpace(def.Category))
-	return strings.Contains(category, "bow") || strings.Contains(category, "throwing") || strings.Contains(category, "blaster")
+	return strings.Contains(category, "bow") || strings.Contains(category, "throwing") || def.IsFirearm()
+}
+
+// IsFirearm: every blaster category - a hand gun or a ship's chain_blaster -
+// fires bullets with a tracer.
+func (d *WeaponDefinitionConfig) IsFirearm() bool {
+	return d != nil && strings.Contains(strings.ToLower(d.Category), "blaster")
 }
 
 // IsMagicRangedWeapon is the shared staff/book rule for validation, rendering,
@@ -4528,6 +4587,7 @@ type CrateConfig struct {
 	Rolls            int               `yaml:"rolls"`
 	LootTable        string            `yaml:"loot_table,omitempty"`
 	RollSources      []CrateRollSource `yaml:"roll_sources,omitempty"`
+	ConsumablePacks  ConsumablePacks   `yaml:"consumable_packs,omitempty"`
 	InteractionSound string            `yaml:"interaction_sound,omitempty"`
 	// FreeRest: opening the crate also rests the party for free (a campfire) -
 	// full HP/SP, no food cost. One-time like any crate.
@@ -4561,12 +4621,13 @@ type CrateRollSource struct {
 	QuantityMin int    `yaml:"quantity_min,omitempty"`
 	QuantityMax int    `yaml:"quantity_max,omitempty"`
 
-	Pool      string  `yaml:"pool"`                 // "map" | "catalog" | "item" | "equipment_slot" | "loot_table" | "gold" | "arena_points" | "nothing"
-	Weight    float64 `yaml:"weight"`               // percent of every slot, in 0.1 steps; a crate's weights total 100
-	ItemType  string  `yaml:"item_type,omitempty"`  // catalog: armor|accessory|consumable|trinket|weapon|any
-	Rarity    string  `yaml:"rarity,omitempty"`     // map/catalog/equipment_slot rarity gate (see above)
-	Amount    int     `yaml:"amount,omitempty"`     // gold/arena_points: currency awarded instead of an item
-	LootTable string  `yaml:"loot_table,omitempty"` // loot_table: key in loot_tables
+	Pool      string  `yaml:"pool"`                  // "map" | "catalog" | "item" | "equipment_slot" | "loot_table" | "gold" | "arena_points" | "nothing"
+	Weight    float64 `yaml:"weight"`                // percent of every slot, in 0.1 steps; a crate's weights total 100
+	ItemType  string  `yaml:"item_type,omitempty"`   // catalog: armor|accessory|consumable|trinket|weapon|any
+	Rarity    string  `yaml:"rarity,omitempty"`      // map/catalog/equipment_slot rarity gate (see above)
+	NoLootToo bool    `yaml:"no_loot_too,omitempty"` // catalog: also the goods other chests never hold (no_loot)
+	Amount    int     `yaml:"amount,omitempty"`      // gold/arena_points: currency awarded instead of an item
+	LootTable string  `yaml:"loot_table,omitempty"`  // loot_table: key in loot_tables
 }
 
 // PerMille is the source's weight on the integer scale slots roll on.
@@ -4828,6 +4889,9 @@ func validateLootCatalogReference(scope, entryType, key string) error {
 		if _, ok := GlobalWeapons.Weapons[key]; !ok {
 			return fmt.Errorf("%s: unknown weapon key %q", scope, key)
 		}
+		if err := ValidateOrdinaryItemGrant(key); err != nil {
+			return fmt.Errorf("%s: %w", scope, err)
+		}
 	case "item":
 		if GlobalItems == nil {
 			return fmt.Errorf("%s %q: items not loaded", scope, key)
@@ -4937,7 +5001,7 @@ func validateWeightedLootTables(lt *LootTablesConfig) error {
 			if err != nil {
 				return fmt.Errorf("%s: %w", where, err)
 			}
-			if err := validateCatalogFilter(where, "type", e.Type, e.Rarity, tiers); err != nil {
+			if err := validateCatalogFilter(where, "type", e.Rarity, CatalogFilter{ItemType: e.Type, Tiers: tiers}); err != nil {
 				return err
 			}
 		}
@@ -4989,6 +5053,9 @@ func validateCrates(lt *LootTablesConfig) error {
 			if _, ok := lt.WeightedLootTables[c.LootTable]; !ok {
 				return fmt.Errorf("crate %q: unknown loot_table %q", key, c.LootTable)
 			}
+			if len(c.ConsumablePacks) > 0 {
+				return fmt.Errorf("crate %q: consumable_packs sizes roll_sources draws, not a loot_table", key)
+			}
 			continue
 		}
 		hasOtherEffect := c.FreeRest || c.BonusStat != "" || c.Buff != nil
@@ -5008,6 +5075,9 @@ func validateCrates(lt *LootTablesConfig) error {
 		if len(c.RollSources) > 0 && total != 1000 {
 			return fmt.Errorf("crate %q: roll_sources weights must total 100, got %.1f", key, float64(total)/10)
 		}
+		if err := c.ConsumablePacks.validate(c.RollSources); err != nil {
+			return fmt.Errorf("crate %q: %w", key, err)
+		}
 	}
 	return nil
 }
@@ -5024,6 +5094,9 @@ func validateCrateRollSource(tables map[string]*WeightedLootTable, crate string,
 
 	if (src.LootTable != "") != (src.Pool == "loot_table") {
 		return fmt.Errorf("%s: loot_table names the pool of a loot_table source, and only of one", where)
+	}
+	if src.NoLootToo && src.Pool != "catalog" {
+		return fmt.Errorf("%s: no_loot_too belongs to a catalog source", where)
 	}
 	if tenths := src.Weight * 10; src.Weight < 0.1 || src.Weight > 100 || math.Abs(tenths-math.Round(tenths)) > 1e-6 {
 		return fmt.Errorf("%s: weight must be a percent from 0.1 to 100 in 0.1 steps", where)
@@ -5049,7 +5122,7 @@ func validateCrateRollSource(tables map[string]*WeightedLootTable, crate string,
 		if src.Amount != 0 {
 			return fmt.Errorf("%s: catalog takes no amount", where)
 		}
-		return validateCatalogFilter(where, "item_type", src.ItemType, src.Rarity, tiers)
+		return validateCatalogFilter(where, "item_type", src.Rarity, src.Catalog())
 	case "loot_table":
 		if _, ok := tables[src.LootTable]; !ok {
 			return fmt.Errorf("%s: unknown loot_table %q", where, src.LootTable)
@@ -5066,64 +5139,6 @@ func validateCrateRollSource(tables map[string]*WeightedLootTable, crate string,
 	default:
 		return fmt.Errorf("%s: pool must be nothing, map, catalog, item, equipment_slot, loot_table, gold, or arena_points", where)
 	}
-}
-
-// CatalogItemMatchesFilter is shared by crate validation and runtime rolls:
-// one non-weapon item key against a catalog source's item_type and gate.
-// Quest, crafted-only and harvest items never roll; arena uniques neither.
-func CatalogItemMatchesFilter(key, itemType string, tiers RarityRange) bool {
-	if itemType == "weapon" {
-		return false
-	}
-	def, ok := GetItemDefinition(key)
-	if !ok || def == nil || def.Type == "quest" || def.NoLoot || ValidateOrdinaryItemGrant(key) != nil {
-		return false
-	}
-	if itemType != "any" && def.Type != itemType {
-		return false
-	}
-	return catalogRarityAllowed(def.Rarity, tiers)
-}
-
-// CatalogWeaponMatchesFilter is the weapon half of a "weapon" or "any"
-// catalog source; no_loot kit weapons and arena uniques never roll.
-func CatalogWeaponMatchesFilter(key, itemType string, tiers RarityRange) bool {
-	if itemType != "weapon" && itemType != "any" {
-		return false
-	}
-	def, ok := GetWeaponDefinition(key)
-	if !ok || def == nil || def.NoLoot {
-		return false
-	}
-	return catalogRarityAllowed(def.Rarity, tiers)
-}
-
-func catalogRarityAllowed(rarity string, tiers RarityRange) bool {
-	tier := RarityTier(rarity)
-	return tier != RarityTier("unique") && tiers.Contains(tier)
-}
-
-// validateCatalogFilter checks a catalog draw; field is the YAML key its item
-// type was written under.
-func validateCatalogFilter(where, field, itemType, rarity string, tiers RarityRange) error {
-	if !catalogItemTypes[itemType] {
-		return fmt.Errorf("%s: catalog %s must be armor, accessory, consumable, trinket, device, weapon or any, got %q", where, field, itemType)
-	}
-	if GlobalItems != nil {
-		for key := range GlobalItems.Items {
-			if CatalogItemMatchesFilter(key, itemType, tiers) {
-				return nil
-			}
-		}
-	}
-	if GlobalWeapons != nil {
-		for key := range GlobalWeapons.Weapons {
-			if CatalogWeaponMatchesFilter(key, itemType, tiers) {
-				return nil
-			}
-		}
-	}
-	return fmt.Errorf("%s: no catalog items match %s=%q rarity=%q", where, field, itemType, rarity)
 }
 
 // RarityTier maps a rarity name to its ordinal (common/unset=0, uncommon=1,
@@ -5276,23 +5291,6 @@ func GetSpellsBySchool(schoolKey string) []string {
 
 func (c *Config) GetViewDistance() float64 {
 	return c.Camera.ViewDistance
-}
-
-// WeaponKeysByRarity returns every weapons.yaml key of the given rarity
-// except no_loot kit weapons, sorted for stable presentation (merchant
-// racks, tooltips).
-func WeaponKeysByRarity(rarity string) []string {
-	if GlobalWeapons == nil {
-		return nil
-	}
-	keys := make([]string, 0, 16)
-	for key, def := range GlobalWeapons.Weapons {
-		if def != nil && def.Rarity == rarity && !def.NoLoot {
-			keys = append(keys, key)
-		}
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func GetWeaponDefinition(weaponKey string) (*WeaponDefinitionConfig, bool) {

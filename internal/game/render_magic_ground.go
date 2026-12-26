@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"slices"
 
 	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
@@ -233,7 +234,17 @@ func (b *magicBatch) floorFoot(depth float64) float32 {
 // A floor decal has no single depth. At an oblique wall its visible edge
 // is the foot of each wall column, even when the burst above it is on that
 // very wall. Merge runs of equal coverage before clipping the material UVs.
-func (b *magicBatch) floorRuns(v []ebiten.Vertex, left, right int, top, bottom float32) {
+func (b *magicBatch) floorRuns(v []ebiten.Vertex) {
+	left, right, top, bottom, ok := b.game.vertexSpan(v)
+	if !ok {
+		return
+	}
+	// No wall foot over these columns reaches the piece: nothing to cut.
+	if b.floorFoot(slices.Min(b.game.depthBuffer[left:right])) <= top {
+		var cut [10]ebiten.Vertex
+		b.polygon(clipVertexSlab(cut[:0], v, float32(left), float32(right)))
+		return
+	}
 	clipY := func(x int) float32 {
 		return min(bottom, max(top, b.floorFoot(b.game.depthBuffer[x])))
 	}

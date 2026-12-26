@@ -304,10 +304,10 @@ func TestSpellTargetFlightMaterialAndClock(t *testing.T) {
 				if !ok {
 					t.Fatalf("%s: not read as a target flight", key)
 				}
-				f.parts(g, func(part int, depth float64) {
+				f.parts(func(part int, depth float64, on *monster.Monster3D) {
 					flown[part] = p.LifeTime
-					if part == flightPartTarget && math.Abs(depth-g.overStruckActor(3*tile)) > 1e-6 {
-						t.Fatalf("%s: the burst sorts at %.1f, its monster stands at %.1f", key, depth, 3*tile)
+					if part == flightPartTarget && (math.Abs(depth-3*tile) > 1e-6 || on != m) {
+						t.Fatalf("%s: the burst stands at %.1f on %v, its monster at %.1f", key, depth, on, 3*tile)
 					}
 					if part >= flightPartOfWisps {
 						nearest = min(nearest, depth)

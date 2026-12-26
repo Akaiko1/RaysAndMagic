@@ -1,0 +1,368 @@
+// Everything a world mesh is made of. Every pixel pays for the longest program
+// it might run, so the warship's finishes stay out of the common one: each
+// program that includes this gives a shipMaterial of its own.
+//include lore_tint.kageinc
+//include weapon_noise.kageinc
+//include scenery_materials.kageinc
+//include temple_materials.kageinc
+//include premul_over.kageinc
+
+// Materials by name: the world* constants in render_world_mesh.go;
+// TestShaderConstantsMatchGo keeps the values equal.
+const (
+	worldIron = 0
+	worldBrass = 1
+	worldSteel = 2
+	worldGlass = 3
+	worldSand = 4
+	worldGlow = 5
+	worldEmber = 6
+	worldSparks = 7
+	worldWood = 8
+	worldStone = 9
+	worldFlame = 10
+	worldPlaster = 11
+	worldWindow = 12
+	worldTorchFlame = 13
+	worldPaper = 14
+	worldPlanks = 15
+	worldCrateStrap = 16
+	worldTimber = 17
+	worldAshlar = 18
+	worldSlate = 19
+	worldCrateBrace = 20
+	worldLoreStrip = 21
+	worldLoreBurst = 22
+	worldLoreWave = 23
+	worldLamp = 24
+	worldFurnace = 25
+	worldReservoir = 26
+	worldCrystal = 27
+	worldCoil = 28
+ worldGrass = 29
+ worldVineLeaf = 30
+ worldShale = 31
+ worldDrift = 32
+ worldRootShade = 33
+ worldLavaSpike = 34
+ worldForged = 35
+ worldHoned = 36
+ worldDial = 37
+ worldCore = 38
+ worldShadow = 39
+ worldStream = 40
+ worldTempleStone = 41
+ worldTempleJade = 42
+ worldTempleGold = 43
+ worldTempleDial = 44
+ worldHull = 45
+ worldLaser = 46
+ worldScreen = 47
+ worldHologram = 48
+ worldFitting = 49
+ worldFoliage = 50
+ worldMonitor = 51
+
+	fireNoisePeriod = 8
+)
+
+// The camp flame's box, as render_prop_models.go builds it.
+const fireBoxBase = 0.17
+const fireBoxHalf = 0.33
+const fireBoxTop = 1.0
+
+// The flame's edge moves by two noises, coarse tongues and fine licks, each by
+// half its weight either way, and its density starts this far outside it.
+const flameTongues = 0.22
+const flameLicks = 0.055
+const flameFringe = 0.015
+
+// How far behind the wall's drawn face a fragment still shows, in world units,
+// as render_world_mesh.go has it.
+const worldWallDepthSlack = 0.07
+
+var Time float
+var Viewport vec3
+var CameraForward vec3
+
+// The shared supersampled layer the mesh draws on (drawWorldLayer): its origin
+// in the view and its inverse scale, zero while drawing straight to the scene.
+// Reconstruct the presented sample before the inverse projection and wall
+// lookup.
+var WorldLayer vec3
+
+// Smooth slices of the shared noise field form a continuous 3D density.
+// The Z slices are independently offset, rather than projecting Z into XY.
+func campNoiseSlice(p vec2) float {
+    size := imageSrc1Size()
+    q := mod(p*size/float(fireNoisePeriod),size)
+    cell, f := floor(q), fract(q)
+    origin := imageSrc0Origin()+vec2(.5)
+    n := mix(imageSrc1UnsafeAt(origin+mod(cell,size)),imageSrc1UnsafeAt(origin+mod(cell+vec2(0,1),size)),f.y)
+    return mix(n.r,n.b,f.x)
+}
+
+func campNoise(p vec3) float {
+    z := floor(p.z)
+    f := fract(p.z)
+    f = f*f*(3.0-2.0*f)
+    return mix(campNoiseSlice(p.xy+z*vec2(2.31,3.73)),
+        campNoiseSlice(p.xy+(z+1.0)*vec2(2.31,3.73)),f)
+}
+
+// torch (0 or 1) swaps the camp fire's broad bed for a torch's teardrop: a
+// narrow root wrapped around the head, a belly above it and a long thin tip.
+func campFlame(entry, eye vec3, heat, clock, scale, depth, wallDepth, wallTop, screenY, torch float) vec4 {
+    ray := normalize(entry-eye)
+    accum := vec4(0)
+    // Small fixed volume, deterministic sampling, no frame-random grain.
+    for i:=0; i<32; i++ {
+        t := (float(i)+.5)*.03125
+        p := entry+ray*t
+        if max(abs(p.x),abs(p.y))>fireBoxHalf+.001 || p.z<fireBoxBase || p.z>fireBoxTop { break }
+        sampleDepth := depth + t*scale*CameraForward.z*dot(ray.xy,CameraForward.xy)
+        if screenY>=wallTop && sampleDepth>wallDepth+worldWallDepthSlack { break }
+        h := (p.z-fireBoxBase)/(fireBoxTop-fireBoxBase)
+        // Upward advection drives both the broad curl and smaller licking edges.
+        flow := vec3(p.xy*7.0,h*2.6-clock*1.7)
+        curl := campNoise(flow*.62+vec3(0,0,clock*.24))-.5
+        bent := p.xy + vec2(curl,sin(h*5.0-clock*2.1)*.28)*h*.22
+        // A broad hot root splits into narrow, curling tongues as it rises.
+        radius := length(bent)
+        profile := .245*(1.0-h)*(1.0-h*.22)*sqrt(heat)
+        teardrop := (.105+.125*smoothstep(0.0,.24,h))*pow(max(1.0-h,0.0),1.25)*sqrt(heat)
+        profile = mix(profile,teardrop,torch)
+        // Where even the noises still unread leave the sample outside, they
+        // are not read.
+        gain := .35+h*1.3
+        if profile-radius+.5*(flameTongues+flameLicks)*gain < -flameFringe { continue }
+        n := (campNoise(vec3(bent*13.0,h*4.2-clock*2.8))-.5)*flameTongues
+        if profile-radius+(n+.5*flameLicks)*gain < -flameFringe { continue }
+        detail := (campNoise(vec3(bent*26.0+9.0,h*8.0-clock*4.3))-.5)*flameLicks
+        field := profile-radius + (n+detail)*gain
+        density := smoothstep(-flameFringe,.060,field)*(1.0-smoothstep(.83,1.0,h))*heat
+        a := 1.0-exp(-density*.30)
+        temperature := clamp(field*5.0+(1.0-h)*.48,0.0,1.0)
+        rgb := mix(vec3(1.0,.075,.003),vec3(1.0,.47,.015),smoothstep(.02,.40,temperature))
+        rgb = mix(rgb,vec3(1.0,.94,.57),smoothstep(.32,.85,temperature))
+        accum = overPremul(accum,vec4(rgb*a,a))
+        if accum.a>.985 { break }
+    }
+    return accum
+}
+
+// Atlas coordinates are stored times worldUVScale; seeds are auraHash
+// fractions in steps of 1/auraHashSteps. A cover triangle packs its fan/side
+// id above two colour bytes, in steps of coverIDStep, and its edge shade in
+// the material fraction as coverShadeBase + coverShadeSpan*shade.
+const worldUVScale = 1024
+const auraHashSteps = 65536
+const coverIDStep = 65536
+const coverShadeBase = 0.125
+const coverShadeSpan = 0.75
+
+// Geometry supplies lit normals, specular response and reciprocal world depth.
+// Surface coordinates are divided by depth at each vertex, then reconstructed
+// here, so scratches and glyphs follow the tile instead of stretching in screen space.
+//include lore_fronts.kageinc
+//include terrain_edge.kageinc
+//include wall_column.kageinc
+//include trap_materials.kageinc
+
+// The noise wraps once around the circumference. Dark basalt flutes
+// alternate with hot rivulets that join in a drop at the lowest point.
+func lavaTooth(p vec2, shade float) vec3 {
+	// Use integer turns around the tooth so the material joins at the seam.
+	n := campNoiseSlice(vec2(p.x*8., p.y*5.3))
+	bump := campNoiseSlice(p * vec2(24., 12.))
+	chip := campNoiseSlice(p * vec2(56., 31.))
+	drip := campNoiseSlice(vec2(p.x*8., p.y*3.6-Time*.43))
+	fold := abs(fract(p.x*5.+.83*n+.39*bump+.18*chip) - .5)
+	hot := clamp(.33+.44*drip+.16*n+.31*p.y-fold*1.78, 0., 1.)
+	grain := .55*bump + .45*chip
+	light := .51 + .25*floor(grain*5.) + .52*(chip-.5)
+	rock := vec3(.205, .151, .141) * (.28 + shade) * light
+	rock *= .42 + .65*smoothstep(.02, .14, abs(bump+.23*chip-.58))
+	vein := max(smoothstep(.56, .81, hot), smoothstep(.71, 1., p.y+.21*(bump-.5)))
+	return rock + vec3(.66, .069, .006)*hot*hot + vec3(1.23, .29, .012)*vein + vec3(.29, .58, .17)*vein*vein*vein
+}
+
+func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
+	raw := rawDst.xy - imageDstOrigin()
+	if WorldLayer.z > 0. { raw = WorldLayer.xy + raw*WorldLayer.z }
+	pixel := paniniSourcePoint(raw)
+	mat := floor(custom.w)
+	q := max(custom.z, 0.000001)
+	p := (src - imageSrc0Origin()) / (q * worldUVScale)
+	ink, edgeShade, seed := color, custom.x, custom.y
+	// Slopes come before any discard: a pixel thrown away has none to share
+	// with its neighbours.
+	dx, dy := dfdx(p), dfdy(p)
+	if (mat == worldGrass || mat == worldRootShade) && color.r < 0. {
+		// Negative red identifies a curved triangle from appendCoverTriangle.
+		// The affine planes are stored as their values at the view centre
+		// plus their linear parts in the final screen coordinates.
+		plane := custom.xyz + paniniInverseScale(raw.x)*vec3((src-imageSrc0Origin())/worldUVScale, color.b)
+		q = max(plane.z, .000001)
+		p = plane.xy/q
+		dx, dy = dfdx(p), dfdy(p)
+		code := floor(-color.r-.5)
+		id := floor(code/coverIDStep)
+		if plane.z <= 0. || min(p.x, p.y) < 0. || max(p.x, p.y) > 1. || (p.y > p.x) != (mod(id, 2.) > 0.) {
+			discard()
+		}
+		p.x += floor(id*.5)
+		rg := mod(code, coverIDStep)
+		// At 2^23 float32 already has unit spacing. Adding .5 can change the seed.
+		bs := floor(color.g+step(color.g, 8388607.)*.5)
+		ink = vec4(vec3(floor(rg/256.), mod(rg, 256.), floor(bs/auraHashSteps))/255., color.a)
+		seed = mod(bs, auraHashSteps)/auraHashSteps
+		edgeShade = (fract(custom.w)-coverShadeBase)/coverShadeSpan
+	}
+	wallDepth, wallTop, upper := wallLayers(pixel.x, Viewport.z, Viewport.y)
+	if mat == worldLavaSpike && wallDepth*custom.y >= 1. {
+		wallDepth = upper
+	}
+	if 1.0/q > wallDepth+worldWallDepthSlack && pixel.y >= wallTop {
+		discard()
+	}
+    if mat == worldLavaSpike {
+		return vec4(lavaTooth(p, custom.x), 1.)
+	}
+	if mat == worldLoreStrip || mat == worldLoreBurst || mat == worldLoreWave {
+		return loreTint(loreFront(p, custom.x, custom.y, mat), color.rgb)
+	}
+    if mat == worldFlame || mat == worldTorchFlame {
+        scale := color.a
+        entry := vec3(p,custom.x/q)/scale
+        torch := float(0)
+        clock := Time
+        if mat == worldTorchFlame {
+            // A small flame flickers faster than a camp fire.
+            torch, clock = 1.0, Time*1.5
+        }
+        return campFlame(entry,color.rgb/scale,custom.y,clock+fract(custom.w)*13.0,
+            scale,1.0/q,wallDepth,wallTop,pixel.y,torch)
+    }
+	if mat >= worldTempleStone && mat <= worldTempleDial {
+		wide := abs(dx) + abs(dy)
+		if mat == worldTempleStone {
+			return vec4(templeStone(p, color.rgb, custom.x, wide)*color.a, color.a)
+		}
+		if mat == worldTempleJade {
+			return vec4(templeJade(p, color.rgb, custom.x, wide)*color.a, color.a)
+		}
+		if mat == worldTempleGold {
+			return vec4(templeGold(p, color.rgb, custom.x, custom.y, wide)*color.a, color.a)
+		}
+		return vec4(templeDial(p, dx, dy, color.rgb, custom.x)*color.a, color.a)
+	}
+	if mat >= worldHull {
+		return shipMaterial(mat, p, color, custom, abs(dx)+abs(dy))
+	}
+    if mat == worldGlass || mat == worldGlow || mat == worldSparks || mat >= worldForged {
+        detail := smoothstep(72.,240.,q*CameraForward.z*Viewport.y)
+        return trapMaterial(mat,p,color,custom.x,custom.y,detail)
+    }
+	if mat >= worldGrass && mat <= worldRootShade {
+		return terrainEdge(mat, p, dx, dy, ink, edgeShade, seed)
+	}
+	// Opaque scenery bypasses the generic scratched-metal grain.
+	if mat >= worldPlanks && mat <= worldCrateBrace {
+		if mat == worldPlanks || mat == worldTimber {
+			return vec4(sceneryWood(p, color.rgb, custom.x, mat == worldPlanks)*color.a, color.a)
+		}
+		if mat == worldCrateStrap {
+			return vec4(crateStrap(p, color.rgb, custom.x, custom.y)*color.a, color.a)
+		}
+		if mat == worldCrateBrace {
+			return vec4(crateBrace(p, color.rgb, custom.x)*color.a, color.a)
+		}
+		if mat == worldAshlar {
+			return vec4(guildStone(p, color.rgb, custom.x)*color.a, color.a)
+		}
+		return vec4(guildSlate(p, color.rgb, custom.x)*color.a, color.a)
+	}
+	grain := fxNoise(p*230.0) * .08
+	shade, spec := custom.x, custom.y
+	rgb := color.rgb * (shade + grain)
+	a := color.a
+	if mat == worldIron || mat == worldBrass || mat == worldSteel {
+		scratches := pow(max(0.0, sin(p.x*170.0+p.y*8.0)), 18.0) * .08
+		rgb += vec3(spec*.8 + scratches)
+	} else if mat == worldSand {
+		// Lit seams on wall fixtures stay coherent on their surfaces.
+		flow := .7 + .3*sin(p.y*115.0-Time*6.0)
+		rgb = color.rgb * (.8 + flow*.5)
+	} else if mat == worldEmber {
+		coal := fxNoise(p * 38.0)
+		heat := smoothstep(.48, .76, coal+.06*sin(Time*2.0+p.x*13.0))
+		rgb = mix(vec3(.045, .023, .018), color.rgb*1.3, heat)
+	}
+    if mat == worldWood {
+        // Long grain, knots and narrow plank joints belong to the wood surface.
+        grain = fxNoise(vec2(p.x*19.0,p.y*2.2))
+        rings := sin(p.x*185.0 + sin(p.y*7.0)*1.8 + grain*5.0)
+        seams := smoothstep(.94,1.0,abs(sin(p.x*31.4)))
+        rgb = color.rgb*(shade*(.79+grain*.26+rings*.045))*(1.0-seams*.35)
+    } else if mat == worldStone {
+        grain = fxNoise(p*85.0)
+        rgb = color.rgb*shade*(.73+grain*.44)
+    } else if mat == worldWindow {
+        rgb = guildGlass(p, color.rgb)
+    } else if mat == worldPlaster {
+        wash := fxNoise(p*vec2(12,6))
+        eaves := smoothstep(.0,.13,min(p.y-.84,1.44-p.y))
+        rgb = color.rgb*(.43+.66*shade)*(.78+.21*eaves+.16*wash)
+    } else if mat >= worldLamp && mat <= worldCoil {
+        // Local lens coordinates span -1..1. Move the source under the
+        // stationary glass highlight, never the shell itself.
+        t := Time*2.2 + custom.y*6.283185
+        rim := clamp(custom.x,0.0,1.0)
+        stripe := 1.0-smoothstep(.02,.12,abs(p.x+.53+.13*p.y*p.y))
+        hot := exp(-dot(p,p)*2.6)
+        power := .55+.42*rim
+        if mat == worldFurnace {
+            // Heat climbing behind the grate.
+            n := fxNoise(vec2(p.x*3.4,p.y*2.8-t*1.9))
+            hot = smoothstep(.0,.9,n-p.y*.44)
+            power += .5*n
+            stripe = 0.0
+        } else if mat == worldReservoir {
+            // A rippling meniscus with a stream of rising air pockets.
+            level := p.y-.36-.075*sin(4.0*p.x+t)-.042*sin(7.0*p.x-t)
+            bubble := vec2(p.x-.19-.12*sin(p.y*6.0+t),mod(p.y-t*.28,.65)-.325)
+            power += .48*(1.0-smoothstep(-.01,.01,level))-.36
+            hot = hot*.47 + .65*(1.0-smoothstep(.01,.065,abs(level)))
+            hot += .7*(1.0-smoothstep(.008,.033,abs(length(bubble)-.066)))*step(level,0.0)
+        } else if mat == worldCrystal {
+            // Sharp facets and a slow glint travelling along the cut.
+            cut := abs(p.x)+abs(p.y)*.84
+            hot = .7*max(0,1.0-cut)+.3*pow(max(0,sin(6.0*cut-t)),6.0)
+            power = .21+rim*rim*.92+.16*step(abs(p.x)*.65,abs(p.y))
+            stripe = 0.0
+        } else if mat == worldCoil {
+            // A wandering arc contained between the terminals.
+            arc := p.x+.29*sin(p.y*6.0+t*3.0)+.17*sin(p.y*13.0-t*5.0)
+            hot = exp(-abs(arc)*4.5)
+            power += .34*sin(p.y*10.0-t*2.0)
+            stripe = 0.0
+        } else {
+            power += .13*sin(t)
+        }
+        rgb = color.rgb*(power+.4*hot) + vec3(hot*.77 + stripe*rim*.42 + .14*pow(1.0-rim,4.0))
+    } else if mat == worldPaper {
+        // Paper lit by a flame inside: brightest low in the belly and where it
+        // faces the eye, dimmer toward the rim; the bamboo ribs ring it as thin
+        // darker bands. custom.x is how squarely the face looks at the eye;
+        // p.x runs round the lantern 0..1, p.y from its bottom 0 to its top 1.
+        inner:=exp(-(p.y-.4)*(p.y-.4)*6.0)
+        rim:=.5+.5*clamp(custom.x,0.0,1.0)
+        rib:=smoothstep(.72,.95,abs(fract(p.y*8.0)-.5)*2.0)
+        fibre:=fxNoise(vec2(p.x*90.0,p.y*40.0))*.06
+        rgb=color.rgb*((.45+.55*inner)*rim*(1.0-.35*rib)+fibre)
+    }
+    return vec4(rgb*a, a)
+}
+
+//include panini.kageinc

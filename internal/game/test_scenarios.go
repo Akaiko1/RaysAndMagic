@@ -21,27 +21,35 @@ import (
 // TestScenario is a declarative fresh-game fixture. Nothing dispatches on its
 // name: new scenarios need only a catalog entry and an optional shell shortcut.
 type TestScenario struct {
-	Level                 int              `yaml:"level"`
-	Party                 []ScenarioMember `yaml:"party"`
-	BenchParty            string           `yaml:"bench_party"`
-	Map                   string           `yaml:"map"`
-	X                     int              `yaml:"x"`
-	Y                     int              `yaml:"y"`
-	SafeRadius            float64          `yaml:"safe_radius"`
-	Angle                 float64          `yaml:"angle"`
-	Gold                  int              `yaml:"gold"`
-	Items                 []string         `yaml:"items"`
-	Weapons               []string         `yaml:"weapons"`
-	Quests                []string         `yaml:"quests"`
-	ClearMaps             []string         `yaml:"clear_maps"`
-	CompleteNPCEncounters []string         `yaml:"complete_npc_encounters"`
-	RewardMapEncounters   []string         `yaml:"reward_map_encounters"`
-	SpeedTarget           int              `yaml:"speed_target"`
-	EnduranceTarget       int              `yaml:"endurance_target"`
-	LearnSchoolSpells     bool             `yaml:"learn_school_spells"`
-	SkillMastery          string           `yaml:"skill_mastery"`
-	// AutoStats spends level-up points by each class's auto chain (as bench
-	// parties do) instead of the speed/endurance targets.
+	Level      int              `yaml:"level"`
+	Party      []ScenarioMember `yaml:"party"`
+	BenchParty string           `yaml:"bench_party"`
+	Map        string           `yaml:"map"`
+	X          int              `yaml:"x"`
+	Y          int              `yaml:"y"`
+	SafeRadius float64          `yaml:"safe_radius"`
+	Angle      float64          `yaml:"angle"`
+	Gold       int              `yaml:"gold"`
+	Items      []string         `yaml:"items"`
+	Weapons    []string         `yaml:"weapons"`
+	Quests     []string         `yaml:"quests"`
+	// CompletedQuests are done before the start: their map changes stand, and no
+	// quest calls what a completed hunt was for.
+	CompletedQuests []string `yaml:"completed_quests"`
+	// Switches are the start map's adventure.controls thrown before the start.
+	Switches []string `yaml:"switches"`
+	// Cards sit in the party's collection, one a slot.
+	Cards                 []string `yaml:"cards"`
+	ClearMaps             []string `yaml:"clear_maps"`
+	CompleteNPCEncounters []string `yaml:"complete_npc_encounters"`
+	RewardMapEncounters   []string `yaml:"reward_map_encounters"`
+	SpeedTarget           int      `yaml:"speed_target"`
+	EnduranceTarget       int      `yaml:"endurance_target"`
+	LearnSchoolSpells     bool     `yaml:"learn_school_spells"`
+	SkillMastery          string   `yaml:"skill_mastery"`
+	// AutoStats builds Party as bench parties are built: levels and the class's
+	// auto stats first, then skills, every spell of the open schools and the
+	// gear. It replaces the speed/endurance targets.
 	AutoStats bool `yaml:"auto_stats"`
 	// RandomParty draws this many heroes at random from the roster, each built
 	// at Level in the bench build of its class (BenchCatalog.buildFor) at the
@@ -84,7 +92,7 @@ func LoadTestScenarios(path string) (map[string]TestScenario, error) {
 	}
 	partySize := len(partyCreateState{}.slots)
 	for key, s := range data.Scenarios {
-		if key == "" || strings.ContainsAny(key, "/\\.") || s.Level < 0 || s.Level > 100 || len(s.Party) > partySize || s.Gold < 0 || s.SpeedTarget < 0 || s.EnduranceTarget < 0 || s.SafeRadius < 0 || (s.SafeRadius > 0 && s.Map == "") {
+		if key == "" || strings.ContainsAny(key, "/\\.") || s.Level < 0 || s.Level > 100 || len(s.Party) > partySize || s.Gold < 0 || s.SpeedTarget < 0 || s.EnduranceTarget < 0 || s.SafeRadius < 0 || ((s.SafeRadius > 0 || len(s.Switches) > 0) && s.Map == "") {
 			return nil, fmt.Errorf("invalid scenario %q", key)
 		}
 		// A bench party is a complete build: it owns the roster, stats and spells.
@@ -181,7 +189,7 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 			return fmt.Errorf("scenario: no map encounter in %q", key)
 		}
 	}
-	for _, id := range s.Quests {
+	for _, id := range slices.Concat(s.Quests, s.CompletedQuests) {
 		if g.questManager == nil || g.questManager.Definitions()[id] == nil {
 			return fmt.Errorf("scenario: unknown quest %q", id)
 		}
@@ -193,6 +201,9 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 	}
 	var loot []items.Item
 	for _, key := range s.Weapons {
+		if err := config.ValidateOrdinaryItemGrant(key); err != nil {
+			return fmt.Errorf("scenario: %w", err)
+		}
 		it, err := items.TryCreateWeaponFromYAML(key)
 		if err != nil {
 			return err
@@ -227,6 +238,14 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 		members = built
 	}
 	for _, data := range s.Party {
+		if s.AutoStats {
+			m, err := g.buildBenchMember(BenchMember{Name: data.Name, Class: data.Class, Race: data.Race}, BenchBuild{Skills: data.Skills, Schools: data.Schools, Equipment: data.Equipment, Spell: data.Action, Quick: data.Quick}, s.Level, nil, nil)
+			if err != nil {
+				return fmt.Errorf("scenario: %w", err)
+			}
+			members = append(members, m)
+			continue
+		}
 		class, ok := character.ClassFromKey(data.Class)
 		if !ok {
 			return fmt.Errorf("scenario: unknown class %q", data.Class)
@@ -276,6 +295,9 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 		if err := g.applyBenchPartyState(benchParty, s.Level); err != nil {
 			return err
 		}
+	}
+	if err := g.slotCards(s.Cards); err != nil {
+		return fmt.Errorf("scenario: %w", err)
 	}
 	g.appScreen = AppScreenInGame
 	for _, key := range s.ClearMaps {
@@ -330,6 +352,9 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 		m.SpellPoints = m.MaxSpellPoints
 	}
 	for i, data := range s.Party {
+		if s.AutoStats {
+			break // the bench builder readied them
+		}
 		if err := readyBuildActions(g.party.Members[i], data.Action, data.Quick); err != nil {
 			return fmt.Errorf("scenario: %w", err)
 		}
@@ -354,6 +379,20 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 	for _, id := range s.StorySeen {
 		g.markStorySeen(storyEvent(id), g.currentCalendarDay())
 	}
+	for _, id := range s.CompletedQuests {
+		g.eachUnfiredQuarry(g.questManager.Definitions()[id], g.markQuestSpawnFired)
+	}
+	for _, id := range s.CompletedQuests {
+		if g.questManager.GetQuest(id) == nil {
+			if err := g.activateQuest(id); err != nil {
+				return err
+			}
+		}
+		g.questManager.MarkCompleted(id)
+	}
+	if len(s.CompletedQuests) > 0 {
+		g.applyCompletedQuestTiles()
+	}
 	if s.Map != "" {
 		if err := g.switchToMap(s.Map); err != nil {
 			return err
@@ -366,6 +405,12 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 			angle = wm.ProjectAngle(s.Map, angle)
 		}
 		g.snapFacing(angle)
+		for _, id := range s.Switches {
+			if a := g.adventureConfig(s.Map); a == nil || a.Control(id) == nil {
+				return fmt.Errorf("scenario: no switch %q on %s", id, s.Map)
+			}
+			g.useAdventureControl(id)
+		}
 		if s.SafeRadius > 0 {
 			radius := s.SafeRadius * float64(g.config.GetTileSize())
 			g.world.Monsters = slices.DeleteFunc(g.world.Monsters, func(m *monster.Monster3D) bool {

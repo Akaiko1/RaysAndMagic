@@ -1,0 +1,58 @@
+//kage:unit pixels
+package main
+
+//include weapon_noise.kageinc
+
+// The warship's teleport beam: a round shaft of light from its emitter to the
+// ground, wider at the foot. src runs from -1 at the emitter to 1 on the
+// ground. color is its tint; custom.x the clock, custom.y its turn and custom.z
+// how steeply the eye looks down on its foot.
+
+// Half the shaft's width at the emitter and at the ground, and how far its
+// pool goes out, in feet.
+const beamMouth = 0.19
+const beamFoot = 0.31
+const beamPool = 1.45
+
+func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
+	p := src - imageSrc0Origin()
+	clock, turn := custom.x, custom.y
+	down := clamp(p.y*.5+.5, 0, 1)
+	half := mix(beamMouth, beamFoot, down*down*(3-2*down))
+	x := p.x / half
+	shaft := vec3(0)
+	white := mix(color.rgb, vec3(1), .72)
+	if abs(x) < 1 && p.y < 1 {
+		deep := sqrt(1 - x*x) // how much of the shaft the eye looks through
+		side := asin(x)
+		glow := .20*deep + .10*(1-deep)
+		// Rays stand round its near and its far side; dust climbs along them.
+		for i := 0; i < 2; i++ {
+			angle := side + turn
+			if i == 1 {
+				angle = 3.14159265 - side + turn
+			}
+			lane := angle * 1.90986 // twelve rays about it
+			ray := abs(fract(lane) - .5) * 2
+			ink := fxNoise(vec2(floor(lane)*3.7+float(i)*9, p.y*2.6+clock*1.5))
+			glow += (.24 - .09*float(i)) * smoothstep(.10, .95, ray) * smoothstep(.28, .80, ink) * deep
+			mote := vec2(fract(lane)-.5, fract(p.y*3.1+clock*.8+floor(lane)*.37)-.5)
+			glow += .55 * exp(-dot(mote*vec2(5, 11), mote*vec2(5, 11))*4) * deep
+		}
+		// Bright rings climb it, bowed the way the eye sees them.
+		ring := (abs(fract((p.y+custom.z*half*deep)*1.35+clock*.42)-.5) - .5) * 2
+		glow += .20 * exp(-ring*ring*55) * (.35 + .65*deep)
+		core := exp(-x * x * 5.5)
+		ends := smoothstep(-1.0, -.93, p.y) * (1 - .45*smoothstep(.70, 1.0, p.y))
+		shaft = (color.rgb*glow*1.15 + white*core*(.17+.05*sin(clock*3.1))) * ends
+		// The emitter blazes at the top.
+		shaft += white * .55 * exp(-(p.y+1)*13) * deep
+	}
+	// The pool of light on the ground.
+	foot := vec2(p.x, (p.y-1)/custom.z) / beamFoot
+	r := length(foot)
+	pool := color.rgb*.55*exp(-r*r*.9) + white*.40*exp(-(r-1)*(r-1)*60)
+	pool *= 1 - smoothstep(1.15, beamPool, r)
+	light := shaft + pool
+	return vec4(light, max(light.r, max(light.g, light.b))*.42)
+}

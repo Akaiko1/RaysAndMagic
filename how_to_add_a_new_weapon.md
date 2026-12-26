@@ -116,7 +116,11 @@ and paired status fields. A renamed weapon lists its former display names in
 `legacy_names` so saved copies refresh to it; a copy that no longer fits its
 slot after a change loads in its owner's bag. Copy the complete mechanic from an existing weapon;
 load-time validation checks its required pairs. `no_loot: true` excludes a weapon
-from generated rarity pools, but does not forbid explicit authored drops or stock.
+from generated rarity pools, but does not forbid explicit authored drops or stock,
+or a crate source with `no_loot_too`. `kit_only: true` marks a class's own weapon
+and `monster_only: true` one that only monsters fire (`projectile_weapon`):
+nothing may drop, sell or draw either
+([crate sources](docs/adding-items-and-loot.md)).
 
 [Shared damage rules](docs/content-authoring.md#damage-and-hit-scope) explain
 critical hits, Designate Target, true damage, splash, and primary-only riders.

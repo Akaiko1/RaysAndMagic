@@ -82,3 +82,53 @@ func TestPushNeedsItsChamberLanes(t *testing.T) {
 		})
 	}
 }
+
+// A door that waits for a switch needs that switch on its own map and an object
+// there that throws it; an object that works a switch or a trap needs that too.
+func TestControlledDoorNeedsItsSwitch(t *testing.T) {
+	throws := func(control string) []*character.NPCDialogueChoice {
+		return []*character.NPCDialogueChoice{{Action: "adventure_control", Control: control}}
+	}
+	objects := map[string]*character.NPCData{
+		"shield":       {DoorControl: "lever"},
+		"other_device": {Dialogue: &character.NPCDialogue{Choices: throws("other")}},
+		"disarmer":     {Dialogue: &character.NPCDialogue{Choices: []*character.NPCDialogueChoice{{Action: "disarm_environment", Control: "lever"}}}},
+		"device":       {Dialogue: &character.NPCDialogue{Choices: []*character.NPCDialogueChoice{{Action: "info", Choices: throws("lever")}}}},
+	}
+	lookup := func(key string) *character.NPCData { return objects[key] }
+	switches := func(id string) *config.AdventureConfig {
+		return &config.AdventureConfig{Controls: []config.EnvironmentControl{{ID: id}}}
+	}
+	tm := installTestTileManager(t)
+	const beam, floor = "ship_beam", "empty"
+	turns := func(tile string, x int) *config.AdventureConfig { // the lever changes a cell of the row the beam lies in
+		a := switches("lever")
+		a.Controls[0].Tiles = []config.EnvironmentTile{{X: x, Y: 0, Tile: tile}}
+		return a
+	}
+	for _, tc := range []struct {
+		name      string
+		objects   []string
+		adventure *config.AdventureConfig
+		want      string // empty: it loads
+	}{
+		{"a switch that changes the floor", []string{"device"}, turns(floor, 0), ""},
+		{"a switch that lays a beam", []string{"device"}, turns(beam, 0), "cannot lay a teleporter"},
+		{"a switch that takes a beam away", []string{"device"}, turns(floor, 1), "cannot lay a teleporter"},
+		{"no switches on the map", []string{"shield"}, nil, "no switch \"lever\""},
+		{"another switch", []string{"shield", "other_device"}, switches("other"), "no switch \"lever\""},
+		{"a switch nothing throws", []string{"shield"}, switches("lever"), "Switch lever: no object on this map operates it"},
+		{"a switch and its device", []string{"shield", "device"}, switches("lever"), ""},
+		{"a device of a switch the map lacks", []string{"device"}, nil, "names \"lever\", which is no switch or trap"},
+		{"a disarmer of a trap the map lacks", []string{"device", "disarmer"}, switches("lever"), "names \"lever\", which is no switch or trap"},
+	} {
+		md := &MapData{Width: 2, Height: 1, Tiles: [][]TileType3D{make([]TileType3D, 2)}, SpecialTileSpawns: []SpecialTileSpawn{{X: 1, Y: 0, TileKey: beam}}}
+		for i, key := range tc.objects {
+			md.NPCSpawns = append(md.NPCSpawns, NPCSpawn{X: 1 + i, Y: 1, NPCKey: key})
+		}
+		err := md.ValidateAdventure(tc.adventure, tm, nil, lookup)
+		if (err == nil) != (tc.want == "") || err != nil && !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got %v", tc.name, tc.want, err)
+		}
+	}
+}

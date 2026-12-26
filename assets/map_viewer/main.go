@@ -85,6 +85,9 @@ type mapInfo struct {
 	EOL          string   // original line ending ("\r\n" or "\n"), preserved across save
 	DiskBase     []byte   // the file bytes Data stems from: read at load, advanced by saves of this file
 	ConfigBase   []byte   // the map_configs.yaml bytes Config stems from: read at load, advanced by Overlay saves of this map
+	// Placed is what quests put on this map, as Maps shows and moves it;
+	// PlacedDisk is what quests.yaml said when Placed was taken from it.
+	Placed, PlacedDisk []questPlacement
 }
 
 type viewer struct {
@@ -112,6 +115,8 @@ type viewer struct {
 	tileManager     *world.TileManager
 	monsterCfg      *monster.MonsterYAMLConfig
 	brush           brush
+	wall            wallPage       // see wall_page.go
+	wallPictures    map[string]int // wallPictureTiles' cache
 	saveDialogOpen  bool
 	savePath        string
 	saveError       string
@@ -145,6 +150,7 @@ type viewer struct {
 	abyssPictures map[game.AbyssSample]*ebiten.Image
 	modelPictures map[game.ModelSample]*ebiten.Image // of the objects whose shape has no flat form
 	modelAsked    map[game.ModelSample]int64         // the tick each was last asked for
+	beamPictures  map[[3]int]*ebiten.Image           // of the teleporters, by the beam's colour
 	// story holds the beats read at startup, judged against each save's quests
 	// and maps; the previews never play them.
 	story []game.StoryEventDef
@@ -312,6 +318,7 @@ func main() {
 	}
 	game.ApplySpriteColorKey(v.gameSprites, cfg)
 	v.loadOverlayCatalogs()
+	v.refreshSavedGrids(false)
 	defer v.closeEditorArt()
 	// Legend is biome-scoped to the current map (universal tiles/monsters
 	// plus the map biome's own); rebuilt whenever the map changes.
@@ -333,19 +340,32 @@ func main() {
 	}
 }
 
-// leavingPage ends the current page's pointer gestures before a page switch:
-// their release would land on another page.
-func (v *viewer) leavingPage() {
+// dropGesture ends what the pointer holds on the current page, a dragged thing
+// back where it was, and reports whether it held anything.
+func (v *viewer) dropGesture() bool {
+	held := v.rmbDragging || v.browser.scrollDrag != ""
 	v.rmbDragging, v.browser.scrollDrag = false, ""
 	switch v.page {
 	case pageMaps:
+		held = held || v.grab.active() || v.pendingGrab.active() || v.dragPainted != nil
 		v.cancelMapGesture()
 	case pageOverlay:
 		if d := v.overlayDraft(); d != nil {
+			held = held || v.overlay.dragging
 			v.overlayCancelGesture(d)
 		}
 	case pageOpenWorld:
+		held = held || owPage.dragging
 		v.owCancelDrag()
+	}
+	return held
+}
+
+// leavingPage ends the current page's pointer gestures before a page switch:
+// their release would land on another page.
+func (v *viewer) leavingPage() {
+	v.dropGesture()
+	if v.page == pageOpenWorld {
 		owPage.dirty = true // maps saved elsewhere show on return
 	}
 }
@@ -354,9 +374,10 @@ func (v *viewer) Update() error {
 	if v.overlay.quit {
 		return ebiten.Termination
 	}
-	if ebiten.IsWindowBeingClosed() && v.overlayRequestQuit() {
+	if ebiten.IsWindowBeingClosed() && v.requestQuit() {
 		return ebiten.Termination
 	}
+	v.iconImages.Advance(256 << 10) // a dialog's sample picture loads too
 	if v.overlay.modal != nil {
 		v.updateOverlayModal()
 		return nil
@@ -365,7 +386,6 @@ func (v *viewer) Update() error {
 	if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) || v.page != pageMaps {
 		v.finishBrushFloors()
 	}
-	v.iconImages.Advance(256 << 10)
 	if v.saveDialogOpen {
 		v.handleSaveDialogInput()
 		return nil
@@ -380,8 +400,11 @@ func (v *viewer) Update() error {
 		}
 		return nil
 	}
+	if v.wallPageOpen() && v.updateWallPage() {
+		return nil
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) && v.page != pageOverlay {
-		if v.overlayRequestQuit() {
+		if !v.dropGesture() && v.requestQuit() {
 			return ebiten.Termination
 		}
 		return nil
@@ -480,21 +503,23 @@ func (v *viewer) Update() error {
 	if !v.catalogMapReady() {
 		return nil
 	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyTab) {
-		if v.sidebarTab == tabInfo {
-			v.sidebarTab = tabLegend
-		} else {
+	if !v.wallPageOpen() {
+		if inpututil.IsKeyJustPressed(ebiten.KeyTab) {
+			if v.sidebarTab == tabInfo {
+				v.sidebarTab = tabLegend
+			} else {
+				v.sidebarTab = tabInfo
+			}
+		}
+		if inpututil.IsKeyJustPressed(ebiten.Key1) {
 			v.sidebarTab = tabInfo
 		}
-	}
-	if inpututil.IsKeyJustPressed(ebiten.Key1) {
-		v.sidebarTab = tabInfo
-	}
-	if inpututil.IsKeyJustPressed(ebiten.Key2) {
-		v.sidebarTab = tabLegend
-	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyE) {
-		v.brush = brush{kind: brushEraser}
+		if inpututil.IsKeyJustPressed(ebiten.Key2) {
+			v.sidebarTab = tabLegend
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyE) {
+			v.brush = brush{kind: brushEraser}
+		}
 	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyRight) || inpututil.IsKeyJustPressed(ebiten.KeyD) {
@@ -529,6 +554,9 @@ func (v *viewer) Update() error {
 		v.dragLastX, v.dragLastY = mx, my
 	} else {
 		v.rmbDragging = false
+	}
+	if v.wallPageOpen() {
+		return nil // the map is looked at, not painted
 	}
 
 	if v.sidebarTab == tabLegend {
@@ -597,7 +625,7 @@ func (v *viewer) updateSidebarScrollDrag() bool {
 func (v *viewer) updateMapDrag() {
 	if len(v.maps) == 0 {
 		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-			v.handleMouseClick()
+			v.handleMouseClick(ebiten.CursorPosition())
 		}
 		return
 	}
@@ -605,11 +633,6 @@ func (v *viewer) updateMapDrag() {
 	lay := v.computeLayout(*m)
 	mx, my := ebiten.CursorPosition()
 	tx, ty, overMap := hoveredMapTile(lay, mx, my)
-
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) && v.grab.active() {
-		v.grab = dragState{}
-		return
-	}
 
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		if overMap {
@@ -622,7 +645,7 @@ func (v *viewer) updateMapDrag() {
 			}
 			v.dragPainted = map[[2]int]bool{{tx, ty}: true}
 		}
-		v.handleMouseClick()
+		v.handleMouseClick(ebiten.CursorPosition())
 		return
 	}
 
@@ -634,7 +657,7 @@ func (v *viewer) updateMapDrag() {
 				v.dropAt(m, v.grab, tx, ty, dragCopyHeld())
 			}
 		case v.pendingGrab.active():
-			v.handleMouseClick() // never left the cell: plain click, brush applies
+			v.handleMouseClick(ebiten.CursorPosition()) // never left the cell: plain click, brush applies
 		}
 		v.grab, v.pendingGrab, v.dragPainted = dragState{}, dragState{}, nil
 		return
@@ -724,10 +747,15 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 
 	v.drawMapPanel(screen, m, lay, world.LoadedNPC)
 	v.drawOpenWorldHighlights(screen, m, lay)
-	v.drawQuestPropReservations(screen, m, lay, nil)
+	v.drawPlacements(screen, m, lay, nil)
 	v.drawMapHeader(screen, m, lay)
-	drawToolbar(screen, lay, v.brush)
-	v.drawCatalogSidebar(screen, m, lay)
+	v.drawToolbar(screen, lay)
+	if v.wallPageOpen() {
+		v.drawWallMarks(screen, m, lay)
+		v.drawWallPage(screen, lay)
+	} else {
+		v.drawCatalogSidebar(screen, m, lay)
+	}
 	v.drawCatalogControls(screen)
 
 	if !v.saveDialogOpen {
@@ -738,7 +766,11 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 	}
 
 	if v.saveDialogOpen {
-		drawSaveDialog(screen, v.savePath, v.saveError)
+		note := ""
+		if m.placementsMoved() && m.Config != nil && v.savePath == m.Config.Path() {
+			note = "What you moved for quests goes into " + overlayQuestsPath + " at the same time."
+		}
+		drawSaveDialog(screen, v.savePath, note, v.saveError)
 	}
 }
 
@@ -777,7 +809,13 @@ func (v *viewer) drawMapHoverTooltip(screen *ebiten.Image, m mapInfo, lay layout
 
 	lines := []string{"TILE", fmt.Sprintf("Position: %d, %d", tileX, tileY)}
 	lines = append(lines, adventureHoverLines(m, tileX, tileY)...)
-	lines = append(lines, v.questPropHoverLines(m.Key, tileX, tileY)...)
+	doing := "Drag it to another cell to move it."
+	if hangsOver(world.LoadedNPC(thingsAt(m.Data, tileX, tileY, world.LoadedNPC, -1).npc)) {
+		doing = "Drag the object above it: this moves along."
+	} else if grabAt(&m, tileX, tileY).kind != dragQuest {
+		doing = "Drag away what stands on it first."
+	}
+	lines = append(lines, v.placementHoverLines(m, tileX, tileY, world.LoadedNPC, doing)...)
 	for _, npc := range m.Data.NPCSpawns {
 		if npc.X != tileX || npc.Y != tileY {
 			continue
@@ -800,9 +838,6 @@ func (v *viewer) drawMapHoverTooltip(screen *ebiten.Image, m mapInfo, lay layout
 			}
 			lines = append(lines, def.AvailabilityLines()...)
 			lines = append(lines, character.TrainingOfferLines(def.Training)...)
-			if len(def.Training) > 0 && def.RequiresQuest != "" {
-				lines = append(lines, "Requires claimed quest: "+def.RequiresQuest)
-			}
 		}
 		drawTooltipBox(screen, lines, mouseX, mouseY)
 		return
@@ -841,6 +876,7 @@ func (v *viewer) drawMapHoverTooltip(screen *ebiten.Image, m mapInfo, lay layout
 			lines = append(lines, "Resolved key: "+key)
 			lines = appendTileTooltipLines(lines, v.tileDataByKey[key], v.currentBiome())
 		}
+		lines = append(lines, v.beamHoverLines(special.TileKey, m.Key, tileX, tileY, "")...)
 		drawTooltipBox(screen, lines, mouseX, mouseY)
 		return
 	}
@@ -892,6 +928,9 @@ func appendTileTooltipLines(lines []string, data *config.TileData, biome string)
 	}
 	if data.RenderType != "" {
 		lines = append(lines, "Render: "+data.RenderType)
+	}
+	if data.RenderType == config.TileRenderWall {
+		lines = append(lines, wallLookText(data))
 	}
 	lines = append(lines, fmt.Sprintf("Solid: %t   Walkable: %t   Transparent: %t", data.Solid, data.Walkable, data.Transparent))
 	if data.FloorTextureGroup != "" {
@@ -971,8 +1010,19 @@ func (v *viewer) artAtCursor(m mapInfo, lay layout) (art hoveredArt) {
 			return art
 		}
 	}
-	for _, prop := range v.questPropsForMap(m.Key)[[2]int{tileX, tileY}] {
-		if object(prop.NPC, prop.NPC) {
+	for _, p := range m.Placed {
+		if !p.at(tileX, tileY) {
+			continue
+		}
+		switch p.Kind {
+		case placedProp:
+			object(p.Key, p.Key)
+		case placedTile:
+			ground(p.Key)
+		default:
+			creature(p.Key, p.Key)
+		}
+		if art != (hoveredArt{}) {
 			return art
 		}
 	}
@@ -996,6 +1046,8 @@ func (v *viewer) drawShiftSpritePopup(screen *ebiten.Image, m mapInfo, lay layou
 	caption, img := art.caption, v.abyssPicture(art.tile)
 	if img != nil {
 		caption += ": " + art.tile.AbyssIn(v.currentBiome()).Name
+	} else if img = v.beamPicture(art.tile); img != nil {
+		caption = art.tile.Name
 	} else if img = v.modelPicture(art.npc); img == nil {
 		if !v.hasSprite(art.sprite) {
 			return
@@ -1244,14 +1296,14 @@ func (v *viewer) cancelMapGesture() {
 	v.grab, v.pendingGrab, v.dragPainted = dragState{}, dragState{}, nil
 }
 
-func (v *viewer) handleMouseClick() {
+// handleMouseClick is a plain click on the Maps page at (mouseX, mouseY).
+func (v *viewer) handleMouseClick(mouseX, mouseY int) {
 	if len(v.maps) == 0 {
 		return
 	}
 	m := v.maps[v.mapIndex]
 	lay := v.computeLayout(m)
 
-	mouseX, mouseY := ebiten.CursorPosition()
 	tabW := lay.legendW / 2
 	if pointInRect(mouseX, mouseY, lay.sidebarX, lay.sidebarY, tabW, lay.tabHeight) {
 		v.sidebarTab = tabInfo
@@ -1273,7 +1325,7 @@ func (v *viewer) handleMouseClick() {
 		return
 	}
 
-	for _, btn := range toolbarButtons(lay) {
+	for _, btn := range v.toolbarButtons(lay) {
 		if pointInRect(mouseX, mouseY, btn.rect.x, btn.rect.y, btn.rect.w, btn.rect.h) {
 			switch btn.id {
 			case "brush":
@@ -1282,6 +1334,8 @@ func (v *viewer) handleMouseClick() {
 				v.brush = brush{kind: brushEraser}
 			case "save":
 				v.openSaveDialog()
+			case "wall":
+				v.openWallPage(v.brushWall())
 			}
 			return
 		}
@@ -1295,9 +1349,9 @@ func (v *viewer) handleMouseClick() {
 	}
 }
 
-// legendEntryAt returns the legend row under the cursor (nil when none).
+// legendEntryAt returns the legend row under the cursor, nil when none shows there.
 func (v *viewer) legendEntryAt(lay layout, mouseX, mouseY int) *legendEntry {
-	if v.sidebarTab != tabLegend || !pointInRect(mouseX, mouseY, lay.legendX, lay.legendY, lay.legendW, lay.legendH) {
+	if v.sidebarTab != tabLegend || v.wallPageOpen() || !pointInRect(mouseX, mouseY, lay.legendX, lay.legendY, lay.legendW, lay.legendH) {
 		return nil
 	}
 	const lineHeight = catalogRowHeight
@@ -1339,7 +1393,7 @@ func (v *viewer) toggleLegendCollapse(id string) {
 // drawMapPanel draws the map with everything on it; npc finds the definition of
 // an object by its key.
 func (v *viewer) drawMapPanel(screen *ebiten.Image, m mapInfo, lay layout, npc func(key string) *character.NPCData) {
-	tm, tileDataByKey, thumb := v.tileManager, v.tileDataByKey, v.tileSpriteThumbnail
+	tm, tileDataByKey := v.tileManager, v.tileDataByKey
 	x, y, w, h := lay.mapAreaX, lay.mapAreaY, lay.mapAreaW, lay.mapAreaH
 	drawFilledRect(screen, x, y, w, h, color.RGBA{20, 20, 35, 255})
 	drawRectBorder(screen, x, y, w, h, 2, color.RGBA{70, 70, 90, 255})
@@ -1372,18 +1426,12 @@ func (v *viewer) drawMapPanel(screen *ebiten.Image, m mapInfo, lay layout, npc f
 			tile := m.Data.Tiles[ty][tx]
 			drawX := lay.originX + tx*tileSize
 			drawY := lay.originY + ty*tileSize
-			// Tiles with a sprite (objects: trees, palms, houses...) draw the
-			// sprite over the floor color, so the map reads like the game,
-			// not just colored squares. Floors stay flat color. Skip sprites
-			// when cells are too tiny to be legible (keeps it fast + clean).
-			var sprite string
-			if key := tm.GetTileKey(tile); key != "" {
-				if data := tileDataByKey[key]; data != nil {
-					sprite = data.Sprite
-				}
-			}
-			if tileSize >= minPictureTile && sprite != "" && thumb != nil {
-				if img := thumb(sprite); img != nil {
+			// Tiles with a picture (trees, palms, houses, beams...) draw it
+			// over the floor color, so the map reads like the game, not just
+			// colored squares. Floors stay flat color. Skip pictures when
+			// cells are too tiny to be legible (keeps it fast + clean).
+			if tileSize >= minPictureTile {
+				if img := v.tilePicture(tileDataByKey[tm.GetTileKey(tile)]); img != nil {
 					under := floorUnderObjectColor(m, tm, tileDataByKey, tx, ty, floorColor)
 					vector.FillRect(clip, float32(drawX), float32(drawY), float32(tileSize), float32(tileSize), under, false)
 					drawImageInBox(clip, img, drawX, drawY, tileSize, tileSize)
@@ -1396,7 +1444,7 @@ func (v *viewer) drawMapPanel(screen *ebiten.Image, m mapInfo, lay layout, npc f
 	}
 
 	v.abysses.DrawMap(clip, m.Data, m.Config.Biome, lay.originX, lay.originY, tileSize)
-	v.drawQuestPropReservations(clip, m, lay, npc)
+	v.drawPlacements(clip, m, lay, npc)
 	v.drawOverlays(clip, m, lay.originX, lay.originY, tileSize, npc)
 }
 
@@ -1407,11 +1455,15 @@ func (v *viewer) drawMapHeader(screen *ebiten.Image, m mapInfo, l layout) {
 		title = fmt.Sprintf("%s (%s)", m.Config.Name, m.Key)
 	}
 	game.DrawPlainText(screen, title, x+12, y+8)
-	if len(v.questPropsForMap(m.Key)) > 0 {
-		drawFilledRect(screen, x+8, y+22, min(w-16, 420), 18, color.RGBA{20, 20, 35, 255})
-		v.drawQuestPropLegend(screen, m.Key, x+12, y+24, w-24)
+	if len(m.Placed) > 0 {
+		drawFilledRect(screen, x+8, y+22, min(w-16, game.ShadedTextWidth(placementLegend)+8), 18, color.RGBA{20, 20, 35, 255})
+		v.drawPlacementLegend(screen, m, x+12, y+24, w-24)
 	} else {
-		game.DrawPlainText(screen, "Left/Right (or A/D) to switch maps, Esc to quit", x+12, y+24)
+		esc := "to quit"
+		if v.wallPageOpen() {
+			esc = "back to the palette"
+		}
+		game.DrawPlainText(screen, "Left/Right (or A/D) to switch maps, Esc "+esc, x+12, y+24)
 	}
 	if v.lastErr != "" {
 		drawFilledRect(screen, x+8, y+42, w-16, 18, color.RGBA{20, 20, 35, 255})
@@ -1474,8 +1526,11 @@ func (v *viewer) drawOverlays(screen *ebiten.Image, m mapInfo, originX, originY,
 		drawTileThumb(screen, originX, originY, tileSize, spawn.X, spawn.Y, v.tileSpriteThumbnail(monsterSpriteForKey(spawn.MonsterKey)), color.RGBA{230, 80, 80, 255}, monsterLetterForKey(spawn.MonsterKey))
 	}
 
-	// Special tiles (teleporters, etc.) - keep the letter marker (floor glow, no sprite).
+	// Special tiles without a picture show their letter.
 	for _, special := range m.Data.SpecialTileSpawns {
+		if v.tilePicture(v.tileDataByKey[special.TileKey]) != nil {
+			continue
+		}
 		label := strings.ToUpper(string([]rune(special.TileKey)[0]))
 		drawTileLetter(screen, originX, originY, tileSize, special.X, special.Y, label)
 	}
@@ -1676,11 +1731,13 @@ func legendSwatchColor(entry legendEntry, tileDataByKey map[string]*config.TileD
 	return color.RGBA{}, false
 }
 
-func drawToolbar(screen *ebiten.Image, lay layout, currentBrush brush) {
+// drawToolbar draws the tools and, right of them, what the brush holds.
+func (v *viewer) drawToolbar(screen *ebiten.Image, lay layout) {
+	currentBrush := v.brush
 	drawFilledRect(screen, lay.toolbarX, lay.toolbarY, lay.toolbarW, lay.toolbarH, color.RGBA{18, 18, 26, 255})
 	drawRectBorder(screen, lay.toolbarX, lay.toolbarY, lay.toolbarW, lay.toolbarH, 2, color.RGBA{70, 70, 90, 255})
 
-	for _, btn := range toolbarButtons(lay) {
+	for _, btn := range v.toolbarButtons(lay) {
 		bg := color.RGBA{40, 40, 55, 255}
 		if btn.id == "eraser" && currentBrush.kind == brushEraser {
 			bg = color.RGBA{70, 70, 95, 255}
@@ -1692,10 +1749,45 @@ func drawToolbar(screen *ebiten.Image, lay layout, currentBrush brush) {
 		drawRectBorder(screen, btn.rect.x, btn.rect.y, btn.rect.w, btn.rect.h, 1, color.RGBA{90, 90, 115, 255})
 		drawCenteredLabel(screen, btn.label, btn.rect)
 	}
+	if v.wallPageOpen() {
+		game.DrawShadedText(screen, "The map is not painted while a wall is edited.", lay.toolbarX+toolbarPad, lay.toolbarY+(lay.toolbarH-wallPageLine)/2, overlayMuted)
+		return
+	}
+	const art = brushArt
+	r := v.brushNameRect(lay)
+	if img := v.legendThumbnail(legendEntry{Kind: v.brush.kind, TileKey: v.brush.tileKey, MonsterKey: v.brush.monsterKey, NPCKey: v.brush.npcKey}); img != nil {
+		drawImageScaled(screen, img, r.x-art-toolbarPad, r.y+(r.h-art)/2, art, art)
+	}
+	rows := wrapTooltipLines(v.brushName(), game.ShadedTextColumns(r.w))
+	y := r.y + (r.h-len(rows)*wallPageLine)/2
+	for i, row := range rows {
+		game.DrawShadedText(screen, row, r.x, y+i*wallPageLine, overlayText)
+	}
 }
 
-func toolbarButtons(lay layout) []toolbarButton {
-	padding := 8
+// brushNameRect is the room for the brush's name: after the tools and its
+// picture, up to the wall's button when there is one.
+func (v *viewer) brushNameRect(lay layout) rect {
+	buttons := v.toolbarButtons(lay)
+	save, end := buttons[2].rect, lay.toolbarX+lay.toolbarW-toolbarPad
+	if len(buttons) > 3 {
+		end = buttons[3].rect.x - toolbarPad
+	}
+	x := save.x + save.w + 2*toolbarPad + brushArt + toolbarPad
+	return rect{x, lay.toolbarY, end - x, lay.toolbarH}
+}
+
+const (
+	toolbarPad = 8
+	brushArt   = 24 // side of the brush's picture on the toolbar
+)
+
+// toolbarButtons are the tools under the map; none while the wall page is open.
+func (v *viewer) toolbarButtons(lay layout) []toolbarButton {
+	if v.wallPageOpen() {
+		return nil
+	}
+	padding := toolbarPad
 	btnW := 96
 	btnH := lay.toolbarH - padding*2
 	if btnH < 18 {
@@ -1706,11 +1798,29 @@ func toolbarButtons(lay layout) []toolbarButton {
 	labels := []toolbarButton{
 		{id: "brush", label: "Brush", rect: rect{x: x, y: y, w: btnW, h: btnH}},
 		{id: "eraser", label: "Eraser", rect: rect{x: x + btnW + padding, y: y, w: btnW, h: btnH}},
-		{id: "save", label: "Save", rect: rect{x: x + (btnW+padding)*2, y: y, w: btnW, h: btnH}},
+		{id: "save", label: "Save map", rect: rect{x: x + (btnW+padding)*2, y: y, w: btnW, h: btnH}},
+	}
+	if v.brushWall() != "" { // at the far end: the brush's name stands between
+		w := btnW + padding
+		labels = append(labels, toolbarButton{id: "wall", label: "Edit wall...", rect: rect{x: lay.toolbarX + lay.toolbarW - padding - w, y: y, w: w, h: btnH}})
 	}
 	return labels
 }
 
+// brushName is what the brush holds, by the name the palette shows.
+func (v *viewer) brushName() string {
+	switch v.brush.kind {
+	case brushEraser:
+		return "Eraser"
+	case brushMonster:
+		return v.brush.monsterName
+	case brushNPC:
+		return v.brush.npcName
+	}
+	return v.tileName(v.brush.tileKey)
+}
+
+// formatBrushLabel is the brush as the map file writes it.
 func formatBrushLabel(b brush) string {
 	switch b.kind {
 	case brushEraser:
@@ -2239,6 +2349,7 @@ func (v *viewer) saveCurrentMap() error {
 	if err != nil {
 		return err
 	}
+	files := []overlayWrite{{dst, m.DiskBase, grid}}
 	if owned {
 		// The game reads this file with the settings and npcs.yaml on disk:
 		// settings as loaded, so the map's own are judged, and objects as now.
@@ -2267,19 +2378,44 @@ func (v *viewer) saveCurrentMap() error {
 		if err := v.validateMapSettings(m.Key, m.Config, m.Config.Adventure, judged, lookup, "", ""); err != nil {
 			return err
 		}
-		if err := v.validateBoot([]overlayWrite{{dst, m.DiskBase, grid}}); err != nil {
+		if m.placementsMoved() {
+			now, err := os.ReadFile(overlayQuestsPath)
+			if err != nil {
+				return err
+			}
+			next, err := layPlacements(now, m.Key, m.PlacedDisk, m.Placed)
+			if err != nil {
+				return err
+			}
+			files = append(files, overlayWrite{overlayQuestsPath, now, next})
+		}
+		if err := v.validateBoot(files); err != nil {
 			return err
 		}
 	}
 	if !owned {
-		return storage.WriteFileAtomic(dst, grid, 0o644)
+		if err := storage.WriteFileAtomic(dst, grid, 0o644); err != nil {
+			return err
+		}
+		if m.placementsMoved() {
+			v.lastErr = "Saved a copy. What you moved for quests stays unsaved until this map's own file is saved."
+		}
+		return nil
 	}
 	// A map's own file is written only over the bytes it was loaded from.
-	own := &v.maps[v.mapIndex]
-	if err := overlayPublish([]overlayWrite{{dst, own.DiskBase, grid}}, storage.WriteFileAtomic); err != nil {
+	if err := overlayPublish(files, storage.WriteFileAtomic); err != nil {
 		return err
 	}
-	own.DiskBase = grid
+	own := &v.maps[v.mapIndex]
+	own.DiskBase, own.PlacedDisk = grid, own.Placed
+	if len(files) > 1 {
+		v.adoptQuests(files[1].before, files[1].after)
+	}
+	// An overlay with nothing unsaved opens again on what this save wrote.
+	if d := v.overlayDraft(); d != nil && !d.dirty() {
+		delete(v.overlay.documents, own.Key)
+		v.overlaySelect("settings", 0)
+	}
 	return nil
 }
 
@@ -2316,9 +2452,37 @@ func (v *viewer) mapFileBytes(m *mapInfo, data *world.MapData) ([]byte, error) {
 	return []byte(strings.Join(append(slices.Clone(m.Header), lines...), eol) + eol), nil
 }
 
-func drawSaveDialog(screen *ebiten.Image, path, errMsg string) {
+// mapChanged reports edits on Maps that the map's files do not hold. Files
+// compare as the editor writes them: a loaded one may say the same differently.
+func (v *viewer) mapChanged(m *mapInfo) bool {
+	if m.placementsMoved() {
+		return true
+	}
+	if m.Data == nil || m.Config == nil || m.DiskBase == nil {
+		return false
+	}
+	now, err := v.mapFileBytes(m, m.Data)
+	if err != nil || bytes.Equal(now, m.DiskBase) {
+		return err != nil
+	}
+	disk, err := v.gridAsLoaded(m, m.DiskBase, world.LoadedNPC)
+	if err != nil {
+		return true
+	}
+	was, err := v.mapFileBytes(m, disk)
+	return err != nil || !bytes.Equal(now, was)
+}
+
+func drawSaveDialog(screen *ebiten.Image, path, note, errMsg string) {
 	w := 640
-	h := 140
+	var lines []string
+	if note != "" {
+		lines = wrapTooltipLines(note, game.ShadedTextColumns(w-24))
+	}
+	if errMsg != "" {
+		lines = append(lines, wrapTooltipLines("Error: "+errMsg, game.ShadedTextColumns(w-24))...)
+	}
+	h := 104 + len(lines)*16
 	screenW := screen.Bounds().Dx()
 	screenH := screen.Bounds().Dy()
 	x := (screenW - w) / 2
@@ -2332,8 +2496,8 @@ func drawSaveDialog(screen *ebiten.Image, path, errMsg string) {
 	drawRectBorder(screen, x+12, y+34, w-24, 24, 1, color.RGBA{80, 80, 100, 255})
 	game.DrawPlainText(screen, path, x+16, y+38)
 	game.DrawPlainText(screen, "Enter: save  Esc: cancel", x+12, y+70)
-	if errMsg != "" {
-		game.DrawPlainText(screen, "Error: "+errMsg, x+12, y+92)
+	for i, line := range lines {
+		game.DrawPlainText(screen, line, x+12, y+92+i*16)
 	}
 }
 
@@ -2511,7 +2675,15 @@ func (v *viewer) applyBrush(m *mapInfo, tx, ty int) {
 		return
 	}
 	floor := v.brush.kind == brushEraser || v.brush.kind == brushTile && (v.brush.letter == "+" || v.brush.letter == floorLetter)
-	if err := startCellTaken(m, tx, ty); err != nil && !floor {
+	err := startCellTaken(m, tx, ty)
+	if floor {
+		err = nil
+	}
+	if err == nil {
+		at, ground := v.brushLeaves(biome)
+		err = v.cellKept(m.Data, m.Placed, tx, ty, at, ground)
+	}
+	if err != nil {
 		v.lastErr = err.Error()
 		return
 	}
@@ -2561,6 +2733,29 @@ func (v *viewer) applyBrush(m *mapInfo, tx, ty int) {
 			}
 		}
 	}
+}
+
+// brushLeaves is what a cell holds after the brush, and the ground there.
+func (v *viewer) brushLeaves(biome string) (at cellThings, ground world.TileType3D) {
+	ground, _ = v.tileManager.BiomeFloor(biome)
+	b, t, ok := v.brush, ground, false
+	switch b.kind {
+	case brushTile:
+		at.start = b.letter == "+"
+		t, ok = v.tileManager.GetTileTypeFromLetterForBiome(b.letter, biome)
+	case brushGeneral:
+		t, ok = v.tileManager.GetTileTypeFromKey(b.tileKey)
+	case brushMonster:
+		at.monster = true
+	case brushNPC:
+		at.npc = b.npcKey
+	case brushSpecialTile:
+		at.special = true
+	}
+	if ok {
+		ground = t
+	}
+	return at, ground
 }
 
 func (v *viewer) setTile(m *mapInfo, tx, ty int, letter string) {
@@ -2852,12 +3047,6 @@ func drawTileLetter(screen *ebiten.Image, originX, originY, tileSize, tx, ty int
 // is false when the key/data don't determine a color (caller falls back).
 func tileSwatchColor(key string, data *config.TileData, floorColor color.RGBA) (color.RGBA, bool) {
 	obstacle := color.RGBA{50, 50, 60, 255}
-	switch key {
-	case "vteleporter":
-		return color.RGBA{170, 80, 200, 255}, true
-	case "rteleporter":
-		return color.RGBA{200, 70, 70, 255}, true
-	}
 	if data != nil {
 		if data.RenderType == config.TileRenderFloor {
 			if key == "empty" {
@@ -2979,10 +3168,6 @@ func getMapTileColor(tile world.TileType3D, floorColor color.RGBA, tm *world.Til
 		return color.RGBA{40, 90, 160, 255}
 	case world.TileDeepWater:
 		return color.RGBA{25, 60, 120, 255}
-	case world.TileVioletTeleporter:
-		return color.RGBA{170, 80, 200, 255}
-	case world.TileRedTeleporter:
-		return color.RGBA{200, 70, 70, 255}
 	case world.TileClearing:
 		return color.RGBA{80, 140, 80, 255}
 	default:
@@ -3089,7 +3274,7 @@ func (v *viewer) refreshLegend() {
 // stroke does not rebuild and sort the content catalog for every cell.
 func (v *viewer) brushAvailable(b brush, biome string) bool {
 	if v.brushPalette == nil || v.brushBiome != biome {
-		v.brushPalette = buildLegendEntries(v.tileManager, v.monsterCfg, v.overlay.questLaid, biome, nil)
+		v.brushPalette = buildLegendEntries(v.tileManager, v.monsterCfg, v.overlay.questObjects, biome, nil)
 		v.brushBiome = biome
 	}
 	for _, entry := range v.brushPalette {
@@ -3252,7 +3437,7 @@ func appendLegendGroup(out []legendEntry, group legendGroup, collapsed map[strin
 // runtime resolvers own the biome-over-universal rule), so what is painted is
 // what loads; biome-specific winners list under the biome, universal ones
 // under "general". Then editor-only restrictions apply. laid are the objects a
-// quest puts on the map itself (questLaid): nobody paints them.
+// quest puts on the map itself (questObjects): nobody paints them.
 func buildLegendEntries(tm *world.TileManager, mc *monster.MonsterYAMLConfig, laid map[string]bool, biome string, collapsed map[string]bool) []legendEntry {
 	var entries []legendEntry
 	const toolsCollapseID = "scope:tools"

@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/monster"
@@ -23,6 +24,9 @@ const (
 // surfacing point; Water Breathing lapsing there surfaces the party.
 const underwaterMapKey = "water"
 
+// underwaterBuffID is the party buff that opens the depths.
+const underwaterBuffID = "water_breathing"
+
 type mapTransition struct {
 	arrivalTile    *[2]int
 	adventureWorld *world.World3D
@@ -30,6 +34,7 @@ type mapTransition struct {
 	mapKey         string
 	arrival        mapArrivalKind
 	pose           MapPose
+	portalBuff     string // the buff the portal keeps on the party over there
 }
 
 // arrivalTileError checks a map-local arrival tile against its region and
@@ -48,8 +53,8 @@ func (g *MMGame) arrivalTileError(mapKey string, tile [2]int) error {
 
 // validateCampaignPlacements runs the boot's content checks that need every
 // map loaded, as placed: ecology anchors, duel grounds, authored arrival
-// tiles and the interact quests' props. The editor runs them on the world a
-// save leaves.
+// tiles, the portals' buffs and the interact quests' props. The editor runs them
+// on the world a save leaves.
 func (g *MMGame) validateCampaignPlacements() error {
 	if err := ValidateEcologyContent(g.config, g.questManager); err != nil {
 		return err
@@ -58,6 +63,9 @@ func (g *MMGame) validateCampaignPlacements() error {
 		return err
 	}
 	if err := g.validateNPCArrivalTiles(); err != nil {
+		return err
+	}
+	if err := g.validatePortalBuffMaps(); err != nil {
 		return err
 	}
 	// Every interact quest must be finishable: its tag credited by something,
@@ -114,7 +122,7 @@ func (g *MMGame) transitionToMap(request mapTransition) error {
 	if g.worldByKey(request.mapKey) == nil {
 		return fmt.Errorf("destination map is not loaded: %s", request.mapKey)
 	}
-	if request.mapKey == underwaterMapKey && !g.waterBreathingActive {
+	if request.mapKey == underwaterMapKey && !g.waterBreathingActive && request.portalBuff != underwaterBuffID {
 		return fmt.Errorf("%s", uitext.Text("advanced.beacon_requires_water_breathing"))
 	}
 	if request.arrivalTile != nil {
@@ -133,10 +141,13 @@ func (g *MMGame) transitionToMap(request mapTransition) error {
 	}
 	if request.adventureWorld != nil {
 		wm.LoadedMaps[request.mapKey] = request.adventureWorld
+		g.terrainChanges = slices.DeleteFunc(g.terrainChanges, func(c TerrainChange) bool { return c.Map == request.mapKey })
+		g.syncQuestTiles() // the map file knows nothing of finished quests
 	}
 	if err := g.switchToMap(request.mapKey); err != nil {
 		return err
 	}
+	g.holdPortalBuff(request.portalBuff, request.mapKey)
 	if request.adventureVisit != nil {
 		g.commitAdventureVisit(request.mapKey, request.adventureVisit)
 	}
@@ -252,7 +263,7 @@ func (g *MMGame) switchToMap(targetMapKey string) error {
 		g.maybeRespawnMapMonsters()
 		// Register new world monsters
 		g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
-		g.registerMapStaticCollision()
+		g.refreshNPCBlocks()
 		g.settleStrandedMonsters() // ice may have thawed here while the party was away
 	}
 
@@ -286,9 +297,9 @@ func (g *MMGame) finishMapArrival(x, y, angle float64) {
 	g.setPartyPosition(x, y)
 	g.reconcileRestoredPursuit(world.GlobalWorldManager)
 	g.relocateTravelAllies()
-	// Landmark solidity was registered against the OLD map's coordinates during
-	// the switch; re-derive it now that the arrival position is final.
-	g.refreshLandmarkCollision()
+	// The switch raised the blocks against the OLD map's coordinates and the
+	// previous visit's switches; both are final now.
+	g.refreshNPCBlocks()
 	g.snapFacing(angle)
 	// Turn-based facing must be cardinal; a restored return-pose / free RT heading
 	// would otherwise leave the party at 45deg on the new map.
@@ -322,13 +333,14 @@ func (g *MMGame) flushDepartureDeaths() {
 }
 
 // A same-world fast trip keeps allies and their timers, but relocates their
-// bodies and path state beside the new party position before the autosave.
+// bodies and path state beside the new party position before the autosave. An
+// ally that never walks stays where it stands.
 func (g *MMGame) relocateTravelAllies() {
 	if g.world == nil || g.combat == nil || g.collisionSystem == nil {
 		return
 	}
 	for _, m := range g.world.Monsters {
-		if m == nil || !m.IsAlive() || !m.Bound {
+		if m == nil || !m.IsAlive() || !m.Bound || m.IsStationary() {
 			continue
 		}
 		x, y, ok := g.combat.findNearestSummonTile(g.camera.X, g.camera.Y, 10)

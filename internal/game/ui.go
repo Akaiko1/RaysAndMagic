@@ -274,9 +274,7 @@ func (ui *UISystem) Draw(screen *ebiten.Image) {
 		ui.drawOverlay(screen, ui.drawCombatLogOverlay)
 	}
 
-	// Draw Victory overlay if active. The ending plate opens over it and owns
-	// the screen until it closes: none of the panel shows around the plate.
-	if ui.game.gameVictory && !ui.game.showHighScores && ui.game.storyScreen == nil {
+	if ui.game.victoryPanelUp() {
 		ui.drawOverlay(screen, ui.drawVictoryOverlay)
 	}
 

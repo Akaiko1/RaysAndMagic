@@ -95,6 +95,7 @@ func ValidateNPCRenderCategories(npcs map[string]*character.NPCData) error {
 // Grid-span facades own their size, while invisible anchors have no visual size
 // at all.
 func ValidateNPCVisualSizes(npcs map[string]*character.NPCData, classes map[string]float64) error {
+	var screens *character.NPCData // the monitors met so far
 	for _, key := range sortedMapKeys(npcs) {
 		npc := npcs[key]
 		if npc == nil {
@@ -156,8 +157,19 @@ func ValidateNPCVisualSizes(npcs map[string]*character.NPCData, classes map[stri
 		} else if !config.IsPropSizeClass(npc.SizeClass) {
 			return fmt.Errorf("NPC %q render_category %q requires a prop size_class, got %q", key, npc.RenderCategory, npc.SizeClass)
 		}
-		if npc.Sprite == "" && (npc.PropModel == nil || !npc.PropModel.AlwaysSolid()) {
+		if npc.Sprite == "" && (npc.PropModel == nil || npc.PropModel.TakesSprite()) {
 			return fmt.Errorf("NPC %q render_category %q is drawn and needs a sprite", key, npc.RenderCategory)
+		}
+		if npc.PropModel != nil && npc.PropModel.Screens() {
+			// The panel reaches from its tile's middle to the wall behind it.
+			if tiles != 1 {
+				return fmt.Errorf("NPC %q prop_model.shape %q needs a size_class one tile high, got %q", key, npc.PropModel.Shape, npc.SizeClass)
+			}
+			// The renderer holds the pictures of one sheet.
+			if screens != nil && screens.Sprite != npc.Sprite {
+				return fmt.Errorf("NPC %q shows sprite %q on its monitors while others show %q: all monitors share one", key, npc.Sprite, screens.Sprite)
+			}
+			screens = npc
 		}
 	}
 	return nil

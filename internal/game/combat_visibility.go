@@ -37,6 +37,11 @@ func (g *MMGame) attackLineClear(fromX, fromY, toX, toY float64) bool {
 	return g.collisionSystem == nil || collision.AttackLineClear(g.collisionSystem, fromX, fromY, toX, toY)
 }
 
+// clearFrom is the cover rule of whatever bursts at (x, y): the points it reaches.
+func (g *MMGame) clearFrom(x, y float64) func(wx, wy float64) bool {
+	return func(wx, wy float64) bool { return g.attackLineClear(x, y, wx, wy) }
+}
+
 // sightLineClear is perception: one ray from the viewer, for noticing and for
 // drawing. Whether a hit may land is attackLineClear's question.
 func (g *MMGame) sightLineClear(fromX, fromY, toX, toY float64) bool {

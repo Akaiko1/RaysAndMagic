@@ -57,7 +57,7 @@ func TestWorldSoundGainUsesViewDistance(t *testing.T) {
 	}
 }
 
-func TestBossMusicCombatActiveUsesExplicitBossCombatState(t *testing.T) {
+func TestFightingBossUsesExplicitBossCombatState(t *testing.T) {
 	summon := &monsterPkg.Monster3D{HitPoints: 1, Bound: true}
 	tests := []struct {
 		name     string
@@ -115,8 +115,8 @@ func TestBossMusicCombatActiveUsesExplicitBossCombatState(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := bossMusicCombatActive(test.monsters); got != test.want {
-				t.Fatalf("bossMusicCombatActive() = %t, want %t", got, test.want)
+			if got := fightingBoss(test.monsters) != nil; got != test.want {
+				t.Fatalf("a boss fights = %t, want %t", got, test.want)
 			}
 		})
 	}

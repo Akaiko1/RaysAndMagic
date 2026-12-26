@@ -154,7 +154,8 @@ func TestCharStunDualClock(t *testing.T) {
 
 	// TB expiry clears the RT clock symmetrically.
 	c.ApplyCharStun(500, 1)
-	c.TickStunTurn()
+	c.HoldStunTurn()
+	c.SpendStunTurn()
 	if c.IsStunned() || c.Stun.Frames != 0 || c.HasCondition(ConditionStunned) {
 		t.Fatalf("TB expiry must clear everything: f=%d t=%d", c.Stun.Frames, c.Stun.Turns)
 	}
@@ -177,7 +178,8 @@ func TestCharStunWeakRefreshPreservesModeExchangeRate(t *testing.T) {
 	}
 
 	c.ApplyCharStun(120, 1)
-	c.TickStunTurn()
+	c.HoldStunTurn()
+	c.SpendStunTurn()
 	if c.Stun.Frames != 241 || c.Stun.Turns != 3 || c.Stun.Rate != 120 {
 		t.Fatalf("weak refresh changed TB remainder: frames=%d turns=%d rate=%d, want 241/3/120",
 			c.Stun.Frames, c.Stun.Turns, c.Stun.Rate)

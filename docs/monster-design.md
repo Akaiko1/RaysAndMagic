@@ -140,6 +140,8 @@ stats.
 | Starter (levels 1-4) | 0.5x-1.2x | mostly 0.25x-0.6x | `goblin`, `spider`, `wolf` |
 | Boss escort | curve at its boss's level | below the curve (open decision) | `deathbound_mummy`, `enforcer_alien` |
 | Boss | boss curve | about 0.85x | `orc_hero_boss`, `dragon_brood_mother` |
+| Fixed gun | about 0.4x: it comes in pairs and cannot take cover | about 0.5x of the ranged curve, four shots an action | `ship_turret` |
+| Wave add | about 0.8x | about 0.9x of the ranged curve | `alien_engineer` |
 
 Boss escorts carry their boss's level;
 `TestEndgameBossesSummonDedicatedLevelMatchedAdds` holds that rule.
@@ -187,7 +189,9 @@ from the party!". Enrage is the exception: the sweep reads it from the
 monster's state.
 
 The sweep's coverage report matches these lines. If a monster fights but one
-of its abilities never fires, the report lists that ability under NEVER. A new
+of its abilities never fires, the report lists that ability under NEVER. An
+ability that only monsters outside the sweep's levels have (Captain Oruun's
+`waves` and `spellbook`) is listed apart: the sweep says nothing about it. A new
 ability needs both a log line and a row in `balanceAbilities`
 (`internal/game/balance_coverage_test.go`).
 

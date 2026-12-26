@@ -289,7 +289,7 @@ func (ih *InputHandler) handleTopModalInput() bool {
 			break
 		}
 		switch {
-		case ih.keys.Consume(ebiten.KeyEnter) || ih.keys.Consume(ebiten.KeyNumpadEnter):
+		case ih.consumeEnter():
 			gl.ui.stackSplitConfirm()
 		case ih.keys.Consume(ebiten.KeyUp) || ih.keys.Consume(ebiten.KeyRight):
 			gl.ui.stackSplitAdjust(1)
@@ -320,15 +320,13 @@ func (ih *InputHandler) handleTopModalInput() bool {
 	case modalLayerCampRest:
 		if ih.keys.Consume(ebiten.KeyEscape) {
 			g.skipCampVoices()
-		} else if ih.keys.Consume(ebiten.KeySpace) || ih.keys.Consume(ebiten.KeyEnter) ||
-			ih.keys.Consume(ebiten.KeyNumpadEnter) {
+		} else if ih.keys.Consume(ebiten.KeySpace) || ih.consumeEnter() {
 			g.advanceCampVoice()
 		}
 	case modalLayerStory:
 		if ih.keys.Consume(ebiten.KeyEscape) {
 			g.closeStoryScreen()
-		} else if ih.keys.Consume(ebiten.KeySpace) || ih.keys.Consume(ebiten.KeyEnter) ||
-			ih.keys.Consume(ebiten.KeyNumpadEnter) || ih.keys.Consume(ebiten.KeyRight) {
+		} else if ih.keys.Consume(ebiten.KeySpace) || ih.consumeEnter() || ih.keys.Consume(ebiten.KeyRight) {
 			g.advanceStory()
 		}
 	}
@@ -338,7 +336,7 @@ func (ih *InputHandler) handleTopModalInput() bool {
 func (ih *InputHandler) handleIllustratedChoice(resolve func(bool)) {
 	if ih.keys.Consume(ebiten.KeyEscape) || ih.keys.Consume(ebiten.KeyN) {
 		resolve(false)
-	} else if ih.keys.Consume(ebiten.KeyY) || ih.keys.Consume(ebiten.KeyEnter) || ih.keys.Consume(ebiten.KeyNumpadEnter) {
+	} else if ih.keys.Consume(ebiten.KeyY) || ih.consumeEnter() {
 		resolve(true)
 	}
 }
@@ -490,7 +488,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 		g.collisionSystem = collision.NewCollisionSystem(currentWorld, float64(g.config.World.TileSize))
 		g.collisionSystem.RegisterEntity(newPlayerCollisionEntity(startX, startY))
 		currentWorld.RegisterMonstersWithCollisionSystem(g.collisionSystem)
-		g.registerMapStaticCollision()
+		g.refreshNPCBlocks()
 
 		g.UpdateSky()
 		if g.collisionSystem != nil {
@@ -513,6 +511,9 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 // victory rank as their own layer above it, so this handler never runs while
 // showHighScores is set (handleTopModalInput routes ESC there directly).
 func (ih *InputHandler) handleVictoryInput() {
+	if !ih.game.victoryPanelUp() {
+		return
+	}
 
 	// If score already saved, handle post-save options
 	if ih.game.victoryScoreSaved {
@@ -530,8 +531,7 @@ func (ih *InputHandler) handleVictoryInput() {
 	// Handle text input for name
 	ih.handleVictoryNameInput()
 
-	// Enter to save score
-	if ih.keyHeld(ebiten.KeyEnter) {
+	if ih.consumeEnter() {
 		ih.saveVictoryScore()
 	}
 
@@ -557,11 +557,16 @@ func (ih *InputHandler) handleVictoryNameInput() {
 	}
 }
 
-// saveVictoryScore saves the current score to high scores
+// victoryName is the name typed on the victory panel; blank records no score.
+func (g *MMGame) victoryName() string {
+	return strings.TrimSpace(g.victoryNameInput)
+}
+
+// saveVictoryScore records the run in the high scores under the typed name.
 func (ih *InputHandler) saveVictoryScore() {
-	name := ih.game.victoryNameInput
+	name := ih.game.victoryName()
 	if name == "" {
-		name = "Anonymous"
+		return
 	}
 
 	scoreData := ih.game.GetScoreData()
@@ -594,6 +599,7 @@ func (ih *InputHandler) saveVictoryScore() {
 		ih.game.highScoreSelection = rank
 	}
 
+	ih.game.victoryRank = rank
 	ih.game.victoryScoreSaved = true
 }
 
@@ -1293,11 +1299,13 @@ func (ih *InputHandler) movePlayer(dx, dy float64) {
 // applyLandingTileEffects runs whatever the tile under the party does on arrival:
 // loot bags on and next to it are picked up, an auto-teleporter fires, deep
 // water drops them to the underwater map. Every arrival (a step, a TB move, a
-// Jump) must go through it, or the party can stand on a live teleporter doing
-// nothing.
-func (ih *InputHandler) applyLandingTileEffects() {
+// Jump) must go through it. A teleporter takes only a party that has entered its
+// tile: one that stands there, as after riding it, moves off freely.
+func (ih *InputHandler) applyLandingTileEffects(entered bool) {
 	ih.game.arriveOnTile()
-	ih.checkTeleporter()
+	if entered {
+		ih.checkTeleporter()
+	}
 	ih.checkDeepWater()
 }
 
@@ -1311,13 +1319,15 @@ func (ih *InputHandler) finishStep(x, y float64) {
 	fromX, fromY := g.GetPlayerTilePosition()
 	g.movePartyPosition(x, y)
 	g.partyMoved(oldX, oldY)
-	if tx, ty := g.GetPlayerTilePosition(); tx != fromX || ty != fromY {
+	tx, ty := g.GetPlayerTilePosition()
+	entered := tx != fromX || ty != fromY
+	if entered {
 		g.recordProfileStep()
 		if g.combat != nil {
 			g.combat.tryCardMoveBurst()
 		}
 	}
-	ih.applyLandingTileEffects()
+	ih.applyLandingTileEffects(entered)
 }
 
 func (ih *InputHandler) moveForward() {
@@ -1374,56 +1384,49 @@ func (ih *InputHandler) isRunning() bool {
 		(ih.keyHeld(ebiten.KeyShiftLeft) || ih.keyHeld(ebiten.KeyShiftRight))
 }
 
-// checkTeleporter checks if player is on a teleporter and handles teleportation
+// checkTeleporter sends a party on a ready teleporter to its other end.
 func (ih *InputHandler) checkTeleporter() {
-	targetMapKey, newX, newY, source, teleported := ih.tryTeleportation()
-	if !teleported {
-		return // No teleportation occurred
+	source, dest, ok := ih.readyTeleport()
+	if !ok {
+		return
 	}
+	x, y := TileCenterFromTile(dest.X, dest.Y, float64(ih.game.config.GetTileSize()))
 
 	// Cross-map teleport: switch, then land north-facing + autosave (same arrival
 	// path as enter_map portals). Two merged regions share one world - that's a
 	// same-world jump, not a map switch.
-	if targetMapKey != "" && world.GlobalWorldManager != nil && !world.GlobalWorldManager.SameWorldKey(targetMapKey, world.GlobalWorldManager.CurrentMapKey) {
-		if err := ih.game.transitionToMap(mapTransition{mapKey: targetMapKey, pose: MapPose{X: newX, Y: newY, Angle: AngleNorth}}); err != nil {
+	if dest.MapKey != "" && !world.GlobalWorldManager.SameWorldKey(dest.MapKey, world.GlobalWorldManager.CurrentMapKey) {
+		if err := ih.game.transitionToMap(mapTransition{mapKey: dest.MapKey, portalBuff: dest.PortalBuff, pose: MapPose{X: x, Y: y, Angle: AngleNorth}}); err != nil {
 			ih.game.AddCombatMessage(uitext.Text("combat.teleport_failed", err.Error()))
 			return
 		}
 	} else {
 		// A same-map teleport needs only a tile the party can stand on.
-		if !ih.game.canMovePartyTo(newX, newY) {
-			ih.game.announceBlockedPartyMove(newX, newY)
+		if !ih.game.canMovePartyTo(x, y) {
+			ih.game.announceBlockedPartyMove(x, y)
 			return
 		}
 		oldX, oldY := ih.game.camera.X, ih.game.camera.Y
-		ih.game.setPartyPosition(newX, newY)
+		ih.game.setPartyPosition(x, y)
 		ih.game.partyMoved(oldX, oldY)
 		if ih.game.turnBasedMode {
 			ih.game.snapToCardinalDirection()
 		}
+		ih.game.holdPortalBuff(dest.PortalBuff, dest.MapKey)
 	}
 	world.GlobalWorldManager.GlobalTeleporterRegistry.ArmGroup(source.Group, source.CooldownSeconds, ih.game.config.GetTPS())
 }
 
-// tryTeleportation selects a destination without moving or consuming cooldown.
-func (ih *InputHandler) tryTeleportation() (string, float64, float64, world.TeleporterLocation, bool) {
-	x, y := ih.game.camera.X, ih.game.camera.Y
+// readyTeleport is the teleporter under the party and the end it leads to; not
+// ok when there is none, it rests, or it only receives. Nothing moves yet.
+func (ih *InputHandler) readyTeleport() (source, dest world.TeleporterLocation, ok bool) {
 	worldInst := ih.game.GetCurrentWorld()
-	if worldInst == nil || world.GlobalWorldManager == nil {
-		return "", x, y, world.TeleporterLocation{}, false
+	if worldInst == nil || world.GlobalWorldManager == nil || world.GlobalTileManager == nil {
+		return source, dest, false
 	}
-	tileSize := float64(ih.game.config.GetTileSize())
-	tx, ty := TileIndex(x, tileSize), TileIndex(y, tileSize)
-	if tx < 0 || tx >= worldInst.Width || ty < 0 || ty >= worldInst.Height {
-		return "", x, y, world.TeleporterLocation{}, false
-	}
-	tile := worldInst.Tiles[ty][tx]
-	if world.GlobalTileManager == nil {
-		return "", x, y, world.TeleporterLocation{}, false
-	}
-	tileData := world.GlobalTileManager.GetTileData(tile)
-	if tileData == nil || strings.ToLower(tileData.Type) != "teleporter" {
-		return "", x, y, world.TeleporterLocation{}, false
+	tx, ty := ih.game.GetPlayerTilePosition()
+	if !worldInst.InBounds(tx, ty) || !world.IsTeleporterTile(worldInst.Tiles[ty][tx]) {
+		return source, dest, false
 	}
 	reg := world.GlobalWorldManager.GlobalTeleporterRegistry
 	// Unified world: teleporters register under their REGION key at unified
@@ -1435,20 +1438,12 @@ func (ih *InputHandler) tryTeleportation() (string, float64, float64, world.Tele
 			lookupKey = r.MapKey
 		}
 	}
-	source, ok := reg.FindTeleporter(lookupKey, tx, ty)
-	if !ok || !source.AutoActivate {
-		return "", x, y, world.TeleporterLocation{}, false
+	source, ok = reg.FindTeleporter(lookupKey, tx, ty)
+	if !ok || !reg.GroupReady(source.Group) {
+		return source, dest, false
 	}
-	if !reg.GroupReady(source.Group) {
-		return "", x, y, world.TeleporterLocation{}, false
-	}
-
-	dest, ok := reg.GetRandomDestinationTeleporter(source)
-	if !ok {
-		return "", x, y, world.TeleporterLocation{}, false
-	}
-	nx, ny := TileCenterFromTile(dest.X, dest.Y, tileSize)
-	return dest.MapKey, nx, ny, source, true
+	dest, ok = reg.GetRandomDestinationTeleporter(source)
+	return source, dest, ok
 }
 
 // checkDeepWater checks if player stepped on deep water and handles Water Breathing teleportation
@@ -3120,88 +3115,66 @@ func (ih *InputHandler) enterEncounterMapAt(targetMapKey string, tile *[2]int) {
 	}
 }
 
-// startEncounter initiates combat encounter with bandits
+// startEncounter starts the fight of the NPC in the dialog. With no ground for a
+// single foe it stays to be started later.
 func (ih *InputHandler) startEncounter() {
 	npc := ih.game.dialogNPC
-	if npc.EncounterData == nil {
-		ih.game.closeConversation()
+	ih.game.closeConversation()
+	enc := npc.EncounterData
+	if enc == nil || len(enc.Monsters) == 0 {
 		return
 	}
-
-	// Mark as visited
+	// The foes of one fight share a record of their own, also when it pays nothing:
+	// the last of them to fall ends the fight and its quest.
+	rewards := &monster.EncounterRewards{}
+	if enc.Rewards != nil {
+		*rewards = *enc.Rewards
+	}
+	rewards.QuestID = enc.QuestID
+	foes := ih.encounterFoes(npc, rewards)
+	if len(foes) == 0 {
+		ih.game.AddCombatMessage(uitext.Text("combat.there_is_no_open_ground_for", monster.MonsterNameOf(enc.Monsters[0].Type)))
+		return
+	}
 	npc.Visited = true
 
-	// Close dialog
-	ih.game.closeConversation()
-
-	// Create encounter quest if quest details are provided
-	if npc.EncounterData.QuestID != "" && quests.GlobalQuestManager != nil {
-		gold := 0
-		exp := 0
-		if npc.EncounterData.Rewards != nil {
-			gold = npc.EncounterData.Rewards.Gold
-			exp = npc.EncounterData.Rewards.Experience
-			// Link quest ID to rewards for auto-completion
-			npc.EncounterData.Rewards.QuestID = npc.EncounterData.QuestID
-		}
-		quests.GlobalQuestManager.CreateEncounterQuest(
-			npc.EncounterData.QuestID,
-			npc.EncounterData.QuestName,
-			npc.EncounterData.QuestDescription,
-			gold,
-			exp,
-		)
-		ih.game.AddCombatMessage(uitext.Text("dialog.quest_started", npc.EncounterData.QuestName))
+	if enc.QuestID != "" && quests.GlobalQuestManager != nil {
+		quests.GlobalQuestManager.CreateEncounterQuest(enc.QuestID, enc.QuestName, enc.QuestDescription, rewards.Gold, rewards.Experience)
+		ih.game.AddCombatMessage(uitext.Text("dialog.quest_started", enc.QuestName))
 	}
 
-	// Spawn monsters near the encounter location
-	ih.spawnEncounterMonsters(npc)
+	for _, m := range foes {
+		ih.game.registerSpawnedMonster(m)
+	}
 
-	// Add combat message (optional, data-driven)
-	if npc.EncounterData != nil && npc.EncounterData.StartMessage != "" {
-		ih.game.AddCombatMessage(npc.EncounterData.StartMessage)
+	if enc.StartMessage != "" {
+		ih.game.AddCombatMessage(enc.StartMessage)
 	}
 }
 
-// spawnEncounterMonsters spawns monsters defined in the encounter
-func (ih *InputHandler) spawnEncounterMonsters(npc *character.NPC) {
-	if npc.EncounterData == nil || len(npc.EncounterData.Monsters) == 0 {
-		return
-	}
-
-	for _, monsterDef := range npc.EncounterData.Monsters {
-		// Calculate number of monsters to spawn
-		count := monsterDef.CountMin
-		if monsterDef.CountMax > monsterDef.CountMin {
-			count += rand.Intn(monsterDef.CountMax - monsterDef.CountMin + 1)
-		}
-
-		// Spawn the monsters near the NPC location
-		for i := 0; i < count; i++ {
-			// Find a suitable spawn location near the NPC
-			spawnX, spawnY := ih.findEncounterSpawnLocation(npc.X, npc.Y)
-
-			// Skip spawning if no valid location found
-			if spawnX == 0 && spawnY == 0 {
-				fmt.Printf("Skipping monster spawn %d/%d - no walkable location found\n", i+1, count)
+// encounterFoes rolls the encounter's monsters, each on ground near the NPC. One
+// that finds none is left out.
+func (ih *InputHandler) encounterFoes(npc *character.NPC, rewards *monster.EncounterRewards) (foes []*monster.Monster3D) {
+	for _, group := range npc.EncounterData.Monsters {
+		for range rollCount(group.CountMin, group.CountMax) {
+			x, y := ih.findEncounterSpawnLocation(npc.X, npc.Y)
+			if x == 0 && y == 0 {
 				continue
 			}
-
-			// Create monster from config
-			monster := monster.NewMonster3DFromConfig(spawnX, spawnY, monsterDef.Type, ih.game.config)
-			if monster != nil {
-				// Mark this monster as part of an encounter for reward tracking
-				monster.IsEncounterMonster = true
-				monster.EncounterRewards = npc.EncounterData.Rewards
-				// Encounter monsters are hostile from the start (the player
-				// initiated the fight) - this also wakes passive_until_attacked
-				// types like the prison's elf swordsmen.
-				monster.WasAttacked = true
-				monster.BeginPlayerEngagement()
-				ih.game.registerSpawnedMonster(monster)
+			m := monster.NewMonster3DFromConfig(x, y, group.Type, ih.game.config)
+			if m == nil {
+				continue
 			}
+			m.IsEncounterMonster = true
+			m.EncounterRewards = rewards
+			// The party started this fight, so its foes are hostile at once, also
+			// those that wait to be attacked (the prison's elf swordsmen).
+			m.WasAttacked = true
+			m.BeginPlayerEngagement()
+			foes = append(foes, m)
 		}
 	}
+	return foes
 }
 
 // An encounter or statue summon appears this many tiles from its NPC.
@@ -3223,10 +3196,11 @@ func (ih *InputHandler) findEncounterSpawnLocation(npcX, npcY float64) (float64,
 		candidateX := npcX + offsetX
 		candidateY := npcY + offsetY
 
-		// Only return if the exact candidate position is walkable. Uses raw tile
-		// walkability (not the player's CanMoveTo) on purpose: a spawn must land on
-		// terrain-walkable ground regardless of the player's transient walk-on-water.
-		if ih.isPositionWalkable(candidateX, candidateY) {
+		// Only return if the exact candidate position is walkable and no door or
+		// building stands there. Uses raw tile walkability (not the player's
+		// CanMoveTo) on purpose: a spawn must land on terrain-walkable ground
+		// regardless of the player's transient walk-on-water.
+		if ih.isPositionWalkable(candidateX, candidateY) && !ih.game.npcBarsMonsterAt(ih.game.GetCurrentWorld(), candidateX, candidateY) {
 			return candidateX, candidateY
 		}
 	}
@@ -3271,6 +3245,11 @@ func (ih *InputHandler) performPendingRepeat() {
 	if ih.performRTCombatAction(kind, false) && kind == rtActSmart {
 		ih.spacePressActed = true
 	}
+}
+
+// consumeEnter takes a new press of either Enter key.
+func (ih *InputHandler) consumeEnter() bool {
+	return ih.keys.Consume(ebiten.KeyEnter) || ih.keys.Consume(ebiten.KeyNumpadEnter)
 }
 
 func (ih *InputHandler) keyHeld(k ebiten.Key) bool {

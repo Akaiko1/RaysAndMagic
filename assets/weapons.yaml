@@ -1406,7 +1406,7 @@ weapons:
     crit_chance: 5
     rarity: "legendary"
     value: 0
-    no_loot: true  # class-kit weapon: never rolls from chests or rarity racks
+    kit_only: true  # the Monk's own hands: nothing gives them
 
     melee:
       arc_type: 2
@@ -1571,8 +1571,9 @@ weapons:
   # ================= DRAKEFORGED TIER =================
   # Endgame smith-tier traded by the Scalewright at Coldbrook. Exact scale
   # counts and gold surcharges live only in npcs.yaml. Legendary, no_loot:
-  # never rolls as loot or joins rarity racks. Every piece carries a signature
-  # rider no arena or clock-tower weapon has.
+  # never joins rarity racks, and only a no_loot_too source (the Captain's
+  # Strongbox) rolls it. Every piece carries a signature rider no arena or
+  # clock-tower weapon has.
 
   drakefang_blade:
     name: "Drakefang, the Broodmother's Tooth"
@@ -1860,6 +1861,27 @@ weapons:
       min_size: 2
       base_size: 8
       color: [200, 200, 210]
+      projectile_fx: tech_suppressor
+
+  # The turrets of Oruun's ship; the damage comes from the turret.
+  ship_chain_gun:
+    name: "Chain Gun"
+    description: "Six barrels on a swivel, fed from the deck below"
+    category: "chain_blaster"
+    damage: 10
+    range: 9
+    bonus_stat: "Accuracy"
+    rarity: "rare"
+    monster_only: true
+    physics:
+      speed_tiles: 20.0
+      range_tiles: 9.0
+      hitbox: standard
+    graphics:
+      max_size: 20
+      min_size: 2
+      base_size: 7
+      color: [255, 196, 96]
       projectile_fx: tech_suppressor
 
   longlance_rifle:

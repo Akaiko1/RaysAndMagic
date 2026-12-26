@@ -77,9 +77,9 @@ func TestBoxPileSceneryMovement(t *testing.T) {
 					if state.visited {
 						g.useLootCrate(boxes)
 					}
-					g.registerMapStaticCollision()
+					g.refreshNPCBlocks()
 				}
-				g.refreshLandmarkCollision()
+				g.refreshNPCBlocks()
 				if boxes.Visited != state.visited {
 					t.Fatalf("visited = %v, want %v", boxes.Visited, state.visited)
 				}
@@ -341,22 +341,72 @@ func exactRarity(r string) config.RarityRange {
 func TestCrateCatalogRollFilters(t *testing.T) {
 	crateTestGame(t)
 	anyRarity, _ := config.ParseRarityRange("")
+	legendary := func(it items.Item) bool {
+		return it.Rarity == "legendary" && it.Type != items.ItemQuest && it.Key != "monk_fists"
+	}
+	gun := monster.MonsterConfig.Monsters["ship_turret"].ProjectileWeapon
+	if gun == "" || (config.CatalogFilter{ItemType: "weapon", Tiers: anyRarity, NoLoot: true}).MatchesWeapon(gun) {
+		t.Fatalf("a crate that also gives no_loot goods may draw the turret's %q", gun)
+	}
+	noLoot := func(it items.Item) bool {
+		if it.Type == items.ItemWeapon {
+			def, _ := config.GetWeaponDefinition(it.Key)
+			return def.NoLoot
+		}
+		def, _ := config.GetItemDefinition(it.Key)
+		return def.NoLoot
+	}
 	for _, tc := range []struct {
 		itemType string
 		tiers    config.RarityRange
+		noLoot   bool
 		ok       func(it items.Item) bool
 	}{
-		{"consumable", anyRarity, func(it items.Item) bool { return it.Type == items.ItemConsumable }},
-		{"armor", exactRarity("common"), func(it items.Item) bool { return it.Type == items.ItemArmor && it.Rarity == "common" }},
-		{"accessory", exactRarity("uncommon"), func(it items.Item) bool { return it.Type == items.ItemAccessory && it.Rarity == "uncommon" }},
-		{"weapon", exactRarity("rare"), func(it items.Item) bool { return it.Type == items.ItemWeapon && it.Rarity == "rare" }},
-		{"any", exactRarity("legendary"), func(it items.Item) bool { return it.Rarity == "legendary" && it.Type != items.ItemQuest }},
+		{"consumable", anyRarity, false, func(it items.Item) bool { return it.Type == items.ItemConsumable }},
+		{"armor", exactRarity("common"), false, func(it items.Item) bool { return it.Type == items.ItemArmor && it.Rarity == "common" }},
+		{"accessory", exactRarity("uncommon"), false, func(it items.Item) bool { return it.Type == items.ItemAccessory && it.Rarity == "uncommon" }},
+		{"weapon", exactRarity("rare"), false, func(it items.Item) bool { return it.Type == items.ItemWeapon && it.Rarity == "rare" }},
+		{"any", exactRarity("legendary"), false, func(it items.Item) bool { return legendary(it) && !noLoot(it) }},
+		{"any", exactRarity("legendary"), true, legendary},
 	} {
-		for i := 0; i < 50; i++ {
-			it, ok := rollCatalogItem(tc.itemType, tc.tiers)
+		filter := config.CatalogFilter{ItemType: tc.itemType, Tiers: tc.tiers, NoLoot: tc.noLoot}
+		// A boss relic and its card stand for what only their own source gives.
+		if tc.itemType == "any" && (filter.MatchesWeapon("solstice_sun_crucible") != tc.noLoot || filter.MatchesItem("solstice_aureth_card") != tc.noLoot) {
+			t.Fatalf("no_loot legendaries and noLoot=%v disagree", tc.noLoot)
+		}
+		for i := 0; i < 200; i++ {
+			it, ok := rollCatalogItem(filter)
 			if !ok || !tc.ok(it) {
 				t.Fatalf("%s %+v catalog roll returned %s (%s/%s) ok=%v", tc.itemType, tc.tiers, it.Name, it.Type, it.Rarity, ok)
 			}
+		}
+	}
+}
+
+// The warship's chests give consumables in packs, whichever of their catalog
+// sources draws one; everything else comes one at a time.
+func TestShipCratesPackConsumables(t *testing.T) {
+	g := crateTestGame(t)
+	for _, key := range []string{"ship_locker", "ship_strongbox"} {
+		packs := map[string]int{}
+		for i := 0; i < 1500; i++ {
+			loot, _, _ := g.rollCratePool(config.GetCrateConfig(key))
+			for _, it := range loot {
+				want := 1
+				if it.Type == items.ItemConsumable {
+					want = map[string]int{"health_potion": 20, "mana_potion": 20, "lost_collectors_album": 1}[it.Key]
+					if want == 0 {
+						want = 10
+					}
+					packs[it.Key]++
+				}
+				if it.Count() != want {
+					t.Fatalf("%s gave %d of %s, want %d", key, it.Count(), it.Key, want)
+				}
+			}
+		}
+		if packs["revival_potion"] == 0 || key == "ship_locker" && (packs["health_potion"] == 0 || packs["sake_flask"] == 0) {
+			t.Fatalf("%s: packs seen %v", key, packs)
 		}
 	}
 }

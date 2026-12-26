@@ -22,7 +22,7 @@ func (c *transferObstacleTiles) IsTileBlockingForMonster(x, y int, overrides []s
 
 func TestTransferStrikeDisplacement(t *testing.T) {
 	for _, tb := range []bool{false, true} {
-		for _, obstacle := range []string{"clear", "wall", "water", "flight", "arena", "post", "solid_prop", "idol", "canopy", "root", "stun", "latched_stun", "immobile", "full_slow"} {
+		for _, obstacle := range []string{"clear", "wall", "water", "flight", "arena", "post", "solid_prop", "idol", "canopy", "root", "stun", "slowed_turn", "immobile", "full_slow"} {
 			t.Run(fmt.Sprintf("%s/TB=%v", obstacle, tb), func(t *testing.T) {
 				cs := newTestCombatSystemWithConfig(t)
 				g := cs.game
@@ -41,9 +41,9 @@ func TestTransferStrikeDisplacement(t *testing.T) {
 					m.Root.Frames, m.Root.Turns = 60, 2
 				case "stun":
 					m.Stun.Frames, m.Stun.Turns = 60, 2
-				case "latched_stun":
+				case "slowed_turn":
 					held = tb
-					g.turnBasedMonsterStunned = map[*monster.Monster3D]bool{m: true}
+					g.turnBasedMonsterLost = map[*monster.Monster3D]lostTurn{m: turnLostToSlow}
 				case "immobile":
 					m.Speed = 0
 				case "full_slow":
@@ -89,7 +89,7 @@ func TestTransferStrikeDisplacement(t *testing.T) {
 					if m.X != x {
 						t.Fatalf("immovable target pushed from %g to %g", x, m.X)
 					}
-				} else if obstacle == "clear" || obstacle == "flight" || obstacle == "latched_stun" {
+				} else if obstacle == "clear" || obstacle == "flight" || obstacle == "slowed_turn" {
 					want := x + def.ElementalAbility.RangeTiles*64
 					if math.Abs(m.X-want) > 1e-6 {
 						t.Fatalf("push=%g want=%g", m.X, want)

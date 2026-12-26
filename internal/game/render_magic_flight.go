@@ -166,7 +166,7 @@ func (r *Renderer) drawMagicBody(dst *ebiten.Image, shot MagicProjectile, kind i
 			a := -clock*5.5 + j*2*math.Pi/3
 			b.line(fxArc, x+rad*.47*math.Cos(a), y+rad*.47*math.Sin(a), x+rad*.88*math.Cos(a+.71), y+rad*.88*math.Sin(a+.71), rad*.119, c, .69, clock, j)
 		}
-		b.disk(fxAlien, x, y, rad*1.19, 0x9412ff, 1, u, 4)
+		b.disk(fxAlien, x, y, rad*1.19, needleInk(c, 0x9412ff), 1, u, 4)
 		b.disk(fxStar, x, y, rad*.24, 0xccfaff, .78, u, clock*2)
 	case spellLight:
 		if shot.leavesHand() {

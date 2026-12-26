@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
@@ -25,14 +26,7 @@ func (g *MMGame) availableKillQuestTargets(q *quests.Quest, includePendingDeaths
 	}
 	count := g.countQuestTargetsFromSource(def, q.ID, includePendingDeaths)
 	matches := func(key, source string) bool {
-		if def.EncounterOnly && source != q.ID {
-			return false
-		}
-		if monster.MonsterConfig == nil {
-			return false
-		}
-		md, err := monster.MonsterConfig.GetMonsterByKey(key)
-		return err == nil && def.MatchesTarget(quests.NormalizeTarget(md.Name))
+		return (!def.EncounterOnly || source == q.ID) && huntsMonsterKey(def, key)
 	}
 	onMap := func(w *world.World3D, x, y float64) bool {
 		if def.TargetMap == "" || wm == nil {
@@ -46,20 +40,7 @@ func (g *MMGame) availableKillQuestTargets(q *quests.Quest, includePendingDeaths
 		}
 		return true
 	}
-	if g.questManager != nil {
-		for id, source := range g.questManager.Definitions() {
-			for _, sp := range source.OnAcceptSpawns {
-				if (def.TargetMap == "" || def.TargetMap == sp.Map) && matches(sp.Monster, "") && !g.questSpawnFired(id+"#accept:"+sp.ID) {
-					count++
-				}
-			}
-			for _, sp := range source.OnCompleteSpawns {
-				if (def.TargetMap == "" || def.TargetMap == sp.Map) && matches(sp.Monster, "") && !g.questSpawnFired(id+"#"+sp.ID) {
-					count++
-				}
-			}
-		}
-	}
+	g.eachUnfiredQuarry(def, func(string) { count++ })
 	for _, pending := range g.pendingQuestSpawns {
 		m := pending.monster
 		if m != nil && m.IsAlive() && !m.QuestProgressIgnored && !def.EncounterOnly && def.MatchesTarget(questMonsterTag(m)) &&
@@ -96,6 +77,47 @@ func (g *MMGame) availableKillQuestTargets(q *quests.Quest, includePendingDeaths
 		scan(g.world)
 	}
 	return count, true
+}
+
+// huntsMonsterKey reports whether monsters of this key are targets of the quest.
+func huntsMonsterKey(def *quests.QuestDefinition, key string) bool {
+	if monster.MonsterConfig == nil {
+		return false
+	}
+	md, err := monster.MonsterConfig.GetMonsterByKey(key)
+	return err == nil && def.MatchesTarget(md.Name)
+}
+
+// eachUnfiredQuarry visits, by its key, every quest spawn still to come that
+// the hunt counts. An encounter_only hunt counts no quest spawn.
+func (g *MMGame) eachUnfiredQuarry(def *quests.QuestDefinition, visit func(ref string)) {
+	if g.questManager == nil || def.EncounterOnly {
+		return
+	}
+	for id, source := range g.questManager.Definitions() {
+		for i, sp := range slices.Concat(source.OnAcceptSpawns, source.OnCompleteSpawns) {
+			ref := questSpawnRef(id, sp.ID, i < len(source.OnAcceptSpawns))
+			if (def.TargetMap == "" || def.TargetMap == sp.Map) && huntsMonsterKey(def, sp.Monster) && !g.questSpawnFired(ref) {
+				visit(ref)
+			}
+		}
+	}
+}
+
+// questSpawnRef is the key a quest spawn is remembered by once it has fired.
+func questSpawnRef(questID, spawnID string, onAccept bool) string {
+	if onAccept {
+		return questID + "#accept:" + spawnID
+	}
+	return questID + "#" + spawnID
+}
+
+// markQuestSpawnFired records a quest spawn as fired: it never fires again.
+func (g *MMGame) markQuestSpawnFired(ref string) {
+	if g.questSpawnsDone == nil {
+		g.questSpawnsDone = make(map[string]bool)
+	}
+	g.questSpawnsDone[ref] = true
 }
 
 // questSpawnFired recognizes current stable spawn keys plus both legacy save

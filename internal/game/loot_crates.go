@@ -183,9 +183,13 @@ func (g *MMGame) rollCratePool(crate *config.CrateConfig) ([]items.Item, int, in
 		if pick < 0 {
 			continue
 		}
-		roll := g.rollCrateSource(crate.RollSources[pick])
+		src := crate.RollSources[pick]
+		roll := g.rollCrateSource(src)
 		if !roll.ok {
 			continue
+		}
+		if it := roll.items; src.Pool == "catalog" && it[0].Type == items.ItemConsumable {
+			it[0].Quantity = crate.ConsumablePacks.Units(it[0].Key)
 		}
 		out = append(out, roll.items...)
 		gold += roll.gold
@@ -266,7 +270,7 @@ func (g *MMGame) rollCrateSource(src config.CrateRollSource) crateRoll {
 		loot, ok := g.rollMapLootEntry(src.RarityTiers())
 		return crateRoll{items: loot, ok: ok}
 	case "catalog":
-		return crateItemRoll(rollCatalogItem(src.ItemType, src.RarityTiers()))
+		return crateItemRoll(rollCatalogItem(src.Catalog()))
 	case "loot_table":
 		loot, gold := rollWeightedLootTable(src.LootTable)
 		return crateRoll{items: loot, gold: gold, ok: len(loot) > 0 || gold > 0}
@@ -326,7 +330,7 @@ func mapLootPoolFor(keys map[string]struct{}, tiers config.RarityRange) []mapLoo
 		for _, e := range nonKillLoot(config.GetLootTable(key, isBoss)) {
 			// Crates draw ordinary items and weapons; set and first_of drops
 			// stay with the kill.
-			if e.Type != "item" && e.Type != "weapon" || e.Type == "item" && config.ValidateOrdinaryItemGrant(e.Key) != nil {
+			if e.Type != "item" && e.Type != "weapon" || config.ValidateOrdinaryItemGrant(e.Key) != nil {
 				continue
 			}
 			if !tiers.Contains(rarityTier(lootEntryRarity(e))) {
@@ -365,46 +369,19 @@ func lootEntryRarity(e config.LootEntry) string {
 	return "common"
 }
 
-// rollCatalogItem picks a uniform random entry of a catalog source: items of
-// itemType ("weapon" draws weapons, "any" both) inside the rarity gate. Cards
-// are ordinary collectible loot; quest items and arena uniques never roll.
-func rollCatalogItem(itemType string, tiers config.RarityRange) (items.Item, bool) {
-	type candidate struct {
-		key    string
-		weapon bool
-	}
-	var pool []candidate
-	if config.GlobalItems != nil {
-		for key := range config.GlobalItems.Items {
-			if config.CatalogItemMatchesFilter(key, itemType, tiers) {
-				pool = append(pool, candidate{key, false})
-			}
-		}
-	}
-	if config.GlobalWeapons != nil {
-		for key := range config.GlobalWeapons.Weapons {
-			if config.CatalogWeaponMatchesFilter(key, itemType, tiers) {
-				pool = append(pool, candidate{key, true})
-			}
-		}
-	}
-	if len(pool) == 0 {
+// rollCatalogItem picks one entry of the catalog uniformly among those the
+// filter lets through. Cards are ordinary collectible loot.
+func rollCatalogItem(f config.CatalogFilter) (items.Item, bool) {
+	itemKeys, weaponKeys := f.Keys()
+	if len(itemKeys)+len(weaponKeys) == 0 {
 		return items.Item{}, false
 	}
-	// Deterministic pool order (map iteration is random) so equal seeds roll
-	// equal loot in tests.
-	sort.Slice(pool, func(i, j int) bool {
-		if pool[i].weapon != pool[j].weapon {
-			return !pool[i].weapon
-		}
-		return pool[i].key < pool[j].key
-	})
-	pick := pool[rand.Intn(len(pool))]
-	if pick.weapon {
-		it, err := items.TryCreateWeaponFromYAML(pick.key)
+	pick := rand.Intn(len(itemKeys) + len(weaponKeys))
+	if pick < len(itemKeys) {
+		it, err := items.TryCreateItemFromYAML(itemKeys[pick])
 		return it, err == nil
 	}
-	it, err := items.TryCreateItemFromYAML(pick.key)
+	it, err := items.TryCreateWeaponFromYAML(weaponKeys[pick-len(itemKeys)])
 	return it, err == nil
 }
 

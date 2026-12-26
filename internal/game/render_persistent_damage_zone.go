@@ -7,6 +7,7 @@ import (
 
 	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
+	"ugataima/internal/monster"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -24,6 +25,8 @@ const (
 	zoneVisualFlame zoneVisualKind = iota
 	zoneVisualSteam
 	zoneVisualContact
+	zoneVisualBurst     // hit particles of any other impact
+	zoneVisualElemental // glyph of an elemental melee hit; x and y are screen pixels
 	zoneVisualInferno
 	zoneVisualMortar
 	zoneVisualMagicTile
@@ -44,10 +47,56 @@ type zoneVisual struct {
 	height, alpha      float64 // transient lore flames
 }
 
-// overStruckActor is the painter depth of a flash on the near face of an actor
-// standing at depth: over the actor, under whatever stands in front of it.
-func (g *MMGame) overStruckActor(depth float64) float64 {
-	return max(0, depth-.65*g.config.GetTileSize())
+// flashOn is the actor a flash at (x, y) belongs to: the one it struck while
+// that stands there, nil once it has moved off and the flash is on its own.
+func (r *Renderer) flashOn(m *monster.Monster3D, x, y float64) *monster.Monster3D {
+	if m == nil {
+		return nil
+	}
+	if mx, my := r.monsterVisualPosition(m); math.Hypot(mx-x, my-y) > r.game.config.GetTileSize()/2 {
+		return nil
+	}
+	return m
+}
+
+// paintFlashesOverActors paints every flash on an actor (an entry that names
+// its monster, flashOn) right after that actor: over its whole body, all faces
+// of a model included, and under whatever stands in front of it. A flash whose
+// actor is out of the frame paints right after what stands where it does. It
+// runs once every actor's own paint key is final.
+func (r *Renderer) paintFlashesOverActors(sprites []UnifiedSpriteRenderData) {
+	front := math.Inf(1)
+	var actor *monster.Monster3D // front is this one's
+	for i := range sprites {
+		s := &sprites[i]
+		if s.monster == nil || s.spriteType != SpriteTypeZoneEffect && s.spriteType != SpriteTypeTechniqueHit {
+			continue
+		}
+		if s.monster != actor {
+			actor, front = s.monster, r.actorPaintFront(s.monster, sprites)
+		}
+		s.paintAhead = s.depthPerp - min(s.depthPerp, front) + 2*paintDepthTie
+	}
+}
+
+// actorPaintFront is the painter depth of the last piece of a monster to be
+// painted, infinite when it is not in the frame.
+func (r *Renderer) actorPaintFront(m *monster.Monster3D, sprites []UnifiedSpriteRenderData) float64 {
+	front := math.Inf(1)
+	for i := range sprites {
+		if s := &sprites[i]; s.spriteType == SpriteTypeMonster && s.monster == m {
+			front = s.paintDepth()
+			break
+		}
+	}
+	for _, p := range r.worldMesh.props {
+		if p.monster == m {
+			for _, f := range r.worldMesh.faces[p.first:p.last] {
+				front = min(front, f.depth)
+			}
+		}
+	}
+	return front
 }
 
 // collectPersistentDamageZoneEffects puts every column in the same painter
@@ -59,15 +108,16 @@ func (r *Renderer) collectPersistentDamageZoneEffects(sprites []UnifiedSpriteRen
 		return sprites
 	}
 	g := r.game
-	put := func(v zoneVisual, depth float64, screenX int) {
+	// on is the actor a flash struck, nil for art that stands by itself.
+	put := func(v zoneVisual, depth float64, screenX int, on *monster.Monster3D) {
 		sprites = append(sprites, UnifiedSpriteRenderData{
-			spriteType: SpriteTypeZoneEffect, depthPerp: depth, screenX: screenX,
+			spriteType: SpriteTypeZoneEffect, depthPerp: depth, screenX: screenX, monster: on,
 			tileX: len(r.zoneVisuals), // index into the reused zone-visual buffer
 		})
 		r.zoneVisuals = append(r.zoneVisuals, v)
 	}
 	// Art that spans the view or leaves the world for it names its own depth.
-	addAt := func(v zoneVisual, depth float64) { put(v, depth, g.worldWidth()/2) }
+	addAt := func(v zoneVisual, depth float64) { put(v, depth, g.worldWidth()/2, nil) }
 	// lay queues what a visual lays on the floor (magicBatch.floorArt). One entry
 	// paints all of it, under everything that stands. Only the far limit asks for
 	// the centre: a patch reaches into view from beside or behind the camera.
@@ -80,18 +130,14 @@ func (r *Renderer) collectPersistentDamageZoneEffects(sprites []UnifiedSpriteRen
 		}
 		r.floorVisuals = append(r.floorVisuals, v)
 	}
-	add := func(v zoneVisual) {
-		x, depth, ok := r.game.renderHelper.projectToScreenXF(v.x, v.y)
+	addOn := func(v zoneVisual, on *monster.Monster3D) {
+		x, depth, ok := g.renderHelper.projectToScreenXF(v.x, v.y)
 		if !ok || depth < auraMinDepth || depth > v.maxDepth {
 			return
 		}
-		// The burst is on the near face of the victim. Project its center
-		// at the actual hit, but paint the flash above the struck sprite.
-		if v.kind == zoneVisualContact {
-			depth = r.game.overStruckActor(depth)
-		}
-		put(v, depth, int(x))
+		put(v, depth, int(x), on)
 	}
+	add := func(v zoneVisual) { addOn(v, nil) }
 	ts := float64(r.game.config.GetTileSize())
 
 	for i, a := range g.buffFxAnims {
@@ -111,8 +157,8 @@ func (r *Renderer) collectPersistentDamageZoneEffects(sprites []UnifiedSpriteRen
 	}
 	for i := range g.magicProjectiles {
 		if f, ok := r.targetFlight(g.magicProjectiles[i]); ok {
-			f.parts(g, func(part int, depth float64) {
-				addAt(zoneVisual{kind: zoneVisualTargetFlight, slot: i, part: part}, depth)
+			f.parts(func(part int, depth float64, on *monster.Monster3D) {
+				put(zoneVisual{kind: zoneVisualTargetFlight, slot: i, part: part}, depth, g.worldWidth()/2, on)
 			})
 			if f.kind == spellSoulWisp {
 				lay(zoneVisual{kind: zoneVisualTargetFlight, slot: i, x: f.wx, y: f.wy, maxDepth: g.camera.ViewDist})
@@ -136,11 +182,20 @@ func (r *Renderer) collectPersistentDamageZoneEffects(sprites []UnifiedSpriteRen
 	}
 	for i := range g.spellHitEffects {
 		fx := &g.spellHitEffects[i]
-		if fx.Active && fx.contact != spellNone && len(fx.Particles) > 0 {
-			p := fx.Particles[0]
-			v := zoneVisual{kind: zoneVisualContact, x: p.X, y: p.Y, maxDepth: g.camera.ViewDist, slot: i}
+		if !fx.Active || len(fx.Particles) == 0 {
+			continue
+		}
+		p := fx.Particles[0]
+		v := zoneVisual{kind: zoneVisualBurst, x: p.X, y: p.Y, maxDepth: g.camera.ViewDist, slot: i}
+		if fx.contact != spellNone {
+			v.kind = zoneVisualContact
 			lay(v)
-			add(v)
+		}
+		addOn(v, r.flashOn(fx.Anchor.actor, p.X, p.Y))
+	}
+	for i, fx := range g.elementalAttackEffects {
+		if x, y, depth, ok := r.elementalAttackPlace(fx, sprites); ok {
+			put(zoneVisual{kind: zoneVisualElemental, slot: i, x: x, y: y}, depth, int(x), fx.MonsterTarget)
 		}
 	}
 	for i, v := range g.spellWorldVisuals {
@@ -256,7 +311,8 @@ func (r *Renderer) collectFireHeat(tile float64) {
 	}
 }
 
-func (r *Renderer) drawZoneVisual(screen *ebiten.Image, v zoneVisual) {
+func (r *Renderer) drawZoneVisual(screen *ebiten.Image, s UnifiedSpriteRenderData) {
+	v := r.zoneVisuals[s.tileX]
 	switch v.kind {
 	case zoneVisualFloor:
 		b := r.magicBatch(screen, r.game.worldSeconds(), 0)
@@ -266,6 +322,10 @@ func (r *Renderer) drawZoneVisual(screen *ebiten.Image, v zoneVisual) {
 		b.flush()
 	case zoneVisualFlame, zoneVisualSteam, zoneVisualContact, zoneVisualMagicTile, zoneVisualStar:
 		r.drawMagicZone(screen, v)
+	case zoneVisualBurst:
+		r.drawHitBurst(screen, &r.game.spellHitEffects[v.slot])
+	case zoneVisualElemental:
+		r.drawElementalAttackFX(screen, r.game.elementalAttackEffects[v.slot], v.x, v.y, s.depthPerp)
 	case zoneVisualWave:
 		r.drawCastWave(screen, r.game.buffFxAnims[v.slot])
 	case zoneVisualInferno:

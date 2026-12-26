@@ -229,11 +229,7 @@ func GetSpellDefinitionByID(spellID SpellID) (SpellDefinition, error) {
 // DamageType is the hit's element, which can differ from the school learned.
 // Combat and cards use this same authored override.
 func (d SpellDefinition) DamageType() string {
-	school := d.School
-	if d.Mechanic != nil && d.Mechanic.DamageSchool != "" {
-		school = d.Mechanic.DamageSchool
-	}
-	kind, err := damagecalc.ParseType(school)
+	kind, err := config.SpellDamageType(d.School, d.Mechanic)
 	if err != nil {
 		return damagecalc.Physical.String()
 	}

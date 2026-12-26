@@ -1,8 +1,9 @@
 package game
 
 import (
-	"github.com/hajimehoshi/ebiten/v2"
 	"math"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // spell_body.kage and spell_bolt.kage branch on these kinds by name through
@@ -51,13 +52,13 @@ func (r *Renderer) drawSpellMaterialFade(dst *ebiten.Image, x, y, size, dx, dy f
 		return
 	}
 	const reach = 1.7 // body radii the material fills
-	for i, p := range [4][2]float64{{-reach, -reach}, {reach, -reach}, {-reach, reach}, {reach, reach}} {
+	for i, p := range [4][2]float64{{-reach, -reach}, {reach, -reach}, {reach, reach}, {-reach, reach}} {
 		v := weaponMaterialVertex(x+p[0]*size, y+p[1]*size, p[0], p[1], rgb, alpha)
 		v.Custom0, v.Custom1, v.Custom2 = float32(r.game.worldSeconds()), float32(uint(seed)%997)*.031, float32(kind)+.25
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("spell_body.kage"), &r.weaponMaterialOpts)
+	r.drawFlash(dst, r.weaponMaterialQuad[:], "spell_body.kage")
 }
 
 // Impact cloud encoding, named in impact_material.kage and kept equal by
@@ -75,7 +76,7 @@ func (r *Renderer) drawImpactCloud(dst *ebiten.Image, x, y, rx, ry, age float64,
 	if age <= 0 || age >= 1 || rx <= 0 || ry <= 0 || alpha <= 0 {
 		return
 	}
-	for i, p := range [4][2]float64{{-1, -1}, {1, -1}, {-1, 1}, {1, 1}} {
+	for i, p := range [4][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
 		v := weaponMaterialVertex(x+p[0]*rx, y+p[1]*ry, p[0], p[1], rgb, alpha)
 		v.Custom0, v.Custom1, v.Custom2, v.Custom3 = float32(age), float32(uint(seed)%997)*.041, impactCloudHot, impactCloudMarker
 		if dust {
@@ -84,5 +85,5 @@ func (r *Renderer) drawImpactCloud(dst *ebiten.Image, x, y, rx, ry, age float64,
 		r.weaponMaterialQuad[i] = v
 	}
 	r.weaponMaterialOpts.Blend = ebiten.BlendSourceOver
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("impact_material.kage"), &r.weaponMaterialOpts)
+	r.drawFlash(dst, r.weaponMaterialQuad[:], "impact_material.kage")
 }

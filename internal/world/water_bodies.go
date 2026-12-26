@@ -1,7 +1,6 @@
 package world
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,25 +8,13 @@ import (
 	"ugataima/internal/config"
 )
 
-// waterBodiesError is an authoring mistake in water_bodies: it fails the boot
-// for split maps too, not just the one map (LoadAllMaps).
-type waterBodiesError struct{ msg string }
-
-func (e *waterBodiesError) Error() string { return e.msg }
-
-// isWaterBodiesError reports whether err is a water_bodies authoring error.
-func isWaterBodiesError(err error) bool {
-	var wb *waterBodiesError
-	return errors.As(err, &wb)
-}
-
 // resolveWaterBodies labels every cell of each 8-connected body of water
 // tiles (TileManager.IsWater) with the kind of the one water_bodies entry
 // naming it: index+1 into config.WaterBodyKinds, 0 off water. It reads the
 // parsed .map tiles, NPC and monster ground_tile stamps included, before the
 // open-world removals, so both world modes resolve the same bodies. An entry
-// off water, two entries on one body, an unknown kind or an unlisted body is
-// a waterBodiesError. nil when the map has no water.
+// off water, two entries on one body, an unknown kind or an unlisted body
+// fails. nil when the map has no water.
 func resolveWaterBodies(mapKey string, entries []config.MapWaterBody, tiles [][]TileType3D, width, height int) ([]uint8, error) {
 	if GlobalTileManager == nil {
 		return nil, nil
@@ -67,7 +54,7 @@ func resolveWaterBodies(mapKey string, entries []config.MapWaterBody, tiles [][]
 	kind := make([]uint8, len(first))
 	entryOf := make([]int, len(first)) // entry index + 1
 	fail := func(format string, args ...any) ([]uint8, error) {
-		return nil, &waterBodiesError{fmt.Sprintf(format, args...)}
+		return nil, fmt.Errorf(format, args...)
 	}
 	for i, e := range entries {
 		at := fmt.Sprintf("%s[%d] at [%d, %d]", where, i, e.At[0], e.At[1])

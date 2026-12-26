@@ -144,7 +144,7 @@ Weights are percents in 0.1 steps, and a crate's weights total 100.
 | `pool` | One slot draws | Fields |
 | --- | --- | --- |
 | `map` | one entry from the drop tables of the monsters the map (or open-world region) was created with | optional `rarity` |
-| `catalog` | a uniform pick of `item_type`: armor, accessory, consumable, trinket, weapon or any | `item_type`, optional `rarity` |
+| `catalog` | a uniform pick of `item_type`: armor, accessory, consumable, trinket, weapon or any | `item_type`, optional `rarity`, `no_loot_too` |
 | `loot_table` | one roll of that named pool, items and gold as authored | `loot_table` |
 | `gold`, `arena_points` | a fixed sum, paid again by every slot that picks it | `amount` |
 | `nothing` | an empty slot | none |
@@ -153,7 +153,19 @@ Weights are percents in 0.1 steps, and a crate's weights total 100.
 tier and up). A `map` source with nothing in its span on the current map sits
 out, and its share goes to the others. A source with share w over n slots shows
 up in 1-(1-w)^n of the chests. The catalog never rolls the unique tier, quest
-items or `no_loot` weapons; a named `loot_table` may still list them. The loader
+items or goods marked `no_loot`; a named `loot_table` may still list them, and a
+`catalog` source with `no_loot_too: true` draws the `no_loot` goods as well (the
+Captain's Strongbox holds any legendary this way). A weapon marked `kit_only`,
+such as the Monk's fists, or `monster_only`, such as the ship turrets' Chain
+Gun, is never given by anything.
+
+`consumable_packs` on a crate sets how many units a consumable drawn from the
+catalog gives: `{default: 10, health_potion: 20}` is ten of anything and twenty
+health potions. A crate without it gives one. Every named key must be a consumable
+that one of the crate's `catalog` sources can draw, and a crate that rolls a named
+`loot_table` takes no packs: its entries carry their own quantities.
+
+The loader
 is strict: an unknown or removed field (such as the old `special_rolls`) fails
 the boot. Copy a shipped crate with the intended pool and trap behavior,
 including paired fields.

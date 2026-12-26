@@ -80,10 +80,8 @@ func (g *MMGame) beaconRequest(b character.SpellBeacon) (mapTransition, error) {
 	if livingMonsterOnTile(w, tx, ty, ts, nil) != nil {
 		return bad()
 	}
-	for _, n := range w.NPCs {
-		if n != nil && g.npcIsDoor(n) && !g.npcDoorOpen(n) && TileIndex(n.X, ts) == tx && TileIndex(n.Y, ts) == ty {
-			return bad()
-		}
+	if g.npcBarsAt(w, x, y, partyBlockBody) { // a door shut or a building risen since the mark
+		return bad()
 	}
 	return mapTransition{mapKey: b.MapKey, arrival: mapArrivalPose, pose: MapPose{X: x, Y: y, Angle: wm.ProjectAngle(b.MapKey, b.Angle)}}, nil
 }

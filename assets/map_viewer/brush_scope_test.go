@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"ugataima/internal/character"
@@ -199,10 +200,13 @@ func TestMapSwitchCancelsSourceGestures(t *testing.T) {
 			t.Fatalf("map switch retained gesture kind %v", kind)
 		}
 	}
-	// Leaving a page ends its gestures: the release lands on another page.
+	// Leaving a page, or Esc on it, ends its gestures.
 	v := viewer{page: pageMaps, grab: dragState{kind: dragMonster}, pendingGrab: dragState{kind: dragMonster}, dragPainted: map[[2]int]bool{{0, 0}: true}, rmbDragging: true}
 	v.browser.scrollDrag = "legend"
-	v.leavingPage()
+	// Esc lets go of what is held and closes the editor only when nothing is.
+	if !v.dropGesture() || v.dropGesture() {
+		t.Error("the held things were not let go at once")
+	}
 	if v.grab.active() || v.pendingGrab.active() || v.dragPainted != nil || v.rmbDragging || v.browser.scrollDrag != "" {
 		t.Error("leaving Maps retained a gesture")
 	}
@@ -225,6 +229,9 @@ func TestMapSwitchCancelsSourceGestures(t *testing.T) {
 			at = from
 		} else if v.owDrag(8, 7, 1, false) {
 			t.Fatalf("%+v: a released drag goes on", row)
+		}
+		if got := slices.Contains(v.unsavedWork(), "open world layout"); got != row.want {
+			t.Errorf("%+v: closing asks about the open world layout = %v", row, got)
 		}
 		if v.owc.Placements["forest"] != at || owPage.dragging || !owPage.dirty || owPage.unsaved != row.want {
 			t.Errorf("%+v: the drag ended at %+v, page %+v", row, v.owc.Placements["forest"], owPage)

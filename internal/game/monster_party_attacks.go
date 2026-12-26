@@ -11,8 +11,9 @@ import (
 )
 
 // tryMonsterPartyAttack rolls the monster's party attacks of one trigger in
-// authored order (abilities.party_attacks); the first that fires replaces
-// the monster's action. A nova rolls only while the party is in its reach.
+// authored order (abilities.party_attacks); the first that fires replaces what
+// rolled it: one swing or shot for an attack entry, the boss's action for a
+// nova. A nova rolls only while the party is in its reach.
 func (cs *CombatSystem) tryMonsterPartyAttack(m *monsterPkg.Monster3D, trigger monsterPkg.PartyAttackTrigger) bool {
 	for i := range m.Abilities.PartyAttacks {
 		a := &m.Abilities.PartyAttacks[i]
@@ -48,16 +49,22 @@ func (cs *CombatSystem) castMonsterPartyAttack(m *monsterPkg.Monster3D, a *monst
 	if len(targets) == 0 {
 		return false
 	}
+	cs.monsterPartyAction(m, func() logPart { return cs.soundPartyAttack(m, a) }, func() { cs.landPartyAttack(m, a, targets) })
+	return true
+}
+
+// monsterPartyAction is one monster action on several heroes at once: its
+// announcement (sound and styled name), then land.
+func (cs *CombatSystem) monsterPartyAction(m *monsterPkg.Monster3D, announce func() logPart, land func()) {
 	cs.monsterActionScope(m, nil, func() bool {
-		cs.game.logCombatLine(logToneBad, uitext.Text("combat.party_attack.cast", logSlot, logSlot), logMonsterName(m), cs.soundPartyAttack(m, a))
+		cs.game.logCombatLine(logToneBad, uitext.Text("combat.party_attack.cast", logSlot, logSlot), logMonsterName(m), announce())
 		if cs.game.classicBeat() && !cs.game.monsterPresent(m) {
 			return false
 		}
-		cs.landPartyAttack(m, a, targets)
+		land()
 		cs.game.classicBeat()
 		return true
 	})
-	return true
 }
 
 // livingPartyMembers lists the members a whole-party attack strikes.

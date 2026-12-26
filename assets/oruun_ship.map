@@ -1,0 +1,52 @@
+# Captain Oruun's warship, over the Mage Tower. Bow to the north.
+# Route: receiving bay > main hall > engine block (throw the shield switch) >
+# back through the hall > shield passage > bridge.
+# Zones: receiving bay (aft), main hall (middle), crew quarters (west),
+# engine block (east), bridge (fore). The service ways aft close the loop.
+# The hall: a war table where its two roads cross, humming columns along the
+# runner, trophies in glass by the service doors, cargo by the pillars and in the
+# aft corners, sleeping beetles on the fore wall. The runner stays open two tiles
+# wide on each side of the table.
+# The shield passage is three shields deep: Jump lands two tiles on, the
+# Translocator three.
+# Walls: X hull, U quarters, E engines, G bridge. The eight monitors hang on the
+# fore wall of the bridge, over the helm.
+# Floors: . deck, 1 grating, 2 matting, 3 bridge.
+XXXXXXXXGGGGGGGGGGGGGGGGGGGGGXXXXXXXX
+XXXXXXXXGGGGGGGGGGGGGGGGGGGGGXXXXXXXX
+XXXXXXXXGGGGGG3333@3333GGGGGGXXXXXXXX  >[npc:ship_monitors]
+XXXXXXXXGGGG333333@333333GGGGXXXXXXXX  >[npc:ship_helm]
+XXXXXXXXGGG333333333333333GGGXXXXXXXX
+XXXXXXXXGG33333333@33333333GGXXXXXXXX  >[monster:captain_oruun]
+XXXXXXXXGG33333333333333333GGXXXXXXXX
+XXXXXXXXGG33333333333333333GGXXXXXXXX
+XXXXXXXXGG33333333333333333GGXXXXXXXX
+XXXXXXXXGG33@33333333333@33GGXXXXXXXX  >[npc:ship_strongbox], [npc:ship_strongbox]
+XXXXXXXXGGG333333333333333GGGXXXXXXXX
+XXXXXXXXGGGGG33333333333GGGGGXXXXXXXX
+XXXXXXXXGGGGGGGGGG@GGGGGGGGGGEEEEEEEE  >[npc:ship_shield]
+XXXXXXXXGGGGGGGGGG@GGGGGGGGGGE11@11EE  >[npc:ship_shield], [npc:ship_shield_switch]
+UUUUUUUUUXXXXXXXXX@XXXXXXXXXXEt111tEE  >[npc:ship_shield]
+U@2@U22UUXXXXXXXXX1XXXXXXXXXXE11111EE  >[npc:ship_bunk], [npc:ship_locker]
+U222222UU.@.....11111.....@.XE11111EE  >[npc:ship_drone_rack], [npc:ship_drone_rack]
+U@22Ug2UU....t..11111..t....XE1e111EE  >[npc:ship_bunk]
+UUUUU22UU@......11111......@XEE111EEE  >[npc:ship_console_west], [npc:ship_console_east]
+U@22U22UU...XX.@11111@.XX...XE11@11EE  >[npc:ship_bunk], [npc:ship_pylon], [npc:ship_pylon], [npc:ship_reactor]
+U222222UU@..@...11111...@..@XE11111EE  >[npc:ship_capsule_armour_west], [npc:ship_cargo_west], [npc:ship_cargo_east], [npc:ship_capsule_sapling]
+U@2@U2222......g11@11g......1111111EE  >[npc:ship_bunk], [npc:ship_locker], [npc:ship_war_table]
+UUUUU2222.......11111.......1111111EE
+U@22U22UU@..@...11111...@..@XE111e1EE  >[npc:ship_bunk], [npc:ship_capsule_sapling], [npc:ship_cargo_west], [npc:ship_cargo_east], [npc:ship_capsule_armour_east]
+U2g2222UU...XX.@11111@.XX...XE11111EE  >[npc:ship_pylon], [npc:ship_pylon]
+U@22U22UU@......11111......@XEE111EEE  >[npc:ship_bunk], [npc:ship_console_west], [npc:ship_console_east]
+UUUUU22UU.....g.11111.g.....XE11@11EE  >[npc:ship_reactor]
+U@22U22UU@.@....11111....@.@XE11111EE  >[npc:ship_bunk], [npc:ship_cargo_west], [npc:ship_cargo_west], [npc:ship_cargo_east], [npc:ship_cargo_east]
+U222222UUXXXXXXXX...XXXXXXXXXE1e111EE
+U@2@U22UUXXXXXXXX...XXXXXXXXXE11111EE  >[npc:ship_bunk], [npc:ship_locker]
+UUUUU22UUXXXXX.........XXXXXXE1111@EE  >[npc:ship_locker]
+UUUUU221111111.........111111111111EE
+UUUUUUUUUXXXXX....+....XXXXXXEEEEEEEE
+UUUUUUUUUXXXXX.........XXXXXXEEEEEEEE
+XXXXXXXXXXXXXX....@....XXXXXXXXXXXXXX  >[stile:ship_beam]
+XXXXXXXXXXXXXX.........XXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX

@@ -464,7 +464,7 @@ func (g *MMGame) tickPausedAchievementBanner() {
 	if g.loadingStall() {
 		return
 	}
-	if b := g.currentScreenBanner(); b != nil && b.kind == bannerAchievement {
+	if b := g.visibleScreenBanner(); b != nil && b.kind == bannerAchievement {
 		b.frame++
 		if b.frame >= g.bannerLifetime(b.kind) {
 			g.screenBannerQueue = g.screenBannerQueue[1:]

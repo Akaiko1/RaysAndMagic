@@ -9,6 +9,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/monster"
 	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -35,6 +36,29 @@ func (p worldModelPoint) cross(q worldModelPoint) worldModelPoint {
 	return worldPointOf(cross3(p.vec(), q.vec()))
 }
 
+// along is p moved k times d.
+func (p worldModelPoint) along(d worldModelPoint, k float64) worldModelPoint {
+	return worldModelPoint{p.x + d.x*k, p.y + d.y*k, p.z + d.z*k}
+}
+
+// unit is the direction of p, one tile long. p must not be zero.
+func (p worldModelPoint) unit() worldModelPoint {
+	n := math.Sqrt(p.dot(p))
+	return worldModelPoint{p.x / n, p.y / n, p.z / n}
+}
+
+// axes is the frame a round part is built in: p's direction and the two
+// directions across it. The first one across lies level.
+func (p worldModelPoint) axes() (along, side, up worldModelPoint) {
+	along = p.unit()
+	side = worldModelPoint{-along.y, along.x, 0}
+	if math.Abs(along.z) > .95 {
+		side = worldModelPoint{1, 0, 0}.along(along, -along.x)
+	}
+	side = side.unit()
+	return along, side, along.cross(side)
+}
+
 // worldTriangleNormal is triangleNormal of model points.
 func worldTriangleNormal(a, b, c worldModelPoint) worldModelPoint {
 	return worldPointOf(triangleNormal(a.vec(), b.vec(), c.vec()))
@@ -57,6 +81,9 @@ type worldMeshFace struct {
 	natural float64
 	// layered faces draw on the supersampled layer (drawWorldLayer).
 	layered bool
+	// body, when set, stands for a layered model's whole mesh: one place in the
+	// painter order, its faces already in their own.
+	body *layerBody
 }
 
 // paintsBefore reports whether the face paints ahead of the sprite with this
@@ -188,6 +215,7 @@ type worldMeshRenderer struct {
 	viewport     [3]float32
 	forward      [3]float32
 	walls        *ebiten.Image
+	monitors     monitorPictures
 	nearestWall  uint16
 	pixels       []byte
 	depthVerts   []ebiten.Vertex
@@ -203,6 +231,7 @@ type worldMeshRenderer struct {
 	// The game, first job and lane count of the lanes in progress; no game
 	// without any.
 	laneGame   *MMGame
+	laneRaster *paniniRasterizer // the projection the frame draws through, or nil
 	laneFirst  int
 	laneStride int
 	nextFace   int
@@ -222,7 +251,7 @@ type worldMeshRenderer struct {
 	lanes    [maxPropLanes]propLane
 	nearArms []treeArmBound // armsNear's storage
 	hover    struct {
-		first, last     int
+		propFaceRange
 		painted, rimmed float64
 		pending         bool
 		figures         bool // rimmed by what floats over it alone
@@ -246,10 +275,19 @@ type worldMeshRenderer struct {
 	}
 }
 
-// propFaceRange is a prop model's faces [first, last) in worldMeshRenderer.faces.
+// modelOwner is whose model it is: an NPC's, a living monster's, or nobody's
+// (a trap, a wreck).
+type modelOwner struct {
+	npc     *character.NPC
+	monster *monster.Monster3D
+}
+
+// propFaceRange is an owned model in worldMeshRenderer.faces: its places [first,
+// last) in the painter order, and its faces as projected.
 type propFaceRange struct {
-	npc         *character.NPC
+	modelOwner
 	first, last int
+	faces       []worldMeshFace
 }
 
 // propWard is a warded prop model's motes: the far side before its first
@@ -267,6 +305,9 @@ type propWard struct {
 func (m *worldMeshRenderer) placeWards() {
 	m.wards = m.wards[:0]
 	for _, p := range m.props {
+		if p.npc == nil {
+			continue
+		}
 		ward := p.npc.ActiveWard()
 		if ward == nil {
 			continue
@@ -280,14 +321,14 @@ func (m *worldMeshRenderer) placeWards() {
 				w.last = k
 			}
 		}
-		w.flat, w.far, _ = propFaceBounds(m.faces[p.first:p.last])
+		w.flat, w.far, _ = propFaceBounds(p.faces)
 		m.wards = append(m.wards, w)
 	}
 }
 
 // propFaceBounds is the screen rectangle a prop model's faces cover, their
 // nearest and farthest painter depths and the nearest actual vertex. Only
-// the latter bounds the per-fragment depth tested by world_material.kage.
+// the latter bounds the per-fragment depth tested by world_material.kageinc.
 func propFaceBounds(faces []worldMeshFace) (flat hoverHaloFlat, far, nearest float64) {
 	flat = hoverHaloFlat{left: math.Inf(1), top: math.Inf(1), right: math.Inf(-1), bottom: math.Inf(-1), depth: math.Inf(1), faces: faces}
 	far = math.Inf(-1)
@@ -330,13 +371,13 @@ func (r *Renderer) drawPropWards(dst *ebiten.Image, k int, back bool) {
 	}
 }
 
-// hoverProp arms the rim of npc's prop model, if it drew one this frame.
-func (m *worldMeshRenderer) hoverProp(npc *character.NPC) {
-	m.hover.first, m.hover.last, m.hover.rimmed, m.hover.pending = 0, 0, math.Inf(1), false
+// hoverProp arms the rim of owner's model, if it drew one this frame.
+func (m *worldMeshRenderer) hoverProp(owner modelOwner) {
+	m.hover.propFaceRange, m.hover.rimmed, m.hover.pending = propFaceRange{}, math.Inf(1), false
 	m.hover.ready = nil
 	for _, p := range m.props {
-		if npc != nil && p.npc == npc {
-			m.hover.first, m.hover.last = p.first, p.last
+		if p.modelOwner == owner {
+			m.hover.propFaceRange = p
 			return
 		}
 	}
@@ -348,8 +389,9 @@ type trapBurst struct {
 	born        int64
 }
 
-// World mesh materials: world_material.kage branches on them by name and
-// TestShaderConstantsMatchGo keeps its const block equal.
+// World mesh materials: world_material.kageinc branches on them by name and
+// TestShaderConstantsMatchGo keeps its const block equal. The warship's stand
+// last (worldShipMaterial).
 const (
 	worldIron  = iota // metal; iron, brass and steel shade alike (scratched,
 	worldBrass        // specular) and differ only in their authored colour
@@ -396,7 +438,24 @@ const (
 	worldTempleJade  // panels between pilasters, gold stepwork at their corners
 	worldTempleGold  // gilt bronze gone green in its creases
 	worldTempleDial  // the receiver's inlaid top
+	worldHull        // riveted plates of the warship, counted by its coordinates
+	worldLaser       // the beams of a shield gate, over a pane of 0..1
+	worldScreen      // a lit chart, over a pane of -1..1 (screenPane)
+	worldHologram    // a thing drawn in light, its second coordinate the height
+	worldFitting     // a face that knows its own size and finish (faceFit)
+	worldFoliage     // the same, thin and seen from both sides
+	worldMonitor     // a picture of the monitor sheet, over a pane of -1..1 (litPane)
 )
+
+// The programs that paint a world mesh. Every pixel pays for the longest
+// program it might run, so the warship's materials have one of their own; a
+// layered model alone may wear them (layerBody.ship).
+const (
+	worldProgram     = "world_material.kage"
+	worldShipProgram = "world_material_ship.kage"
+)
+
+func worldShipMaterial(mat int) bool { return mat >= worldHull }
 
 // The ground cover materials can use projective interpolation in Panini.
 func worldProjectiveCover(mat int) bool { return mat == worldGrass || mat == worldRootShade }
@@ -417,6 +476,12 @@ func worldCoverFace(custom3 float32) bool {
 
 func worldLampCore(mat int) bool { return mat >= worldLamp && mat <= worldCoil }
 
+// worldSelfLit reports the materials that shine by themselves: the light of
+// their place does not dim them.
+func worldSelfLit(mat int) bool {
+	return mat == worldEmber || mat >= worldLaser && mat <= worldHologram || mat == worldMonitor || worldLampCore(mat)
+}
+
 // worldVolume reports the materials drawn as a volume seen through their
 // faces (flames): they hide nothing inside them.
 func worldVolume(material int) bool {
@@ -424,7 +489,7 @@ func worldVolume(material int) bool {
 }
 
 // worldLoreFront reports the Monster Lore materials whose shader draws a
-// travelling front (loreFront in world_material.kage).
+// travelling front (loreFront in world_material.kageinc).
 func worldLoreFront(material int) bool {
 	return material == worldLoreStrip || material == worldLoreBurst || material == worldLoreWave
 }
@@ -433,7 +498,7 @@ func worldLoreFront(material int) bool {
 // material culls its back faces.
 func worldTwoSided(material int) bool {
 	switch material {
-	case worldGlass, worldSand, worldGlow, worldEmber, worldSparks, worldLoreWave, worldGrass, worldVineLeaf, worldDrift, worldRootShade:
+	case worldGlass, worldSand, worldGlow, worldEmber, worldSparks, worldLoreWave, worldGrass, worldVineLeaf, worldDrift, worldRootShade, worldLaser, worldFoliage:
 		return true
 	}
 	return false
@@ -477,7 +542,7 @@ func (b *worldModelBuilder) layerDepth(depth float64) float64 {
 // the model authors (surfaceQuad); every other material gets planar ones.
 func worldFaceUV(material int) bool {
 	switch material {
-	case worldPlanks, worldCrateStrap, worldTimber, worldSlate, worldWindow, worldCrateBrace, worldTempleStone, worldTempleJade, worldTempleGold:
+	case worldPlanks, worldCrateStrap, worldTimber, worldSlate, worldWindow, worldCrateBrace, worldTempleStone, worldTempleJade, worldTempleGold, worldHull, worldLaser, worldScreen, worldHologram, worldFitting, worldFoliage, worldMonitor:
 		return true
 	}
 	return false
@@ -577,6 +642,7 @@ func (r *Renderer) prepareWorldMaterial() {
 	m.uploadWallDepth(r.whiteImg)
 	m.opts.Images[0] = m.walls
 	m.opts.Images[1] = r.ensureFireNoise()
+	m.opts.Images[2] = r.monitorSheet()
 }
 
 // Ebitengine's OpenGL driver calls glFinish before a texture update after
@@ -630,8 +696,10 @@ func (r *Renderer) drawWorldMaterialWarm(dst *ebiten.Image) {
 	m.viewport = [3]float32{1, 1, 1}
 	m.opts.Images[0] = m.walls
 	m.opts.Images[1] = r.ensureFireNoise()
-	v := [3]ebiten.Vertex{{DstX: 0, DstY: 0, Custom2: 1}, {DstX: 1, DstY: 0, Custom2: 1}, {DstX: 0, DstY: 1, Custom2: 1}}
-	worldDrawTrianglesShader(dst, v[:], weaponTriangleIndices, shaderProgram("world_material.kage"), &m.opts)
+	for _, program := range [...]string{worldProgram, worldShipProgram} {
+		v := [3]ebiten.Vertex{{DstX: 0, DstY: 0, Custom2: 1}, {DstX: 1, DstY: 0, Custom2: 1}, {DstX: 0, DstY: 1, Custom2: 1}}
+		worldDrawTrianglesShader(dst, v[:], weaponTriangleIndices, shaderProgram(program), &m.opts)
+	}
 	m.warmed = true
 }
 
@@ -672,7 +740,7 @@ func (r *Renderer) collectWorldModels() {
 	m.faces = m.faces[:0]
 	m.nextFace = 0
 	clear(m.props) // of what they point at
-	m.props, m.hover.first, m.hover.last, m.hover.pending, m.hover.figures = m.props[:0], 0, 0, false, false
+	m.props, m.hover.propFaceRange, m.hover.pending, m.hover.figures = m.props[:0], propFaceRange{}, false, false
 	r.collectPropModels()
 	r.collectWallTorchModels()
 	r.collectLoreFronts()
@@ -793,11 +861,11 @@ func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, sprite spritePaintKey
 	r.flushWorldFaces(dst)
 }
 
-// hoveredPropRim rims the hovered prop: the faces it drew and what floats over
+// hoveredPropRim rims the hovered model: the faces it drew and what floats over
 // them, in one silhouette. cols limits the rim to a part of it.
 func (r *Renderer) hoveredPropRim(dst *ebiten.Image, cols hoverHaloColumns) {
 	m := &r.worldMesh
-	flat, _, _ := propFaceBounds(m.faces[m.hover.first:m.hover.last])
+	flat, _, _ := propFaceBounds(m.hover.faces)
 	figures := func(visit func(floatingShape)) {
 		for _, s := range r.floatingShapes {
 			if s.npc == r.hover.npc {
@@ -810,8 +878,12 @@ func (r *Renderer) hoveredPropRim(dst *ebiten.Image, cols hoverHaloColumns) {
 		flat.left, flat.top, flat.right, flat.bottom = min(flat.left, left), min(flat.top, top), max(flat.right, right), max(flat.bottom, bottom)
 		flat.depth = min(flat.depth, s.depth)
 	})
-	r.drawHoverHalo(dst, r.game.config.Graphics.NPC.HoverHalo, r.hover.npc, &flat, cols, func(mask *ebiten.Image) {
-		if p := worldRaster(mask); p != nil {
+	glow, owner := r.game.config.Graphics.NPC.HoverHalo, any(r.hover.npc)
+	if r.hover.monster != nil {
+		glow, owner = r.game.config.Graphics.Monster.HoverHalo, r.hover.monster
+	}
+	r.drawHoverHalo(dst, glow, owner, &flat, cols, func(mask *ebiten.Image) {
+		if p := worldRaster(mask); p != nil && !m.hoversBody() {
 			m.projectHoveredFaces(p)
 			r.drawProjectedWorldFaces(mask, p, m.hover.projected.vertices, m.hover.projected.indices)
 		} else {
@@ -1217,6 +1289,11 @@ func (t *worldScreenTriangle) overlaps(p *worldScreenPolygon) bool {
 	return true
 }
 
+// hoversBody reports a hovered model that paints as one body.
+func (m *worldMeshRenderer) hoversBody() bool {
+	return m.hover.first < m.hover.last && m.faces[m.hover.first].body != nil
+}
+
 // projectHoveredFaces projects the hovered prop's faces through p, once a frame.
 func (m *worldMeshRenderer) projectHoveredFaces(p *paniniRasterizer) {
 	h := &m.hover
@@ -1250,6 +1327,16 @@ func (m *worldMeshRenderer) hoveredFaceStart(rank int) [2]int {
 // for its rim; a run of them and a run of other faces are submitted apart.
 func (r *Renderer) appendWorldFace(dst *ebiten.Image, index int) {
 	m := &r.worldMesh
+	if body := m.faces[index].body; body != nil {
+		if len(m.layer.bodies) == 0 {
+			r.flushWorldFaces(dst)
+		}
+		m.layer.bodies = append(m.layer.bodies, body)
+		return
+	}
+	if len(m.layer.bodies) != 0 {
+		r.flushWorldFaces(dst)
+	}
 	h := &m.hover
 	p := worldRaster(dst)
 	layered := m.faces[index].layered
@@ -1294,8 +1381,10 @@ func (r *Renderer) appendWorldFace(dst *ebiten.Image, index int) {
 	m.vertices = append(m.vertices, m.faces[index].vertices[:]...)
 	m.indices = append(m.indices, base, base+1, base+2)
 }
+
 func (r *Renderer) flushWorldFaces(dst *ebiten.Image) {
 	m := &r.worldMesh
+	r.drawLayerBodies(dst)
 	if queued := &m.hover.queued; len(queued.indices) != 0 {
 		vertices := m.hover.projected.vertices[m.hoveredFaceStart(queued.from)[0]:m.hover.ends[queued.to-1][0]]
 		r.drawProjectedWorldFaces(dst, worldRaster(dst), vertices, queued.indices)
@@ -1313,7 +1402,7 @@ func (r *Renderer) flushWorldFaces(dst *ebiten.Image) {
 		r.drawProjectedWorldFaces(dst, p, p.vertices, p.indices)
 	} else {
 		r.bindWorldMaterialUniforms()
-		worldDrawTrianglesShader(dst, m.vertices, m.indices, shaderProgram("world_material.kage"), &m.opts)
+		worldDrawTrianglesShader(dst, m.vertices, m.indices, shaderProgram(worldProgram), &m.opts)
 	}
 	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
 }
@@ -1325,7 +1414,7 @@ func (r *Renderer) drawProjectedWorldFaces(dst *ebiten.Image, p *paniniRasterize
 	}
 	r.bindWorldMaterialUniforms()
 	opts := worldShaderOptions(p, &r.worldMesh.opts)
-	dst.DrawTrianglesShader32(vertices, indices, shaderProgram("world_material.kage"), &opts)
+	dst.DrawTrianglesShader32(vertices, indices, shaderProgram(worldProgram), &opts)
 }
 
 // Static armed models cache tile-space topology, normals and material UVs. A
@@ -1342,6 +1431,17 @@ type worldModelTriangle struct {
 	// (propPose); dark is the share of its colour the face keeps without.
 	socket int8
 	dark   float32
+	// A rounded face is a flat piece of a curved surface: round is where the
+	// surface faces at each corner, and light runs smoothly between them.
+	rounded bool
+	round   [3]worldModelPoint
+	fit     faceFit
+	// part, counted from 1, is the convex part of its model the face was built
+	// as; 0 leaves the face tree to find it by the corners faces share.
+	part uint16
+	// A buried face closes the part where it stands on another: it is never
+	// drawn, but what reaches into the part behind it is hidden (worldClipHidden).
+	buried bool
 }
 
 // Constant for a model during a draw. The builder is reset at each placement.
@@ -1370,9 +1470,14 @@ type worldModelBuilder struct {
 	// arms are the tree arms the faces keep their side of (placeAmongArms).
 	arms    []treeArmBound
 	layered bool // the model draws as propModel.layered says
+	// behind is how far past its middle a layered model paints: a backdrop's
+	// reach, else 0.
+	behind float64
+	parts  uint16 // how many convex parts it has (nextPart)
+	coarse bool   // builds propModel.far: the kit leaves out what is too small to see there
 }
 
-type worldClipPoint struct{ x, z, height, u, v float64 }
+type worldClipPoint struct{ x, z, height, u, v, shade, spec float64 }
 
 func (b *worldModelBuilder) triangle(a, c, d worldModelPoint, rgb [3]int, material int, alpha float64) {
 	n := worldTriangleNormal(a, c, d)
@@ -1400,12 +1505,12 @@ func (b *worldModelBuilder) triangle(a, c, d worldModelPoint, rgb [3]int, materi
 }
 
 // worldWallDepthSlack is how far behind the wall's drawn face, in world units,
-// a mesh fragment still shows; world_material.kage repeats it.
+// a mesh fragment still shows; world_material.kageinc repeats it.
 const worldWallDepthSlack = .07
 
 const (
 	worldModelNear = 1.0
-	worldUVScale   = 1024 // pixel-unit atlas precision, paired with world_material.kage
+	worldUVScale   = 1024 // pixel-unit atlas precision, paired with world_material.kageinc
 )
 
 // clipNear appends to dst the part of a convex polygon at least near away from
@@ -1424,14 +1529,24 @@ func clipNear[T any](dst, polygon []T, near float64, depth func(T) float64, betw
 	return dst
 }
 
+// facing is how far before the face's plane the eye stands. A face turned away
+// is hidden, unless it is drawn from both sides.
+func (b *worldModelBuilder) facing(face *worldModelTriangle) (facing float64, hidden bool) {
+	facing = face.normal.dot(b.view.eye.minus(face.center))
+	return facing, face.buried || facing < 0 && !worldTwoSided(face.material)
+}
+
+// bodyDepth is the one painter depth of a layered model.
+func (b *worldModelBuilder) bodyDepth() float64 { return b.origin[1] + b.behind }
+
 func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	nx, ny, nz := face.normal.x, face.normal.y, face.normal.z
 	mx, my, mz := face.center.x, face.center.y, face.center.z
 	view := b.view
 	eye := view.eye
 	ex, ey, ez := eye.x-mx, eye.y-my, eye.z-mz
-	facing := nx*ex + ny*ey + nz*ez
-	if facing < 0 && !worldTwoSided(face.material) {
+	facing, hidden := b.facing(face)
+	if hidden {
 		return
 	}
 	if facing < 0 {
@@ -1439,10 +1554,11 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	}
 	shade := .3 + .7*math.Max(0, nx*(-.35)+ny*(-.45)+nz*.82)
 	shade += (1 - shade) * b.fill
+	fitted := worldFitted(face.material)
 	// Ground cover stores pattern variation here. Stalactites use it
 	// for clipping at the lower wall lip.
 	eyeLength, spec := 0., b.fireSeed
-	if face.material < worldGrass || face.material > worldLavaSpike {
+	if !fitted && (face.material < worldGrass || face.material > worldLavaSpike) {
 		eyeLength = math.Max(1e-6, math.Sqrt(ex*ex+ey*ey+ez*ez))
 		spec = math.Pow(math.Max(0, (nx*(-.35+ex/eyeLength)+ny*(-.45+ey/eyeLength)+nz*(.82+ez/eyeLength))*.5), 12)
 	}
@@ -1453,7 +1569,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	if worldLoreFront(face.material) {
 		vertex.Custom0, vertex.Custom1 = float32(b.progress), float32(b.front)
 	}
-	if face.material == worldGlass {
+	if face.material == worldGlass || face.material == worldHologram {
 		vertex.Custom1 = float32(math.Abs(facing) / eyeLength)
 	}
 	if face.material == worldPaper || worldLampCore(face.material) {
@@ -1472,7 +1588,20 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	for i, p := range face.points {
 		xx := b.origin[0] + p.x*b.axisX[0] + p.y*b.axisY[0]
 		zz := b.origin[1] + p.x*b.axisX[1] + p.y*b.axisY[1]
-		source[i] = worldClipPoint{xx, zz, p.z * b.ts, face.uv[i][0], face.uv[i][1]}
+		source[i] = worldClipPoint{xx, zz, p.z * b.ts, face.uv[i][0], face.uv[i][1], shade, spec}
+		if fitted {
+			n := worldModelPoint{nx, ny, nz}
+			if face.rounded {
+				n = face.round[i]
+				if facing < 0 {
+					n = worldModelPoint{-n.x, -n.y, -n.z}
+				}
+			}
+			source[i].shade, source[i].spec = fittingLight(n, eye.minus(p), p.z)
+		}
+	}
+	if fitted {
+		face.fit.pack(&vertex)
 	}
 	// Only faces crossing the camera plane need a second polygon.
 	const near = worldModelNear
@@ -1480,7 +1609,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	var clipped [4]worldClipPoint
 	if min(source[0].z, source[1].z, source[2].z) < near {
 		points = clipNear(clipped[:0], points, near, func(p worldClipPoint) float64 { return p.z }, func(p, q worldClipPoint, t float64) worldClipPoint {
-			return worldClipPoint{p.x + (q.x-p.x)*t, near, p.height + (q.height-p.height)*t, p.u + (q.u-p.u)*t, p.v + (q.v-p.v)*t}
+			return worldClipPoint{p.x + (q.x-p.x)*t, near, p.height + (q.height-p.height)*t, p.u + (q.u-p.u)*t, p.v + (q.v-p.v)*t, p.shade + (q.shade-p.shade)*t, p.spec + (q.spec-p.spec)*t}
 		})
 	}
 	for k := 1; k+1 < len(points); k++ {
@@ -1492,6 +1621,9 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			// Keep the existing pixel-unit atlas precision.
 			vertex.SrcX, vertex.SrcY = float32(p.u*q*worldUVScale), float32(p.v*q*worldUVScale)
 			vertex.Custom2 = float32(q)
+			if fitted {
+				vertex.Custom0, vertex.Custom1 = float32(p.shade*q), float32(p.spec*q)
+			}
 			if face.material == worldLavaSpike {
 				// Reciprocal distance at which this ray clears the lower course.
 				vertex.Custom1 = float32((p.height/b.ts - eyeHeightTiles) * q / (1 - eyeHeightTiles))
@@ -1516,7 +1648,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 		if face.material == worldLoreStrip || face.material == worldLoreBurst || face.material == worldShadow {
 			f.depth = math.Inf(1)
 		} else if b.layered {
-			f.depth, f.layered = b.origin[1], true
+			f.depth, f.layered = b.bodyDepth(), true
 		} else if worldLayered(face.material) {
 			f.depth, f.layered = b.layerDepth(f.depth), true
 		}

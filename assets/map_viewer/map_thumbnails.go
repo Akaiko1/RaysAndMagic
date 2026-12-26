@@ -57,7 +57,7 @@ func (v *viewer) legendThumbnail(e legendEntry) *ebiten.Image {
 		if img := v.abyssPicture(tile); img != nil || tile == nil {
 			return img
 		}
-		return v.tileSpriteThumbnail(tile.Sprite)
+		return v.tilePicture(tile)
 	case brushMonster:
 		return v.tileSpriteThumbnail(monsterSpriteForKey(e.MonsterKey))
 	case brushNPC:
@@ -108,7 +108,7 @@ func (v *viewer) modelPicture(n *character.NPCData) *ebiten.Image {
 		if v.modelPictures == nil {
 			v.modelPictures, v.modelAsked = make(map[game.ModelSample]*ebiten.Image), make(map[game.ModelSample]int64)
 		}
-		img = model.Picture(drawnPictureSize)
+		img = model.Picture(drawnPictureSize, v.gameSprites)
 		v.modelPictures[model] = img
 	}
 	v.modelAsked[model] = now
@@ -151,6 +151,7 @@ func (v *viewer) closeEditorArt() {
 	v.abysses.Close()
 	freePictures(v.abyssPictures, nil)
 	freePictures(v.modelPictures, nil)
+	freePictures(v.beamPictures, nil)
 	freePictures(v.mapThumbnails, nil)
 	v.iconImages.Close()
 }

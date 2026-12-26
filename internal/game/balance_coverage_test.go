@@ -96,6 +96,8 @@ var balanceAbilities = append(partyAttackBalanceAbilities(), []balanceAbility{
 	{name: "push", foeLine: foePrefix("<foe> shoves the party toward ")},
 	{name: "toll", foeLine: foePrefix("<foe> holds back its blow: ")},
 	{name: "judgment", foeLine: foePrefix("<foe> weighs ")},
+	{name: "waves", foeLine: foePrefix("<foe> calls ")},
+	{name: "spellbook", foeLine: foePrefix("<foe> unleashes ")},
 	{name: "alarm_rally", authored: func(d monster.MonsterDefinition) bool { return d.RallyOnAggroTiles > 0 }, foeLine: foePrefix("<foe> rings out")},
 	{name: "death_rally", authored: func(d monster.MonsterDefinition) bool { return d.DeathRalliesType != "" },
 		foeLine: foePrefix("<foe> falls - its retainers turn on you")},
@@ -277,6 +279,19 @@ func (c *balanceCoverage) report() {
 			line += "   UNTRACKED: " + strings.Join(untracked, ", ")
 		}
 		fmt.Println(line)
+	}
+	fmt.Printf("\nABILITIES ONLY MONSTERS OUTSIDE THIS SWEEP HAVE\n")
+	for _, ab := range balanceAbilities {
+		var keys []string
+		fought := false
+		for _, key := range sortedKeys(monster.MonsterConfig.Monsters) {
+			if ab.authors(monster.MonsterConfig.Monsters[key]) {
+				keys, fought = append(keys, key), fought || c.fights[key] > 0
+			}
+		}
+		if len(keys) > 0 && !fought {
+			fmt.Printf("  %-24s %s\n", ab.name, strings.Join(keys, ", "))
+		}
 	}
 	fmt.Printf("\nELEMENTAL ATTACK seen in fights of: ")
 	var elem []string

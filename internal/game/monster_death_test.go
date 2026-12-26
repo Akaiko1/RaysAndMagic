@@ -331,13 +331,13 @@ func TestMonsterAnimationAssets(t *testing.T) {
 				kinds = []string{"walking", "dying"}
 			}
 			fish := m.IsFish()
-			if fish {
-				kinds = nil // Only the special leaping animation is authored.
+			if fish || m.Model != "" {
+				kinds = nil // A fish only leaps; a 3D model moves its own parts.
 			}
 			// Special kinds come from the definition, independently of the
 			// prewarm helper under test.
 			def := monster.MonsterConfig.Monsters[key]
-			if def.TBIdle != nil {
+			if def.TBIdle != nil || def.IdleLoop != nil {
 				kinds = append(kinds, "idle")
 			}
 			if fish {

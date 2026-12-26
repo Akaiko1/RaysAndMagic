@@ -120,34 +120,29 @@ func (r *Renderer) drawElementalAttackGlyph(dst *ebiten.Image, fx elementalAttac
 	}
 }
 
-func (r *Renderer) drawElementalAttackFX(screen *ebiten.Image) {
-	for _, fx := range r.game.elementalAttackEffects {
-		if fx.PartyTarget != nil {
-			continue
-		}
-		if fx.MonsterTarget != nil && fx.MonsterTarget.IsAlive() {
-			for _, sprite := range r.unifiedSprites {
-				// The glyph is drawn whole on the body: a wall in every column hides it.
-				if sprite.monster != fx.MonsterTarget || !r.spriteDepthBufferVisible(sprite) {
-					continue
-				}
-				top := sprite.bottomF - sprite.sizeF
-				radius := r.elementalAttackScreenRadius(fx, sprite.depthPerp, screen.Bounds().Dy())
-				r.drawElementalAttackGlyph(screen, fx, sprite.screenXF, top+sprite.sizeF*.45, radius)
-				break
+// elementalAttackPlace is where a hit on a monster shows on screen: on the
+// sprite of a living one, else over the ground it fell on.
+func (r *Renderer) elementalAttackPlace(fx elementalAttackEffect, sprites []UnifiedSpriteRenderData) (x, y, depth float64, ok bool) {
+	switch {
+	case fx.PartyTarget != nil: // on its portrait
+		return 0, 0, 0, false
+	case fx.MonsterTarget != nil && fx.MonsterTarget.IsAlive():
+		for i := range sprites {
+			if s := &sprites[i]; s.spriteType == SpriteTypeMonster && s.monster == fx.MonsterTarget {
+				return s.screenXF, s.bottomF - .55*s.sizeF, s.depthPerp, true
 			}
-			continue
 		}
-		x, depth, ok := r.game.renderHelper.projectToScreenX(fx.X, fx.Y)
-		if !ok || depth <= 0 {
-			continue
-		}
-		if !r.game.sightLineClear(r.game.camera.X, r.game.camera.Y, fx.X, fx.Y) {
-			continue
-		}
-		radius := r.elementalAttackScreenRadius(fx, depth, screen.Bounds().Dy())
-		r.drawElementalAttackGlyph(screen, fx, float64(x), float64(worldViewportBottom(r.game))*.5, radius)
+		return 0, 0, 0, false
 	}
+	x, depth, ok = r.game.renderHelper.projectToScreenXF(fx.X, fx.Y)
+	return x, float64(worldViewportBottom(r.game)) * .5, depth, ok && depth > 0
+}
+
+// drawElementalAttackFX draws the glyph at the place the collector gave it.
+func (r *Renderer) drawElementalAttackFX(screen *ebiten.Image, fx elementalAttackEffect, x, y, depth float64) {
+	r.standFlash(x, depth)
+	defer r.leaveFlash()
+	r.drawElementalAttackGlyph(screen, fx, x, y, r.elementalAttackScreenRadius(fx, depth, screen.Bounds().Dy()))
 }
 
 func (ui *UISystem) drawPortraitElementalAttackFX(screen *ebiten.Image, member *character.MMCharacter, x, y, w, h int) {

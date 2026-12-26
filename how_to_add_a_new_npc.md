@@ -29,8 +29,18 @@ NPCs live in `assets/npcs.yaml` and are placed in maps. Read
 - `prop_model.shape` draws a solid model instead of the sprite while 3D props
   are on (`NPCPropShapes` in `internal/character/npc_prop_model.go` lists the
   shapes). The sprite is still required: it is what the game draws with them off.
-  The quest devices `stand`, `wide_stand` and `receiver` have no flat form: they
-  are always drawn as their models and take no sprite. A stand's well and cut
+  `prop_model.yaw_degrees` turns the model on its own map; a map that
+  `assets/open_world.yaml` places rotated turns it along. A door counts it from
+  its doorway.
+  The quest devices `stand`, `wide_stand` and `receiver` and the ship's fittings
+  `power_switch`, `reactor`, `helm`, `bunk`, `war_table`, `cargo`, `drone_rack`,
+  `pylon`, `capsule_armour`, `capsule_sapling`, `laser_gate` and `ship` have no
+  flat form: they are always drawn as their models and take no sprite. `laser_gate` is
+  a door. `monitors` is a wall of eight screens, always a model too, but its
+  sprite is what the screens show: one sheet of 4 by 2 pictures, the same for
+  every such panel. `ship` hangs over the party's head: it is looked at and never acted on,
+  so it takes no dialogue, trade, spells, training or fight,
+  and its emitter stands over the NPC's own tile. A stand's well and cut
   stones take the colour of what floats over it, see
   [quest devices](docs/adding-quests.md#quest-devices). The map editor
   shows a picture of the model with what floats over it; the in-game world map
@@ -146,8 +156,9 @@ npcs:
 
 Notes on encounters:
 - Monsters are spawned dynamically near the NPC on trigger (count rolled in
-  `[count_min, count_max]`). The encounter `type` (e.g. `bandit_camp`) is just
-  a label - it is not branched on in code.
+  `[count_min, count_max]`, both at least 1). It needs a group, and only monsters
+  that fight: no animal, caravan, fish, idol or arena champion. The encounter
+  `type` (e.g. `bandit_camp`) is just a label - it is not branched on in code.
 - `rewards` may also carry a `treasure_chest` (same shape as map encounters,
   see below) that spawns when the encounter is cleared.
 
@@ -180,8 +191,18 @@ dialogue lists its stock tabs after Talk (Tovan: Talk, Shop, Exchange).
 
 A `loot_crate` NPC gets its loot from `loots.yaml crates`, keyed by NPC ID.
 A `spell_lectern` uses its `lectern` block. A `door` uses explicit `door_behavior`;
-a champion portcullis is different from a key/stat-unlocked door. Copy a matching
-shipped definition and validate its complete behavior block.
+a champion portcullis is different from a key/stat-unlocked door. A
+`control_shield` takes no key: `door_control` names the switch
+(`map_configs.yaml adventure.controls`, by id) that drops it for the rest of the
+run; on a scheduled map (`adventure.opening_owned`) each fresh visit raises it
+again, `respawn_days` does not. The map must carry that switch, thrown by an NPC
+choice with `action: adventure_control`; a thrown switch drops that choice and
+shows its `visited_message`. See `ship_shield` and `ship_shield_switch`. Copy a
+matching shipped definition and validate its complete behavior block.
+
+`appears_after_quest` keeps an NPC out of the world until that quest is done,
+like Oruun's warship over the Mage Tower. A door kept out this way bars nothing;
+once the quest is done it closes, but never on a party standing in it.
 
 For pre-placed monster groups and reward chests, use map `clear_encounter` or
 `clear_encounters`; see [maps](docs/adding-maps.md#encounters-and-respawning).

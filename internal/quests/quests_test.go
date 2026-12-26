@@ -262,6 +262,26 @@ func TestInteractQuestProgressIsAuthored(t *testing.T) {
 			wants: "from and to belong to a jump",
 		},
 		{
+			name:  "a collect quest short of its count",
+			def:   &QuestDefinition{Type: QuestTypeCollect, TargetItems: []string{"a", "b"}, TargetCount: 3, ProgressText: "found"},
+			wants: "number of target_items",
+		},
+		{
+			name:  "a collect quest that wants one item twice",
+			def:   &QuestDefinition{Type: QuestTypeCollect, TargetItems: []string{"a", "a"}, TargetCount: 2, ProgressText: "found"},
+			wants: "empty or repeated",
+		},
+		{
+			name:  "a collect quest without wording",
+			def:   &QuestDefinition{Type: QuestTypeCollect, TargetItems: []string{"a"}, TargetCount: 1},
+			wants: "must author progress_text",
+		},
+		{
+			name:  "items on a kill quest",
+			def:   &QuestDefinition{Type: QuestTypeKill, TargetMonster: "alien", TargetCount: 1, TargetItems: []string{"a"}},
+			wants: "target_items requires type collect",
+		},
+		{
 			// A hidden quest taken from a giver would vanish from the journal.
 			name:  "hidden but not starting",
 			def:   &QuestDefinition{Type: QuestTypeKill, TargetMonster: "alien", TargetCount: 3, Hidden: true},
@@ -638,6 +658,37 @@ func TestValidateQuestConfigRequiresStableUniqueSpawnIDs(t *testing.T) {
 	change := cfg.Quests["spawn_test"].OnCompleteTiles[0]
 	if change.Map != "forest" || change.Tile != "bridge" {
 		t.Fatalf("tile change was not canonicalized: %+v", change)
+	}
+}
+
+func TestMarkerStandsOnTheTileOfAQuest(t *testing.T) {
+	beam, bridge := QuestTileChange{Map: "hills", X: 4, Y: 7, Tile: "beam"}, QuestTileChange{Map: "forest", X: 2, Y: 3, Tile: "bridge"}
+	for _, tc := range []struct {
+		name  string
+		lays  []QuestTileChange
+		mark  QuestDefinition
+		wants string // part of the refusal; empty: the marker stands on the beam
+	}{
+		{"its only tile", []QuestTileChange{beam}, QuestDefinition{MarkerTileOf: "laying"}, ""},
+		{"its tile on marker_map", []QuestTileChange{bridge, beam}, QuestDefinition{MarkerTileOf: "laying", MarkerMap: "hills"}, ""},
+		{"two tiles to choose from", []QuestTileChange{bridge, beam}, QuestDefinition{MarkerTileOf: "laying"}, "lays 2 tiles"},
+		{"no tile there", []QuestTileChange{bridge}, QuestDefinition{MarkerTileOf: "laying", MarkerMap: "hills"}, "lays 0 tiles"},
+		{"nobody's tile", nil, QuestDefinition{MarkerTileOf: "layin"}, "unknown quest"},
+		{"a second place", []QuestTileChange{beam}, QuestDefinition{MarkerTileOf: "laying", MarkerX: new(0), MarkerY: new(0)}, "take marker_x and marker_y out"},
+		{"half a place", nil, QuestDefinition{MarkerX: new(0)}, "go together"},
+	} {
+		def := tc.mark
+		def.Type, def.TargetMonster, def.TargetCount = QuestTypeKill, "rat", 1
+		err := validateQuestConfig(&QuestConfig{Quests: map[string]*QuestDefinition{
+			"marked": &def, "laying": {Type: QuestTypeKill, TargetMonster: "rat", TargetCount: 1, OnCompleteTiles: tc.lays},
+		}})
+		if tc.wants != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wants) {
+				t.Errorf("%s: want %q, got %v", tc.name, tc.wants, err)
+			}
+		} else if x, y, ok := def.Marker(); err != nil || !ok || def.MarkerMap != beam.Map || x != beam.X || y != beam.Y {
+			t.Errorf("%s: marker %s (%d,%d) %v, %v", tc.name, def.MarkerMap, x, y, ok, err)
+		}
 	}
 }
 

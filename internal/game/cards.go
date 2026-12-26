@@ -936,7 +936,7 @@ func (g *MMGame) cardVictimMultiplier(monster *monsterPkg.Monster3D) float64 {
 		if def == nil {
 			continue
 		}
-		mult *= slayerMultiplier(def.CardBonusVs, monster) * stunnedBonusMultiplier(def.CardBonusVsStunned, monster)
+		mult *= slayerMultiplier(def.CardBonusVs, monster) * g.stunnedBonusMultiplier(def.CardBonusVsStunned, monster)
 	}
 	return mult
 }

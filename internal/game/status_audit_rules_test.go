@@ -370,8 +370,8 @@ func TestEradicationClearsAfflictionClocks(t *testing.T) {
 	}
 }
 
-// Charm takes hold of living, non-formless targets only; undead answer to
-// Bind Undead instead.
+// Charm takes hold of living, non-formless targets that can walk; undead
+// answer to Bind Undead instead.
 func TestCharmTargetEligibility(t *testing.T) {
 	for _, tc := range []struct {
 		name, key string
@@ -380,6 +380,7 @@ func TestCharmTargetEligibility(t *testing.T) {
 		{"living", "goblin", true},
 		{"undead", "skeleton", false},
 		{"formless_boss", "golden_thief_bug", false},
+		{"fixed_gun", "ship_turret", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g, _, _ := tbBehaviorGame(t, 20, 20)
@@ -396,6 +397,40 @@ func TestCharmTargetEligibility(t *testing.T) {
 				t.Fatalf("rejection message=%v, want %v", rejected, !tc.charmed)
 			}
 		})
+	}
+}
+
+// A save from before fixed guns could not be charmed or bound: loading frees
+// them, while the party's own rooted summons and whatever walks stay held.
+func TestLoadFreesWhatNeverMoves(t *testing.T) {
+	g, wm, ts := travelFixture(t)
+	held := func(key, owner string, charm bool) *monster.Monster3D {
+		m := monster.NewMonster3DFromConfig(float64(5+len(g.world.Monsters))*ts, 5*ts, key, g.config)
+		m.SummonedBy, m.Bound, m.Pacified = owner, !charm, charm
+		g.world.Monsters = append(g.world.Monsters, m)
+		return m
+	}
+	want := map[string]bool{
+		held("ship_turret", "", false).ID:                            false,
+		held("ship_turret", "", true).ID:                             false,
+		held("skeleton", "", false).ID:                               true,
+		held("goblin", "", true).ID:                                  true,
+		held("ship_turret", spellSummonOwnerPrefix+"test", false).ID: true,
+	}
+	if !g.world.Monsters[0].IsStationary() {
+		t.Fatal("fixture: the turret walks")
+	}
+	save := auditSaveJSON(t, g.buildSave(wm))
+	if err := g.applySave(wm, &save); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.world.Monsters) != len(want) {
+		t.Fatalf("%d monsters came back, want %d", len(g.world.Monsters), len(want))
+	}
+	for _, m := range g.world.Monsters {
+		if got := m.IsPartyControlled(); got != want[m.ID] {
+			t.Errorf("%s (summoned by %q): held=%v, want %v", m.Key, m.SummonedBy, got, want[m.ID])
+		}
 	}
 }
 
@@ -419,7 +454,7 @@ func TestTurnDebuffLatchesSurviveSave(t *testing.T) {
 				g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
 				tc.apply(g, m)
 				g.currentTurn = 1
-				g.tickMonsterTurnStatuses(m, true)
+				g.tickMonsterTurnStatuses(m)
 				if saved {
 					reloadStatusFixture(t, g, wm)
 					m = g.world.Monsters[0]
@@ -617,6 +652,7 @@ func TestHeroStunDiminishingReturns(t *testing.T) {
 				advance := func() {
 					if tb {
 						g.startPartyTurn()
+						g.endPartyTurn()
 					} else {
 						g.updatePartyClocks()
 					}

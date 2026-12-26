@@ -7,6 +7,8 @@ bin/test_scenario.command pilgrimage
 bin/test_scenario.command arena
 bin/test_spells.command
 bin/test_dialogs.command
+bin/test_oruun.command
+bin/test_oruun_bridge.command
 ```
 
 ## Terms and abbreviations
@@ -39,12 +41,15 @@ Supported fields:
 | `bench_party` | A complete build from `assets/bench_parties.yaml` at `level` (see below). Excludes `party`, the stat targets and `learn_school_spells`. |
 | `level` | Raise active members through the normal XP progression to this level. Earned level-up choices remain unspent. |
 | `speed_target`, `endurance_target` | Spend earned attribute points toward these targets, then the class's primary attribute. |
-| `auto_stats` | Spend earned attribute points by each class's auto chain (`auto_stats` in `config.yaml`), as benchmark parties do; replaces the targets and clears pending level-up picks. |
+| `auto_stats` | Build each `party` member as benchmark parties are built: levels first, attribute points spent by the class's auto chain (`auto_stats` in `config.yaml`), then the skills, every spell of the open schools and the gear. Replaces the targets and clears pending level-up picks. |
 | `learn_school_spells` | Learn spells from each member's existing schools. |
 | `skill_mastery` | Set every existing skill to this mastery and clear pending level-up picks after training. Does not add new class skills. |
 | `random_party` | Draw this many (1-4) heroes at random from the roster, each built at `level` in the bench build of its class and race (its own when the bench has one) at the highest bench level not above `level`. Excludes `party`, `bench_party`, the stat targets and `auto_stats`. |
 | `school_mastery` | Raise every open magic school to this mastery. |
 | `story_seen` | Story event ids marked as already shown, without their plates. |
+| `completed_quests` | Quests finished before the start, with the world changes they make (tiles, NPCs that appear after them) and without their rewards. No quest calls what a finished hunt was for: with `endgame_triad` done, the three great bosses stay dead. |
+| `cards` | Monster cards already slotted in the album. |
+| `switches` | Adventure switches already thrown on the starting map, by control id. |
 | `food` | The party's food. |
 | `watcher`, `camp_talk` | Replace those sections of `config.yaml` for the run (same keys, same checks). |
 | `map`, `x`, `y`, `angle` | Map-local tile position and heading in radians; works in separate and stitched worlds. |
@@ -86,6 +91,16 @@ a quarter of the rests and boss kills (no budget, no days between); the
 heroes talk at every rest that has a castable scene - about his words when
 he spoke - and a chain's next scene comes at the next rest. Each launch
 draws a new party. Saves remain in `test-runs/dialogs/`.
+
+## The fight with Oruun
+
+`bin/test_oruun.command` starts a level-41 party in full gear (Knight, Sorcerer,
+Cleric, Archer, eight slotted cards, potions) on the road to the Mage Tower. The
+three great bosses are dead, so Oruun's warship hangs ahead over the road: walk
+into its beam, throw the switch in the engine rooms, cross the bridge passage and
+fight the captain. `bin/test_oruun_bridge.command` starts the same party in the
+ship's hall with the shields down and the crew near the start gone, a few steps
+from the fight. Saves remain in `test-runs/oruun/` and `test-runs/oruun_bridge/`.
 
 ## Benchmark parties
 

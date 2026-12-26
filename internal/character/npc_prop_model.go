@@ -3,6 +3,7 @@ package character
 import (
 	"fmt"
 	"math"
+	"slices"
 	"ugataima/internal/strictyaml"
 
 	"gopkg.in/yaml.v3"
@@ -23,11 +24,23 @@ type NPCPropModel struct {
 const (
 	propShapeReceiver  = "receiver"
 	propShapeWideStand = "wide_stand"
+	PropShapeShip      = "ship"
+	PropShapeMonitors  = "monitors"
 )
 
 // AlwaysSolid: the shape has no flat form, so it is drawn as its model
-// whatever the 3D props setting, and its NPC needs no sprite.
+// whatever the 3D props setting.
 func (p *NPCPropModel) AlwaysSolid() bool { return npcPropShapeOf(p.Shape).device }
+
+// Overhead: the prop hangs over the party's head. It is looked at and never
+// acted on, and whatever stands under it is drawn over it.
+func (p *NPCPropModel) Overhead() bool { return p.Shape == PropShapeShip }
+
+// Screens: its screens show the NPC's sprite, a sheet of pictures.
+func (p *NPCPropModel) Screens() bool { return p.Shape == PropShapeMonitors }
+
+// TakesSprite: the NPC needs a sprite, for its flat form or for its screens.
+func (p *NPCPropModel) TakesSprite() bool { return !p.AlwaysSolid() || p.Screens() }
 
 // UsedUp: using the prop once changes it for good, over UseSeconds.
 func (p *NPCPropModel) UsedUp() bool { return !npcPropShapeOf(p.Shape).device }
@@ -38,7 +51,7 @@ func (p *NPCPropModel) Yaw() float64 { return p.YawDegrees * math.Pi / 180 }
 // npcPropShape is a procedural prop and the NPC type it is for.
 type npcPropShape struct {
 	shape, npcType string
-	device         bool // a quest device: it stands as it is, used or not, and has no flat form
+	device         bool // a device: using it does not spend it, and it has no flat form
 }
 
 // npcPropShapes: the first of a type is its usual one.
@@ -49,6 +62,19 @@ var npcPropShapes = []npcPropShape{
 	{"stand", NPCTypeEncounter, true},
 	{propShapeWideStand, NPCTypeEncounter, true},
 	{propShapeReceiver, NPCTypeEncounter, true},
+	{PropShapeShip, NPCTypeEncounter, true},
+	{"power_switch", NPCTypeEncounter, true},
+	{"reactor", NPCTypeEncounter, true},
+	{"helm", NPCTypeEncounter, true},
+	{"bunk", NPCTypeEncounter, true},
+	{"war_table", NPCTypeEncounter, true},
+	{"cargo", NPCTypeEncounter, true},
+	{"drone_rack", NPCTypeEncounter, true},
+	{"pylon", NPCTypeEncounter, true},
+	{"capsule_armour", NPCTypeEncounter, true},
+	{"capsule_sapling", NPCTypeEncounter, true},
+	{PropShapeMonitors, NPCTypeEncounter, true},
+	{"laser_gate", NPCTypeDoor, true},
 }
 
 func npcPropShapeOf(shape string) npcPropShape {
@@ -75,16 +101,30 @@ func NPCPropShapes(npcType string) (shapes []string) {
 }
 
 // OnlyRenderCategory is the one render_category a guild or an NPC with a 3D
-// model can have, or "" for any other. A door's, always door, is
+// model can have, or "" for any other. A door without a model is
 // ValidateDoorNPCs' to check.
 func (n *NPCData) OnlyRenderCategory() string {
 	switch {
+	case n.PropModel != nil && n.Type == NPCTypeDoor:
+		return "door"
 	case n.Type == NPCTypeThievesGuild:
 		return "landmark"
 	case n.PropModel != nil:
 		return "scenery"
 	}
 	return ""
+}
+
+// actedOn reports an NPC the party talks to, trades with or fights.
+func (n *NPCData) actedOn() bool {
+	return n.Dialogue != nil || n.TalkTag != "" || n.Encounter != nil || n.Trades() || len(n.Spells)+len(n.Training)+len(n.Summons) > 0
+}
+
+// PropShapes lists the shapes this NPC can stand as, the usual one first.
+func (n *NPCData) PropShapes() []string {
+	return slices.DeleteFunc(NPCPropShapes(n.Type), func(shape string) bool {
+		return n.actedOn() && (&NPCPropModel{Shape: shape}).Overhead()
+	})
 }
 
 func validateNPCPropModel(key string, npc *NPCData) error {
@@ -98,6 +138,9 @@ func validateNPCPropModel(key string, npc *NPCData) error {
 	category := npc.OnlyRenderCategory()
 	if npcPropShapeOf(p.Shape).npcType != npc.Type || npc.RenderCategory != category || npc.HideWhenVisited || npc.GridSpanTiles != 0 {
 		return fmt.Errorf("NPC %q: prop_model.shape %q needs type %q, render_category %q and an NPC visible in both visit states", key, p.Shape, npcPropShapeOf(p.Shape).npcType, category)
+	}
+	if p.Overhead() && npc.actedOn() {
+		return fmt.Errorf("NPC %q: prop_model.shape %q hangs over the party's head, out of its reach: it takes no dialogue, trade, spells, training or fight", key, p.Shape)
 	}
 	if !p.UsedUp() {
 		if p.UseSeconds != 0 {

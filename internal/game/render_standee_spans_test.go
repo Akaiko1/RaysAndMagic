@@ -530,7 +530,7 @@ func TestWallTopAgainstScenery(t *testing.T) {
 						}
 						v[1].DstX += 128
 						v[2].DstY += 64
-						worldDrawTrianglesShader(dst, v[:], weaponTriangleIndices, shaderProgram("world_material.kage"), &r.worldMesh.opts)
+						worldDrawTrianglesShader(dst, v[:], weaponTriangleIndices, shaderProgram(worldProgram), &r.worldMesh.opts)
 					case "columns":
 						for x := slab.minX; x <= slab.maxX; x++ {
 							r.drawStandeeSlabColumns(dst, slab, x, x)

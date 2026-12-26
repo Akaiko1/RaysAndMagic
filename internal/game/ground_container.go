@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
-	"sort"
 	"strings"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
@@ -311,25 +310,17 @@ func forEachRewardChestID(npcs map[string]*character.NPCData, maps map[string]*c
 	return nil
 }
 
-// randomWeaponRewards rolls `count` random weapons uniformly from weapons.yaml.
-// Used by encounter-chest spawn - balance filtering (rarity tier, loot tables)
-// is a separate concern tracked elsewhere.
+// randomWeaponRewards rolls `count` different weapons of any rarity uniformly,
+// for an encounter chest.
 func randomWeaponRewards(count int) []items.Item {
 	if count <= 0 {
 		return nil
 	}
-	if config.GlobalWeapons == nil || len(config.GlobalWeapons.Weapons) == 0 {
-		fmt.Printf("[WARN] randomWeaponRewards: config.GlobalWeapons is empty or unloaded; chest will receive no weapons\n")
+	keys := config.GeneratedWeaponKeys("")
+	if len(keys) == 0 {
+		fmt.Printf("[WARN] randomWeaponRewards: no weapons loaded; chest will receive none\n")
 		return nil
 	}
-	keys := make([]string, 0, len(config.GlobalWeapons.Weapons))
-	for key, def := range config.GlobalWeapons.Weapons {
-		if def != nil && def.NoLoot {
-			continue // class-kit weapons (Monk's fists) never roll as loot
-		}
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
 
 	weapons := make([]items.Item, 0, count)
 	for i := 0; i < count && len(keys) > 0; i++ {
@@ -363,7 +354,7 @@ func fixedRewards(keys []string, create func(string) (items.Item, error), label 
 }
 
 func fixedWeaponRewards(keys []string) []items.Item {
-	return fixedRewards(keys, items.TryCreateWeaponFromYAML, "fixedWeaponRewards")
+	return fixedRewards(keys, func(key string) (items.Item, error) { return createLootItem("weapon", key) }, "fixedWeaponRewards")
 }
 
 func fixedItemRewards(keys []string) []items.Item {
@@ -404,11 +395,12 @@ func createLootItem(typ, key string) (items.Item, error) {
 			return items.Item{}, err
 		}
 		return items.TryCreateItemFromYAML(key)
-	case "weapon":
-		return items.TryCreateWeaponFromYAML(key)
-	case "item":
+	case "weapon", "item":
 		if err := config.ValidateOrdinaryItemGrant(key); err != nil {
 			return items.Item{}, err
+		}
+		if typ == "weapon" {
+			return items.TryCreateWeaponFromYAML(key)
 		}
 		return items.TryCreateItemFromYAML(key)
 	case "set":
@@ -429,7 +421,7 @@ func rollWeightedEntry(e config.WeightedLootEntry) (items.Item, error) {
 	if err != nil {
 		return items.Item{}, err
 	}
-	it, ok := rollCatalogItem(e.Type, tiers)
+	it, ok := rollCatalogItem(config.CatalogFilter{ItemType: e.Type, Tiers: tiers})
 	if !ok {
 		return items.Item{}, fmt.Errorf("no %s in catalog for rarity %q", e.Type, e.Rarity)
 	}

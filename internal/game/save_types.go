@@ -1,6 +1,7 @@
 package game
 
 import (
+	"slices"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
@@ -99,7 +100,9 @@ type GameSave struct {
 	TurnBasedMonsterPassesLeft int      `json:"turn_based_monster_passes_left,omitempty"`
 	TurnBasedMonsterPassDelay  int      `json:"turn_based_monster_pass_delay,omitempty" ticks:"frames"`
 	TurnBasedMonsterStatusTick bool     `json:"turn_based_monster_status_tick,omitempty"`
-	TurnBasedMonsterStunned    []string `json:"turn_based_monster_stunned,omitempty"`
+	TurnBasedMonsterStunned    []string `json:"turn_based_monster_stunned,omitempty"` // older saves: every lost turn
+	TurnBasedMonsterSlowed     []string `json:"turn_based_monster_slowed,omitempty"`
+	LostTurnFrames             int      `json:"lost_turn_frames,omitempty" ticks:"frames"`
 
 	// Utility/buff state
 	// CardSummonCDFrames is the legacy shared timer (load-only migration).
@@ -129,6 +132,7 @@ type GameSave struct {
 	Traps                  []TrapSave                  `json:"traps,omitempty"`
 	WaterBreathingActive   bool                        `json:"water_breathing_active,omitempty"`
 	WaterBreathingDuration int                         `json:"water_breathing_duration,omitempty" ticks:"frames"`
+	PortalBuff             PortalBuff                  `json:"portal_buff,omitzero"`
 	UnderwaterReturnX      float64                     `json:"underwater_return_x,omitempty"`
 	UnderwaterReturnY      float64                     `json:"underwater_return_y,omitempty"`
 	UnderwaterReturnMap    string                      `json:"underwater_return_map,omitempty"`
@@ -149,6 +153,11 @@ type QuestSave struct {
 	DynamicTargetSet bool                 `json:"dynamic_target_set,omitempty"`
 	RewardsClaimed   bool                 `json:"rewards_claimed"`
 	ClaimedAtDay     float64              `json:"claimed_at_day,omitempty"`
+}
+
+// holdsQuest: the journal held this quest when the save was made.
+func (s *GameSave) holdsQuest(id string) bool {
+	return slices.ContainsFunc(s.Quests, func(q QuestSave) bool { return q.ID == id })
 }
 
 type PartySave struct {
@@ -219,6 +228,7 @@ type CharacterSave struct {
 	SpellRegenTimer       int                `json:"spell_regen_timer,omitempty" ticks:"frames"` // legacy RT frames since the last payout
 	HPRegenTimer          int                `json:"hp_regen_timer,omitempty" ticks:"frames"`    // legacy, as SpellRegenTimer
 	Stun                  *status.DualClock  `json:"stun_clock,omitempty"`
+	StunTookTurn          bool               `json:"stun_took_turn,omitempty"`
 	StunDRStacks          int                `json:"stun_dr_stacks,omitempty"`
 	StunDRMemory          *status.DualClock  `json:"stun_dr_memory_clock,omitempty"`
 	ArmorMelt             *status.DualClock  `json:"armor_melt,omitempty"`
@@ -432,6 +442,7 @@ type MonsterSave struct {
 	LaneCD              *status.DualClock                      `json:"lane_cd,omitempty"`
 	Toll                monster.TollState                      `json:"toll,omitzero"`     // a toll boss's cooldown
 	Judgment            monster.JudgmentState                  `json:"judgment,omitzero"` // a judgment boss's hero weights
+	Waves               monster.WaveState                      `json:"waves,omitzero"`    // a wave boss's adds so far
 	SummonedBy          string                                 `json:"summoned_by,omitempty"`
 	SummonerName        string                                 `json:"summoner_name,omitempty"`
 	IsEncounterMonster  bool                                   `json:"is_encounter_monster,omitempty"`

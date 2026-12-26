@@ -270,7 +270,7 @@ func TestPursuitRegionExitAndReentry(t *testing.T) {
 		t.Fatal("cross-biome party attack received no retaliation")
 	}
 	for i := 0; i < config.Balance().AI.Pursuit.RetaliationTurns; i++ {
-		g.tickMonsterTurnStatuses(normal, true)
+		g.tickMonsterTurnStatuses(normal)
 	}
 	normal.LimitPlayerEngagement(g.camera.X, g.camera.Y)
 	if normal.TargetsParty() || normal.IsEngagingPlayer {

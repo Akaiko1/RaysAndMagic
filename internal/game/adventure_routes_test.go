@@ -71,7 +71,7 @@ func TestSolsticeAuthoredRoutesAndRewards(t *testing.T) {
 			t.Fatalf("%s Jump links", key)
 		}
 		startX, startY := g.GetPlayerTilePosition()
-		job := &harvestSearch{region: key, start: [2]int{startX, startY}, queue: [][2]int{{startX, startY}}, seen: map[[2]int]bool{{startX, startY}: true}, occupied: g.harvestOccupied(), buildings: g.buildingOccupiedTiles()}
+		job := &harvestSearch{region: key, start: [2]int{startX, startY}, queue: [][2]int{{startX, startY}}, seen: map[[2]int]bool{{startX, startY}: true}, occupied: g.harvestOccupied(), buildings: g.buildingOccupiedTiles(nil)}
 		for !g.advanceHarvestSearch(job) {
 		}
 		boss := g.adventureBoss(a)
@@ -154,7 +154,7 @@ func checkChamberCache(t *testing.T, g *MMGame, key string, boss *monster.Monste
 			if gear.Key != relic || gear.Rarity != "legendary" {
 				t.Fatalf("wrong boss trophy: %s", gear.Key)
 			}
-		} else if gear.Type != items.ItemWeapon || !config.CatalogWeaponMatchesFilter(gear.Key, "weapon", exactRarity("uncommon")) {
+		} else if gear.Type != items.ItemWeapon || !(config.CatalogFilter{ItemType: "weapon", Tiers: exactRarity("uncommon")}).MatchesWeapon(gear.Key) {
 			t.Fatalf("ineligible weapon: %s", gear.Key)
 		}
 		for _, pack := range loot.Items[1:] {

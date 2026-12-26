@@ -65,7 +65,7 @@ func (g *MMGame) completeTestNPCEncounter(key string) {
 		if em == nil {
 			continue
 		}
-		for i := 0; i < rollCount(em.CountMin, em.CountMax); i++ {
+		for range rollCount(em.CountMin, em.CountMax) {
 			mon := monster.NewMonster3DFromConfig(0, 0, em.Type, g.config)
 			xp, gold := g.tallyMonsterKill(mon)
 			g.awardGold(gold)

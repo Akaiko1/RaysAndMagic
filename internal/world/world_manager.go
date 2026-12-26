@@ -1,6 +1,7 @@
 package world
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -10,10 +11,14 @@ import (
 	"ugataima/internal/strictyaml"
 )
 
+// errMapFile marks a map whose file does not read or parse. LoadAllMaps leaves
+// such a map out; one whose settings break a load rule stops the load.
+var errMapFile = errors.New("failed to load map file")
+
 // WorldManager handles multiple loaded maps and transitions between them
 type WorldManager struct {
 	CurrentMapKey string
-	// FailedMaps are the maps LoadAllMaps could not load. It only warns and
+	// FailedMaps are the maps whose file LoadAllMaps could not read. It only warns and
 	// continues, so their NPCs are simply absent - any check that reads the live
 	// spawn set must say so, or it blames the content instead of the broken map.
 	FailedMaps []string
@@ -140,8 +145,8 @@ func (wm *WorldManager) ParseMapConfigs(filename string, data []byte) error {
 	}
 
 	// Fail fast: a biome's out_of_bounds_tile (off-map backdrop) must name a real
-	// tile - otherwise GetTileAt silently falls back to "seaview" and the data
-	// typo goes unnoticed.
+	// tile - otherwise GetTileAt silently falls back to
+	// config.DefaultBackdropTile and the data typo goes unnoticed.
 	if GlobalTileManager != nil {
 		for name, biome := range wm.Biomes {
 			if biome.OutOfBoundsTile == "" {
@@ -221,7 +226,7 @@ func (wm *WorldManager) LoadAllMaps() error {
 		fmt.Printf("Loading map: %s (%s)\n", mapConfig.Name, mapConfig.File)
 
 		world, err := wm.loadSingleMap(mapKey, mapConfig)
-		if isWaterBodiesError(err) {
+		if err != nil && !errors.Is(err, errMapFile) {
 			return err // an authoring mistake, as in the stitched world
 		}
 		if err != nil {
@@ -301,7 +306,7 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 	// Load the specific map file
 	mapData, err := wm.loadMap(mapLoader, mapConfig.Path())
 	if err != nil {
-		return nil, fmt.Errorf("failed to load map file %s: %w", mapConfig.File, err)
+		return nil, fmt.Errorf("%w %s: %w", errMapFile, mapConfig.File, err)
 	}
 
 	if c := mapConfig.Ceiling; c != nil {
@@ -321,10 +326,7 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 		return nil, err
 	}
 
-	// Per-biome off-map backdrop wall (defaults to "oob_cliff" set in NewWorld3D).
-	if biome, ok := wm.Biomes[mapConfig.Biome]; ok && biome.OutOfBoundsTile != "" {
-		world.OutOfBoundsKey = biome.OutOfBoundsTile
-	}
+	world.OutOfBoundsKey = wm.Biomes[mapConfig.Biome].Backdrop()
 
 	// Load NPCs from map data
 	world.loadNPCsFromMapData(mapData.NPCSpawns)
@@ -337,11 +339,7 @@ func (wm *WorldManager) loadSingleMap(mapKey string, mapConfig *config.MapConfig
 	if err := world.bindWards(mapKey, mapConfig.Adventure, mapData, world.NPCs, world.Monsters); err != nil {
 		return nil, err
 	}
-	var defs map[string]monster.MonsterDefinition
-	if monster.MonsterConfig != nil {
-		defs = monster.MonsterConfig.Monsters
-	}
-	if err := mapData.ValidateAdventure(mapConfig.Adventure, GlobalTileManager, defs, loadedAdventureNPCs()); err != nil {
+	if err := mapData.ValidateAdventure(mapConfig.Adventure, GlobalTileManager, loadedMonsterDefs(), loadedAdventureNPCs()); err != nil {
 		return nil, fmt.Errorf("map %q adventure: %w", mapKey, err)
 	}
 	world.adventure = mapConfig.Adventure

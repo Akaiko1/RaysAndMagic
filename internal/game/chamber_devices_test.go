@@ -228,6 +228,20 @@ func TestChamberDevicesPlayable(t *testing.T) {
 							t.Fatal("reload restored cooled fire hazards")
 						}
 					}
+					// A device with nothing left to work says so and offers only to
+					// leave; one with work left keeps its greeting and that row.
+					for _, npc := range g.world.NPCs {
+						if npc.DialogueData.FirstChoice(func(c *character.NPCDialogueChoice) bool { return c.Control != "" }) == nil {
+							continue
+						}
+						want, rows := npc.DialogueData.VisitedMessage, 1
+						if npc.Key == "solstice_earth_brace_one" { // plate_row_1 is still armed
+							want, rows = npc.DialogueData.Greeting, 2
+						}
+						if text, shown := g.npcDialogueText(npc), g.visibleNPCChoices(npc); text != want || len(shown) != rows {
+							t.Errorf("%s says %q over %d rows, want %q over %d", npc.Key, text, len(shown), want, rows)
+						}
+					}
 				})
 			}
 		}

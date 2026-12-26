@@ -37,17 +37,24 @@ func (g *MMGame) restoreSavedTurnState(save *GameSave) {
 	g.turnBasedMonsterPassesLeft = save.TurnBasedMonsterPassesLeft
 	g.turnBasedMonsterPassDelay = save.TurnBasedMonsterPassDelay
 	g.turnBasedMonsterStatusTick = save.TurnBasedMonsterStatusTick
-	g.turnBasedMonsterStunned = nil
-	if save.TurnBasedMonsterStatusTick || len(save.TurnBasedMonsterStunned) > 0 {
-		g.turnBasedMonsterStunned = make(map[*monster.Monster3D]bool)
-		stunnedByID := make(map[string]bool, len(save.TurnBasedMonsterStunned))
+	g.lostTurnFrames = save.LostTurnFrames
+	g.turnBasedMonsterLost = nil
+	if save.TurnBasedMonsterStatusTick || len(save.TurnBasedMonsterStunned)+len(save.TurnBasedMonsterSlowed) > 0 {
+		g.turnBasedMonsterLost = make(map[*monster.Monster3D]lostTurn)
+		lostByID := map[string]lostTurn{}
 		for _, id := range save.TurnBasedMonsterStunned {
-			stunnedByID[id] = true
+			lostByID[id] = turnLostToStun
 		}
-		if g.world != nil {
-			for _, mon := range g.world.Monsters {
-				if mon != nil && stunnedByID[mon.ID] {
-					g.turnBasedMonsterStunned[mon] = true
+		for _, id := range save.TurnBasedMonsterSlowed {
+			lostByID[id] = turnLostToSlow
+		}
+		for _, w := range append(ecologyWorlds(), g.world) {
+			if w == nil {
+				continue
+			}
+			for _, mon := range w.Monsters {
+				if mon != nil && lostByID[mon.ID] != turnKept {
+					g.turnBasedMonsterLost[mon] = lostByID[mon.ID]
 				}
 			}
 		}
@@ -110,6 +117,7 @@ func (g *MMGame) restoreSavedEffects(save *GameSave) {
 	g.traps = restoreTraps(save.Traps, g.party)
 	g.waterBreathingActive = save.WaterBreathingActive
 	g.waterBreathingClock = status.FromFrames(save.WaterBreathingDuration, g.config.GetTPS())
+	g.portalBuff = save.PortalBuff
 	g.underwaterReturnX = save.UnderwaterReturnX
 	g.underwaterReturnY = save.UnderwaterReturnY
 	g.underwaterReturnMap = save.UnderwaterReturnMap
@@ -165,7 +173,7 @@ func (g *MMGame) restoreSavedEffectPresentation(wm *world.WorldManager, save *Ga
 	// per-frame update uses), so a restored buff shows its timer immediately.
 	g.buffStatuses = make(map[string]*BuffStatus)
 	for _, b := range g.timedBuffs() {
-		g.updateBuffStatus(string(b.id), b.clock.Frames, *b.active)
+		g.showTimedBuff(b)
 	}
 	// Registry buffs (stat + combat) show their timers immediately too, not
 	// only after the first tick refreshes them.
