@@ -44,6 +44,8 @@ music:
   # world 0.84 (-1.5 dB), towns, temples and menu 0.71 (-3 dB). Every file is
   # mastered to -14 LUFS. loop_start_ms/loop_end_ms skip an authored intro on
   # repeats and an authored fade-out, so the loop seam does not dip.
+  # A track with bosses (monster keys) in place of biomes plays for their
+  # fights instead of boss_track.
   tracks:
     main_menu:
       file: audio/music/main_menu.ogg

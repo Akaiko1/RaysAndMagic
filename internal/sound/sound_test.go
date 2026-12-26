@@ -123,6 +123,7 @@ func TestValidateCatalogRejectsInvalidSceneMusic(t *testing.T) {
 		menuTrack   string
 		bossFadeMS  int
 		bossBiomes  []string
+		forestOwner []string
 		wantMessage string
 	}{
 		{name: "unknown track", bossTrack: "missing", bossFadeMS: 900, wantMessage: "unknown track"},
@@ -131,6 +132,7 @@ func TestValidateCatalogRejectsInvalidSceneMusic(t *testing.T) {
 		{name: "unknown menu track", menuTrack: "missing", wantMessage: "menu_track references unknown track"},
 		{name: "menu assigned to biome", menuTrack: "forest", bossTrack: "boss", bossFadeMS: 900, wantMessage: "must not define biomes"},
 		{name: "shared menu and boss track", menuTrack: " boss ", bossTrack: "boss", bossFadeMS: 900, wantMessage: "must be distinct"},
+		{name: "a boss's own track in a biome", bossTrack: "boss", bossFadeMS: 900, forestOwner: []string{"captain"}, wantMessage: "a track with bosses needs"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -147,7 +149,7 @@ func TestValidateCatalogRejectsInvalidSceneMusic(t *testing.T) {
 					BossTrack:       test.bossTrack,
 					MenuTrack:       test.menuTrack,
 					Tracks: map[string]MusicTrackDefinition{
-						"forest": {File: "forest.ogg", Biomes: []string{"forest"}, Volume: 1},
+						"forest": {File: "forest.ogg", Biomes: []string{"forest"}, Bosses: test.forestOwner, Volume: 1},
 						"boss":   {File: "boss.ogg", Biomes: test.bossBiomes, Volume: 1},
 					},
 				},
@@ -393,7 +395,7 @@ func TestMusicReturnsToPausedBiomePositionAfterFadeCompletes(t *testing.T) {
 		t.Fatal("completed biome fade did not retain its resume player")
 	}
 
-	manager.SetMusicState("forest", MusicLocation)
+	manager.SetMusicState("forest", MusicLocation, "")
 	if !player.playing {
 		t.Fatal("returning to biome did not resume music")
 	}
@@ -416,16 +418,16 @@ func TestMainMenuMusicFollowsScreenChanges(t *testing.T) {
 		}},
 		volumes: VolumeSettings{Master: 1, Music: 1},
 	}
-	manager.SetMusicState("", MusicMainMenu)
+	manager.SetMusicState("", MusicMainMenu, "")
 	if !player.playing || player.position != 0 || player.seeks != 1 {
 		t.Fatal("the main menu did not start at the intro")
 	}
 	player.position = 10 * time.Second
-	manager.SetMusicState("", MusicMainMenu)
+	manager.SetMusicState("", MusicMainMenu, "")
 	if player.seeks != 1 || len(manager.musicVoices) != 1 {
 		t.Fatal("remaining in the menu restarted the theme")
 	}
-	manager.SetMusicState("", MusicLocation)
+	manager.SetMusicState("", MusicLocation, "")
 	voice := manager.musicVoices[0]
 	if !voice.stopAfter || voice.fade.duration != 2500*time.Millisecond {
 		t.Fatal("leaving the menu for an unassigned screen must fade out")
@@ -435,7 +437,7 @@ func TestMainMenuMusicFollowsScreenChanges(t *testing.T) {
 	if player.playing {
 		t.Fatal("menu music continued after leaving the menu")
 	}
-	manager.SetMusicState("", MusicMainMenu)
+	manager.SetMusicState("", MusicMainMenu, "")
 	if !player.playing || player.position != 0 || player.seeks != 2 {
 		t.Fatal("returning to the menu after a full fade skipped the intro")
 	}
@@ -444,7 +446,7 @@ func TestMainMenuMusicFollowsScreenChanges(t *testing.T) {
 func TestBossMusicStartsFreshThenBiomeResumes(t *testing.T) {
 	const pausedAt = 3 * time.Minute
 	forestPlayer := &fakeMusicPlayer{playing: true, position: pausedAt}
-	bossPlayer := &fakeMusicPlayer{position: 2 * time.Minute}
+	bossPlayer, captainPlayer := &fakeMusicPlayer{position: 2 * time.Minute}, &fakeMusicPlayer{}
 	forestTrack := &musicTrack{
 		definition: MusicTrackDefinition{Volume: 1},
 		loop:       musicLoop{end: 10 * time.Minute},
@@ -463,14 +465,15 @@ func TestBossMusicStartsFreshThenBiomeResumes(t *testing.T) {
 				CrossfadeMS: 2500, BossCrossfadeMS: 900, LoopCrossfadeMS: 3000, BossTrack: "boss",
 			},
 		},
-		musicTracks:  map[string]*musicTrack{"forest": forestTrack, "boss": bossTrack},
+		musicTracks:  map[string]*musicTrack{"forest": forestTrack, "boss": bossTrack, "captain": {definition: MusicTrackDefinition{Volume: 1}, loop: musicLoop{end: 10 * time.Minute}, players: []musicPlayer{captainPlayer}}},
 		musicBiome:   map[string]string{"forest": "forest"},
+		musicBoss:    map[string]string{"captain_key": "captain"},
 		desiredMusic: "forest",
 		musicVoices:  []*musicVoice{{trackKey: "forest", player: forestPlayer, fade: ramp{value: 1}}},
 		volumes:      VolumeSettings{Master: 1, Music: 1},
 	}
 
-	manager.SetMusicState("forest", MusicBoss)
+	manager.SetMusicState("forest", MusicBoss, "some_boss")
 	if manager.desiredMusic != "boss" || !bossPlayer.playing || bossPlayer.position != 0 || bossPlayer.seeks != 1 {
 		t.Fatalf("boss start = desired %q, position %v, seeks %d, playing %t", manager.desiredMusic, bossPlayer.position, bossPlayer.seeks, bossPlayer.playing)
 	}
@@ -485,7 +488,7 @@ func TestBossMusicStartsFreshThenBiomeResumes(t *testing.T) {
 		t.Fatal("boss entry did not preserve the location track position")
 	}
 
-	manager.SetMusicState("forest", MusicLocation)
+	manager.SetMusicState("forest", MusicLocation, "")
 	if manager.desiredMusic != "forest" || !forestPlayer.playing || forestPlayer.position != pausedAt || forestPlayer.seeks != 0 {
 		t.Fatalf("biome resume = desired %q, position %v, seeks %d, playing %t", manager.desiredMusic, forestPlayer.position, forestPlayer.seeks, forestPlayer.playing)
 	}
@@ -493,6 +496,11 @@ func TestBossMusicStartsFreshThenBiomeResumes(t *testing.T) {
 		if voice.trackKey == "boss" && (!voice.stopAfter || voice.fade.duration != 2500*time.Millisecond) {
 			t.Fatal("boss exit did not use the normal location crossfade")
 		}
+	}
+
+	manager.SetMusicState("forest", MusicBoss, "captain_key")
+	if manager.desiredMusic != "captain" || !captainPlayer.playing {
+		t.Fatalf("a boss with its own track plays %q, want captain", manager.desiredMusic)
 	}
 }
 
@@ -583,7 +591,7 @@ func TestMusicResumeNearTheLoopEndRestartsTheLoop(t *testing.T) {
 				musicBiome: map[string]string{"forest": "forest"},
 				volumes:    VolumeSettings{Master: 1, Music: 1},
 			}
-			manager.SetMusicState("forest", MusicLocation)
+			manager.SetMusicState("forest", MusicLocation, "")
 			if !player.playing || player.position != tc.wantStart || player.seeks != tc.wantSeeks {
 				t.Fatalf("resume = position %v, seeks %d, playing %t; want %v with %d seeks", player.position, player.seeks, player.playing, tc.wantStart, tc.wantSeeks)
 			}
