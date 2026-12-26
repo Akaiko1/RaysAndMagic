@@ -10,6 +10,9 @@
 # any one of them seen closes the line. Stage 3 starts at the Raising or the
 # first Elder Dragon kill, whichever comes first, and picks the line set.
 # party_hurt / night: camp lines that play only then, ahead of the rest.
+# when: fight lines are what he says in his own battle, aloud and in every
+# fight. They take only a text: abilities.waves.lines of his monster name them,
+# one a wave in order and the last for the moment he fights himself.
 # Plain words, one flourish at most; he never names what the Light is.
 # topics: what a line is about, from the topics list below; a hero's camp
 # talk can answer a whole topic instead of one line (assets/camp_talk/).
@@ -65,3 +68,12 @@ lines:
   - {id: kill_pool_stronger, when: monster_killed, boss: true, topics: [praise], text: "That one was strong. You are stronger. Good."}
   - {id: kill_pool_saw, when: monster_killed, boss: true, topics: [sea], text: "I saw that from the sea."}
   - {id: kill_pool_pleased, when: monster_killed, boss: true, topics: [praise, tower], text: "Another one. The tower will be pleased. So am I."}
+
+  # --- His own fight, on the bridge of his ship ---
+  - {id: fight_guns_1, when: fight, text: "So you took the beam. Good. I do not like stairs either. Guns."}
+  - {id: fight_guns_2, when: fight, text: "That was two. This ship was built with a great many. Again."}
+  - {id: fight_guns_3, when: fight, text: "You fight as you did in the forest. You have only bought better boots."}
+  - {id: fight_guns_4, when: fight, text: "The last pair. After these I have to use people."}
+  - {id: fight_crew_1, when: fight, text: "Engineers. Put down the tools. Shoot at the ones who are bleeding on my deck."}
+  - {id: fight_crew_2, when: fight, text: "Those four kept us in the air. These four know how to land. Do not waste them."}
+  - {id: fight_himself, when: fight, text: "No guns and no crew. Very well. Then I do it myself."}

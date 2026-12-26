@@ -4138,3 +4138,251 @@ npcs:
             completed: Five flowers, each in its proper hour. The last seals on Mira's parcels loosen.
         - text: Leave it growing.
           action: leave
+
+  # Captain Oruun's warship (oruun_ship.map). The hull hangs by the Mage Tower
+  # once the last of the three great bosses is dead, over the tile its boarding
+  # beam stands on (quests.yaml endgame_triad on_complete_tiles); the beam's
+  # light is part of the model.
+  oruun_warship:
+    biomes: ["highlands"]
+    name: "Oruun's Warship"
+    type: "encounter"
+    description: "A broad pale hull with black windows, hanging nose down beside the Mage Tower"
+    appears_after_quest: endgame_triad
+    prop_model: {shape: ship, body: [170, 178, 182], trim: [96, 236, 226], yaw_degrees: -90, light_radius_tiles: 3, light_intensity: 0.6}
+    render_category: scenery
+    transparent: true
+    size_class: structure
+
+  # Three of them stand in a row across the bridge passage: Jump lands two tiles
+  # on, the Translocator three.
+  ship_shield:
+    biomes: ["alien_ship"]
+    name: "Bridge Shield"
+    type: "door"
+    door_behavior: "control_shield"
+    door_control: bridge_shield
+    description: "Red beams from post to post across the passage to the bridge"
+    prop_model: {shape: laser_gate, body: [74, 92, 108], trim: [255, 70, 44], light_radius_tiles: 2, light_intensity: 0.5}
+    render_category: door
+    transparent: true
+    size_class: full_tile
+    dialogue:
+      greeting: "Red beams close the passage from wall to wall. They have no lock and no hinge. A thick cable runs from the posts back into the hall and east, to the engine rooms."
+      choice_prompt: "What do you do?"
+      choices:
+        - text: "Step back."
+          action: "leave"
+
+  ship_shield_switch:
+    biomes: ["alien_ship"]
+    name: "Shield Switch"
+    type: "encounter"
+    description: "A heavy lever in a steel box, one red lamp lit"
+    prop_model: {shape: power_switch, body: [74, 92, 108], trim: [96, 236, 226], yaw_degrees: 90, light_radius_tiles: 1.5, light_intensity: 0.4}
+    render_category: scenery
+    transparent: true
+    size_class: medium_prop
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "A lever as long as your forearm. The cable behind it runs forward, to the red beams in the bridge passage."
+      visited_message: "The lever is down and the lamp is green."
+      choices:
+        - {text: "Pull the lever down.", action: "adventure_control", control: "bridge_shield"}
+        - {text: "Leave.", action: "leave"}
+
+  ship_reactor:
+    biomes: ["alien_ship"]
+    name: "Reactor"
+    type: "encounter"
+    description: "A tall glass column in a steel cage, full of slow teal light"
+    prop_model: {shape: reactor, body: [74, 92, 108], trim: [96, 236, 226], light_radius_tiles: 4, light_intensity: 0.8}
+    render_category: scenery
+    transparent: true
+    size_class: tall_prop
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "Light climbs the glass, goes out at the top and starts again at the bottom. The cage is warm. Nothing on it can be turned or taken."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  ship_helm:
+    biomes: ["alien_ship"]
+    name: "Helm"
+    type: "encounter"
+    description: "The warship's helm, set before a wall of monitors"
+    prop_model: {shape: helm, body: [74, 92, 108], trim: [96, 236, 226], yaw_degrees: 90, light_radius_tiles: 2, light_intensity: 0.5}
+    render_category: scenery
+    transparent: true
+    size_class: medium_prop
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "The plates are cut for a hand with three fingers. One of them shows the Mage Tower from above."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  # Eight screens on the wall behind its tile. sprite is the sheet of pictures
+  # they show, four across and two down.
+  ship_monitors:
+    biomes: ["alien_ship"]
+    name: "Monitors"
+    type: "encounter"
+    description: "Eight lit panes in a steel frame, each with a place on it"
+    sprite: "ship_monitors"
+    prop_model: {shape: monitors, body: [74, 92, 108], trim: [96, 236, 226], yaw_degrees: 90, light_radius_tiles: 3, light_intensity: 0.5}
+    render_category: scenery
+    transparent: true
+    size_class: full_tile
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "Eight panes of glass, and a place moves behind each one, seen from about as high as a beetle flies. You know the roofs of Seabright. A brass ring is bolted over the pane with the Mage Tower."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  # The hall's watch desks, a key a side: each faces the middle of the hall.
+  ship_console_west: &ship_console
+    biomes: ["alien_ship"]
+    name: "Watch Desk"
+    type: "encounter"
+    description: "A steel desk with lit charts under glass"
+    prop_model: {shape: helm, body: [74, 92, 108], trim: [96, 236, 226], yaw_degrees: 0, light_radius_tiles: 1.5, light_intensity: 0.4}
+    render_category: scenery
+    transparent: true
+    size_class: medium_prop
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "Three charts shine under dark glass, hills and shores in thin lines. The middle one is Seabright. The boats on it are moving."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  ship_console_east:
+    <<: *ship_console
+    prop_model: {shape: helm, body: [74, 92, 108], trim: [96, 236, 226], yaw_degrees: 180, light_radius_tiles: 1.5, light_intensity: 0.4}
+
+  # What stands about the main hall. The cargo and the capsules face the middle
+  # of the hall, a key a side.
+  ship_war_table:
+    biomes: ["alien_ship"]
+    name: "War Table"
+    type: "encounter"
+    description: "A low steel table with a tower of light standing on it"
+    prop_model: {shape: war_table, body: [74, 92, 108], trim: [96, 236, 226], light_radius_tiles: 2.5, light_intensity: 0.6}
+    render_category: scenery
+    transparent: true
+    size_class: full_tile
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "The Mage Tower stands on the table, as tall as a forearm and made of light. A red shape hangs over it. The hills round it are right, down to the ditch behind the goat pens."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  ship_pylon:
+    biomes: ["alien_ship"]
+    name: "Humming Column"
+    type: "encounter"
+    description: "A ribbed steel column with light moving inside it"
+    prop_model: {shape: pylon, body: [74, 92, 108], trim: [96, 236, 226], yaw_degrees: 22.5, light_radius_tiles: 2, light_intensity: 0.4}
+    render_category: scenery
+    transparent: true
+    size_class: tall_prop
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "The column hums one low note. Your teeth hum it too."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  ship_drone_rack:
+    biomes: ["alien_ship"]
+    name: "Beetle Rack"
+    type: "encounter"
+    description: "Three hooks, two of them holding a golden beetle"
+    prop_model: {shape: drone_rack, body: [74, 92, 108], trim: [226, 172, 66], yaw_degrees: 90, light_radius_tiles: 1.2, light_intensity: 0.3}
+    render_category: scenery
+    transparent: true
+    size_class: full_tile
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "Two golden beetles hang asleep, legs folded. The middle hook is empty and its lamp is red. There is candle wax on the hook, and a silver spoon."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  ship_cargo_west: &ship_cargo
+    biomes: ["alien_ship"]
+    name: "Strapped Cargo"
+    type: "encounter"
+    description: "Two riveted containers under amber straps"
+    prop_model: {shape: cargo, body: [84, 100, 112], trim: [206, 146, 44], yaw_degrees: 0}
+    render_category: scenery
+    transparent: true
+    size_class: full_tile
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "The straps have no knots and no ends. Something inside smells of river mud and lamp oil."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  ship_cargo_east:
+    <<: *ship_cargo
+    prop_model: {shape: cargo, body: [84, 100, 112], trim: [206, 146, 44], yaw_degrees: 180}
+
+  ship_capsule_armour_west: &ship_capsule_armour
+    biomes: ["alien_ship"]
+    name: "Glass Capsule"
+    type: "encounter"
+    description: "A suit of plate standing in a glass capsule"
+    prop_model: {shape: capsule_armour, body: [74, 92, 108], trim: [96, 236, 226], light_radius_tiles: 1.5, light_intensity: 0.35}
+    render_category: scenery
+    transparent: true
+    size_class: full_tile
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "A suit of Seabright plate stands behind the glass, polished better than its owner ever kept it. The gauntlets are closed. There is nobody in it."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  ship_capsule_armour_east:
+    <<: *ship_capsule_armour
+    prop_model: {shape: capsule_armour, body: [74, 92, 108], trim: [96, 236, 226], yaw_degrees: 180, light_radius_tiles: 1.5, light_intensity: 0.35}
+
+  ship_capsule_sapling:
+    biomes: ["alien_ship"]
+    name: "Glass Capsule"
+    type: "encounter"
+    description: "A young oak hanging in a glass capsule"
+    prop_model: {shape: capsule_sapling, body: [74, 92, 108], trim: [96, 236, 226], light_radius_tiles: 1.5, light_intensity: 0.35}
+    render_category: scenery
+    transparent: true
+    size_class: full_tile
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "A young oak hangs behind the glass with the earth still on its roots. It is putting out leaves. A worm in the earth is asleep."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  ship_bunk:
+    biomes: ["alien_ship"]
+    name: "Crew Bunk"
+    type: "encounter"
+    description: "Two narrow steel bunks, one over the other"
+    prop_model: {shape: bunk, body: [74, 92, 108], trim: [96, 236, 226]}
+    render_category: scenery
+    transparent: true
+    size_class: full_tile
+    ground_tile: ship_machine_deck
+    dialogue:
+      greeting: "Two bunks, both made. The blankets are hooked down at the corners. The upper one has claw marks on the rail."
+      choices: [{text: "Leave.", action: "leave"}]
+
+  ship_locker:
+    biomes: ["alien_ship"]
+    name: "Crew Locker"
+    type: "loot_crate"
+    description: "A steel footlocker with a lit seam"
+    sprite: "ship_locker"
+    render_category: scenery
+    prompt_verb: open
+    transparent: true
+    size_class: small_prop
+    hide_when_visited: true
+
+  ship_strongbox:
+    biomes: ["alien_ship"]
+    name: "Captain's Strongbox"
+    type: "loot_crate"
+    description: "A black steel box with a red lock"
+    sprite: "ship_strongbox"
+    render_category: scenery
+    prompt_verb: open
+    transparent: true
+    size_class: medium_prop
+    hide_when_visited: true

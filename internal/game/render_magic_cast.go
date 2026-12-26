@@ -32,17 +32,23 @@ func (r *Renderer) drawCombatOverlay(dst *ebiten.Image, a buffFxAnim) {
 			b.quad(fxMetal, math.Sin(angle)*d, -math.Cos(angle)*d+61*f*f, (5+spellRand(16+j)*11)*(1-f*.6), 10+spellRand(j)*14, f*10+j, 0xadbbce, fxFade(f), f, j, 0)
 		}
 	case "alien_contact":
-		b.local(x+13*height/768, top+423*height/768, height/1536)
+		// Small enough to see who shot, and several at once spread out.
+		cx, cy := x+13*height/768, top+423*height/768
+		if a.crowd > 0 {
+			sn, cs := math.Sincos(2.4 * float64(a.crowd))
+			cx, cy = cx+cs*.22*height, cy+sn*.13*height
+		}
+		b.local(cx, cy, .62*height/1536)
 		g, _ := a.objectPhase()
 		h := spellFade(g, .29)
-		b.disk(fxVoid, 0, 0, 298*spellStep(0, .38, age), 0x7912c9, spellFade(g, .41)*.64, g, 1)
+		b.disk(fxVoid, 0, 0, 298*spellStep(0, .38, age), needleInk(a.tint, 0x7912c9), spellFade(g, .41)*.64, g, 1)
 		for j := 0.; j < 3; j++ {
-			a := magicTau*j/3 - 1.55*g
+			turn := magicTau*j/3 - 1.55*g
 			d := 81 + 226*math.Sqrt(g)
-			b.line(fxArc, d*math.Cos(a), d*math.Sin(a), d*math.Cos(a+.78), d*math.Sin(a+.78), 29, magicIce, h*.64, age, j+5)
+			b.line(fxArc, d*math.Cos(turn), d*math.Sin(turn), d*math.Cos(turn+.78), d*math.Sin(turn+.78), 29, needleInk(a.tint, magicIce), h*.64, age, j+5)
 		}
-		b.disk(fxAlien, 0, 0, 228*(1-g), 0x841afa, h*.76, g, 0)
-		b.haze(0, 0, 204, magicPlum, h*.68)
+		b.disk(fxAlien, 0, 0, 228*(1-g), needleInk(a.tint, 0x841afa), h*.76, g, 0)
+		b.haze(0, 0, 204, needleInk(a.tint, magicPlum), h*.68)
 		b.spark(0, 0, 89, magicIce, fxFade(g*2), age)
 	case "dispel_magic":
 		b.local(x, top, height/768)

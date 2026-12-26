@@ -88,6 +88,7 @@ func TestCeilingFollowsMapAndBackdropSetting(t *testing.T) {
 		{"solstice_fire", config.CeilingLava}, {"solstice_water", config.CeilingTide},
 		{"solstice_earth", config.CeilingGeode}, {"solstice_air", config.CeilingVent},
 		{"church", config.CeilingGlass}, {"clock_tower_1", config.CeilingTimber}, {"clock_tower_2", config.CeilingGears}, {"clock_tower_3", config.CeilingDome},
+		{"oruun_ship", config.CeilingDeckhead},
 	} {
 		wm.CurrentMapKey = test.key
 		mc := wm.MapConfigs[test.key]
@@ -162,7 +163,7 @@ func TestCeilingWallCourses(t *testing.T) {
 	for _, tt := range []struct {
 		key    string
 		height float64
-	}{{"church_wall", 1}} {
+	}{{"church_wall", 1}, {"ship_hull_wall", 2}} {
 		id, ok := tm.GetTileTypeFromKey(tt.key)
 		mirrored := tt.height == 1
 		r.atmosphere.ceiling = nil

@@ -379,6 +379,34 @@ func TestCrateCatalogRollFilters(t *testing.T) {
 	}
 }
 
+// The warship's chests give consumables in packs, whichever of their catalog
+// sources draws one; everything else comes one at a time.
+func TestShipCratesPackConsumables(t *testing.T) {
+	g := crateTestGame(t)
+	for _, key := range []string{"ship_locker", "ship_strongbox"} {
+		packs := map[string]int{}
+		for i := 0; i < 1500; i++ {
+			loot, _, _ := g.rollCratePool(config.GetCrateConfig(key))
+			for _, it := range loot {
+				want := 1
+				if it.Type == items.ItemConsumable {
+					want = map[string]int{"health_potion": 20, "mana_potion": 20, "lost_collectors_album": 1}[it.Key]
+					if want == 0 {
+						want = 10
+					}
+					packs[it.Key]++
+				}
+				if it.Count() != want {
+					t.Fatalf("%s gave %d of %s, want %d", key, it.Count(), it.Key, want)
+				}
+			}
+		}
+		if packs["revival_potion"] == 0 || key == "ship_locker" && (packs["health_potion"] == 0 || packs["sake_flask"] == 0) {
+			t.Fatalf("%s: packs seen %v", key, packs)
+		}
+	}
+}
+
 // Every slot draws from exactly one source, and a map source with nothing in
 // its rarity span on this map sits the chest out instead of emptying slots.
 func TestCrateSlotsRollOneSourceEach(t *testing.T) {

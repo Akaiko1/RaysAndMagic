@@ -1506,6 +1506,11 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 			}
 			// A service gate has to be OPENABLE, not merely well-spelled. Three
 			// ways it can be authored into a permanent lock, all rejected here.
+			if npc.AppearsAfter != "" {
+				if err := questGateError(qm, npc.AppearsAfter); err != nil {
+					return fmt.Errorf("NPC %q appears_after_quest: %w", npcKey, err)
+				}
+			}
 			if npc.RequiresQuest != "" {
 				if err := questGateError(qm, npc.RequiresQuest); err != nil {
 					return fmt.Errorf("NPC %q requires_quest: %w", npcKey, err)

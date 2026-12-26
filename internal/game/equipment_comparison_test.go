@@ -337,6 +337,8 @@ func TestEquipmentComparisonMechanicsAndContext(t *testing.T) {
 func TestEquipmentComparisonWeaponCatalog(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	keys := slices.Sorted(maps.Keys(config.GlobalWeapons.Weapons))
+	// A fixed gun of Oruun's ship: no hero can hold one.
+	keys = slices.DeleteFunc(keys, func(key string) bool { return config.GlobalWeapons.Weapons[key].Category == "chain_blaster" })
 	minW, minH := MinimumWindowSize()
 	// The old and the new weapon are computed apart, so one old weapon of each
 	// category stands for the rest.

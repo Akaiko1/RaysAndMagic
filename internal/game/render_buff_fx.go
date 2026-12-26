@@ -24,6 +24,8 @@ type buffFxAnim struct {
 	sprite       string
 	weapon       string
 	overlay      string
+	tint         int                      // alien_contact: the bolt's colour, 0 for violet
+	crowd        int                      // alien_contact: how many were still burning when it landed
 	recipients   []*character.MMCharacter // identities at resolution, including delayed autocasts
 	binding      bool                     // the confirmed waypoint action, independent of the picker lifetime
 	lifetime     int

@@ -193,6 +193,9 @@ run. The map must carry that switch, thrown by an NPC choice with
 `action: adventure_control`; see `ship_shield` and `ship_shield_switch`. Copy a
 matching shipped definition and validate its complete behavior block.
 
+`appears_after_quest` keeps an NPC out of the world until that quest is done,
+like Oruun's warship over the Mage Tower.
+
 For pre-placed monster groups and reward chests, use map `clear_encounter` or
 `clear_encounters`; see [maps](docs/adding-maps.md#encounters-and-respawning).
 

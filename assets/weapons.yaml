@@ -1863,6 +1863,28 @@ weapons:
       color: [200, 200, 210]
       projectile_fx: tech_suppressor
 
+  # The turrets of Oruun's ship: monster only, damage comes from the turret.
+  ship_chain_gun:
+    name: "Chain Gun"
+    description: "Six barrels on a swivel, fed from the deck below"
+    category: "chain_blaster"
+    damage: 10
+    range: 9
+    bonus_stat: "Accuracy"
+    rarity: "rare"
+    value: 0
+    no_loot: true
+    physics:
+      speed_tiles: 20.0
+      range_tiles: 9.0
+      hitbox: standard
+    graphics:
+      max_size: 20
+      min_size: 2
+      base_size: 7
+      color: [255, 196, 96]
+      projectile_fx: tech_suppressor
+
   longlance_rifle:
     name: "Longlance"
     description: "A scoped energy rifle; it ends discussions two streets away"

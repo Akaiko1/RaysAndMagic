@@ -1418,7 +1418,8 @@ func (g *MMGame) npcTakesInteraction(npc *character.NPC) bool {
 }
 
 // npcAbsent reports whether an NPC is not in the world right now: a spent
-// hide_when_visited prop, or a night_only NPC during the day. Rendering skips
+// hide_when_visited prop, one whose appears_after_quest is not done, or a
+// night_only NPC during the day. Rendering skips
 // it directly, interaction through npcTakesInteraction - a gate applied at only
 // some of the sites leaves an invisible NPC still talkable (or a talkable one
 // invisible).
@@ -1433,6 +1434,9 @@ func (g *MMGame) npcAbsent(npc *character.NPC) bool {
 		return true
 	}
 	if npc.HideWhenVisited && npc.Visited {
+		return true
+	}
+	if npc.AppearsAfter != "" && !g.questCompleted(npc.AppearsAfter) {
 		return true
 	}
 	return !g.partyLevelUnlocked(npc.MinPartyLevel) || (npc.NightOnly && !g.dayNightIsNight)

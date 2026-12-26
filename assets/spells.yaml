@@ -550,6 +550,26 @@ spells:
       color: [189, 41, 255]
       projectile_fx: void_needle
 
+  # Captain Oruun's sidearm: the Alien Dark Bolt in red, with a longer reach and
+  # three times the chance to disintegrate.
+  alien_red_bolt:
+    name: "Alien Red Bolt"
+    description: "A captain's bolt, tuned to take a body apart"
+    school: "dark"
+    spell_points_cost: 2
+    cooldown_seconds: 0.8
+    disintegrate_chance: 0.03
+    is_special: false
+    monster_only: true
+    physics:
+      speed_tiles: 13.0
+      range_tiles: 10.0
+      hitbox: standard
+    graphics:
+      body_tiles: 0.072
+      color: [255, 58, 38]
+      projectile_fx: void_needle
+
   ice_bolt:
     # Basic spell properties
     name: "Ice Bolt"

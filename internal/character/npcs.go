@@ -87,6 +87,7 @@ type NPC struct {
 	SteamWhenVisited bool
 	HideWhenVisited  bool
 	MinPartyLevel    int
+	AppearsAfter     string
 	NightOnly        bool           // present only at night (see NPCData.NightOnly)
 	RejectsLich      bool           // Light-aligned ward (Mage Tower) - won't speak to a party with a Lich
 	TalkTag          string         // interact tag credited on every conversation (npc_config.go)

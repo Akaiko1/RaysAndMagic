@@ -18,6 +18,27 @@ special_tiles:
       random_destination: true      # Picks random teleporter from group
       exclude_self: true           # Won't teleport to same teleporter
 
+  # The boarding beam under Oruun's warship: one end aboard, the other laid by
+  # the Mage Tower when the last of the three great bosses falls
+  # (quests.yaml endgame_triad on_complete_tiles).
+  ship_beam:
+    name: "Boarding Beam"
+    type: "teleporter"
+    solid: false
+    transparent: true
+    walkable: true
+    sprite: ""
+    render_type: "floor"
+    floor_color: [96, 236, 226]
+    inherit_floor: true
+    properties:
+      cooldown_seconds: 5
+      teleporter_group: "oruun_ship"
+      cross_map: true
+      auto_activate: true
+      random_destination: true
+      exclude_self: true
+
   # Both ends of the beam between the reliquary hall of the pyramid and the
   # desert seals (quests.yaml dragon_statuettes on_complete_tiles).
   reliquary_beam:

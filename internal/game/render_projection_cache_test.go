@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"ugataima/internal/config"
+	"ugataima/internal/monster"
 	"ugataima/internal/threading"
 	"ugataima/internal/threading/rendering"
 
@@ -300,20 +301,27 @@ func TestPropProjectionParallelOrder(t *testing.T) {
 	g.camera.Angle, g.camera.ViewDist = 0, 1024
 	ts := g.config.GetTileSize()
 	g.world.NPCs = nil
+	// The view bends a model painted as one body on its lane.
+	g.combatPreferences.WideView, g.combatPreferences.PaniniDisabled = true, false
+	previous := activeWorldRaster
+	t.Cleanup(func() { activeWorldRaster = previous })
+	activeWorldRaster = &paniniRasterizer{}
+	activeWorldRaster.configure(ebiten.NewImage(g.worldWidth(), g.worldHeight()), g.widePaniniProjection())
 	npc := spawnCrate(t, g, "pile_of_old_boxes", g.camera.X+2*ts, g.camera.Y)
-	r := &Renderer{game: g}
-	r.collectPropModels()
-	if len(r.worldMesh.projectedProps) != 1 {
-		t.Fatal("missing crate")
+	body := spawnCrate(t, g, "ship_cargo_west", npc.X, npc.Y)
+	poses := [2]propPose{g.propPose(npc), g.propPose(body)}
+	if poses[0].model.layered || !poses[1].model.layered || g.widePaniniProjection().distance == 0 {
+		t.Fatal("fixture needs a model of loose faces, one of a single body and Panini")
 	}
-	pose := r.worldMesh.projectedProps[0].key.pose
+	g.world.NPCs = g.world.NPCs[:1]
+	r := &Renderer{game: g}
 	const count = 2*maxPropLanes + 1
 	m := worldMeshRenderer{projectedProps: make([]projectedProp, count), propJobs: make([]propProjectionJob, count)}
 	for i := range m.propJobs {
 		x, y := npc.X+float64(i)*ts*.3, npc.Y+ts*.04*float64(i)
 		ox, oz, _ := g.renderHelper.cameraSpaceXY(x, y)
 		b := r.placedModel(x, y, ox, oz, ts)
-		m.propJobs[i].key = propProjectionKey{modelPlacement: b.modelPlacement, pose: pose, brightness: 1}
+		m.propJobs[i].key = propProjectionKey{modelPlacement: b.modelPlacement, pose: poses[i%2], brightness: 1}
 	}
 	for _, lanes := range []int{maxPropLanes, 2, 1} {
 		m.propJobs[lanes].key.brightness -= .1
@@ -322,7 +330,8 @@ func TestPropProjectionParallelOrder(t *testing.T) {
 		serial.projectProps(g, 0, 1)
 		for i, want := range serial.projectedProps {
 			got := m.projectedProps[i]
-			if !m.propJobs[i].visible || !got.ready || len(got.faces) == 0 || got.nearest != want.nearest || !slices.Equal(got.faces, want.faces) {
+			if !m.propJobs[i].visible || !got.ready || len(got.faces) == 0 || got.nearest != want.nearest || !slices.Equal(got.faces, want.faces) ||
+				!slices.Equal(got.body.vertices, want.body.vertices) || !slices.Equal(got.body.indices, want.body.indices) || (len(got.body.indices) > 0) != poses[i%2].model.layered {
 				t.Fatalf("%d lanes: projected prop %d differs from fresh serial order", lanes, i)
 			}
 		}
@@ -416,5 +425,73 @@ func TestWorldMeshPixelCenterCulling(t *testing.T) {
 				t.Fatalf("queued %d vertices, %d indices, keep=%t", len(m.vertices), len(m.indices), tc.keep)
 			}
 		})
+	}
+}
+
+// A monster that stands as a model is picked, and rimmed, by the faces the
+// player sees and not by its flat picture: near, at arm's length and beside
+// the middle of the view.
+func TestModelMonsterPickFollowsItsFaces(t *testing.T) {
+	g := crateTestGame(t)
+	setTestWorldManager(t, nil)
+	g.world.NPCs = nil
+	g.renderHelper = NewRenderingHelper(g)
+	g.camera.Angle, g.camera.ViewDist = 0, 1024
+	ts := g.config.GetTileSize()
+	w := g.worldWidth()
+	g.depthBuffer, g.wallTopBuffer = make([]float64, w), make([]float64, w)
+	for i := range g.depthBuffer {
+		g.depthBuffer[i] = 1024
+	}
+	r := &Renderer{game: g}
+	g.gameLoop = &GameLoop{game: g, renderer: r}
+	for _, at := range [][2]float64{{4, .8}, {1.2, .1}} {
+		gun := monster.NewMonster3DFromConfig(g.camera.X+at[0]*ts, g.camera.Y+at[1]*ts, "ship_turret", g.config)
+		gun.ModelYaw = 2.4
+		s, visible := r.projectMonsterFrame(gun, g.camera.X, g.camera.Y, r.cameraBasis(), g.camera.ViewDist*g.camera.ViewDist)
+		s.spriteType, s.monster, s.monsterRenderX, s.monsterRenderY = SpriteTypeMonster, gun, gun.X, gun.Y
+		s.sprite = ebiten.NewImage(8, 8)
+		r.unifiedSprites = []UnifiedSpriteRenderData{s}
+		m := collectPropFrame(r)
+		m.hoverProp(modelOwner{monster: gun})
+		faces := m.hover.faces
+		r.beginMonsterPickFrame()
+		hit, ok := r.prepareMonsterPick(s)
+		if !visible || !ok || len(faces) == 0 {
+			t.Fatalf("a gun %g tiles away: visible %v, pick %v, %d faces to rim", at[0], visible, ok, len(faces))
+		}
+		covered := func(x, y float64) bool {
+			return slices.ContainsFunc(faces, func(f worldMeshFace) bool {
+				side := func(a, b ebiten.Vertex) float64 {
+					return (float64(b.DstX)-float64(a.DstX))*(y-float64(a.DstY)) - (float64(b.DstY)-float64(a.DstY))*(x-float64(a.DstX))
+				}
+				a, b, c := side(f.vertices[0], f.vertices[1]), side(f.vertices[1], f.vertices[2]), side(f.vertices[2], f.vertices[0])
+				return a >= 0 && b >= 0 && c >= 0 || a <= 0 && b <= 0 && c <= 0
+			})
+		}
+		on, off := 0, 0
+		flat, _, _ := propFaceBounds(faces)
+		for i := range 24 * 24 {
+			x := int(flat.left + (float64(i%24)+.5)/24*(flat.right-flat.left))
+			y := int(flat.top + (float64(i/24)+.5)/24*(flat.bottom-flat.top))
+			if x < 0 || x >= w || y < 0 || y >= g.worldHeight() {
+				continue
+			}
+			want := covered(float64(x)+.5, float64(y)+.5)
+			if covered(float64(x)-1, float64(y)-1) != want || covered(float64(x)+2, float64(y)-1) != want || covered(float64(x)-1, float64(y)+2) != want || covered(float64(x)+2, float64(y)+2) != want {
+				continue // on an edge
+			}
+			if _, got := g.monsterHitDepth(&r.monsterPick, &hit, x, y); got != want {
+				t.Errorf("a gun %g tiles away: the pointer at %d,%d picks it %v, its faces are there %v", at[0], x, y, got, want)
+			}
+			if want {
+				on++
+			} else {
+				off++
+			}
+		}
+		if on < 60 || off < 60 {
+			t.Fatalf("fixture: %d points on the gun, %d beside it", on, off)
+		}
 	}
 }

@@ -129,6 +129,29 @@ func TestWatcherKillLinePlaysOnceAfterHisIntroduction(t *testing.T) {
 	if len(g.watcherQueue) != 0 {
 		t.Fatal("a spoken line was queued again")
 	}
+
+	// He comes himself: a line that waited for his plate is dropped, he says no
+	// more from afar, the heroes stop answering what he said, and one who was
+	// never introduced is not introduced over his own body.
+	answers := func() int {
+		return g.campTalkHeard(campTalkIf{OruunLine: []string{"kill_alien_enforcer"}}, campTalkRest{})
+	}
+	g.campTalk.Events = []CampTalkEvent{{Fact: campFactOruun, Key: "kill_alien_enforcer", RestsLeft: 1}}
+	g.noteWatcherKill(killFor(t, g, "ancient_god_of_death"))
+	if len(g.watcherQueue) != 1 || answers() == 0 {
+		t.Fatalf("fixture: queue %v, the heroes answer %d", g.watcherQueue, answers())
+	}
+	g.markStorySeen(storyEvent("tower_attack"), 2)
+	g.tickWatcher()
+	if g.watcherCard != nil || len(g.watcherQueue) != 0 || answers() != 0 {
+		t.Fatalf("after he came: card %+v, queue %v, the heroes answer %d", g.watcherCard, g.watcherQueue, answers())
+	}
+	g.noteWatcherKill(killFor(t, g, "alien_enforcer"))
+	g.storySeen = slices.DeleteFunc(g.storySeen, func(s StorySeenSave) bool { return s.ID == watcherIntro() })
+	g.fireStoryTrigger(storyOnMonsterKilled, "captain_oruun", true)
+	if len(g.watcherQueue) != 0 || slices.Contains(g.storyQueue, watcherIntro()) {
+		t.Fatalf("after he came: queue %v, plates %v", g.watcherQueue, g.storyQueue)
+	}
 }
 
 // Bosses die in any order: when a story boss is the first boss the party

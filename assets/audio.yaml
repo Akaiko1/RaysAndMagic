@@ -29,6 +29,7 @@ offensive_school_sounds:
 weapon_category_sounds:
   bow: bow_release
   blaster: blaster_shot
+  chain_blaster: chain_gun_shot
   dagger: melee_swing
 
 music:
@@ -166,9 +167,21 @@ music:
       volume: 0.89
       loop_start_ms: 16627
       loop_end_ms: 119941
+    oruun_ship:
+      file: audio/music/oruun_ship.ogg
+      biomes: [alien_ship]
+      volume: 0.89
+      loop_start_ms: 6190
+      loop_end_ms: 132190
     boss_fight:
       file: audio/music/boss_fight.ogg
       volume: 1.0
+    captain_oruun:
+      file: audio/music/captain_oruun.ogg
+      bosses: [captain_oruun]
+      volume: 1.0
+      loop_start_ms: 26760
+      loop_end_ms: 151410
 
 sounds:
   melee_swing:
@@ -226,6 +239,15 @@ sounds:
     bus: sfx
     volume: 0.70
     cooldown_ms: 65
+    max_instances: 4
+  chain_gun_shot:
+    files:
+      - audio/combat/chain_gun_shot_01.ogg
+      - audio/combat/chain_gun_shot_02.ogg
+      - audio/combat/chain_gun_shot_03.ogg
+    bus: sfx
+    volume: 0.62
+    cooldown_ms: 55
     max_instances: 4
   enemy_death:
     files:

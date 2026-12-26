@@ -299,6 +299,7 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 	for _, key := range shippedPropModels(t) {
 		g.world.NPCs = nil
 		npc := spawnCrate(t, g, key, g.camera.X, g.camera.Y)
+		npc.AppearsAfter = "" // here before its quest too
 		// Use moves parts and burns a flame down; a model with neither draws
 		// the same at every stage, so it is seen at rest only.
 		uses, model := []float64{0}, cachedPropModel(*npc.PropModel)

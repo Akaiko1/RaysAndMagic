@@ -245,6 +245,26 @@ biomes:
       clocktower_grate:
         - "clocktower_grate_0"
 
+  # Captain Oruun's warship: riveted deck, engine grating, crew matting and the
+  # bridge's own plates.
+  alien_ship:
+    floor_transitions:
+      default: hard
+      ship_grating: hard
+      ship_matting: hard
+      ship_bridge: hard
+    elemental_attack_school: dark
+    out_of_bounds_tile: ship_hull_wall
+    floor_texture_groups:
+      default:
+        - "ship_deck_floor"
+      ship_grating:
+        - "ship_grating_floor"
+      ship_matting:
+        - "ship_matting_floor"
+      ship_bridge:
+        - "ship_bridge_floor"
+
   arena:
     weather: [fog]
     floor_transitions:
@@ -889,6 +909,24 @@ maps:
     wall_torches: true
     wall_torch_style: gear_lamp
     respawn_days: 3
+
+  # The last dungeon. The boarding beam (special_tiles.yaml ship_beam) links its
+  # aft bay to the ground by the Mage Tower. No respawn_days: the crew that died
+  # stays dead, and the shield switch stays thrown.
+  oruun_ship:
+    ceiling: {style: deckhead, center: [18, 21.5]}
+    name: "Oruun's Warship"
+    file: "oruun_ship.map"
+    biome: "alien_ship"
+    sky_texture: "oruun_ship_panorama"
+    sky_color: [14, 20, 28]
+    default_floor_color: [58, 68, 78]
+    ambient_light: 0.76
+    wall_torches: true
+    wall_torch_style: induction_coil
+    adventure:
+      controls:
+        - {id: bridge_shield, message: "The red beams go out. The way to the bridge is open."}
 
   arena:
     name: "The Grand Arena"

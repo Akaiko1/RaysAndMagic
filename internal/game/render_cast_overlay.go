@@ -138,7 +138,7 @@ var castOverlayStyles = map[string]castOverlayStyle{
 		delay: .49, travel: 1.34, fade: 1.34, fadeEdge: .23, reach: 1.36, alpha: .86, jag: .23}},
 	"inferno":         {material: castNoMaterial, tailSeconds: 2.27, contact: contactInferno},
 	"shrapmetal":      {material: castNoMaterial, seconds: .79},
-	"alien_contact":   {material: castNoMaterial, seconds: 1.17},
+	"alien_contact":   {material: castNoMaterial, seconds: .8},
 	"dispel_magic":    {material: castNoMaterial},
 	"awaken":          {program: castCards, material: castStyleAwaken, card: castCardCrest},
 	"first_aid":       {program: castCards, material: castStyleFirstAid, card: castCardSign},

@@ -81,8 +81,10 @@ type NPCData struct {
 	SteamWhenVisited bool            `yaml:"steam_when_visited,omitempty"` // show a pale aurora once Visited (e.g. a shut culvert valve)
 	HideWhenVisited  bool            `yaml:"hide_when_visited,omitempty"`  // stop rendering/interacting once Visited (e.g. a spent dragon statue), so the spent state persists via the saved Visited flag
 	MinPartyLevel    int             `yaml:"min_party_level,omitempty"`
-	NightOnly        bool            `yaml:"night_only,omitempty"`   // present only during the night half-cycle (e.g. the lake bather, who shares the night with the spiders)
-	RejectsLich      bool            `yaml:"rejects_lich,omitempty"` // Light-aligned ward (the Mage Tower) that won't speak to a party containing a Lich
+	// AppearsAfter keeps this NPC out of the world until that quest is done.
+	AppearsAfter string `yaml:"appears_after_quest,omitempty"`
+	NightOnly    bool   `yaml:"night_only,omitempty"`   // present only during the night half-cycle (e.g. the lake bather, who shares the night with the spiders)
+	RejectsLich  bool   `yaml:"rejects_lich,omitempty"` // Light-aligned ward (the Mage Tower) that won't speak to a party containing a Lich
 	// TalkTag is an interact tag credited whenever the party speaks to this
 	// NPC (the Mage Tower takes the envoy's letter).
 	TalkTag string `yaml:"talk_tag,omitempty"`
@@ -726,6 +728,7 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 		HideWhenVisited:  data.HideWhenVisited,
 		NightOnly:        data.NightOnly,
 		MinPartyLevel:    data.MinPartyLevel,
+		AppearsAfter:     data.AppearsAfter,
 		VisitedSprite:    data.VisitedSprite,
 		NoSpin:           data.NoSpin,
 		WallBacked:       data.WallBacked,

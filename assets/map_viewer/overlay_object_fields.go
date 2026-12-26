@@ -655,7 +655,8 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 
 	// Availability.
 	add(overlayHeading("Availability"),
-		overlayInt("Minimum party level", &n.MinPartyLevel, "Hidden until the party reaches this level. 0: no requirement."))
+		overlayInt("Minimum party level", &n.MinPartyLevel, "Hidden until the party reaches this level. 0: no requirement."),
+		overlayString("Appears after quest", &n.AppearsAfter, "Hidden until this quest is done. Empty: always present.", v.overlayGateQuests("", n.AppearsAfter)...))
 	// A condition the game does not take here is on the page only to be cleared.
 	if n.NightOnly || n.Dialogue.FirstChoice(func(c *character.NPCDialogueChoice) bool { return game.PartCountsByDay(c, v.overlayQuestDefs()) }) == nil {
 		night := overlayBool("Night only", &n.NightOnly, "Present only at night.")

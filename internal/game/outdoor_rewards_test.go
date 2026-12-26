@@ -128,6 +128,7 @@ func TestAncientCalendarUse(t *testing.T) {
 	for key, want := range map[string]bool{
 		"goblin": true, "old_samurai": true,
 		"common_carp": false, "desert_rabbit": false, "desert_caravan": false, "hobbit_archer": false,
+		"ship_turret": false, "captain_oruun": false,
 	} {
 		if _, ok := monster.MonsterConfig.Monsters[key]; !ok {
 			t.Fatalf("fixture: %s missing from monsters.yaml", key)
