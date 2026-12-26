@@ -194,7 +194,10 @@ Core fields are fully supported:
 - `solid`, `transparent`, `walkable`
 - `fly_over` for transparent, non-solid, non-walkable floor terrain such as
   water or a chasm; never use it on walls, doors, or opaque terrain
-- `wall_height_multiplier` for `wall`
+- `wall_height_multiplier` for `wall`. With `wall_upper_mirror_y: true` a wall of
+  `2.0` repeats its one-tile picture upside down in the upper half, which suits
+  stone. A wall with gauges, letters or anything else that must not stand on its
+  head leaves the mirror out and takes one picture twice as high as wide
 - `size_class` for `standee` and `landmark_standee`; valid prop classes live
   under `graphics.size_classes` in `config.yaml`
 - `crossed_standee` normally uses `size_class: tree` (2-tile frame width), but may

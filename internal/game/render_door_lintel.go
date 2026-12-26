@@ -51,7 +51,7 @@ func (r *Renderer) drawDoorLintel(dst *ebiten.Image, door *character.NPC) {
 		first, end = max(0, lo/step-1), min(end, hi/step+2)
 	}
 	wall := g.GetCurrentWorld().GetTileAt(x-dx, y-dy)
-	if !r.mirroredWall(wall) {
+	if !r.wallMeetsCeiling(wall) {
 		return
 	}
 	sprite := g.sprites.GetSprite(world.GlobalTileManager.GetSprite(wall))
@@ -91,7 +91,7 @@ func (r *Renderer) drawDoorLintel(dst *ebiten.Image, door *character.NPC) {
 		h, foot := g.renderHelper.CalculateWallDimensionsWithHeightF(start*ts, 1)
 		if near >= minDepth {
 			r.drawSpriteTexturedWallSlice(dst, sprite, sx, width, side, wallTextureCoordFromSurface(u, flip),
-				r.wallSliceBrightness(sx, near*ts, side), flatWall(foot-h, -h), front, true, true, false, nil)
+				r.wallSliceBrightness(sx, near*ts, side), r.wallCourseOutline(wall, flatWall(foot-h, h), upperCourse), front, true, true, false, nil)
 		}
 		farH, farFoot := g.renderHelper.CalculateWallDimensionsWithHeightF(stop*ts, 1)
 		br := float32(.48 * r.wallPointBrightness(sx, start*ts))
@@ -99,7 +99,7 @@ func (r *Renderer) drawDoorLintel(dst *ebiten.Image, door *character.NPC) {
 			return ebiten.Vertex{
 				DstX: float32(sx), DstY: float32(screenY),
 				SrcX:   float32((along + d*du - center + .5) * float64(b.Dx())),
-				SrcY:   float32((normal + d*dn - plane + .5) * float64(b.Dy())),
+				SrcY:   float32((normal + d*dn - plane + .5) * float64(b.Dx())), // one tile of the picture
 				ColorR: br, ColorG: br, ColorB: br, ColorA: 1,
 			}
 		}

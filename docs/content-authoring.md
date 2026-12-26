@@ -304,14 +304,15 @@ dressing in place. Omit the field for a bare edge. A tile that opens into an
 
 An indoor map in [map_configs.yaml](../assets/map_configs.yaml) can add a
 `ceiling` to its `sky_texture`. Set `style` to `rose_window`, `timber`,
-`gearworks`, `broken_dome` or an elemental style. Place the central motif with `center: [x, y]`
+`gearworks`, `broken_dome`, `deckhead` or an elemental style. Place the central motif with `center: [x, y]`
 in local tile units. The window and dome accept an optional `light: [x, y]`
 for a shaft of light. The dome generates its moon and clouds through the
 openings. The indoor panorama remains the region illustration.
 
 With `graphics.dungeon_ceilings: true` in [config.yaml](../config.yaml),
 maps with a ceiling automatically extend solid, opaque, textured one-tile
-walls with a mirrored upper course. A lintel half a tile deep spans each
+walls with a mirrored upper course. A wall that is two tiles high of its own
+(`wall_height_multiplier: 2.0`) keeps its picture as it is authored. A lintel half a tile deep spans each
 doorway, centered over the door even after it opens. Set the option to
 `false` and restart to use the original panoramas and wall heights.
 

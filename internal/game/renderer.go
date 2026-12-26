@@ -1726,14 +1726,14 @@ func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirecti
 			if seekUpper || world.GlobalTileManager.GetRenderType(tileType) == config.TileRenderFloor {
 				continue
 			}
-		} else if r.atmosphere.vault.hasGroup(currentTileX, currentTileY) && r.mirroredWall(tileType) {
+		} else if r.atmosphere.vault.hasGroup(currentTileX, currentTileY) && r.wallMeetsCeiling(tileType) {
 			if seekUpper {
 				continue
 			}
 			course = lowerCourse
 			seekUpper = true
 		} else if seekUpper {
-			if !r.mirroredWall(tileType) {
+			if !r.wallMeetsCeiling(tileType) {
 				continue
 			}
 			course = upperCourse
@@ -2279,7 +2279,7 @@ func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, hit 
 	distance, tileType, wallSide := hit.Distance, hit.TileType, hit.WallSide
 	heightMultiplier := world.GetTileHeight(tileType)
 	mirror := r.mirroredWall(tileType)
-	if mirror {
+	if mirror || hit.Course != fullWall {
 		heightMultiplier = 1
 	}
 	// Sprite-textured walls bypass the WallSliceCache: every ray has its own
@@ -2293,10 +2293,7 @@ func (r *Renderer) drawTexturedWallSlice(screen *ebiten.Image, screenX int, hit 
 					own := r.hitSides(hit, screenX/r.game.config.Graphics.ColumnsPerRay())
 					sides = &own
 				}
-				outline := r.wallSliceOutline(*sides, heightMultiplier)
-				if hit.Course == upperCourse {
-					outline = outline.flipped()
-				}
+				outline := r.wallCourseOutline(tileType, r.wallSliceOutline(*sides, heightMultiplier), hit.Course)
 				r.drawSpriteTexturedWallSlice(screen, sprite, screenX, width, wallSide, hit.TextureCoord, r.wallSliceBrightness(screenX, distance, wallSide),
 					outline, hit.WallGridLine, hit.HasWallGridLine, !hit.IsTransparent, mirror && hit.Course == fullWall, end)
 				return
@@ -2350,7 +2347,7 @@ func (r *Renderer) drawSpriteTexturedWallSlice(screen *ebiten.Image, sprite *ebi
 		leftU, rightU, ok := r.wallTextureCoordsAtSliceBoundaries(screenX, wallSide, wallGridLine)
 		bounds := sprite.Bounds()
 		_, height := outline.middle()
-		if ok && (worldRaster(screen) != nil || wallTextureUsesMipmappedSlice(bounds.Dx(), bounds.Dy(), width, leftU, rightU, height)) {
+		if ok && (worldRaster(screen) != nil || wallTextureUsesMipmappedSlice(bounds.Dx(), float64(bounds.Dy())*outline.shown(), width, leftU, rightU, height)) {
 			if rm, tw, th, ready := r.wallMipSource(sprite); ready {
 				if !queued {
 					r.flushMipmappedWallBatch(screen)
@@ -2398,7 +2395,7 @@ func (r *Renderer) drawNearestSpriteWallSlice(screen *ebiten.Image, sprite *ebit
 		for i := range 4 {
 			side, end := i%2, float64(i/2)
 			v = append(v, ebiten.Vertex{DstX: float32(screenX + side*width), DstY: float32(o.top[side] + end*o.height[side]),
-				SrcX: u, SrcY: float32(end * float64(size.Y)), ColorR: light, ColorG: light, ColorB: light, ColorA: 1})
+				SrcX: u, SrcY: float32((o.skip[0] + end*o.shown()) * float64(size.Y)), ColorR: light, ColorG: light, ColorB: light, ColorA: 1})
 		}
 		return v
 	}

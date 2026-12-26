@@ -149,19 +149,6 @@ func TestCeilingWallCourses(t *testing.T) {
 	g.renderHelper = NewRenderingHelper(g)
 	r := &Renderer{game: g}
 	ts := cfg.GetTileSize()
-	// Mirroring itself is checked by eye; one wall covers the strip rule.
-	const key = "church_wall"
-	id, ok := tm.GetTileTypeFromKey(key)
-	r.atmosphere.ceiling = nil
-	if !ok || r.mirroredWall(id) || world.GetTileHeight(id) != 1 {
-		t.Fatalf("%s lost its original single course", key)
-	}
-	r.atmosphere.ceiling = &config.CeilingConfig{}
-	if !r.mirroredWall(id) {
-		t.Fatalf("%s does not meet the ceiling", key)
-	}
-	near := MultiRaycastHit{Hits: []RaycastHit{{TileType: id, Distance: ts}}}
-	far := MultiRaycastHit{Hits: []RaycastHit{{TileType: id, Distance: 8 * ts}}}
 	stripBottom := func(rays ...MultiRaycastHit) float32 {
 		results := make([]rendering.RaycastResult, len(rays))
 		for i := range rays {
@@ -170,15 +157,40 @@ func TestCeilingWallCourses(t *testing.T) {
 		r.placeWalls(nil, results)
 		return r.ceilingStripBottom(rays, 0, len(rays))
 	}
-	got := stripBottom(near, far, near)
-	height, foot := g.renderHelper.CalculateWallDimensionsWithHeightF(8*ts, config.MirroredWallHeight)
-	if gap := float64(got) - (foot - height); gap < 0 || gap > 3 {
-		t.Errorf("%s roof stops %g pixels below the far wall top", key, gap)
-	}
-	far.Hits[0].IsTransparent = true
-	for _, opening := range []MultiRaycastHit{{}, far} {
-		if h := stripBottom(near, opening); float64(h) < g.viewHorizon() {
-			t.Errorf("%s left a gap above the horizon", key)
+	// The art itself is checked by eye. A one-tile wall reaches a ceiling with
+	// its reflection, a wall two tiles high with its own picture upright.
+	for _, tt := range []struct {
+		key    string
+		height float64
+	}{{"church_wall", 1}} {
+		id, ok := tm.GetTileTypeFromKey(tt.key)
+		mirrored := tt.height == 1
+		r.atmosphere.ceiling = nil
+		if !ok || r.mirroredWall(id) || r.drawnWallHeight(id) != tt.height {
+			t.Fatalf("%s: without a ceiling it stands %g tiles high, want %g", tt.key, r.drawnWallHeight(id), tt.height)
+		}
+		r.atmosphere.ceiling = &config.CeilingConfig{}
+		if r.mirroredWall(id) != mirrored || !r.wallMeetsCeiling(id) {
+			t.Fatalf("%s: mirrored %v, meets the ceiling %v", tt.key, r.mirroredWall(id), r.wallMeetsCeiling(id))
+		}
+		// The course over a door: the second tile of the wall and no other rows.
+		upper := r.wallCourseOutline(id, flatWall(100, 50), upperCourse)
+		top, foot := upper.rows()
+		if top != 50 || foot != 100 || (upper.height[0] < 0) != mirrored || mirrored != (upper.shown() == 1) {
+			t.Errorf("%s: the upper course stands on rows %g..%g, height %g, with %g of the picture", tt.key, top, foot, upper.height[0], upper.shown())
+		}
+		near := MultiRaycastHit{Hits: []RaycastHit{{TileType: id, Distance: ts}}}
+		far := MultiRaycastHit{Hits: []RaycastHit{{TileType: id, Distance: 8 * ts}}}
+		got := stripBottom(near, far, near)
+		height, foot := g.renderHelper.CalculateWallDimensionsWithHeightF(8*ts, config.CeilingHeight)
+		if gap := float64(got) - (foot - height); gap < 0 || gap > 3 {
+			t.Errorf("%s roof stops %g pixels below the far wall top", tt.key, gap)
+		}
+		far.Hits[0].IsTransparent = true
+		for _, opening := range []MultiRaycastHit{{}, far} {
+			if h := stripBottom(near, opening); float64(h) < g.viewHorizon() {
+				t.Errorf("%s left a gap above the horizon", tt.key)
+			}
 		}
 	}
 }

@@ -69,7 +69,7 @@ func (r *Renderer) prepareAtmosphere() {
 	a.camera = [4]float32{float32(cx), float32(cy), float32(basis.dirX), float32(basis.dirY)}
 	a.view = [4]float32{float32(g.worldWidth()), float32(g.viewHorizon()), float32(g.viewFocal()), float32(basis.halfFovTan)}
 	if c := a.ceiling; c != nil {
-		a.settings = [4]float32{float32(c.Material()), float32(g.worldSeconds()), 1, config.MirroredWallHeight - eyeHeightTiles}
+		a.settings = [4]float32{float32(c.Material()), float32(g.worldSeconds()), 1, config.CeilingHeight - eyeHeightTiles}
 		a.anchors = [4]float32{float32(c.Center[0]), float32(c.Center[1])}
 		if c.Light != nil {
 			a.anchors[2], a.anchors[3] = float32(c.Light[0]), float32(c.Light[1])
@@ -155,7 +155,7 @@ func (r *Renderer) ceilingStripBottom(rays []MultiRaycastHit, first, end int) fl
 	before, at := upper(first-1), upper(first)
 	for i := first; i < end; i++ {
 		after := upper(i + 1)
-		if at == nil || !r.mirroredWall(at.TileType) {
+		if at == nil || !r.wallMeetsCeiling(at.TileType) {
 			return float32(horizon)
 		}
 		// The top of one plane runs straight: its two ends bound it.
@@ -164,7 +164,7 @@ func (r *Renderer) ceilingStripBottom(rays []MultiRaycastHit, first, end int) fl
 			if at.Course == upperCourse {
 				sides = r.hitSides(at, i) // as it is drawn
 			}
-			o := r.wallSliceOutline(sides, config.MirroredWallHeight)
+			o := r.wallSliceOutline(sides, config.CeilingHeight)
 			o.height = [2]float64{}
 			_, top := o.rows()
 			bottom = max(bottom, math.Ceil(top+o.rampReach())+1)
