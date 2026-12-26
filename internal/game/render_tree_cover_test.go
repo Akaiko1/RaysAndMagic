@@ -168,7 +168,7 @@ func TestTreeCoverLeavesTheGroundFadeOpen(t *testing.T) {
 		if (projection.distance != 0) != panini {
 			t.Fatalf("fixture: Panini %v is drawn with distance %g", panini, projection.distance)
 		}
-		activeWorldRaster = &paniniRasterizer{target: dst, projection: projection}
+		activeWorldRaster = &paniniRasterizer{target: dst, paniniTables: paniniTables{projection: projection}}
 		for _, tiles := range [][2]float64{{1.1, .008}, {1.53, .02}, {1.53, .3}} {
 			forward, right := tiles[0]*ts, tiles[1]*ts+g.standeeHalfThickness()
 			basis := r.cameraBasis()

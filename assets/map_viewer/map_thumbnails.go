@@ -108,7 +108,7 @@ func (v *viewer) modelPicture(n *character.NPCData) *ebiten.Image {
 		if v.modelPictures == nil {
 			v.modelPictures, v.modelAsked = make(map[game.ModelSample]*ebiten.Image), make(map[game.ModelSample]int64)
 		}
-		img = model.Picture(drawnPictureSize)
+		img = model.Picture(drawnPictureSize, v.gameSprites)
 		v.modelPictures[model] = img
 	}
 	v.modelAsked[model] = now

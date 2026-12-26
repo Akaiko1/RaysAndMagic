@@ -579,6 +579,7 @@ type Monster3D struct {
 	Inert             bool    // static: an authored prop that never moves or acts (a toll's chime)
 	PointBlank        bool    // static: shoots at a neighbour tile too (MeleesAdjacent)
 	Emplacement       bool    // static: a fixed gun (MonsterDefinition.Emplacement)
+	Model             string  // static: the 3D model it is drawn as ("" = its sprite)
 	RallyOnAggroTiles float64 // alarm bell: on aggro, wake every monster within N tiles
 	RallyMaxTargets   int     // alarm bell: 0 = no cap; otherwise wake at most this many calm monsters
 	// RallyDone is persisted. It is consumed either by ringing or by being

@@ -117,6 +117,10 @@ Plain flags stay top-level keys:
   `speed: 0`, never walks, runs away or strikes by hand, fires in any
   direction within `ranged_attack_range`, a neighbour tile included, and no
   random summon calls it. See `ship_turret`.
+- `model`: draws the monster as a 3D model of that shape
+  (`internal/game/render_monster_model.go`). The model turns its own parts at
+  the target and leaves a dark wreck; it needs no walking, attacking or dying
+  sheets. `sprite` is still required: it is the picture on the monster's card.
 - `attack_cooldown_multiplier`: the one attack speed (default 1; 0.5 attacks
   twice as often). Real time scales the attack cooldown by it. Turn-based
   combat turns it into swings per attack action, `1 / multiplier`, which can

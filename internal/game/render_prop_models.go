@@ -16,9 +16,14 @@ type propPart struct {
 	// pose, when set, is the part's own motion through the model's use, in
 	// place of a crate's fall or a lid's slide (partTransform).
 	pose func(progress float64) propTransform
+	// aimed, when set, is a gun's part: its motion in the model's units, and
+	// whether it shows.
+	aimed func(gunAim) (propTransform, bool)
+	gone  bool // it leaves the scene once the model is used
 }
 type propModel struct {
 	charredWood bool     // wood transitions to charcoal when this model is spent
+	switches    bool     // its first socket shines until it is switched, its second after
 	trees       sync.Map // face trees (*propTreeSlot) by propTreeKey
 	base        []worldModelTriangle
 	flame       []worldModelTriangle
@@ -27,6 +32,7 @@ type propModel struct {
 	// reach bounds every pose horizontally: how far from the model's origin
 	// any point can get, in model units.
 	reach float64
+	top   float64 // as high as any point can get
 	// settled is the progress at which the parts come to rest in their spent
 	// pose; zero for parts that move as long as the model shows.
 	settled float64
@@ -37,6 +43,12 @@ type propModel struct {
 	// painted as one body at its middle's depth. It is solid, so nothing but
 	// what floats over it ever stands among its faces.
 	layered bool
+	// far is the same model in fewer faces, for farModelTiles and beyond; nil
+	// for one that has nothing to leave out.
+	far *propModel
+	// backdrop: layered, but painted at its far edge, so whatever stands under
+	// it or before it covers it: a ship overhead, a panel on a wall.
+	backdrop bool
 	// A fired model's effects: waves builds into b.triangles, far to near,
 	// faces that pass among the model's own; plume draws over them.
 	waves, plume func(b *worldModelBuilder)
@@ -55,16 +67,15 @@ const (
 // opens, in model units.
 const propCrateFall = .82
 
-// propModelReach measures a model's horizontal reach. Fixed geometry reaches
-// as far as its points. A moving part turns about its pivot and slides at most
+// propModelReach measures a model's horizontal reach and its top. Fixed
+// geometry reaches as far as its points. A moving part turns about its pivot and slides at most
 // its own size or propCrateFall (eachPosedFace), so it stays within its
 // pivot's distance plus its radius about the pivot plus that slide.
-func propModelReach(m *propModel) float64 {
-	reach := 0.0
+func propModelReach(m *propModel) (reach, top float64) {
 	for _, faces := range [][]worldModelTriangle{m.base, m.flame} {
 		for _, f := range faces {
 			for _, p := range f.points {
-				reach = max(reach, math.Hypot(p.x, p.y))
+				reach, top = max(reach, math.Hypot(p.x, p.y)), max(top, p.z)
 			}
 		}
 	}
@@ -76,9 +87,10 @@ func propModelReach(m *propModel) float64 {
 				radius = max(radius, math.Sqrt(dx*dx+dy*dy+dz*dz))
 			}
 		}
-		reach = max(reach, math.Hypot(part.pivot.x, part.pivot.y)+radius+max(part.size, propCrateFall))
+		slide := radius + max(part.size, propCrateFall)
+		reach, top = max(reach, math.Hypot(part.pivot.x, part.pivot.y)+slide), max(top, part.pivot.z+slide)
 	}
-	return reach
+	return reach, top
 }
 
 var propModelCache sync.Map // immutable geometry by propModelKey
@@ -88,10 +100,14 @@ var propModelCache sync.Map // immutable geometry by propModelKey
 type propModelKey struct {
 	shape           string
 	body, trim, gem [3]int
+	coarse          bool // the build for afar (propModel.far)
 }
 
+// builder is an empty builder for the model.
+func (key propModelKey) builder() *worldModelBuilder { return &worldModelBuilder{coarse: key.coarse} }
+
 func propModelKeyOf(spec character.NPCPropModel, gem [3]int) propModelKey {
-	return propModelKey{spec.Shape, spec.Body, spec.Trim, gem}
+	return propModelKey{shape: spec.Shape, body: spec.Body, trim: spec.Trim, gem: gem}
 }
 
 func cachedPropModel(spec character.NPCPropModel) *propModel {
@@ -109,8 +125,37 @@ func cachedGemModel(spec character.NPCPropModel, gem [3]int) *propModel {
 
 // newGemModel builds the model for one use: nothing keeps it, or its face trees.
 func newGemModel(spec character.NPCPropModel, gem [3]int) *propModel {
-	m := buildPropModel(propModelKeyOf(spec, gem))
-	m.reach = propModelReach(m)
+	key := propModelKeyOf(spec, gem)
+	return detailedModel(func(coarse bool) *propModel {
+		key.coarse = coarse
+		m := buildPropModel(key)
+		m.backdrop = m.backdrop || spec.Overhead()
+		m.layered = m.layered || m.backdrop
+		return m
+	})
+}
+
+// farModelTiles is how far off a model shows its far build: there a bolt's head
+// is some three pixels wide at 4K.
+const farModelTiles = 4.5
+
+// detailedModel builds a model and, of a layered one, what stands for it afar.
+func detailedModel(build func(coarse bool) *propModel) *propModel {
+	faces := func(m *propModel) int {
+		n := len(m.base)
+		for _, part := range m.parts {
+			n += len(part.faces)
+		}
+		return n
+	}
+	m := build(false)
+	m.reach, m.top = propModelReach(m)
+	if m.layered {
+		if far := build(true); faces(far) < faces(m) {
+			far.reach, far.top = m.reach, m.top
+			m.far = far
+		}
+	}
 	return m
 }
 
@@ -176,19 +221,9 @@ func (b *worldModelBuilder) tube(a, c worldModelPoint, radius float64, col [3]in
 }
 
 func (b *worldModelBuilder) prism(a, c worldModelPoint, radius float64, col [3]int, mat int, sides int, caps bool) {
-	dx, dy, dz := c.x-a.x, c.y-a.y, c.z-a.z
-	length := math.Sqrt(dx*dx + dy*dy + dz*dz)
-	dx, dy, dz = dx/length, dy/length, dz/length
-	ux, uy, uz := -dy, dx, 0.0
-	if math.Abs(dz) > .95 {
-		ux, uy, uz = 1, 0, 0
-	}
-	n := math.Sqrt(ux*ux + uy*uy + uz*uz)
-	ux, uy, uz = ux/n, uy/n, uz/n
-	v := worldModelPoint{dx, dy, dz}.cross(worldModelPoint{ux, uy, uz})
+	_, side, up := c.minus(a).axes()
 	point := func(p worldModelPoint, angle float64) worldModelPoint {
-		co, si := radius*math.Cos(angle), radius*math.Sin(angle)
-		return worldModelPoint{p.x + ux*co + v.x*si, p.y + uy*co + v.y*si, p.z + uz*co + v.z*si}
+		return p.along(side, radius*math.Cos(angle)).along(up, radius*math.Sin(angle))
 	}
 	for i := 0; i < sides; i++ {
 		t, u := mathutil.RingAngle(i, sides), mathutil.RingAngle(i+1, sides)
@@ -221,6 +256,32 @@ func buildPropModel(key propModelKey) *propModel {
 		return buildStandModel(key)
 	case "wide_stand":
 		return buildWideStandModel(key)
+	case "ship":
+		return buildShipModel(key)
+	case "laser_gate":
+		return buildLaserGateModel(key)
+	case "power_switch":
+		return buildPowerSwitchModel(key)
+	case "reactor":
+		return buildReactorModel(key)
+	case "helm":
+		return buildHelmModel(key)
+	case "bunk":
+		return buildBunkModel(key)
+	case "war_table":
+		return buildWarTableModel(key)
+	case "cargo":
+		return buildCargoModel(key)
+	case "drone_rack":
+		return buildDroneRackModel(key)
+	case "pylon":
+		return buildPylonModel(key)
+	case character.PropShapeMonitors:
+		return buildMonitorsModel(key)
+	case "capsule_armour":
+		return buildCapsuleModel(key, capsuleArmour)
+	case "capsule_sapling":
+		return buildCapsuleModel(key, capsuleSapling)
 	case "crates":
 		m.height = 1
 		for index, box := range [][5]float64{{-.28, 0, 0, .48, -.14}, {.26, .04, 0, .5, .12}, {-.11, .075, .50, .49, -.28}} {
@@ -396,6 +457,12 @@ func (b *worldModelBuilder) propBox(x, y, z, rx, ry, h, angle float64, col [3]in
 		}
 		if faceMat == worldPlanks {
 			uv = cratePanelUV(x, y, z, side)
+		} else if faceMat == worldHull {
+			// Whole plates, so that a seam runs round every face.
+			plates := func(size float64) float64 { return max(1, math.Round(size/shipPlate)) }
+			for i, p := range uv {
+				uv[i] = [2]float64{p[0] * plates(width), p[1] * plates(height)}
+			}
 		} else if width > height {
 			for i, p := range uv {
 				uv[i] = [2]float64{p[1], p[0]}

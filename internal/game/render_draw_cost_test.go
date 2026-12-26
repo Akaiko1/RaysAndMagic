@@ -153,6 +153,9 @@ func TestPropModelReachHoldsEveryPose(t *testing.T) {
 		for step := 0; step <= 40; step++ {
 			pose := propPose{model: model, scale: 1.7, co: math.Cos(0.6), si: math.Sin(0.6), progress: float64(step) / 40}
 			check := func(f worldModelTriangle) {
+				if worldShipMaterial(f.material) && !model.layered {
+					t.Fatalf("%s: material %d draws in layered models alone", key, f.material)
+				}
 				for _, p := range f.points {
 					if d := math.Hypot(p.x, p.y); d > model.reach*pose.scale+1e-9 {
 						t.Fatalf("%s at progress %.3f: a point lies %.4f out, reach is %.4f", key, pose.progress, d, model.reach*pose.scale)
@@ -162,6 +165,64 @@ func TestPropModelReachHoldsEveryPose(t *testing.T) {
 			pose.eachFace(check)
 			pose.eachFlameFace(check)
 		}
+	}
+}
+
+// The coarse build of a model numbers its parts as the full one does: a part's
+// wear follows its number, so a count that drifts repaints the rest of the model
+// as the party walks up. The last part of each group of faces must stand where
+// the full build has the part of that number.
+func TestFarModelsNumberTheirPartsAsNear(t *testing.T) {
+	models := map[string]*propModel{"ship_turret": detailedModel(buildTurretModel)}
+	for spec, key := range shippedPropModels(t) {
+		models[key] = cachedPropModel(spec)
+	}
+	seen := 0
+	for key, model := range models {
+		if model.far == nil {
+			continue
+		}
+		groups := func(m *propModel) [][]worldModelTriangle {
+			faces := [][]worldModelTriangle{m.base}
+			for _, part := range m.parts {
+				faces = append(faces, part.faces)
+			}
+			return faces
+		}
+		near := groups(model)
+		for g, faces := range groups(model.far) {
+			worn := func(f worldModelTriangle) bool { return f.material == worldFitting && !f.buried }
+			last := uint16(0)
+			for _, f := range faces {
+				if worn(f) {
+					last = max(last, f.part)
+				}
+			}
+			if last == 0 {
+				continue
+			}
+			seen++
+			box := func(faces []worldModelTriangle) (lo, hi worldModelPoint) {
+				lo, hi = worldModelPoint{9, 9, 9}, worldModelPoint{-9, -9, -9}
+				for _, f := range faces {
+					if worn(f) && f.part == last {
+						for _, p := range f.points {
+							lo = worldModelPoint{min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z)}
+							hi = worldModelPoint{max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z)}
+						}
+					}
+				}
+				return lo, hi
+			}
+			lo, hi := box(faces)
+			at, to := box(near[g])
+			if lo.x > to.x+coarseCut || lo.y > to.y+coarseCut || lo.z > to.z+coarseCut || hi.x < at.x-coarseCut || hi.y < at.y-coarseCut || hi.z < at.z-coarseCut {
+				t.Errorf("%s, faces %d: part %d stands at %.3f..%.3f from afar, up close at %.3f..%.3f", key, g, last, lo, hi, at, to)
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no model has a coarse build")
 	}
 }
 
@@ -198,14 +259,30 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 		drawn := len(m.faces)
 		clear(last)
 		clear(nearest)
+		// A body keeps what its layer samples, a quarter of a pixel off the
+		// view's own samples: both sides are looked at there.
+		sampled := func(v [3]ebiten.Vertex) [3]ebiten.Vertex { return v }
 		for _, i := range m.order {
+			if body := m.faces[i].body; body != nil {
+				sampled = func(v [3]ebiten.Vertex) [3]ebiten.Vertex {
+					for k := range v {
+						v[k].DstX, v[k].DstY = v[k].DstX+.25, v[k].DstY+.25
+					}
+					return v
+				}
+				for k := 0; k+2 < len(body.indices); k += 3 {
+					c := body.indices[k : k+3]
+					fillTriangleDepth(sampled([3]ebiten.Vertex{body.vertices[c[0]], body.vertices[c[1]], body.vertices[c[2]]}), w, h, func(p int, q float64) { last[p] = q })
+				}
+				continue
+			}
 			if !slices.Contains(skip, int(m.faces[i].vertices[0].Custom3)) {
 				fillTriangleDepth(m.faces[i].vertices, w, h, func(p int, q float64) { last[p] = q })
 			}
 		}
 		own(&m.builder)
 		for _, f := range m.faces[drawn:] {
-			fillTriangleDepth(f.vertices, w, h, func(p int, q float64) { nearest[p] = max(nearest[p], q) })
+			fillTriangleDepth(sampled(f.vertices), w, h, func(p int, q float64) { nearest[p] = max(nearest[p], q) })
 		}
 		m.faces = m.faces[:drawn]
 		for p := range last {
@@ -238,7 +315,14 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 			if use > 0 && use < 1 {
 				npc.PropUseStarted = g.frameCount + 1 - int64(use*float64(g.config.GetTPS())*npc.PropModel.UseSeconds)
 			}
-			for _, tiles := range []float64{1.1, 2.5} {
+			eyes, bodyBehind := []float64{1.1, 2.5}, 0.
+			if model.backdrop { // seen from beyond its reach, painted at its far edge
+				eyes, bodyBehind = []float64{model.reach + 1.5, model.reach + 4}, model.reach*g.propPose(npc).scale*ts
+			}
+			if model.far != nil {
+				eyes = append(eyes, max(farModelTiles, slices.Max(eyes))+.5)
+			}
+			for _, tiles := range eyes {
 				for k := range 16 {
 					az := (float64(k) + .5) * math.Pi / 8
 					g.camera.X, g.camera.Y = npc.X+math.Cos(az)*tiles*ts, npc.Y+math.Sin(az)*tiles*ts
@@ -250,8 +334,8 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 					}
 					if model.layered {
 						// One body: every face at its middle's depth, where the eye looks.
-						for i := range r.worldMesh.faces {
-							if math.Abs(r.worldMesh.faces[i].depth-tiles*ts) > 1e-6 {
+						for _, f := range append(r.worldMesh.faces[:1:1], r.worldMesh.props[0].faces...) {
+							if math.Abs(f.depth-tiles*ts-bodyBehind) > 1e-6 {
 								apart++
 							}
 						}
@@ -259,7 +343,7 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 						l, f, u := checkPropFaceKeys(r.worldMesh.faces, float32(w), float32(h))
 						lowered, farther, unexplained = lowered+l, farther+f, unexplained+u
 					}
-					pose := g.propPose(npc)
+					pose := r.worldMesh.projectedProps[0].key.pose // the build drawn at this distance
 					n, off := offNearest(nil, func(b *worldModelBuilder) {
 						pose.eachPosedFace(func(f worldModelTriangle) { b.projectTriangle(&f) })
 						pose.eachFlameFace(func(f worldModelTriangle) { b.projectTriangle(&f) })
@@ -281,7 +365,10 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 			t.Errorf("%s: %d faces drawn farther than they lie, %d drawn nearer with no earlier face overlapping them in view", key, farther, unexplained)
 		}
 		if apart > 0 {
-			t.Errorf("%s: %d faces painted off the depth of its middle", key, apart)
+			t.Errorf("%s: %d faces painted off the depth of its body", key, apart)
+		}
+		if model.layered {
+			continue // painted as one body: how wide its faces are changes nothing
 		}
 		// A face drawn nearer hands its depth on to the faces over it, so no
 		// triangle may cover much ground: the guild's plinth, one face along

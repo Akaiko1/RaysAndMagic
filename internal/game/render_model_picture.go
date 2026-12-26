@@ -8,6 +8,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/graphics"
 	"ugataima/internal/quests"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -19,6 +20,7 @@ import (
 type ModelSample struct {
 	model            character.NPCPropModel
 	sizeClass, panel string
+	sprite           string // what its screens show
 	figure           standFigure
 	stands           bool  // figure belongs over it
 	filled           uint8 // the elements its rows bring to its bowls, a bit each
@@ -31,6 +33,9 @@ func SampleModel(npc *character.NPCData, defs map[string]*quests.QuestDefinition
 		return s
 	}
 	s = ModelSample{model: *npc.PropModel, sizeClass: npc.SizeClass, panel: npc.QuestPanel}
+	if s.model.Screens() {
+		s.sprite = npc.Sprite
+	}
 	s.figure, _, s.stands = figureOver(npc.Dialogue, npc.QuestPanel, defs)
 	if npc.QuestPanel == character.QuestPanelReceiver && npc.Dialogue != nil {
 		for _, c := range npc.Dialogue.Choices {
@@ -54,8 +59,13 @@ func pictureSteps(npc *character.NPC, pose propPose) float64 {
 	see := func(near, side, top float64) float64 {
 		return max(near+max(eyeHeightTiles, top-eyeHeightTiles)/pictureView, side*math.Hypot(1, 1/pictureView))
 	}
-	reach := pose.model.reach * pose.scale
-	steps := max(1.5, see(reach, reach, pose.model.height*pose.scale))
+	reach, top := pose.model.reach*pose.scale, pose.model.height
+	for _, f := range pose.model.base { // a ship hangs above its size class
+		for _, p := range f.points {
+			top = max(top, p.z)
+		}
+	}
+	steps := max(1.5, see(reach, reach, top*pose.scale))
 	eachFloatingShape(npc, pose, func(s floatingShape) {
 		out, sheds := math.Hypot(s.at.x, s.at.y), elementQuad*s.size
 		near := out
@@ -70,12 +80,12 @@ func pictureSteps(npc *character.NPC, pose propPose) float64 {
 // Picture draws the object once with the game's own pass, on nothing: as the
 // party sees it from the south, in full light. It fills a square of this many
 // pixels, foot on the lower edge. The caller frees it.
-func (s ModelSample) Picture(size int) *ebiten.Image {
+func (s ModelSample) Picture(size int, sprites *graphics.SpriteManager) *ebiten.Image {
 	const finer = 4 // it is drawn so much larger, then scaled down
 	cfg := config.GlobalConfig
 	ts := cfg.GetTileSize()
-	g := &MMGame{config: cfg, worldFrame: image.Pt(size*finer, size*finer)}
-	npc := &character.NPC{PropModel: &s.model, SizeClass: s.sizeClass, QuestPanel: s.panel}
+	g := &MMGame{config: cfg, sprites: sprites, worldFrame: image.Pt(size*finer, size*finer)}
+	npc := &character.NPC{PropModel: &s.model, Sprite: s.sprite, SizeClass: s.sizeClass, QuestPanel: s.panel, RenderCategory: "scenery"} // a gate too: no doorway here
 	pose := g.poseWith(npc, s.figure, s.stands, s.filled, newGemModel)
 	steps := pictureSteps(npc, pose)
 	g.camera = &FirstPersonCamera{Y: steps * ts, Angle: -math.Pi / 2, FOV: 2 * math.Atan(pictureView), ViewDist: 2 * steps * ts}
@@ -85,7 +95,7 @@ func (s ModelSample) Picture(size int) *ebiten.Image {
 	r.placeFloatingShapes(npc, pose)
 	m := &r.worldMesh
 	ox, oz, _ := g.renderHelper.cameraSpaceXY(0, 0)
-	r.queueModel(npc, pose, r.placedModel(0, 0, ox, oz, ts).modelPlacement, 1, false)
+	r.queueModel(modelOwner{npc: npc}, pose, r.placedModel(0, 0, ox, oz, ts).modelPlacement, 1, false)
 	m.projectProps(g, 0, 1)
 	m.faces = m.projectedProps[0].faces
 	r.prepareWorldMaterial()
@@ -112,8 +122,10 @@ func (s ModelSample) Picture(size int) *ebiten.Image {
 	img.DrawImage(view, &op)
 
 	r.releaseEquipmentLayers()
-	for _, used := range []*ebiten.Image{view, m.walls, r.fireNoise, r.whiteImg} {
-		used.Deallocate()
+	for _, used := range []*ebiten.Image{view, m.walls, m.monitors.sheet, r.fireNoise, r.whiteImg} {
+		if used != nil {
+			used.Deallocate()
+		}
 	}
 	return img
 }

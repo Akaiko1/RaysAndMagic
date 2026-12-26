@@ -29,8 +29,14 @@ NPCs live in `assets/npcs.yaml` and are placed in maps. Read
 - `prop_model.shape` draws a solid model instead of the sprite while 3D props
   are on (`NPCPropShapes` in `internal/character/npc_prop_model.go` lists the
   shapes). The sprite is still required: it is what the game draws with them off.
-  The quest devices `stand`, `wide_stand` and `receiver` have no flat form: they
-  are always drawn as their models and take no sprite. A stand's well and cut
+  The quest devices `stand`, `wide_stand` and `receiver` and the ship's fittings
+  `power_switch`, `reactor`, `helm`, `bunk`, `war_table`, `cargo`, `drone_rack`,
+  `pylon`, `capsule_armour`, `capsule_sapling`, `laser_gate` and `ship` have no
+  flat form: they are always drawn as their models and take no sprite. `laser_gate` is
+  a door. `monitors` is a wall of eight screens, always a model too, but its
+  sprite is what the screens show: one sheet of 4 by 2 pictures, the same for
+  every such panel. `ship` hangs over the party's head: it is looked at and never acted on,
+  and its emitter stands over the NPC's own tile. A stand's well and cut
   stones take the colour of what floats over it, see
   [quest devices](docs/adding-quests.md#quest-devices). The map editor
   shows a picture of the model with what floats over it; the in-game world map

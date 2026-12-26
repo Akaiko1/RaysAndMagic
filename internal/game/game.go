@@ -1177,6 +1177,7 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	validateProjectileFxStyles()
 	validateMonsterArt()
 	validateTrapFxStyles()
+	validateMonsterModels()
 
 	if wm := world.GlobalWorldManager; wm != nil {
 		if err := validateCeilingPanoramas(wm.MapConfigs); err != nil {
@@ -1409,10 +1410,11 @@ func (g *MMGame) updateFocusedNPC() {
 }
 
 // npcTakesInteraction reports whether an NPC can be acted on: present
-// (npcAbsent), not a raised portcullis, not an emptied prop. ONE predicate for
-// interact focus, clicks and the hover target (selectWorldHover).
+// (npcAbsent), not an open door, not an emptied prop, not a ship in the air.
+// ONE predicate for interact focus, clicks and the hover target
+// (selectWorldHover).
 func (g *MMGame) npcTakesInteraction(npc *character.NPC) bool {
-	return !g.npcAbsent(npc) && !g.npcDoorOpen(npc) && !g.npcPropSpent(npc)
+	return !g.npcAbsent(npc) && !g.npcDoorOpen(npc) && !g.npcPropSpent(npc) && !(npc.PropModel != nil && npc.PropModel.Overhead())
 }
 
 // npcAbsent reports whether an NPC is not in the world right now: a spent

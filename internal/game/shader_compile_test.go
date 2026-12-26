@@ -92,7 +92,8 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"boss_relic.kage":         {"material": {"meshMetal"}},
 		"gold_silver_swords.kage": {"material": {"meshMetal"}},
 		"weapon_ribbon.kage":      {"material": {"weaponMetal"}},
-		"world_material.kage":     {"mat": {"worldIron"}},
+		worldProgram:              {"mat": {"worldIron"}},
+		worldShipProgram:          {"mat": {"worldIron"}},
 		"status_glyphs.kage":      {"kind": {"statusShapeDisc"}},
 		"impact_material.kage":    {"kind": {"impactCloudHot"}, "marker": {"impactCloudHot"}},
 		"actor_spell.kage":        {"style": {"actorSpellMindWeb"}},
@@ -137,8 +138,10 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 			"standeeSheetBlendBase": standeeSheetBlendBase, "standeeSheetBlendSpan": standeeSheetBlendSpan, "standeeTapSpan": standeeTapSpan,
 			"standeeGrainDepth": standeeGrainDepth, "standeeGrainRate": standeeGrainRate},
 		"standee_trilinear.kage": {"standeeStripBlendBase": standeeStripBlendBase, "standeeStripBlendSpan": standeeStripBlendSpan},
-		"world_material.kage": {"coverShadeBase": coverShadeBase, "coverShadeSpan": coverShadeSpan,
+		worldProgram: {"coverShadeBase": coverShadeBase, "coverShadeSpan": coverShadeSpan,
 			"worldWallDepthSlack": worldWallDepthSlack, "fireBoxBase": fireBoxBase, "fireBoxHalf": fireBoxHalf, "fireBoxTop": fireBoxTop},
+		worldShipProgram:      {"laserRows": laserBars, "chartStep": chartStep},
+		"ship_beam.kage":      {"beamFoot": beamFoot, "beamPool": beamPool},
 		"receiver_panel.kage": {"receiverEdgeR": receiverEdgeR, "receiverBowlAt": receiverBowlAt, "receiverRimR": receiverRimR},
 		"schedule_disc.kage":  {"boardHalf": boardHalf},
 		"hover_disc.kage":     {"top": discTop, "foot": discFoot},
@@ -153,11 +156,11 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 			}
 		}
 	}
-	// world_material.kage reads the packed cover layout for exactly the
+	// world_material.kageinc reads the packed cover layout for exactly the
 	// materials worldProjectiveCover sends through appendCoverTriangle. Red
 	// means something else to other materials.
-	if cover := regexp.MustCompile(`if \(([^)]*)\) && color\.r < 0\. \{`).FindStringSubmatch(kageCode("world_material.kage")); cover == nil {
-		t.Error("world_material.kage: no cover layout branch")
+	if cover := regexp.MustCompile(`if \(([^)]*)\) && color\.r < 0\. \{`).FindStringSubmatch(kageCode(worldProgram)); cover == nil {
+		t.Error("world_material.kageinc: no cover layout branch")
 	} else {
 		var named, want []string
 		term := regexp.MustCompile(`^mat == (\w+)$`)
@@ -165,7 +168,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 			if m := term.FindStringSubmatch(strings.TrimSpace(s)); m != nil {
 				named = append(named, m[1])
 			} else {
-				t.Errorf("world_material.kage cover layout term %q is not mat == <material>", s)
+				t.Errorf("world_material.kageinc cover layout term %q is not mat == <material>", s)
 			}
 		}
 		for _, id := range goBlocks["worldIron"] {
@@ -176,7 +179,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		slices.Sort(named)
 		slices.Sort(want)
 		if len(want) == 0 || !slices.Equal(named, want) {
-			t.Errorf("world_material.kage cover layout reads %v, worldProjectiveCover sends %v", named, want)
+			t.Errorf("world_material.kageinc cover layout reads %v, worldProjectiveCover sends %v", named, want)
 		}
 	}
 	for _, name := range shaders.Names() {

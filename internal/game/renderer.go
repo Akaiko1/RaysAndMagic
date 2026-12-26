@@ -2919,7 +2919,7 @@ func (r *Renderer) projectMonsterFrame(mon *monster.Monster3D, camX, camY float6
 		return UnifiedSpriteRenderData{}, false
 	}
 	r.game.measureMonsterBody(mon)
-	if mon.IsAlive() && r.game.config.Graphics.Standee.Enabled {
+	if mon.IsAlive() && (mon.Model != "" || r.game.config.Graphics.Standee.Enabled) {
 		r.advanceStandeeYaw(mon, renderX, renderY)
 	}
 	bottomF, sizeF = visualAnchorFor(mon).frame(r.game, depthPerp, bottomF, sizeF, screenXf, 0)
@@ -2974,11 +2974,26 @@ func monsterHitShakeSizePx(spriteSize int) float64 {
 // sprite size: it decays with the red flash and flips sides from the monster's
 // own hit, so monsters struck apart do not rattle in step. Zero without a flash.
 func (r *Renderer) monsterHitRattle(m *monster.Monster3D) float64 {
+	f := r.hitFlash(m)
+	if f == 0 {
+		return 0
+	}
+	return jitterSign(float64(m.HitTintFrames)/float64(r.game.tickRate())) * f * MonsterHitShakeAmplitudeFrac
+}
+
+// hitFlash is how much of the red of a fresh hit is left on a monster, 1 to 0.
+func (r *Renderer) hitFlash(m *monster.Monster3D) float64 {
 	if m == nil || m.HitTintFrames <= 0 {
 		return 0
 	}
-	f := min(1, float64(m.HitTintFrames)/float64(r.game.monsterHitFlashFrames()))
-	return jitterSign(float64(m.HitTintFrames)/float64(r.game.tickRate())) * f * MonsterHitShakeAmplitudeFrac
+	return min(1, float64(m.HitTintFrames)/float64(r.game.monsterHitFlashFrames()))
+}
+
+// hitTint is the light on a struck body: red rises and the rest falls, so the
+// impact reads clearly.
+func hitTint(brightness, flash float64) [3]float64 {
+	rest := brightness * (1 - .75*flash)
+	return [3]float64{brightness + (1.7-brightness)*flash, rest, rest}
 }
 
 func cardinalForwardFromAngle(angle float64) (int, int) {
@@ -4019,6 +4034,10 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 // runs when the monster is collected, so framing, picking and the draw all
 // read the same yaw.
 func (r *Renderer) advanceStandeeYaw(m *monster.Monster3D, renderX, renderY float64) {
+	if m.Model != "" {
+		r.advanceModelYaw(m, renderX, renderY)
+		return
+	}
 	target := m.Direction + math.Pi/2
 	// A monster fighting the PARTY squares up to the camera (plane across
 	// the sight line - the art reads in full, never a sliver mid-brawl).
@@ -4037,16 +4056,32 @@ func (r *Renderer) advanceStandeeYaw(m *monster.Monster3D, renderX, renderY floa
 		viewAngle := math.Atan2(renderY-r.game.camera.Y, renderX-r.game.camera.X)
 		target = clampYawFromEdgeOn(target, viewAngle, minDeg*math.Pi/180)
 	}
+	m.StandeeYaw = r.easedYaw(m, m.StandeeYaw, target)
+	m.StandeeYawTick = r.game.frameCount
+}
+
+// easedYaw turns yaw toward target at the token turning speed; a monster first
+// seen now faces it at once.
+func (r *Renderer) easedYaw(m *monster.Monster3D, yaw, target float64) float64 {
 	if m.StandeeYawTick == 0 {
-		m.StandeeYaw = target // first sighting: face the heading immediately
-	} else if dt := r.game.frameCount - m.StandeeYawTick; dt > 0 {
-		turn := r.game.config.Graphics.Standee.TurnSpeedDegPerSec
-		if turn <= 0 {
-			turn = standeeTurnDefault
-		}
-		maxStep := turn * math.Pi / 180 * float64(dt) / float64(r.game.config.GetTPS())
-		m.StandeeYaw = approachAngle(m.StandeeYaw, target, maxStep)
+		return target
 	}
+	dt := r.game.frameCount - m.StandeeYawTick
+	if dt <= 0 {
+		return yaw
+	}
+	turn := r.game.config.Graphics.Standee.TurnSpeedDegPerSec
+	if turn <= 0 {
+		turn = standeeTurnDefault
+	}
+	return approachAngle(yaw, target, turn*math.Pi/180*float64(dt)/float64(r.game.config.GetTPS()))
+}
+
+// advanceModelYaw turns a monster that stands as a model the way it aims. The
+// frame its status marks and damage numbers hang on squares to the camera.
+func (r *Renderer) advanceModelYaw(m *monster.Monster3D, renderX, renderY float64) {
+	m.ModelYaw = r.easedYaw(m, m.ModelYaw, r.modelHeading(m, renderX, renderY))
+	m.StandeeYaw = math.Atan2(renderY-r.game.camera.Y, renderX-r.game.camera.X) + math.Pi/2
 	m.StandeeYawTick = r.game.frameCount
 }
 
@@ -4066,7 +4101,8 @@ func (r *Renderer) prepareMonsterPick(s UnifiedSpriteRenderData) (monsterPickHit
 	drawLeftF += r.monsterHitRattle(s.monster) * monsterHitShakeSizePx(s.spriteSize)
 	screenYF := s.bottomF - s.sizeF
 
-	if r.game.config.Graphics.Standee.Enabled {
+	// A model has no token: its frame faces the camera from any side.
+	if r.game.config.Graphics.Standee.Enabled && s.monster.Model == "" {
 		m := s.monster
 
 		// World-deterministic art: one animation set, flipped so the figure
@@ -4106,19 +4142,8 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 	drawLeftF, screenYF := h.left, h.top
 	distance := Distance(renderX, renderY, r.game.camera.X, r.game.camera.Y)
 	brightness := r.calculateBrightnessWithTorchLight(renderX, renderY, distance)
-	br := float32(brightness)
-	rr, gg, bb := br, br, br
-	// Hit flash: when just struck, flash red (boost red, cut green/blue), fading
-	// over MonsterHitFlashSeconds so the impact reads clearly.
-	if s.monster != nil && s.monster.HitTintFrames > 0 {
-		f := float32(s.monster.HitTintFrames) / float32(r.game.monsterHitFlashFrames())
-		if f > 1 {
-			f = 1
-		}
-		rr = br + (1.7-br)*f
-		gg = br * (1 - 0.75*f)
-		bb = br * (1 - 0.75*f)
-	}
+	tint := hitTint(brightness, r.hitFlash(s.monster))
+	rr, gg, bb := float32(tint[0]), float32(tint[1]), float32(tint[2])
 
 	frame := mobFrame{sprite: h.sprite, key: s.monster.Key, standee: h.standee,
 		x: h.p0x + h.dx/2, y: h.p0y + h.dy/2, yaw: s.monster.StandeeYaw, left: drawLeftF, top: screenYF,
@@ -4127,12 +4152,15 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 	if ward != nil {
 		r.drawParticles(screen, s, ward.Effect, true)
 	}
-	r.drawMob(screen, s, frame)
+	if s.monster.Model == "" { // a model is among the world's faces (queueMonsterModels)
+		r.drawMob(screen, s, frame)
+	}
 	if ward != nil {
 		r.drawParticles(screen, s, ward.Effect, false)
 	}
-	// The hover cue is a rim: the monster keeps its own colours.
-	if s.monster == r.hover.monster {
+	// The hover cue is a rim: the monster keeps its own colours. A model's
+	// follows its faces (hoveredPropRim).
+	if s.monster == r.hover.monster && s.monster.Model == "" {
 		var flat *hoverHaloFlat
 		if !h.standee {
 			flat = &hoverHaloFlat{left: h.left, top: h.top, right: h.left + h.size, bottom: h.bottom, depth: s.depthPerp}
@@ -4983,7 +5011,7 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 		draw(r, screen, centerX, centerY, float64(arrowSize), view, critBoost, convergence, seedFromID(arrow.ID))
 		return
 	}
-	if strings.EqualFold(bowDef.Category, "blaster") {
+	if bowDef.IsFirearm() {
 		// Blasters fire slugs with a tracer streak, not fletched arrows.
 		// The weapon's signature overlay goes UNDER the tracer so the rod
 		// stays the readable silhouette. This branch used to `continue`

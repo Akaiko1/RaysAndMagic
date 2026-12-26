@@ -1821,6 +1821,7 @@ type SpriteConfig struct {
 type MonsterDeathRenderConfig struct {
 	FPS                int     `yaml:"fps"`
 	FallSeconds        float64 `yaml:"fall_seconds"`
+	ModelSeconds       float64 `yaml:"model_seconds"` // a 3D model breaks down
 	FadeSeconds        float64 `yaml:"fade_seconds"`
 	LootHopSeconds     float64 `yaml:"loot_hop_seconds"`
 	LootHopHeightTiles float64 `yaml:"loot_hop_height_tiles"`
@@ -1828,9 +1829,9 @@ type MonsterDeathRenderConfig struct {
 
 func (c MonsterDeathRenderConfig) Validate() error {
 	if c.FPS <= 0 || c.FPS > 120 || !(c.FadeSeconds > 0 && c.FadeSeconds <= 60) ||
-		!(c.FallSeconds > 0 && c.FallSeconds <= 5) ||
+		!(c.FallSeconds > 0 && c.FallSeconds <= 5) || !(c.ModelSeconds > 0 && c.ModelSeconds <= 5) ||
 		!(c.LootHopSeconds > 0 && c.LootHopSeconds <= 5) || !(c.LootHopHeightTiles > 0 && c.LootHopHeightTiles <= 2) {
-		return fmt.Errorf("graphics.monster.death: invalid FPS, fall, fade or loot hop settings")
+		return fmt.Errorf("graphics.monster.death: invalid FPS, fall, model, fade or loot hop settings")
 	}
 	return nil
 }

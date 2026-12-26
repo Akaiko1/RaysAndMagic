@@ -10,6 +10,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
+	"ugataima/internal/graphics"
 	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -58,7 +59,7 @@ func TestOverlayObjectInspectorOnEveryMap(t *testing.T) {
 			check("Guild membership", n.Type == character.NPCTypeThievesGuild)
 			check("Facade width (tiles)", n.RenderCategory == "wide_landmark")
 			drawn := n.RenderCategory != "invisible"
-			check("Sprite", drawn && (n.PropModel == nil || !n.PropModel.AlwaysSolid()))
+			check("Sprite", drawn && (n.PropModel == nil || n.PropModel.TakesSprite()))
 			if model := game.SampleModel(n, v.overlay.questDefs) != (game.ModelSample{}); (model || n.Sprite != "") != drawn {
 				t.Fatalf("%s / %s is drawn %t, pictured by a model %t or by %q", m.Key, s.NPCKey, drawn, model, n.Sprite)
 			}
@@ -619,6 +620,7 @@ func TestOverlayObjectPageHidesNothing(t *testing.T) {
 // model with what it holds.
 func TestPalettePictures(t *testing.T) {
 	v := overlayTestViewer(t)
+	v.gameSprites = graphics.NewSpriteManager() // a wall of screens shows art
 	v.tileDataByKey = maps.Clone(v.tileDataByKey)
 	bare := *v.tileDataByKey["dragon_cliffs_chasm_floor"]
 	bare.TerrainEdge = ""

@@ -391,7 +391,7 @@ func (r *Renderer) collectWallTorchModels() {
 			for _, f := range layer.faces {
 				// Emitters supply their own light, the fittings reflect the room.
 				light := brightness
-				if f.material == worldEmber || worldLampCore(f.material) {
+				if worldSelfLit(f.material) {
 					light = 1
 				} else if f.material == worldPaper {
 					light = flicker

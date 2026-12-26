@@ -908,6 +908,7 @@ graphics:
     death:
       fps: 6
       fall_seconds: 1
+      model_seconds: 0.67   # how long a 3D model (a ship's gun) breaks down
       fade_seconds: 5
       loot_hop_seconds: 0.45
       loot_hop_height_tiles: 0.25

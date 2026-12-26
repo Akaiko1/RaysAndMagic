@@ -1,0 +1,27 @@
+//kage:unit pixels
+package main
+
+//include world_material.kageinc
+//include ship_materials.kageinc
+//include ship_fittings.kageinc
+
+// shipMaterial paints the materials from worldHull on; wide is how far one pixel
+// reaches along each coordinate.
+func shipMaterial(mat float, p vec2, color, custom vec4, wide vec2) vec4 {
+	if mat == worldFitting || mat == worldFoliage {
+		return shipFitting(p, color, custom.x/custom.z, custom.y/custom.z, wide)
+	}
+	if mat == worldHull {
+		return vec4(shipHull(p, color.rgb, custom.x, custom.y, wide)*color.a, color.a)
+	}
+	if mat == worldLaser {
+		return shipLaser(p, color.rgb, wide) * color.a
+	}
+	if mat == worldScreen {
+		return vec4(shipScreen(p, color.rgb, wide)*color.a, color.a)
+	}
+	if mat == worldMonitor {
+		return vec4(shipMonitor(p, color.rgb, wide)*color.a, color.a)
+	}
+	return shipHologram(p, color.rgb, custom.y, wide) * color.a
+}

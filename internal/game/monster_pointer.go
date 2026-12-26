@@ -17,7 +17,7 @@ type monsterPickHit struct {
 	monster                        *monster.Monster3D
 	left, top, size, depth, bottom float64
 	centerX                        float64 // before hit shake
-	p0x, p0y, dx, dy               float64
+	p0x, p0y, dx, dy               float64 // the token's line; without one, where the monster stands
 	standee                        bool
 	// Drawn tile; scenery props there yield (sceneryPropUnderMonster).
 	tileX, tileY int
@@ -57,7 +57,7 @@ type worldHover struct {
 func (r *Renderer) selectWorldHover() {
 	g := r.game
 	r.hover, r.hoverHalo.prepared = worldHover{}, false
-	defer func() { r.worldMesh.hoverProp(r.hover.npc) }()
+	defer func() { r.worldMesh.hoverProp(modelOwner{npc: r.hover.npc, monster: r.hover.monster}) }()
 	if g.gameLoop == nil || !g.worldClickAllowed() {
 		return
 	}
@@ -95,8 +95,8 @@ func (r *Renderer) makeMonsterPick(s UnifiedSpriteRenderData, x, y, yaw, left, t
 		h.flipped = s.monster.StandeeMirror
 		length := r.game.spriteFootprintWorld(s.sizeF, s.depthPerp)
 		h.dx, h.dy = math.Cos(yaw)*length, math.Sin(yaw)*length
-		h.p0x, h.p0y = x-h.dx/2, y-h.dy/2
 	}
+	h.p0x, h.p0y = x-h.dx/2, y-h.dy/2
 	return h
 }
 func (g *MMGame) monsterAtScreen(x, y int) *monster.Monster3D {
@@ -247,31 +247,43 @@ func (g *MMGame) pickMonsterAtScreen(x, y int) (*monsterPickHit, float64) {
 		if !pointerSelectable(m) {
 			continue
 		}
-		depth, top, bottom, u, ok := f.column(*h, x)
-		if !ok {
-			continue
-		}
-		if float64(y) < top || float64(y) >= bottom || depth >= nearest {
-			continue
-		}
-		if x < len(g.depthBuffer) && standeeColumnOccluded(depth, g.depthBuffer[x], 0) && float64(y) >= g.wallTopAt(x) {
-			continue
-		}
-		if h.sprite != nil && g.sprites != nil {
-			if h.flipped {
-				u = 1 - u
-			}
-			bounds := h.sprite.Bounds()
-			px := int(u * float64(bounds.Dx()))
-			py := int((float64(y) + 0.5 - top) / (bottom - top) * float64(bounds.Dy()))
-			if opaque, known := g.sprites.ImageOpaqueAt(h.sprite, px, py); known && !opaque {
-				continue
-			}
-		}
-		if !g.monsterPointerInSight(m) {
+		depth, ok := g.monsterHitDepth(f, h, x, y)
+		if !ok || depth >= nearest || !g.monsterPointerInSight(m) {
 			continue
 		}
 		nearest, best = depth, h
 	}
 	return best, nearest
+}
+
+// monsterHitDepth is how far the monster lies under a point of the world view:
+// where its model does, or an opaque pixel of its token.
+func (g *MMGame) monsterHitDepth(f *monsterPickFrame, h *monsterPickHit, x, y int) (float64, bool) {
+	if h.monster.Model != "" {
+		defer g.beginDrawnCameraSwap()()
+		ray := g.modelRayTo(h.p0x, h.p0y, x, y)
+		if pose := g.gameLoop.renderer.posedMonster(h.monster); ray.passes(pose.model.reach * pose.scale) {
+			pose.eachFace(ray.meet)
+		}
+		return g.modelRayDepth(ray)
+	}
+	depth, top, bottom, u, ok := f.column(*h, x)
+	if !ok || float64(y) < top || float64(y) >= bottom {
+		return 0, false
+	}
+	if x < len(g.depthBuffer) && standeeColumnOccluded(depth, g.depthBuffer[x], 0) && float64(y) >= g.wallTopAt(x) {
+		return 0, false
+	}
+	if h.sprite != nil && g.sprites != nil {
+		if h.flipped {
+			u = 1 - u
+		}
+		bounds := h.sprite.Bounds()
+		px := int(u * float64(bounds.Dx()))
+		py := int((float64(y) + 0.5 - top) / (bottom - top) * float64(bounds.Dy()))
+		if opaque, known := g.sprites.ImageOpaqueAt(h.sprite, px, py); known && !opaque {
+			return 0, false
+		}
+	}
+	return depth, true
 }

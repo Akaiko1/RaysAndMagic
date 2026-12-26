@@ -364,7 +364,7 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 	collect := func() (first, last int) {
 		collectPropFrame(r)
 		m.sortFaces()
-		m.hoverProp(hovered)
+		m.hoverProp(modelOwner{npc: hovered})
 		first, last = m.hover.first, m.hover.last
 		if last <= first {
 			t.Fatal("the hovered pile drew no faces")
@@ -395,9 +395,9 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 		defer func() { activeWorldRaster = previous }()
 		draw := func(hover bool, order []int) []byte {
 			if hover {
-				m.hoverProp(hovered)
+				m.hoverProp(modelOwner{npc: hovered})
 			} else {
-				m.hoverProp(nil)
+				m.hoverProp(modelOwner{})
 			}
 			raster.configure(dst, g.widePaniniProjection())
 			dst.Clear()

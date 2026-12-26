@@ -14,6 +14,7 @@ import (
 // targeting and save rosters immediately; rewards are never tied to this timer.
 type monsterCorpse struct {
 	key, spriteName, animation string
+	model                      string // it breaks down as this model instead of a death strip
 	x, y, sizeTiles, yaw       float64
 	mirror                     bool
 	flying                     bool
@@ -43,6 +44,9 @@ func (g *MMGame) monsterDeathAnimation(m *monster.Monster3D) (string, int) {
 	if g == nil || g.sprites == nil || m == nil {
 		return "", 0
 	}
+	if m.Model != "" {
+		return monsterDeathKind, 1 // no strip: it breaks down over death.model_seconds
+	}
 	for _, facing := range monsterFacings {
 		name := monsterDeathKind + facing
 		if count := g.sprites.AnimationFrameCount(m.GetSpriteType(), name); count > 0 {
@@ -64,6 +68,9 @@ func (g *MMGame) beginMonsterDeath(m *monster.Monster3D) {
 	yaw := m.StandeeYaw
 	if m.StandeeYawTick == 0 {
 		yaw = math.Atan2(y-g.camera.Y, x-g.camera.X) + math.Pi/2
+	}
+	if m.Model != "" {
+		yaw = m.ModelYaw
 	}
 	mirror := m.StandeeMirror
 	// A frozen frontal heading has no decisive mirror. Preserve its previous
@@ -88,7 +95,7 @@ func (g *MMGame) beginMonsterDeath(m *monster.Monster3D) {
 		mirror = resolved
 	}
 	g.monsterCorpses = append(g.monsterCorpses, monsterCorpse{
-		key: m.Key, spriteName: m.GetSpriteType(), animation: animation,
+		key: m.Key, spriteName: m.GetSpriteType(), animation: animation, model: m.Model,
 		x: x, y: y, sizeTiles: m.GetSizeGameMultiplier(), yaw: yaw,
 		mirror: mirror, flying: m.Flying,
 		arborealHeight: m.VisualHeightTiles(),
@@ -97,12 +104,23 @@ func (g *MMGame) beginMonsterDeath(m *monster.Monster3D) {
 	})
 }
 
+// corpseAge is how long ago it fell, in seconds, and corpsePlays how long its
+// death takes before it starts to fade.
+func (g *MMGame) corpseAge(c *monsterCorpse) float64 {
+	return math.Max(0, float64(g.frameCount-c.started)/float64(g.config.GetTPS()))
+}
+
+func (g *MMGame) corpsePlays(c *monsterCorpse) float64 {
+	if c.model != "" {
+		return g.config.Graphics.Monster.Death.ModelSeconds
+	}
+	return float64(max(0, c.frameCount-1)) / float64(g.config.Graphics.Monster.Death.FPS)
+}
+
 func (g *MMGame) corpseFrameAndOpacity(c *monsterCorpse) (int, float32) {
 	settings := g.config.Graphics.Monster.Death
-	age := math.Max(0, float64(g.frameCount-c.started)/float64(g.config.GetTPS()))
-	last := max(0, c.frameCount-1)
-	frame := min(last, int(age*float64(settings.FPS)))
-	fadeStart := float64(last) / float64(settings.FPS)
+	age, fadeStart := g.corpseAge(c), g.corpsePlays(c)
+	frame := min(max(0, c.frameCount-1), int(age*float64(settings.FPS)))
 	if monster.Airborne(c.flying, c.arborealHeight) {
 		fadeStart = math.Max(fadeStart, settings.FallSeconds)
 	}

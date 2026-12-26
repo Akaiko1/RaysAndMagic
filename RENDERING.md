@@ -370,7 +370,7 @@ a closed bound) skips the midpoint test: nineteen in twenty of a stand's do.
 Grass tufts and root shadows (`worldProjectiveCover`) skip the
 clipper when one slightly enlarged chord triangle holds the curved one
 (`appendCoverTriangle`): the vertices carry the affine u/z, v/z and 1/z planes,
-and `world_material.kage` clips to the original UV half at the exact
+and `world_material.kageinc` clips to the original UV half at the exact
 inverse-projected ray. Near cuts and ill-conditioned projections keep the
 strips. Smoke, flame and light (`worldDrawSoftShader`) have no texture
 to betray it and split only past `softSurfaceDrift`, 1.5 pixels; a magic
@@ -443,11 +443,12 @@ its faces in the order of a BSP tree (`render_face_tree.go`):
   that stand on planes: a claw set on the stand's level top costs its own
   faces, the same claw sunk into the rounded edge ten times as many. Count
   the tree's faces against the authored ones after building a model; twice as
-  many is usual for the shipped ones.
+  many is usual for the older ones, 1.3 times for those built from the kit.
 - Cut faces, walls joined from panels and faces covering more ground than a
   strip go out in strips (`appendWorldStrips`): no triangle reaches over
   `worldFaceStripWidth` (0.25 tile) of ground along its face's level
-  direction, nor, on a floor or a slope, across it. Strips run between the
+  direction, nor, on a floor or a slope, across it. A layered model (below)
+  paints as one body and stays uncut (`propModel.faceStrip`). Strips run between the
   face's own corners; a stretch without corners is cut evenly. A face drawn
   nearer hands its depth to the faces over it, and the guild's plinth, one
   face 1.7 tiles long, painted a line across tree roots standing before its
@@ -514,13 +515,48 @@ The shadow lies under everything at an infinite depth, which the overlap fit
 leaves alone; the flame and sparks draw straight to the scene.
 
 A whole model can ask for that layer (`propModel.layered`; the quest devices
-`receiver`, `stand` and `wide_stand` do). All its faces paint at the depth of its
-middle, in one pass, so the overlap fit skips it. What floats over it paints just
+`receiver`, `stand` and `wide_stand`, the warship's fittings and its guns do), and
+an overhead one, the warship, always has it. All its faces paint at one depth, in
+one pass, so the overlap fit skips it: at its middle, or at its far edge when it
+hangs overhead. What floats over it paints just
 after it (`floatingShape.paint`): the elements' shapes (`element_shape.kage`), the
 sun and the moon (`shift_mark.kage`), and the level disc (`hover_disc.kage`),
 which draws on the finer layer too because its lamps stand before its plates. Its shader (`temple_materials.kageinc`) takes a
 pixel's reach along each surface coordinate: every pattern fades to its mean
 before its cells narrow to pixels, and every hard edge is a pixel soft.
+
+### Layered models and the warship's fittings
+
+A layered model is one mesh, not a list of faces (`layerBody`). The lane that
+projects it walks its trees, bends the triangles through the view, shares the
+corners neighbours have in common and drops the triangles that fall between
+the layer's samples. The frame then draws the bodies lying next to each other
+in painter order in one pass. So a detailed model costs lane time, about 0.1
+microsecond a face after the trees, and little on the game's own goroutine.
+
+The fittings are built from a kit (`render_fittings.go`), one file a model
+(`render_ship_*.go`):
+
+- A fitted face carries its half size, finish and wear seed in the whole part
+  of its vertex colours (`faceFit.pack`), and `ship_fittings.kageinc` draws
+  the chamfer, bolts, joints, vents, keys and chipped paint from them. Curved
+  parts carry a direction at every corner and are lit as the round they stand
+  for (`fittingLight`).
+- Every piece is a convex part (`worldModelTriangle.part`), and parts touch
+  without going into each other. A part inside another costs cuts; the kit
+  splits a turned profile with a hollow into convex runs and cuts a pipe on
+  its mitres for that reason. Built so, a model's trees hold about 1.3 times
+  its faces.
+- A face that stands on something is `buried`: the tree uses its plane and
+  drops the face. What stands there must cover it whole, or the hole shows.
+- `propModel.far` is the same model built with `worldModelBuilder.coarse`
+  set, drawn beyond `farModelTiles`. It leaves out bevels, studs and sides
+  narrower than about two pixels there and counts its parts as the near one
+  does (`upClose`, `partsTo`), so the paint wears alike and the change does not show.
+- `propModel.backdrop` is a model hung on a wall (the bridge's `monitors`): it
+  paints before everything that stands in front of that wall. Its screens
+  read one sheet of pictures, the fourth image of the mesh shader
+  (`Renderer.monitorSheet`).
 
 A billboard sprite is one plane at its own depth; a crossed tree is four
 arms, each at its own depth (`splitCrossedTreesForPainterOrder`). Each is

@@ -111,6 +111,9 @@ type MonsterDefinition struct {
 	// strikes by hand, fires
 	// in any direction at any range it reaches, and no random summon calls it.
 	Emplacement bool `yaml:"emplacement,omitempty"`
+	// Model draws the monster as a 3D model of this shape in the world; its
+	// sprite stays its picture elsewhere.
+	Model string `yaml:"model,omitempty"`
 	// Banding: while calm, same-type banding mobs stack onto one tile (rendered as
 	// a small fanned pile, centred) and patrol as a flock; on aggro/being hit they
 	// scatter to a ring of nearby tiles. BandGroup opts into a named mixed
@@ -694,6 +697,7 @@ func (m *Monster3D) SetupMonsterFromConfig(def *MonsterDefinition) {
 	m.Inert = def.Inert
 	m.PointBlank = def.PointBlank
 	m.Emplacement = def.Emplacement
+	m.Model = def.Model
 	m.Banding = def.Banding
 	m.BandGroup = def.BandGroup
 

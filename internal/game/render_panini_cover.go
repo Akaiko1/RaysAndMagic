@@ -9,7 +9,7 @@ import (
 // coverIDStep places a cover vertex's fan/side id above the red and green
 // bytes of its packed colour. The fraction of its material id holds the edge
 // shade as coverShadeBase + coverShadeSpan*shade, clear of the id's rounding.
-// world_material.kage declares all three.
+// world_material.kageinc declares all three.
 const (
 	coverIDStep    = 65536
 	coverShadeBase = 0.125

@@ -110,12 +110,15 @@ func TestPropProjectionRefreshesAtRest(t *testing.T) {
 		m.sortFaces()
 		return m
 	}
+	sameModel := func(a, b propFaceRange) bool {
+		return a.modelOwner == b.modelOwner && a.first == b.first && a.last == b.last && slices.Equal(a.faces, b.faces)
+	}
 	check := func(step string) {
 		t.Helper()
 		got := collect(r)
 		fresh := &Renderer{game: g, activeLights: r.activeLights}
 		want := collect(fresh)
-		if len(got.faces) == 0 || !slices.Equal(got.faces, want.faces) || !slices.Equal(got.order, want.order) || !slices.Equal(got.props, want.props) {
+		if len(got.faces) == 0 || !slices.Equal(got.faces, want.faces) || !slices.Equal(got.order, want.order) || !slices.EqualFunc(got.props, want.props, sameModel) {
 			t.Fatalf("%s: cached draw differs from fresh projection", step)
 		}
 		// The front a same-tile monster is painted against comes with the
@@ -171,7 +174,7 @@ func TestPropProjectionWallVisibility(t *testing.T) {
 		collect := func(visible bool) float64 {
 			t.Helper()
 			collectPropFrame(r)
-			m.hoverProp(npc)
+			m.hoverProp(modelOwner{npc: npc})
 			if (len(m.faces) > 0) != visible || (len(m.props) == 1) != visible || (m.hover.last > m.hover.first) != visible || len(r.sceneryPropFronts) != 1 {
 				t.Fatalf("wide=%v visible=%v: faces=%d props=%d hover=%d fronts=%v", wide, visible, len(m.faces), len(m.props), m.hover.last, r.sceneryPropFronts)
 			}

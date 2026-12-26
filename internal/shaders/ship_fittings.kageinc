@@ -1,0 +1,293 @@
+// What the warship is furnished with. Each face brings its own half size, in
+// tiles, so its finish can follow its edges: arrises that catch the light, bolts
+// in the corners, paint chipped where it is knocked. A pattern is averaged over
+// the pixel, never sampled, so it goes to its own mean and nothing crawls.
+
+// The finishes, as faceFit names them in render_fittings.go.
+const (
+	fitPaint = 0
+	fitWorn = 1
+	fitSmooth = 2
+	fitSunk = 3
+	fitBrass = 4
+	fitSlate = 5
+	fitLouvre = 6
+	fitHazard = 7
+	fitGrille = 8
+	fitKeys = 9
+	fitStencil = 10
+	fitStrap = 11
+	fitDial = 12
+	fitTube = 13
+	fitHose = 14
+	fitWool = 15
+	fitLeaf = 16
+	fitShell = 17
+	fitGlass = 18
+	fitCast = 19
+	fitMatte = 20
+)
+
+// fitUnits is how many steps of a half size make a tile.
+const fitUnits = 256
+
+// bandOf is the share of a pixel w wide, centred at d, that lies in [a, b].
+func bandOf(d, a, b, w float) float {
+	w = max(w, .0001)
+	return clamp((min(d+.5*w, b)-max(d-.5*w, a))/w, 0, 1)
+}
+
+// combOf is bandOf for endless lines at whole t, each h of a cell to either side.
+func combOf(t, h, w float) float {
+	w = max(w, .0001)
+	a, b := t+h-.5*w, t+h+.5*w
+	return (floor(b)*2*h + min(fract(b), 2*h) - floor(a)*2*h - min(fract(a), 2*h)) / w
+}
+
+func fallPart(t, l float) float {
+	if t <= 0 {
+		return t
+	}
+	return l * (1 - exp(-t/l))
+}
+
+// fallOf is exp(-d/l) averaged over the pixel.
+func fallOf(d, l, w float) float {
+	w = max(w, .0001)
+	return (fallPart(d+.5*w, l) - fallPart(d-.5*w, l)) / w
+}
+
+// discOf is a round stud: never drawn narrower than a pixel, dimmed by the area
+// it gained.
+func discOf(r, size, w float) float {
+	w = max(w, .0001)
+	q := max(size, .5*w)
+	return clamp((q-r)/w+.5, 0, 1) * size * size / (q*q + w*w/12)
+}
+
+// fitGrain is noise at p tiles, k cells to the tile along each axis.
+func fitGrain(p, wide, k vec2) float { return templeNoise(p*k, wide*k) }
+
+// fitLight is the light painted metal gives back: cool where it is dim.
+func fitLight(base vec3, light float) vec3 {
+	return base * mix(vec3(.90, 1.0, 1.14), vec3(1), clamp(light*1.9, 0, 1)) * (.17 + 1.22*light)
+}
+
+// fitMetal is bare metal: a dark body, a hard sheen in its own colour and a cold
+// one over it. Brass and copper go green where nothing rubs them.
+func fitMetal(p vec2, base vec3, light, shine, seed float, wide vec2) vec3 {
+	warm := clamp((base.r-base.b)*3.2, 0, 1)
+	grain := fitGrain(templeTurn(p)+seed*3, templeReach(wide), vec2(9, 41))
+	rgb := base * (.13 + .42*light + .86*light*light) * (.86 + .28*grain)
+	rgb += base*shine*1.5 + mix(vec3(.55, .66, .80), vec3(.62, .50, .30), warm)*shine*.55
+	stain := .62*fitGrain(p+seed*5, wide, vec2(7, 9)) + .38*fitGrain(templeTurn(p)+seed*7, templeReach(wide), vec2(31, 27))
+	green := smoothstep(.62, .84, stain) * warm * (1 - .8*clamp(shine*3, 0, 1))
+	return mix(rgb, vec3(.09, .36, .31)*(.30+1.0*light), green*.55)
+}
+
+// fitCorner tells which edge of a plate is the nearer one, e being how far each
+// lies: 0 for a side, 1 for the top or the foot, between them over a pixel.
+func fitCorner(e, wide vec2) float {
+	return clamp((e.x-e.y)/(wide.x+wide.y+.0001)+.5, 0, 1)
+}
+
+// fitArris is how the chamfer round a plate lights up: above 1 along the upper
+// edge and the one turned to the light, below along the others.
+func fitArris(at, half, e, wide vec2, level float) float {
+	tone := .75 * level * bandOf(half.y-at.y, .003, .015, wide.y)
+	tone -= .50 * level * bandOf(half.y+at.y, .003, .015, wide.y)
+	tone += .30 * (1 - level) * bandOf(half.x+at.x, .003, .015, wide.x)
+	return tone - .24*(1-level)*bandOf(half.x-at.x, .003, .015, wide.x)
+}
+
+// fitPlate is a painted plate: base tones strokes, its chamfer, chipped edges,
+// a bolt in each corner and what has run down from it. worn sets how much paint
+// is gone, plain leaves the bolts and the joint off.
+func fitPlate(at, half vec2, base vec3, light, shine, seed, worn, plain float, wide vec2) vec3 {
+	e := half - abs(at)
+	w := max(wide.x, wide.y)
+	level := fitCorner(e, wide)
+	from := at + vec2(seed*1.7, seed*.9)
+	q, reach := templeTurn(from), templeReach(wide)
+	tone := 1 + .08*at.y/max(half.y, .001) + .20*(fitGrain(q, reach, vec2(5, 13))-.5)
+	tone += .10 * (fitGrain(from, wide, vec2(47, 3)) - .5)
+	tone += (1 - .55*plain) * fitArris(at, half, e, wide, level)
+	n := .55 * fitGrain(q, reach, vec2(11, 17))
+	n += .30 * fitGrain(q+vec2(2, 9), reach, vec2(29, 37))
+	n += .15 * fitGrain(q+vec2(0, 4), reach, vec2(83, 71))
+	near := mix(fallOf(e.x, .016, wide.x), fallOf(e.y, .016, wide.y), level)
+	f := n + .30*near - worn
+	soft := .012 + 5.4*w
+	keep := templeFade(w * 17)
+	bare := mix(.51*near*clamp((.90-worn)*8, 0, 1), clamp(f/soft+.5, 0, 1), keep)
+	lip := clamp((f+.035)/soft+.5, 0, 1) * (1 - bare) * keep
+	rgb := mix(fitLight(base, light)*tone*(1+.30*lip), fitLight(vec3(.42, .40, .37), light)*(.9+.5*shine), bare)
+	rgb += vec3(.50, .62, .74) * shine * .20 * (1 - bare)
+	if plain > 0 || min(half.x, half.y) < .055 {
+		return rgb
+	}
+	joint := 1 - (1-bandOf(e.x, 0, .003, wide.x))*(1-bandOf(e.y, 0, .003, wide.y))
+	rgb *= 1 - .70*joint
+	inset := vec2(min(.034, .30*min(half.x, half.y)))
+	side := sign(at)
+	b := at - side*(half-inset)
+	s := -b.y - .009
+	long := min(.05+.09*fxHash(side*vec2(3.1, 1.7)+vec2(7, 5)+seed), half.y/3)
+	thin := .005 * clamp(1-.45*s/long, .3, 1)
+	run := bandOf(b.x, -thin, thin, wide.x) * bandOf(s, 0, 9, wide.y) * fallOf(s, long, wide.y)
+	rgb *= 1 - .42*clamp(run*(.55+.9*(fitGrain(at, wide, vec2(150, 7))-.2)), 0, 1)
+	rgb *= 1 - .55*discOf(length(b+vec2(0, .003)), .0115, w)
+	stud := discOf(length(b), .0082, w)
+	return mix(rgb, fitLight(base, light)*(.62+1.0*(.5+.5*clamp(b.y/max(.0082, w), -1, 1))), stud)
+}
+
+// fitHollow is the shade in a recess: its upper lip hides the light, its lower
+// one catches it.
+func fitHollow(at, half, wide vec2) float {
+	return (1 - .62*fallOf(half.y-at.y, .022, wide.y)) * (1 - .35*fallOf(half.x-abs(at.x), .012, wide.x)) + .9*bandOf(half.y+at.y, 0, .006, wide.y)
+}
+
+// fitSign is one letter of the crew's script, a stem with arms, in a unit box.
+func fitSign(cell float, p, wide vec2) float {
+	h := vec4(fxHash(vec2(cell, 1.3)), fxHash(vec2(cell, 2.9)), fxHash(vec2(cell, 4.1)), fxHash(vec2(cell, 5.7)))
+	x := mix(p.x, 1-p.x, step(.5, h.x))
+	level := .34 + .22*step(.5, h.y)
+	stem := bandOf(x, .12, .30, wide.x) * bandOf(p.y, .04, .96, wide.y)
+	head := bandOf(x, .12, .88, wide.x) * bandOf(p.y, .84, .96, wide.y) * step(.25, h.z)
+	arm := bandOf(x, .12, .74, wide.x) * bandOf(p.y+.35*(x-.3), level, level+.13, wide.y)
+	leg := bandOf(x, .70, .88, wide.x) * bandOf(p.y, .04, .20+.5*h.w, wide.y) * step(.35, h.w)
+	return clamp(max(max(stem, head), max(arm, leg)), 0, 1)
+}
+
+func shipFitting(p vec2, packed vec4, light, shine float, across vec2) vec4 {
+	whole := floor(packed * .5)
+	own := packed - 2*whole - .5
+	base, a := own.rgb, own.a
+	half := whole.rg / fitUnits
+	look, seed := whole.b, whole.a
+	at, wide := p*half, across*half
+	w := max(wide.x, wide.y)
+	rgb := base
+	if look == fitPaint {
+		rgb = fitPlate(at, half, base, light, shine, seed, .835, 0, wide)
+	} else if look == fitWorn {
+		rgb = fitPlate(at, half, base, light, shine, seed, .775, 0, wide)
+	} else if look == fitSmooth {
+		rgb = fitPlate(at, half, base, light, shine, seed, .84, 1, wide)
+	} else if look == fitCast {
+		rgb = fitPlate(at, half, base, light, shine, seed, .82, 1, wide)
+		size := .30 * min(half.x, half.y)
+		rgb *= 1 - .6*discOf(length(at+vec2(0, .3*size)), 1.45*size, w)
+		stud := discOf(length(at), size, w)
+		rgb = mix(rgb, fitLight(base, light)*(.75+1.1*(.5+.5*clamp(at.y/max(size, w), -1, 1))), stud)
+	} else if look == fitMatte {
+		rgb = fitLight(base, light)*(.86+.28*fitGrain(at+seed, wide, vec2(43, 37))) + vec3(.5)*shine*.10
+	} else if look == fitTube {
+		rgb = fitMetal(at, base, light, shine, seed, wide)
+	} else if look == fitHose {
+		rib := combOf(at.x/.011, .20, wide.x/.011)
+		rgb = fitLight(base, light)*(1.15-.55*rib) + vec3(.45, .52, .60)*shine*(1-.6*rib)
+	} else if look == fitSunk {
+		rgb = fitLight(base, light) * fitHollow(at, half, wide) * (.86 + .28*fitGrain(at+seed, wide, vec2(19, 13)))
+	} else if look == fitBrass {
+		e := half - abs(at)
+		level := fitCorner(e, wide)
+		rgb = fitMetal(at+seed, base, light, shine, seed, wide) * (1 + .8*fitArris(at, half, e, wide, level))
+		if min(half.x, half.y) > .02 {
+			b := at - sign(at)*(half-vec2(min(.018, .30*min(half.x, half.y))))
+			rgb *= 1 - .5*discOf(length(b+vec2(0, .002)), .0070, w)
+			rgb = mix(rgb, base*(.5+1.1*light)*(.7+.6*clamp(b.y/max(.005, w), -1, 1)), discOf(length(b), .0050, w))
+		}
+	} else if look == fitSlate {
+		vein := templeVein(templeTurn(at)*vec2(5, 11)+seed, templeReach(wide)*vec2(5, 11), .030)
+		cloud := fitGrain(at+seed, wide, vec2(9, 6))
+		rgb = fitLight(base, light)*(.74+.52*cloud) + vec3(.30, .36, .42)*vein*.35 + vec3(.6, .7, .8)*shine*.30
+	} else if look == fitLouvre {
+		t := at.y / .026
+		slot := combOf(t, .24, wide.y/.026)
+		lip := combOf(t+.30, .07, wide.y/.026)
+		in := bandOf(half.x-abs(at.x), .012, 9, wide.x) * bandOf(half.y-abs(at.y), .010, 9, wide.y)
+		plate := fitPlate(at, half, base, light, shine, seed, .85, 1, wide)
+		rgb = plate * mix(1, .22, slot*in) * (1 + .75*lip*in)
+	} else if look == fitHazard {
+		band := combOf((at.x+at.y)/.070, .25, (wide.x+wide.y)/.070)
+		n := .6*fitGrain(templeTurn(at)+seed, templeReach(wide), vec2(17, 23)) + .4*fitGrain(at+seed, wide, vec2(61, 47))
+		rub := smoothstep(.58, .72, n)
+		rgb = fitLight(mix(mix(vec3(.055, .058, .064), base, band), vec3(.30, .29, .27), .7*rub), light) + vec3(.5)*shine*.15
+	} else if look == fitGrille {
+		q := at / .017
+		q.x += .5 * mod(floor(q.y), 2)
+		hole := discOf(length(fract(q)-.5), .33, w/.017)
+		in := bandOf(min(half.x-abs(at.x), half.y-abs(at.y)), .010, 9, w)
+		rgb = fitPlate(at, half, base, light, shine, seed, .86, 1, wide) * (1 - .85*hole*in)
+	} else if look == fitKeys {
+		// Rows of keys, a few of them lit from below.
+		q := at/.026 + .5
+		cell, f := floor(q), (fract(q)-.5)*.026
+		cap := bandOf(f.x, -.0095, .0095, wide.x) * bandOf(f.y, -.0080, .0095, wide.y)
+		skirt := bandOf(f.x, -.0110, .0110, wide.x) * bandOf(f.y, -.0110, .0110, wide.y)
+		in := bandOf(min(half.x-abs(at.x), half.y-abs(at.y)), .006, 9, w)
+		h := fxHash(cell + vec2(seed*3.7, seed*1.3))
+		keep := templeFade(w / .026)
+		lit := step(.80, h) * (.75 + .25*sin(Time*(1+3*h)+h*40))
+		ground := fitLight(vec3(.060, .072, .086), light)
+		key := mix(fitLight(vec3(.42, .45, .47), light)*(.7+.5*mix(.5, h, keep)), base*(.55+.65*lit), mix(.2, step(.80, h), keep))
+		rgb = mix(mix(ground, ground*.35, skirt*in), key, cap*in)
+	} else if look == fitStencil {
+		// Letters laid on the paint, worn with it.
+		size := 1.3 * half.y
+		q := vec2((at.x+half.x)/size, (at.y+half.y)/(2*half.y))
+		cell := floor(q.x)
+		f := vec2(fract(q.x)*1.45-.1, q.y)
+		ink := fitSign(cell+seed*3, f, vec2(wide.x/size*1.45, wide.y/(2*half.y)))
+		ink = mix(.30, ink, templeFade(max(wide.x*5/size, wide.y*3/half.y)))
+		ink *= smoothstep(.80, .55, fitGrain(templeTurn(at)+seed, templeReach(wide), vec2(37, 29)))
+		return vec4(fitLight(base, light), 1) * ink * a * .85
+	} else if look == fitStrap {
+		// Woven webbing, a stitched seam along each edge.
+		weave := .5 + .5*cos((at.x+abs(at.y))*6.2832/.006)*templeFade(w/.006)
+		seam := bandOf(abs(half.y-abs(at.y)-.0055), 0, .0009, wide.y) * mix(.6, step(.35, fract(at.x/.011)), templeFade(wide.x/.011))
+		rgb = fitLight(base, light) * (.84 + .22*weave) * (1 - .45*fallOf(half.y-abs(at.y), .003, wide.y))
+		rgb += base * .7 * seam
+	} else if look == fitDial {
+		r := length(p) * half.x
+		turn := atan2(-p.x, -p.y) // 0 below, clockwise
+		mark := mix(.4, combOf(turn/.4488+.5, .05, wide.x/max(r, .001)/.4488), templeFade(wide.x*3/half.x))
+		ring := bandOf(r, .70*half.x, .90*half.x, w) * step(.62, abs(turn))
+		swing := 1.9*(fxHash(vec2(seed, 3))-.5) + .07*sin(Time*(1.3+seed*.11)+seed)
+		way := vec2(sin(swing), cos(swing))
+		needle := bandOf(dot(at, vec2(way.y, -way.x)), -.035*half.x, .035*half.x, w) * bandOf(dot(at, way), -.22*half.x, .74*half.x, w)
+		red := bandOf(r, .62*half.x, .68*half.x, w) * step(1.55, turn) * step(turn, 2.55)
+		rgb = base * (.55 + .55*light) * (.93 + .14*fitGrain(at+seed, wide, vec2(60, 60)))
+		rgb = mix(rgb, vec3(.55, .07, .05), .85*red)
+		rgb = mix(rgb, vec3(.05, .05, .06), max(ring*mark, max(needle, discOf(r, .10*half.x, w))))
+		rgb *= .55 + .45*smoothstep(1.0, .82, r/half.x)
+		rgb += vec3(.34, .40, .44) * bandOf(at.x*.6+at.y, .30*half.x, .55*half.x, w) * .30
+	} else if look == fitWool {
+		weave := fitGrain(at+seed, wide, vec2(170, 60))
+		stripe := bandOf(abs(abs(at.x)-.80*half.x), 0, .008, wide.x) + bandOf(abs(abs(at.x)-.70*half.x), 0, .004, wide.x)
+		rgb = fitLight(base, light) * (.80 + .40*weave) * mix(vec3(1), vec3(.42, .38, .40), clamp(stripe, 0, 1))
+	} else if look == fitLeaf {
+		// An oak's leaf, p.y from the stalk at -1 to the tip.
+		y := .5 + .5*p.y
+		edge := .92 * sqrt(max(0, sin(3.1416*pow(clamp(y, 0, 1), .80)))) * (.42 + .58*sqrt(abs(sin(y*11))))
+		inside := clamp((edge-abs(p.x))/max(across.x+.5*across.y, .001)+.5, 0, 1)
+		rib := fallOf(abs(p.x), .06, across.x) + .5*templeFade(across.y*4)*(1-smoothstep(.04, .14, abs(fract(y*5-abs(p.x)*.8)-.5)))
+		rgb = base * (.34 + .95*light) * (.80 + .40*fitGrain(at+seed, wide, vec2(60, 60))) * (1 + .55*rib)
+		a *= inside
+	} else if look == fitShell {
+		// A beetle's back: dark enamel that turns green to violet as it curves.
+		turn := clamp(light*1.25, 0, 1)
+		sheen := mix(vec3(.10, .05, .22), vec3(.02, .34, .30), smoothstep(.15, .62, turn))
+		groove := combOf(p.x*4.5, .06, across.x*4.5) * step(abs(p.x), .96)
+		rgb = mix(base, sheen, .62) * (.22 + 1.05*light) * (1 - .55*groove*templeFade(across.x*4.5))
+		rgb += vec3(.55, .85, .80)*shine*.85 + sheen*shine*1.2
+	} else {
+		// Clear glass: a rim and one long reflection.
+		stripe := bandOf(p.x, .42, .56, across.x) + .5*bandOf(p.x, .62, .66, across.x)
+		rim := smoothstep(.86, 1, abs(p.x))
+		a *= .07 + .30*stripe + .34*rim
+		rgb = mix(base, vec3(.80, .92, .96), .45) * (.45 + .75*light + .8*shine)
+	}
+	return vec4(clamp(rgb, 0, 1.6)*a, a)
+}

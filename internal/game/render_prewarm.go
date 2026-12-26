@@ -39,8 +39,9 @@ type mapRenderPrewarmPlan struct {
 	monsterSprites     []mapMonsterPrewarmResource
 	containerDecode    []string
 	containerSprites   []string
-	// propPoses are the prop models whose face trees the region builds off
-	// the frame, one per model, scale and yaw, and every trap's.
+	// propPoses are the models whose face trees the region builds off the
+	// frame: one per prop model, scale and yaw, every trap's, and one per kind
+	// of monster that stands as a model.
 	propPoses []propPose
 }
 
@@ -763,10 +764,12 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 					continue
 				}
 				npcDecodeSprites[name] = struct{}{}
-				npcSprites[mapNPCPrewarmResource{
-					name: name, prefix: prefix, stableImage: stableImage,
-					warmVisibleBounds: warmBounds,
-				}] = struct{}{}
+				if npc.PropModel == nil || !npc.PropModel.Screens() { // monitors only read it
+					npcSprites[mapNPCPrewarmResource{
+						name: name, prefix: prefix, stableImage: stableImage,
+						warmVisibleBounds: warmBounds,
+					}] = struct{}{}
+				}
 				priorities.observe(name, npcScore)
 			}
 		}
@@ -901,6 +904,16 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 	// unrelated chest families here only bloats the open-world residency set.
 	for _, name := range r.game.sprites.SpriteNamesWithPrefix("bag_") {
 		addContainerSprite(name, math.Inf(1))
+	}
+
+	kinds := make(map[string]struct{})
+	for resource := range monsterSprites {
+		kinds[resource.key] = struct{}{}
+	}
+	for _, key := range sortedStringSet(kinds) {
+		if def, err := monster.MonsterConfig.GetMonsterByKey(key); err == nil && def.Model != "" {
+			plan.propPoses = append(plan.propPoses, monsterModelPose(def.Model, def.GetSizeGameMultiplier()))
+		}
 	}
 
 	plan.tileSprites = sortedStringSet(tileSprites)
@@ -1234,8 +1247,10 @@ func prepareMapRenderPropTrees(ctx context.Context, poses []propPose, gate *grap
 	}
 	var jobs []job
 	for _, pose := range poses {
-		for _, faces := range pose.faceTrees() {
-			jobs = append(jobs, job{pose, faces})
+		for ; pose.model != nil; pose.model = pose.model.far {
+			for _, faces := range pose.faceTrees() {
+				jobs = append(jobs, job{pose, faces})
+			}
 		}
 	}
 	return graphics.PrepareOrdered(ctx, jobs, gate,

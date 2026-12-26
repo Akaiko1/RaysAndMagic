@@ -29,9 +29,10 @@ type paniniStrips struct {
 	columnStrip []int32
 }
 
-type paniniRasterizer struct {
+// paniniTables is what configure works a projection out into: read-only for
+// the rest of the frame, so any lane may bend with it.
+type paniniTables struct {
 	surfaceSamples []paniniSample
-	target         *ebiten.Image
 	projection     paniniProjection
 	bounds         image.Rectangle
 	paniniStrips
@@ -46,6 +47,11 @@ type paniniRasterizer struct {
 	// Column materials use the analytic projection, including between knots.
 	// Cache both the half-pixel grid and the shared fractional cuts.
 	columnSamples, analyticSamples []paniniSample
+}
+
+type paniniRasterizer struct {
+	paniniTables
+	target *ebiten.Image
 	// columns is set while a column material is projected: its geometry takes
 	// the projection's own scale (columnMagnification).
 	columns     bool

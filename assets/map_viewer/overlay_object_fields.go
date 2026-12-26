@@ -223,6 +223,41 @@ func overlayDropDormantArt(n *character.NPCData) {
 	})
 }
 
+// screenPanel is an object of the catalog whose screens show pictures, or nil:
+// all such panels share its sheet.
+func (d *overlayDocument) screenPanel() *character.NPCData {
+	for _, key := range d.npcKeys() {
+		if n := d.npc(key); n.PropModel != nil && n.PropModel.Screens() && n.Sprite != "" {
+			return n
+		}
+	}
+	return nil
+}
+
+// propShapes lists the shapes an object of this type can take here: screens need
+// a sheet of the catalog to show.
+func (d *overlayDocument) propShapes(npcType string) []string {
+	return slices.DeleteFunc(character.NPCPropShapes(npcType), func(shape string) bool {
+		return (&character.NPCPropModel{Shape: shape}).Screens() && d.screenPanel() == nil
+	})
+}
+
+// takePropShape gives an object's model a shape and the art that goes with it: a
+// device stands without a sprite, or shows the shared sheet on its screens.
+func (d *overlayDocument) takePropShape(n *character.NPCData, shape string) {
+	panel := d.screenPanel()
+	n.PropModel.Shape = shape
+	if !n.PropModel.AlwaysSolid() {
+		return
+	}
+	sheet := ""
+	if n.PropModel.Screens() && panel != nil {
+		sheet, n.SizeClass = panel.Sprite, panel.SizeClass
+	}
+	n.Sprite, n.VisitedSprite = sheet, ""
+	overlayDropDormantArt(n)
+}
+
 // overlayDropLock takes a locked door's requirements off an object that is none.
 func overlayDropLock(n *character.NPCData) {
 	n.LockLabel, n.DoorKeyItemKeys, n.DoorStatReqs = "", nil, nil
@@ -501,6 +536,8 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			sprites := v.overlaySprites()
 			add(overlayString("Sprite", &n.Sprite, "Art shown in the world.", sprites...),
 				overlayString("Sprite after use", &n.VisitedSprite, "Optional art once the object has been used, for example an emptied barrel.", append([]string{""}, sprites...)...))
+		} else if n.PropModel.Screens() {
+			add(overlayString("Sprite", &n.Sprite, "The pictures on its screens: one sheet, four across and two down.", v.overlaySprites()...))
 		}
 		sizes, fits := []string{}, []string{}
 		for _, size := range slices.Sorted(maps.Keys(v.cfg.Graphics.SizeClasses)) {
@@ -564,20 +601,17 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		}
 	}
 	// A model the chosen presentation cannot carry stays here to be removed.
-	shapes, panelShape := character.NPCPropShapes(n.Type), character.QuestPanelShape(n.QuestPanel)
+	shapes, panelShape := d.propShapes(n.Type), character.QuestPanelShape(n.QuestPanel)
 	if panelShape != "" {
 		shapes = []string{panelShape}
 	}
-	if n.PropModel != nil || len(shapes) > 0 && (n.RenderCategory == "scenery" || n.Type == character.NPCTypeThievesGuild) {
+	if n.PropModel != nil || len(shapes) > 0 && (n.RenderCategory == "scenery" || n.Type == character.NPCTypeThievesGuild || n.Type == character.NPCTypeDoor) {
 		if m := n.PropModel; m == nil {
 			add(overlayAction("Add 3D model", "Draw the object as a lit 3D model instead of a flat sprite.", edit(func(x *character.NPCData) {
-				x.PropModel = &character.NPCPropModel{Shape: shapes[0], Body: [3]int{133, 88, 48}, Trim: [3]int{80, 79, 75}}
+				x.PropModel = &character.NPCPropModel{Body: [3]int{133, 88, 48}, Trim: [3]int{80, 79, 75}}
+				d.takePropShape(x, shapes[0])
 				if x.PropModel.UsedUp() {
 					x.PropModel.UseSeconds = overlayPropUseSeconds
-				}
-				if x.PropModel.AlwaysSolid() {
-					x.Sprite, x.VisitedSprite = "", ""
-					overlayDropDormantArt(x)
 				}
 				x.HideWhenVisited = false
 			})))
@@ -586,8 +620,9 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			if alwaysSolid {
 				afterModel = "This shape has no flat form: choose a sprite afterwards."
 			}
-			add(overlayHeading("3D model"),
-				overlayString("Model shape", &m.Shape, "Built-in model.", shapes...),
+			shape := overlayString("Model shape", &m.Shape, "Built-in model.", shapes...)
+			shape.apply = func(s string) error { d.takePropShape(n, s); return nil }
+			add(overlayHeading("3D model"), shape,
 				overlaySignedFloat("Rotation (degrees)", &m.YawDegrees, "Turns the model around its vertical axis.", -360, 360),
 				overlayRGB("Body colour (r, g, b)", &m.Body, "Main colour, 0 to 255 per channel."),
 				overlayRGB("Trim colour (r, g, b)", &m.Trim, "Accent colour, 0 to 255 per channel."))
@@ -609,7 +644,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 				return err
 			}
 			if shape := character.QuestPanelShape(s); shape != "" && n.PropModel != nil {
-				n.PropModel.Shape = shape
+				d.takePropShape(n, shape)
 			}
 			return nil
 		}
