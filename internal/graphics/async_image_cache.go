@@ -15,10 +15,11 @@ type AsyncImageCache struct {
 }
 
 type asyncImageEntry struct {
-	image *ebiten.Image
-	bytes int
-	used  uint64
-	ready bool
+	image  *ebiten.Image
+	frames []*ebiten.Image
+	bytes  int
+	used   uint64
+	ready  bool
 }
 
 const asyncImageMaxEntries = 128
@@ -54,6 +55,25 @@ func (c *AsyncImageCache) Get(name string) (*ebiten.Image, bool) {
 	return nil, false
 }
 
+// Frame borrows a cell of a named sprite sheet for the current draw. The
+// views share their parent entry's lifetime and do not pin evicted textures.
+func (c *AsyncImageCache) Frame(name string, frame int64) *ebiten.Image {
+	sheet, _ := c.Get(name)
+	if sheet == nil {
+		return nil
+	}
+	e := c.entries[name]
+	if e.frames == nil {
+		for _, r := range animationFrameRects(sheet.Bounds()) {
+			e.frames = append(e.frames, sheet.SubImage(r).(*ebiten.Image))
+		}
+	}
+	if len(e.frames) == 0 {
+		return nil
+	}
+	return e.frames[frame%int64(len(e.frames))]
+}
+
 func (c *AsyncImageCache) evictOldest(except string) bool {
 	var name string
 	var oldest *asyncImageEntry
@@ -72,12 +92,26 @@ func (c *AsyncImageCache) evictOldest(except string) bool {
 	return true
 }
 
+// Advance drains ready work within one upload budget. Opening a batch and
+// receiving a decoded image are bookkeeping, not reasons to wait another tick.
 func (c *AsyncImageCache) Advance(maxBytes int) {
 	if c == nil || c.closed {
 		return
 	}
-	request, images, _ := c.stream.Advance(maxBytes)
-	if request.Name != "" {
+	remaining := maxBytes
+	for completed := 0; completed < 32 && (maxBytes <= 0 || remaining > 0); {
+		uploading := c.stream.commit != nil
+		request, images, progressed := c.stream.Advance(remaining)
+		if !progressed {
+			break // never poll a worker that isn't ready
+		}
+		if request.Name == "" {
+			if uploading {
+				break // partial image used the available rows
+			}
+			continue
+		}
+		completed++
 		entry := c.entries[request.Name]
 		entry.ready = true
 		for img := range images {
@@ -85,6 +119,9 @@ func (c *AsyncImageCache) Advance(maxBytes int) {
 			entry.bytes = img.Bounds().Dx() * img.Bounds().Dy() * 4
 		}
 		c.bytes += entry.bytes
+		// Charge a completed image in full, conservatively including any
+		// rows sent on a previous tick.
+		remaining -= entry.bytes
 		for c.bytes > c.limit && c.evictOldest(request.Name) {
 		}
 	}

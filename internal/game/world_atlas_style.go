@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
+	"ugataima/internal/monster"
 	"ugataima/internal/strictyaml"
 	"ugataima/internal/world"
 )
@@ -13,8 +15,11 @@ import (
 // Terrain symbols are authored independently of the first-person render class:
 // trees, dunes and boulders all use crossed standees in the world.
 type worldAtlasStyle struct {
+	Monsters         map[string]string `yaml:"monsters"`
+	Locations        map[string]string `yaml:"locations"`
 	Tiles            map[string]string `yaml:"tiles"`
 	NPCs             map[string]string `yaml:"npcs"`
+	Harvest          map[string]string `yaml:"harvest"`
 	BossIcon         string            `yaml:"boss_icon"`
 	PortalIcon       string            `yaml:"portal_icon"`
 	PropShapes       map[string]string `yaml:"prop_shapes"`
@@ -28,14 +33,21 @@ var (
 	loadedAtlasPath  string
 )
 
+// MonsterMiniature returns the static UI portrait for a monster definition
+// key. Animation names and translated display names are not unique identities.
+func MonsterMiniature(key string) string {
+	return loadedAtlasStyle.Monsters[key]
+}
+
 // LoadWorldAtlas validates the shared catalog once at startup, not per game.
 // The caller supplies its sprite index so validation never depends on a second CWD.
 func LoadWorldAtlas(path string, spritePaths map[string]string) error {
 	style, err := loadAtlasStyle(path, world.GlobalTileManager, character.NPCConfigInstance, spritePaths)
-	if err == nil {
-		loadedAtlasStyle, loadedAtlasPath = style, path
+	if err != nil {
+		return err
 	}
-	return err
+	loadedAtlasStyle, loadedAtlasPath = style, path
+	return nil
 }
 
 // validateNPCs fails on an NPC key the atlas marks that npcs does not define.
@@ -66,6 +78,27 @@ func loadAtlasStyle(path string, tiles *world.TileManager, npcs *character.NPCCo
 		}
 		return nil
 	}
+	if monster.MonsterConfig == nil {
+		return style, fmt.Errorf("world atlas %s requires the monster catalog", path)
+	}
+	for _, key := range sortedMapKeys(monster.MonsterConfig.Monsters) {
+		if style.Monsters[key] == "" {
+			return style, fmt.Errorf("world atlas %s missing monster %q", path, key)
+		}
+	}
+	for key, icon := range style.Monsters {
+		if _, ok := monster.MonsterConfig.Monsters[key]; !ok {
+			return style, fmt.Errorf("world atlas %s references unknown monster %q", path, key)
+		}
+		if err := checkIcon("monster "+key, icon); err != nil {
+			return style, err
+		}
+	}
+	for key, icon := range style.Locations {
+		if err := checkIcon("location "+key, icon); err != nil {
+			return style, err
+		}
+	}
 	for key, icon := range style.Tiles {
 		if tiles.GetTileDataByKey(key) == nil {
 			return style, fmt.Errorf("world atlas %s references unknown tile %q", path, key)
@@ -83,6 +116,14 @@ func loadAtlasStyle(path string, tiles *world.TileManager, npcs *character.NPCCo
 	}
 	for key, icon := range style.NPCs {
 		if err := checkIcon("NPC "+key, icon); err != nil {
+			return style, err
+		}
+	}
+	for key, icon := range style.Harvest {
+		if item, _ := config.GetItemDefinition(key); item == nil || item.HarvestSprite == "" {
+			return style, fmt.Errorf("world atlas %s references invalid harvest item %q", path, key)
+		}
+		if err := checkIcon("harvest "+key, icon); err != nil {
 			return style, err
 		}
 	}
@@ -132,4 +173,20 @@ func loadAtlasStyle(path string, tiles *world.TileManager, npcs *character.NPCCo
 		}
 	}
 	return style, nil
+}
+
+// Map configs become available after content boot. Only the campaign has
+// the complete set, unlike an editor preview or a one-map save check.
+func (s worldAtlasStyle) validateLocations(wm *world.WorldManager) error {
+	for _, key := range sortedMapKeys(s.Locations) {
+		if wm.MapConfigs[key] == nil {
+			return fmt.Errorf("world atlas references unknown location %q", key)
+		}
+	}
+	for _, key := range sortedMapKeys(wm.MapConfigs) {
+		if s.Locations[key] == "" {
+			return fmt.Errorf("world atlas missing location %q", key)
+		}
+	}
+	return nil
 }

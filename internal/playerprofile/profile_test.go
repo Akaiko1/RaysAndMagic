@@ -208,3 +208,17 @@ func TestVisitedCoordinatesSurviveRestartMapChangesAndAchievementReset(t *testin
 		t.Fatal("coordinates duplicated or region histories mixed")
 	}
 }
+
+func TestProfileMonsterRankingKeepsStoredTieBreaks(t *testing.T) {
+	d := New()
+	d.Rank("kills", "first", "Wolf", "a", 3)
+	d.Rank("kills", "second", "Wolf", "b", 3)
+	art := map[string]string{"first": "z", "second": "y"}
+	rows := d.TopWithIcons("kills", func(key, old string) string { return art[key] })
+	if len(rows) != 2 || rows[0].Icon != "z" || rows[1].Icon != "y" {
+		t.Fatalf("drawing updated art reordered equal scores: %+v", rows)
+	}
+	if stored := d.Top("kills"); stored[0].Icon != "a" || stored[1].Icon != "b" {
+		t.Fatalf("drawing updated art changed the profile: %+v", stored)
+	}
+}

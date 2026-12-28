@@ -141,7 +141,10 @@ func scrollbarCases() []scrollbarCase {
 			name: fmt.Sprintf("guild ledger %d", tab),
 			setup: func(h *displayedModalHarness) {
 				h.g.party.ThievesGuildMember = true
-				h.g.beginConversation(&character.NPC{Type: character.NPCTypeThievesGuild, Guild: &character.GuildServiceConfig{MembershipGold: 5000, NonKeyDoorsOpened: 1}})
+				h.g.beginConversation(&character.NPC{
+					Type: character.NPCTypeThievesGuild, RenderCategory: character.RenderLandmark,
+					Guild: &character.GuildServiceConfig{MembershipGold: 5000, NonKeyDoorsOpened: 1},
+				})
 				h.g.switchDialogTab(tab)
 				for i := 0; i < 12; i++ {
 					h.g.guildLedger[tab] = append(h.g.guildLedger[tab], guildLedgerEntry{title: fmt.Sprintf("Report %d", i), status: "3 days remaining"})

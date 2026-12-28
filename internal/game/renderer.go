@@ -194,8 +194,6 @@ type Renderer struct {
 	treeCover           treeCover
 	hoverHalo           hoverHaloPass
 	goldSprites         map[*ebiten.Image][]goldSprite // shaded copies per source frame
-	goldBySprite        map[string]float32             // spriteGoldStrength's table
-	goldBySpriteOf      *monster.MonsterYAMLConfig     // the catalog goldBySprite was built from
 	goldLook            *goldLookPack                  // graphics.gold_reflection's look, packed once
 	treeSpatial         renderSpatialIndex
 	propSpatial         renderSpatialIndex

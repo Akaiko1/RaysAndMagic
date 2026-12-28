@@ -1833,48 +1833,45 @@ func drawCompassTileSprite(dst, sprite *ebiten.Image, x, y, size float32) {
 	uiDrawImageScaled(dst, sprite, float64(x), float64(y), float64(size), float64(size), nil)
 }
 
-// drawWizardEyeRadar draws enemy dots on the compass when wizard eye is active
-func (ui *UISystem) drawWizardEyeRadar(screen *ebiten.Image) {
-	if !ui.game.wizardEyeActive {
+// wizardEyeRange uses world units on both the compass and the atlas.
+func (g *MMGame) wizardEyeRange() float64 {
+	if !g.wizardEyeActive || g.camera == nil {
+		return 0
+	}
+	tiles := g.wizardEyeRadiusTiles
+	if tiles <= 0 {
+		tiles = 10 // legacy saves activated the eye before storing its radius
+	}
+	return tiles * float64(g.config.GetTileSize())
+}
+
+func (g *MMGame) wizardEyeContact(m *monster.Monster3D, radius float64) (dx, dy, distSq float64, visible bool) {
+	if radius <= 0 || !m.IsAlive() {
 		return
 	}
+	dx, dy = m.X-g.camera.X, m.Y-g.camera.Y
+	distSq = dx*dx + dy*dy
+	return dx, dy, distSq, distSq <= radius*radius
+}
 
-	compassX, compassY := ui.getCompassCenter()
-	compassRadius := ui.compassRadius()
-
-	// Convert tile distance to pixel distance
-	tileSize := float64(ui.game.config.GetTileSize())
-	radarTiles := ui.game.wizardEyeRadiusTiles
-	if radarTiles <= 0 {
-		radarTiles = 10 // legacy saves activated the eye before the radius was stored
+func (ui *UISystem) drawWizardEyeRadar(screen *ebiten.Image) {
+	g := ui.game
+	radius := g.wizardEyeRange()
+	if radius <= 0 {
+		return
 	}
-	maxRadarRange := radarTiles * tileSize
-
-	// Check each monster for distance from player
-	for _, monster := range ui.game.world.Monsters {
-		if !monster.IsAlive() {
+	compassX, compassY := ui.getCompassCenter()
+	scale := float64(ui.compassRadius()-8) / radius
+	tileSize := float64(g.config.GetTileSize())
+	for _, m := range g.world.Monsters {
+		dx, dy, dist, visible := g.wizardEyeContact(m, radius)
+		if !visible {
 			continue
 		}
-
-		// Calculate distance from player
-		dx := monster.X - ui.game.camera.X
-		dy := monster.Y - ui.game.camera.Y
-		dist := dx*dx + dy*dy // Use squared distance to avoid sqrt
-		maxRangeSq := maxRadarRange * maxRadarRange
-
-		// Only show enemies within the radar radius
-		if dist <= maxRangeSq {
-			// Plot at the actual relative position on the north-up minimap instead
-			// of collapsing every threat onto the rim.
-			radarScale := float64(compassRadius-8) / maxRadarRange
-			dotX := compassX + int(dx*radarScale)
-			dotY := compassY + int(dy*radarScale)
-
-			// Draw cached dot image (much faster than vector.FillCircle)
-			opts := &ebiten.DrawImageOptions{}
-			opts.GeoM.Translate(float64(dotX-3), float64(dotY-3))
-			uiDrawImage(screen, ui.radarDot(monster, dist, tileSize), opts)
-		}
+		dotX, dotY := compassX+int(dx*scale), compassY+int(dy*scale)
+		opts := &ebiten.DrawImageOptions{}
+		opts.GeoM.Translate(float64(dotX-3), float64(dotY-3))
+		uiDrawImage(screen, ui.radarDot(m, dist, tileSize), opts)
 	}
 }
 

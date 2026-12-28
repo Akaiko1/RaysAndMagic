@@ -173,23 +173,3 @@ func (r *Renderer) forgetGoldSprite(src *ebiten.Image) {
 	}
 	delete(r.goldSprites, src)
 }
-
-// spriteGoldStrength is the gold of the monster drawn with a sprite, for
-// screens that know a monster only by its picture. The table is built once
-// per monster catalog.
-func (r *Renderer) spriteGoldStrength(sprite string) float32 {
-	catalog := monster.MonsterConfig
-	if catalog == nil {
-		return 0
-	}
-	if r.goldBySpriteOf != catalog {
-		r.goldBySprite = make(map[string]float32)
-		for _, def := range catalog.Monsters {
-			if def.GoldReflection > 0 {
-				r.goldBySprite[def.Sprite] = max(r.goldBySprite[def.Sprite], def.GoldReflection)
-			}
-		}
-		r.goldBySpriteOf = catalog
-	}
-	return r.goldBySprite[sprite]
-}

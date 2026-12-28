@@ -18,6 +18,7 @@ type guildLedgerEntry struct {
 	title, location string
 	status          string
 	art             guildReportArt
+	miniatures      []string
 	ready           bool
 	details         []string
 }
@@ -143,7 +144,7 @@ func (g *MMGame) refreshGuildLedger() {
 				if !ok || d == nil || (len(npc.MerchantStock) == 0 && d.Type != character.NPCTypeMerchant && d.StockRefreshWeeks == 0) {
 					continue
 				}
-				entry := guildLedgerEntry{title: npc.Name, location: mc.Name, art: guildReportMerchant, status: uitext.Text("guild.no_restock")}
+				entry := guildLedgerEntry{title: npc.Name, location: mc.Name, art: guildReportMerchant, miniatures: []string{g.atlasStyle.NPCs[npc.Key]}, status: uitext.Text("guild.no_restock")}
 				if d.StockRefreshWeeks > 0 {
 					week := max(1, g.calendarWeek)
 					nextWeek := nextMerchantRestockWeek(week, d.StockRefreshWeeks)
@@ -155,7 +156,7 @@ func (g *MMGame) refreshGuildLedger() {
 			}
 		}
 		if mc.RespawnDays > 0 {
-			entry := guildLedgerEntry{title: mc.Name, art: guildReportTown, status: uitext.Text("guild.visit_first"), details: []string{uitext.Text("guild.unvisited")}}
+			entry := guildLedgerEntry{title: mc.Name, art: guildReportTown, miniatures: []string{g.atlasStyle.Locations[key]}, status: uitext.Text("guild.visit_first"), details: []string{uitext.Text("guild.unvisited")}}
 			if w != nil && w.LastRespawnDay > 0 {
 				at := w.LastRespawnDay + mc.RespawnDays
 				entry.status = guildTimeRemaining(float64(at), now)
@@ -169,7 +170,7 @@ func (g *MMGame) refreshGuildLedger() {
 		}
 		if a := g.adventureConfig(key); a != nil {
 			if a.ResetDays > 0 {
-				entry := guildLedgerEntry{title: mc.Name, art: guildReportDungeon, status: uitext.Text("guild.defeat_first"), details: []string{uitext.Text("guild.after_victory", a.ResetDays)}}
+				entry := guildLedgerEntry{title: mc.Name, art: guildReportDungeon, miniatures: []string{g.atlasStyle.Locations[key]}, status: uitext.Text("guild.defeat_first"), details: []string{uitext.Text("guild.after_victory", a.ResetDays)}}
 				if v := g.adventure.Visits[key]; v != nil && v.BossGranted {
 					at := g.adventureResetAt(key, v)
 					if now >= at {
@@ -183,7 +184,7 @@ func (g *MMGame) refreshGuildLedger() {
 			}
 			if a.Schedule != nil {
 				o := g.adventureNextOpening(key)
-				entry := guildLedgerEntry{title: mc.Name, art: guildReportDungeon, status: uitext.Text("guild.no_opening"), details: []string{uitext.Text("guild.current_chamber", mapDisplayName(o.current))}}
+				entry := guildLedgerEntry{title: mc.Name, art: guildReportDungeon, miniatures: []string{g.atlasStyle.Locations[key]}, status: uitext.Text("guild.no_opening"), details: []string{uitext.Text("guild.current_chamber", mapDisplayName(o.current))}}
 				if o.open {
 					entry.status, entry.ready = uitext.Text("guild.ready"), true
 				} else if o.next != "" {
@@ -214,21 +215,22 @@ func (g *MMGame) refreshGuildLedger() {
 				if r := m.Replacement; r != nil {
 					details = append(details, uitext.Text("guild.replacement", int(math.Round(r.Chance*100)), guildMonsterName(r.Monster), r.MinPartyLevel))
 				}
-				g.guildLedger[2] = append(g.guildLedger[2], guildLedgerEntry{title: uitext.Text("guild.pack", guildMonsterName(m.Monster), m.Count), location: mapDisplayName(pack.Map), status: guildTimeRemaining(at, now), art: guildReportCreature, details: details})
+				g.guildLedger[2] = append(g.guildLedger[2], guildLedgerEntry{title: uitext.Text("guild.pack", guildMonsterName(m.Monster), m.Count), location: mapDisplayName(pack.Map), status: guildTimeRemaining(at, now), art: guildReportCreature, miniatures: []string{MonsterMiniature(m.Monster)}, details: details})
 			}
 		}
 	}
 	if c := config.GlobalEcology; c != nil {
 		for _, p := range c.Populations {
-			names := []string{}
+			var names, icons []string
 			for _, key := range p.Species() {
 				names = append(names, guildMonsterName(key))
+				icons = append(icons, MonsterMiniature(key))
 			}
 			phase := uitext.Text("guild.day")
 			if p.Phase == "night" {
 				phase = uitext.Text("guild.night")
 			}
-			g.guildLedger[2] = append(g.guildLedger[2], guildLedgerEntry{title: strings.Join(names, ", "), location: mapDisplayName(p.Map), status: guildTimeRemaining(g.guildNextPhase(p.Phase == "night"), now), art: guildReportWildlife, details: []string{uitext.Text("guild.wildlife", p.Count, phase)}})
+			g.guildLedger[2] = append(g.guildLedger[2], guildLedgerEntry{title: strings.Join(names, ", "), location: mapDisplayName(p.Map), status: guildTimeRemaining(g.guildNextPhase(p.Phase == "night"), now), art: guildReportWildlife, miniatures: icons, details: []string{uitext.Text("guild.wildlife", p.Count, phase)}})
 		}
 		if c.Caravan.Monster != "" {
 			status := uitext.Text("guild.travelling")
@@ -247,7 +249,7 @@ func (g *MMGame) refreshGuildLedger() {
 				}
 			}
 			details = append(details, uitext.Text("guild.caravan_route", strings.Join(slices.Sorted(maps.Keys(seen)), ", ")))
-			g.guildLedger[2] = append(g.guildLedger[2], guildLedgerEntry{title: guildMonsterName(c.Caravan.Monster), status: status, art: guildReportCaravan, details: details})
+			g.guildLedger[2] = append(g.guildLedger[2], guildLedgerEntry{title: guildMonsterName(c.Caravan.Monster), status: status, art: guildReportCaravan, miniatures: []string{MonsterMiniature(c.Caravan.Monster)}, details: details})
 		}
 	}
 	for i := range g.guildLedger {

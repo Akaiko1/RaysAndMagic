@@ -197,19 +197,35 @@ func (d *Data) Unlock(key string, metrics []string, target int64, now time.Time)
 	return false
 }
 func (d *Data) Top(group string) []Entry {
-	result := make([]Entry, 0, len(d.Rankings[group]))
-	for _, e := range d.Rankings[group] {
-		result = append(result, e)
+	return d.TopWithIcons(group, nil)
+}
+
+// TopWithIcons resolves display art by the original ranking key. The stored
+// icon remains the sorting tie-breaker, even for profiles from older builds.
+func (d *Data) TopWithIcons(group string, resolve func(key, icon string) string) []Entry {
+	entries := d.Rankings[group]
+	keys := make([]string, 0, len(entries))
+	for key := range entries {
+		keys = append(keys, key)
 	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Count != result[j].Count {
-			return result[i].Count > result[j].Count
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := entries[keys[i]], entries[keys[j]]
+		if a.Count != b.Count {
+			return a.Count > b.Count
 		}
-		if result[i].Name != result[j].Name {
-			return result[i].Name < result[j].Name
+		if a.Name != b.Name {
+			return a.Name < b.Name
 		}
-		return result[i].Icon < result[j].Icon
+		return a.Icon < b.Icon
 	})
+	result := make([]Entry, len(keys))
+	for i, key := range keys {
+		e := entries[key]
+		if resolve != nil {
+			e.Icon = resolve(key, e.Icon)
+		}
+		result[i] = e
+	}
 	return result
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
+	"ugataima/internal/monster"
 	"ugataima/internal/playerprofile"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -41,21 +42,6 @@ func (ui *UISystem) profileIcon(screen *ebiten.Image, key, label string, x, y, s
 			ui.profileArt = newProfileArt()
 		}
 		icon.Art = ui.profileArt.thumbnail(strings.TrimPrefix(key, "sky:"))
-	} else if strings.HasPrefix(key, "monster:") {
-		name := strings.TrimPrefix(key, "monster:")
-		// Fish use leap sheets instead of walking or standalone sprites.
-		for _, kind := range []string{monsterWalkKind, monsterLeapKind} {
-			if anim, _ := facingStrip(ui.game.sprites, name, kind); anim != nil {
-				icon.Art = anim.Frames[0]
-				break
-			}
-		}
-		if icon.Art == nil && ui.game.sprites.HasSprite(name) {
-			icon.Art = ui.game.sprites.GetSprite(name)
-		}
-		if gl := ui.game.gameLoop; gl != nil && gl.renderer != nil {
-			icon.Art = gl.renderer.goldSpriteFrame(icon.Art, gl.renderer.spriteGoldStrength(name), false)
-		}
 	} else if key != "" && ui.game.sprites.HasSprite(key) {
 		icon = ui.game.sprites.ContentIcon(key)
 	}
@@ -572,7 +558,12 @@ func (ui *UISystem) profileRankingEntries(spec profileRankingSpec, d *playerprof
 		return d.MostValuableLoot()
 	}
 	if spec.group != "exploration" {
-		return d.Top(spec.group)
+		return d.TopWithIcons(spec.group, func(key, icon string) string {
+			if strings.HasPrefix(icon, "monster:") {
+				return MonsterMiniature(monster.MonsterConfig.CanonicalKey(key))
+			}
+			return icon
+		})
 	}
 	ui.ensureProfileExploration()
 	return ui.profileExploration.entries

@@ -495,9 +495,10 @@ func computeMapOverlayLayout(screenW, viewportBottom int) mapOverlayLayout {
 	overview := layoutRect{close.x - 144, close.y, 132, close.h}
 	body := layoutRect{panel.x + inset, panel.y + 80, panel.w - 2*inset, panel.h - 124}
 	index := layoutRect{}
-	if body.w >= 800 && body.h >= 260 {
-		index = layoutRect{body.right() - 224, body.y, 224, body.h}
-		body.w -= index.w + 24
+	if body.w >= 600 && body.h >= 200 {
+		width := min(310, max(216, body.w/4))
+		index = layoutRect{body.right() - width, body.y, width, body.h}
+		body.w -= index.w + 16
 	}
 	return mapOverlayLayout{
 		panel: panel, close: close, overview: overview,
