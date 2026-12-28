@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"image/color"
 	"maps"
-	"os"
 	"reflect"
 	"slices"
 
@@ -19,7 +18,6 @@ import (
 	"ugataima/internal/graphics"
 	"ugataima/internal/spritecatalog"
 	"ugataima/internal/storage"
-	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -265,47 +263,19 @@ func (v *viewer) chooseWallUpper() {
 // the file reads back as the game loads it with nothing else changed and the
 // game takes its pictures. A refused save keeps the draft.
 func (v *viewer) saveWall() error {
-	raw, err := os.ReadFile(tilesConfigPath)
-	if err != nil {
-		return err
-	}
-	read := func(data []byte) (map[string]*config.TileData, error) {
-		tm := world.NewTileManager(v.cfg.Graphics.SizeClasses)
-		err := tm.ParseTileConfig(tilesConfigPath, data)
-		return tm.ListTiles(), err
-	}
-	want, err := read(raw)
-	if err != nil {
-		return err
-	}
 	key, d := v.wall.key, v.wall.draft
-	if !reflect.DeepEqual(want[key], v.tileDataByKey[key]) {
-		return fmt.Errorf("%s changed in %s since the editor read it. Restart the editor", d.Name, tilesConfigPath)
-	}
-	want[key] = &d
-	next := raw
-	for _, field := range []struct {
-		name  string
-		value any
-	}{{"wall_height_multiplier", d.WallHeightMultiplier}, {"wall_upper_mirror_y", d.WallUpperMirrorY}, {"wall_upper_sprite", d.WallUpperSprite}} {
-		if next, err = overlayPatch(next, []string{"tiles", key, field.name}, field.value); err != nil {
-			return fmt.Errorf("%s: %s: %w", tilesConfigPath, key, err)
-		}
-	}
-	if got, err := read(next); err != nil {
+	file, err := v.planTileEdits(map[string]config.TileData{key: d})
+	if err != nil {
 		return err
-	} else if !reflect.DeepEqual(got, want) {
-		return fmt.Errorf("%s would not read back as chosen. Nothing was written", tilesConfigPath)
 	}
 	paths, _ := spritecatalog.BuildIndex()
 	if err := graphics.ValidateWallPictures(map[string]*config.TileData{key: &d}, paths); err != nil {
 		return err
 	}
-	if err := overlayPublish([]overlayWrite{{tilesConfigPath, raw, next}}, storage.WriteFileAtomic); err != nil {
+	if err := overlayPublish([]overlayWrite{file}, storage.WriteFileAtomic); err != nil {
 		return err
 	}
-	*v.tileDataByKey[key] = d
-	v.tileManager.SetTileData(key, d) // the previews run the game's own renderer
+	v.adoptTile(key, d)
 	return nil
 }
 
@@ -430,7 +400,7 @@ func (v *viewer) wallControls(l layout) []catalogControl {
 	for i, a := range v.wallAnswers() {
 		out = append(out, catalogControl{r: p.answers[i], label: a.label, action: a.pick,
 			draw: func(screen *ebiten.Image, r rect) {
-				drawWallAnswer(screen, r, a.label, a.look == v.wall.draft.WallLook())
+				v.drawWallAnswer(screen, r, a.label, a.look == v.wall.draft.WallLook())
 			}})
 	}
 	if p.change.w > 0 {
@@ -439,7 +409,7 @@ func (v *viewer) wallControls(l layout) []catalogControl {
 	if len(p.answers) == 0 {
 		return out
 	}
-	save := catalogControl{r: p.save, label: "Save wall type"}
+	save := catalogControl{r: p.save, label: "Save wall type", style: commit}
 	if v.wallChanged() {
 		save.action = func() {
 			err := v.saveWall()
@@ -453,10 +423,10 @@ func (v *viewer) wallControls(l layout) []catalogControl {
 	return append(out, save, catalogControl{r: p.cancel, label: "Cancel", action: func() { v.wall = wallPage{} }})
 }
 
-func drawWallAnswer(screen *ebiten.Image, r rect, label string, chosen bool) {
+func (v *viewer) drawWallAnswer(screen *ebiten.Image, r rect, label string, chosen bool) {
 	x, y := ebiten.CursorPosition()
 	bg, border, ink := overlayInput, overlayBorder, overlayText
-	if pointInRect(x, y, r.x, r.y, r.w, r.h) {
+	if v.liveControls() && r.contains(x, y) {
 		bg = overlayButton
 	}
 	if chosen {
@@ -470,17 +440,17 @@ func drawWallAnswer(screen *ebiten.Image, r rect, label string, chosen bool) {
 	if chosen {
 		drawFilledRect(screen, at.x+3, at.y+3, mark-6, mark-6, overlayAccent)
 	}
-	game.DrawShadedText(screen, label, at.x+mark+9, r.y+8, ink)
+	game.DrawEditorText(screen, label, at.x+mark+9, r.y+8, ink)
 }
 
 // drawWallPage draws the page's pictures and texts; its buttons draw themselves.
 func (v *viewer) drawWallPage(screen *ebiten.Image, l layout) {
 	p, d := v.layoutWallPage(l), &v.wall.draft
-	drawFilledRect(screen, p.whole.x, p.whole.y, p.whole.w, p.whole.h, overlayBG)
+	panel(screen, p.whole, overlayBG)
 	text := func(r rect, text string, ink color.RGBA) int {
 		rows := wrapTooltipLines(text, game.ShadedTextColumns(r.w))
 		for i, row := range rows {
-			game.DrawShadedText(screen, row, r.x, r.y+i*wallPageLine, ink)
+			game.DrawEditorText(screen, row, r.x, r.y+i*wallPageLine, ink)
 		}
 		return len(rows) * wallPageLine
 	}
@@ -506,7 +476,7 @@ func (v *viewer) drawWallPage(screen *ebiten.Image, l layout) {
 	rows := v.wallReach(p.reach.w)
 	clip := catalogClip(screen, p.reach)
 	for i, row := range rows {
-		game.DrawShadedText(clip, row, p.reach.x, p.reach.y+i*wallPageLine-v.wall.scroll, overlayText)
+		game.DrawEditorText(clip, row, p.reach.x, p.reach.y+i*wallPageLine-v.wall.scroll, overlayText)
 	}
 	drawCatalogScroll(screen, p.reach, v.wall.scroll, len(rows)*wallPageLine)
 	if v.wall.note != "" {

@@ -167,7 +167,7 @@ func (v *viewer) drawWardPreview(dst *ebiten.Image, d *overlayDocument, r rect) 
 		pictures[0] = v.npcPicture(d.npc(d.state.Data.NPCSpawns[idx].NPCKey))
 	}
 	if len(w.Guardians) > 0 {
-		pictures[1] = v.tileSpriteThumbnail(monsterSpriteForKey(w.Guardians[0]))
+		pictures[1] = v.paletteMonster(w.Guardians[0], false)
 	}
 	seconds := v.overlaySeconds()
 	for i, img := range pictures {

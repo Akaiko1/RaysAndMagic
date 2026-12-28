@@ -20,6 +20,7 @@ import (
 	"ugataima/internal/graphics"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
+	"ugataima/internal/sound"
 	"ugataima/internal/storage"
 	"ugataima/internal/world"
 
@@ -52,7 +53,7 @@ func overlayTestViewer(t *testing.T) *viewer {
 func overlaySandbox(t *testing.T, v *viewer, more ...string) {
 	t.Helper()
 	dir := t.TempDir()
-	paths := append(more, "assets/quests.yaml", tilesConfigPath, overlayConfigPath, overlayNPCPath, openWorldConfigPath, config.BossMechanicsPath)
+	paths := append(more, "assets/quests.yaml", tilesConfigPath, overlayConfigPath, overlayNPCPath, openWorldConfigPath, config.BossMechanicsPath, sound.CatalogPath)
 	for _, m := range v.maps {
 		paths = append(paths, m.Config.Path()) // saves judge every map as on disk
 	}
@@ -722,10 +723,14 @@ func TestOverlayReferencesAndValidation(t *testing.T) {
 	}
 }
 func TestOverlayTabFitsAndTilePicking(t *testing.T) {
-	tabs := pageTabLayout()
-	last := tabs[len(tabs)-1]
-	if last.page != pageActionables || last.x+last.w > windowWidth {
-		t.Fatalf("last tab not reachable at the authored width: %+v", last)
+	for _, width := range []int{windowWidth, 1600, 2560} {
+		end := 0
+		for i, box := range pageTabLayout(width) {
+			if box.x < end || box.x+box.w > width {
+				t.Fatalf("%s tab overlaps or runs off %dpx: %+v", pageTabDefs[i].label, width, box)
+			}
+			end = box.x + box.w
+		}
 	}
 	v := &viewer{}
 	d := &overlayDocument{state: overlayState{Data: &world.MapData{Width: 20, Height: 20}}}
@@ -1921,7 +1926,7 @@ func TestOverlayEveryMapValidatesUntouched(t *testing.T) {
 	} {
 		v.mapIndex = slices.IndexFunc(v.maps, func(m mapInfo) bool { return m.Key == row.key })
 		d := v.overlayDoc()
-		mc := v.maps[v.mapIndex].Config
+		mc := &d.state.Settings
 		encounters := mc.ClearEncounters
 		if row.roster != nil {
 			mc.ClearEncounters = slices.Clone(encounters)

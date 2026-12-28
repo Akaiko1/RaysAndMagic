@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"os"
 	"slices"
 	"strings"
 
@@ -123,10 +124,10 @@ func (v *viewer) updateOverlayModal() {
 			}
 		}
 	}
-	mx, my := ebiten.CursorPosition()
+	in := readCatalogListInput()
 	ox, oy := v.overlayModalOffset()
-	mx, my = mx-ox, my-oy // hit tests below use the authored modal rects
-	_, wheel := ebiten.Wheel()
+	in.x, in.y = in.x-ox, in.y-oy
+	mx, my, wheel := in.x, in.y, in.wheel
 	if m.text != oldText {
 		m.scroll, m.focus = 0, 0
 	}
@@ -136,6 +137,14 @@ func (v *viewer) updateOverlayModal() {
 			m.focus = 0
 		}
 		m.scroll = clampInt(m.scroll-int(wheel*3), 0, max(0, len(opts)-overlayChoiceRows))
+		if scroll, held := v.dragCatalogScroll("modal", optionList(0, 0), m.scroll*optionHeight, len(opts)*optionHeight, in); held {
+			m.scroll = (scroll + optionHeight/2) / optionHeight
+			m.focus = 0
+			if m.picture != nil {
+				m.focus = m.scroll + 1
+			}
+			return
+		}
 		if overlayKey(ebiten.KeyDown) || overlayKey(ebiten.KeyUp) {
 			if m.focus == 0 {
 				m.focus = m.scroll + 1
@@ -152,25 +161,30 @@ func (v *viewer) updateOverlayModal() {
 		if at := image.Pt(mx, my); m.picture != nil {
 			// The sample shows what Enter applies: pointer and keys move one focus,
 			// and it stays on a row in view.
-			if i := m.optionAt(mx, my); i >= 0 && (at != m.mouse || wheel != 0) {
+			if i := m.optionAt(mx, my, len(opts)); i >= 0 && (at != m.mouse || wheel != 0) {
 				m.focus = i + 1
 			}
 			m.focus = clampInt(m.focus, m.scroll+1, min(len(opts), m.scroll+overlayChoiceRows))
 			m.mouse = at
 		}
 	}
-	if !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+	if m.ordered && len(m.selected) > 0 && ((in.click && modalRemoveLast(m.box(0, 0)).contains(mx, my)) || (oldText == "" && overlayKey(ebiten.KeyBackspace))) {
+		m.selected = m.selected[:len(m.selected)-1]
 		return
 	}
-	if pointInRect(mx, my, 680, 655, 120, 32) {
+	if !in.click {
+		return
+	}
+	applyBox, cancelBox := modalActions(m.box(0, 0))
+	if cancelBox.contains(mx, my) {
 		v.overlay.modal = nil
 		return
 	}
-	if pointInRect(mx, my, 400, 655, 260, 32) {
+	if applyBox.contains(mx, my) {
 		submit()
 		return
 	}
-	if i := m.optionAt(mx, my); i >= 0 {
+	if i := m.optionAt(mx, my, len(opts)); i >= 0 {
 		value := opts[i]
 		if !m.multi {
 			apply(value)
@@ -181,12 +195,20 @@ func (v *viewer) updateOverlayModal() {
 	}
 }
 
-const overlayChoiceRows = 12
+const (
+	overlayChoiceRows = 12
+	optionHeight      = 30
+)
+
+func optionList(ox, oy int) rect {
+	return rect{ox + 340, oy + 272, 520, overlayChoiceRows * optionHeight}
+}
 
 // optionAt is the option of the list at a point, -1 for none.
-func (m *overlayModal) optionAt(x, y int) int {
-	i := (y-272)/30 + m.scroll
-	if !pointInRect(x, y, 340, 272, 520, 360) || i >= len(m.options()) {
+func (m *overlayModal) optionAt(x, y, n int) int {
+	r := optionList(0, 0)
+	i := (y-r.y)/optionHeight + m.scroll
+	if !r.contains(x, y) || i >= n || n > overlayChoiceRows && x >= r.x+r.w-catalogScrollGrip {
 		return -1
 	}
 	return i
@@ -218,7 +240,7 @@ func (m *overlayModal) submission() (string, bool) {
 }
 
 func (m *overlayModal) toggle(value string) {
-	if idx := slices.Index(m.selected, value); idx >= 0 {
+	if idx := slices.Index(m.selected, value); !m.ordered && idx >= 0 {
 		m.selected = slices.Delete(m.selected, idx, idx+1)
 	} else {
 		m.selected = append(m.selected, value)
@@ -230,6 +252,26 @@ func (v *viewer) overlayModalOffset() (int, int) {
 	w, h := v.canvasSize()
 	return (w - windowWidth) / 2, (h - windowHeight) / 2
 }
+
+func (m *overlayModal) box(ox, oy int) rect {
+	h := 570
+	if m.confirm {
+		h = 168
+	}
+	return rect{ox + 320, oy + 140 + (570-h)/2, 560, h}
+}
+
+func modalRemoveLast(box rect) rect {
+	return rect{box.x + 20, box.y + box.h - 52, 158, 36}
+}
+
+// All dialogs end in Cancel then the primary action at the lower right.
+func modalActions(box rect) (accept, cancel rect) {
+	accept = rect{box.x + box.w - 148, box.y + box.h - 52, 128, 36}
+	cancel = rect{accept.x - 112, accept.y, 104, 36}
+	return
+}
+
 func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 	m := v.overlay.modal
 	if m == nil {
@@ -242,17 +284,18 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 	}
 	ox, oy := v.overlayModalOffset()
 	drawFilledRect(screen, 0, pageBarHeight, screen.Bounds().Dx(), screen.Bounds().Dy()-pageBarHeight, color.RGBA{5, 8, 16, 230})
-	drawFilledRect(screen, ox+320, oy+140, 560, 570, overlayBG)
-	drawRectBorder(screen, ox+320, oy+140, 560, 570, 2, overlayAccent)
-	game.DrawShadedText(screen, clipText(m.title, 520), ox+340, oy+160, overlayAccent)
+	box := m.box(ox, oy)
+	panel(screen, box, overlayBG)
+	registerCorners(screen, box, viewerHeaderTextColor)
+	v.heading.Draw(screen, clipText(m.title, 520), box.x+20, box.y+14, 520, 26, viewerHeaderTextColor)
 	for i, line := range wrapTooltipLines(m.help, game.ShadedTextColumns(520)) {
 		if i >= 3 {
 			break
 		}
-		game.DrawPlainText(screen, line, ox+340, oy+186+i*17)
+		game.DrawPlainText(screen, line, box.x+20, box.y+46+i*17)
 	}
 	if !m.confirm {
-		drawFilledRect(screen, ox+340, oy+240, 520, 28, color.RGBA{48, 59, 77, 255})
+		fieldSurface(screen, rect{ox + 340, oy + 240, 520, 28}, true)
 		text := m.text
 		start := 0
 		for start < m.cursor && game.ShadedTextWidth(m.text[start:m.cursor]) > 490 {
@@ -275,14 +318,24 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 		opts := m.options()
 		if len(m.choices) > 0 {
 			mx, my := ebiten.CursorPosition()
+			track := optionList(ox, oy)
+			hovered := m.optionAt(mx-ox, my-oy, len(opts))
 			for i := m.scroll; i < min(len(opts), m.scroll+overlayChoiceRows); i++ {
-				y := 272 + (i-m.scroll)*30
+				y := track.y + (i-m.scroll)*optionHeight
 				label := opts[i]
 				if label == "" {
 					label = "(none)"
 				}
 				selected := slices.Contains(m.selected, opts[i])
-				if m.multi {
+				if m.ordered {
+					n := 0
+					for _, x := range m.selected {
+						if x == opts[i] {
+							n++
+						}
+					}
+					label = fmt.Sprintf("+  %s   x%d", label, n)
+				} else if m.multi {
 					if selected {
 						label = "[x] " + label
 					} else {
@@ -293,21 +346,27 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 				if selected {
 					ink = overlayAccent
 				}
-				if pointInRect(mx-ox, my-oy, 340, y, 520, 30) {
+				if hovered == i {
 					bg = overlayButton
 				}
-				drawFilledRect(screen, ox+340, oy+y, 520, 28, bg)
+				drawFilledRect(screen, track.x, y, track.w, optionHeight-2, bg)
 				if m.focus == i+1 {
-					drawRectBorder(screen, ox+340, oy+y, 520, 28, 1, overlayAccent)
+					drawRectBorder(screen, track.x, y, track.w, optionHeight-2, 1, overlayAccent)
 				}
-				game.DrawShadedText(screen, clipText(label, 496), ox+348, oy+y+7, ink)
+				game.DrawEditorText(screen, clipText(label, 496), track.x+8, y+7, ink)
 			}
-			track := rect{ox + 340, oy + 272, 520, 360}
-			if y, h, ok := catalogScrollThumb(track, m.scroll*30, len(opts)*30); ok {
-				drawFilledRect(screen, ox+857, y, 3, h, overlayAccent)
-			}
+			drawCatalogScroll(screen, track, m.scroll*optionHeight, len(opts)*optionHeight)
 			hint := fmt.Sprintf("%d matches   Up/Down: focus   Enter: apply", len(opts))
-			if m.multi {
+			if m.ordered {
+				hint = "Click or Tab to append"
+				if len(m.selected) > 0 {
+					tail := strings.Join(m.selected, " > ")
+					if limit := game.ShadedTextColumns(410); len(tail) > limit {
+						tail = "..." + tail[len(tail)-limit+3:]
+					}
+					hint = fmt.Sprintf("%d: %s", len(m.selected), tail)
+				}
+			} else if m.multi {
 				hint = fmt.Sprintf("%d selected   Up/Down: focus   Tab: toggle   Enter: apply", len(m.selected))
 			}
 			game.DrawShadedText(screen, hint, ox+340, oy+634, overlayMuted)
@@ -339,30 +398,41 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 			}
 		}
 	}
-	applyText := "Apply"
+	applyText, style := "Apply", commit
 	if m.confirm {
-		applyText = "Confirm"
+		applyText, style = "Confirm", destructive
 	}
-	for _, button := range []struct {
-		x, w int
-		text string
-	}{{400, 260, applyText}, {680, 120, "Cancel"}} {
-		drawFilledRect(screen, ox+button.x, oy+655, button.w, 32, color.RGBA{43, 88, 82, 255})
-		game.DrawPlainText(screen, button.text, ox+button.x+12, oy+664)
+	applyBox, cancelBox := modalActions(box)
+	if m.ordered && len(m.selected) > 0 {
+		modalCommand(screen, modalRemoveLast(box), "Remove last", command)
 	}
+	modalCommand(screen, applyBox, applyText, style)
+	modalCommand(screen, cancelBox, "Cancel", command)
 }
+
+func modalCommand(screen *ebiten.Image, r rect, label string, style commandStyle) {
+	ink := commandSurface(screen, r, style, false, r.hovered(), true)
+	centeredLabel(screen, r, label, ink)
+}
+
 func (v *viewer) reloadOverlay(key string) {
+	oldLoot := config.GlobalLoots
 	oldCatalog, oldMechanics := character.NPCConfigInstance, config.GlobalBossMechanics
 	published := false
 	defer func() {
 		if !published {
 			character.NPCConfigInstance, config.GlobalBossMechanics = oldCatalog, oldMechanics
+			config.GlobalLoots = oldLoot
 		}
 	}()
 	fail := func(err error) {
 		if d := v.overlay.documents[key]; d != nil {
 			d.err = err.Error()
 		}
+	}
+	if _, err := config.LoadLootTables(overlayLootPath); err != nil && !os.IsNotExist(err) {
+		fail(err)
+		return
 	}
 	if err := character.LoadNPCConfig(overlayNPCPath); err != nil {
 		fail(err)
@@ -408,6 +478,7 @@ func (v *viewer) reloadOverlay(key string) {
 		v.maps[v.mapIndex] = staged.maps[0]
 		v.regroundMaps()
 		v.overlay.documents[key] = next
+		v.adoptFlowMaterial(m.Config.Biome, m.Biome.FlowMaterial, next)
 		v.overlaySelect("settings", 0)
 		v.refreshLegend()
 		published = true

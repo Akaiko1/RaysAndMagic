@@ -10,18 +10,11 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-var overlayText = color.RGBA{226, 232, 240, 255}
-var overlayMuted = color.RGBA{150, 163, 181, 255}
-var overlayBorder = color.RGBA{63, 76, 94, 255}
-var overlayInput = color.RGBA{19, 25, 35, 255}
-var overlayButton = color.RGBA{42, 57, 70, 255}
-var overlayDanger = color.RGBA{224, 147, 137, 255}
 var overlayBossColor = color.RGBA{187, 144, 244, 255}
 
 // overlayGeometry places the Overlay page on the current canvas: the scene tree
 // and the inspector hold the side columns, the map and its toolbars take the
-// middle, and every panel runs down to the help lines. The authored 1200x800
-// canvas yields the original fixed layout.
+// middle, and every panel runs down to the help lines. The same top line anchors all three tool groups.
 type overlayGeometry struct {
 	tree, inspector rect // side panel backgrounds
 	treeTrack       rect // scene tree rows viewport and scroll track
@@ -32,16 +25,19 @@ type overlayGeometry struct {
 
 func (v *viewer) overlayGeometry() overlayGeometry {
 	w, h := v.canvasSize()
-	insp := rect{0, 78, min(520, w*3/10), h - 164}
+	top := pageBarHeight + 48
+	body := top + 76
+	bottom := h - 86
+	tree := rect{8, top, 222, bottom - top}
+	insp := rect{0, top, min(520, w*3/10), bottom - top}
 	insp.x = w - 8 - insp.w
+	center := tree.x + tree.w + 12
 	return overlayGeometry{
-		tree:      rect{8, 78, 222, h - 164},
-		inspector: insp,
-		treeTrack: rect{8, 90, 223, h - 184},
-		fields:    rect{insp.x + 6, 150, insp.w - 10, h - 246},
-		mapArea:   rect{242, 150, insp.x - 12 - 242, h - 242},
-		width:     w,
-		height:    h,
+		tree: tree, inspector: insp,
+		treeTrack: rect{tree.x, top + 12, tree.w + 1, bottom - top - 20},
+		fields:    rect{insp.x + 6, body, insp.w - 10, bottom - body - 10},
+		mapArea:   rect{center, body, insp.x - 12 - center, bottom - body - 6},
+		width:     w, height: h,
 	}
 }
 
@@ -88,6 +84,8 @@ func (v *viewer) overlayInspectorRows(fields []overlayField, scroll int) ([]over
 			}
 		case "ward-preview":
 			height = 134
+		case "water-preview":
+			height = 130
 		case "heading", "fold":
 			height = 36
 		case "button", "toggle":
@@ -127,6 +125,17 @@ func (v *viewer) overlayInspectorTitle(d *overlayDocument) (string, string) {
 	section := v.overlay.section
 	title := titles[section]
 	switch section {
+	case "catalogs":
+		crumb, title = "GLOBAL / ALL MAPS", "Shared catalogs"
+	case "shared":
+		crumb, title = "GLOBAL / ALL MAPS", v.overlay.sharedKey
+		if _, id, ok := strings.Cut(title, "/"); ok {
+			title = id
+		}
+	case "crossings":
+		crumb, title = "GLOBAL / ALL MAPS", sceneTitle[section]
+	case "environment", "water", "duels", "victory":
+		crumb, title = "SCENE / MAP RULES", sceneTitle[section]
 	case "preview":
 		crumb, title = "TEST SCENE / UNSAVED SIMULATION", "Try this map"
 	case "effect":
@@ -180,14 +189,13 @@ func (v *viewer) overlayInspectorTitle(d *overlayDocument) (string, string) {
 	}
 	return crumb, title
 }
-func (v *viewer) drawOverlayInspector(screen *ebiten.Image, d *overlayDocument, mx, my int, help string) string {
+func (v *viewer) drawOverlayInspector(screen *ebiten.Image, d *overlayDocument, fields []overlayField, mx, my int, help string) string {
 	g := v.overlayGeometry()
 	view := g.fields
 	crumb, title := v.overlayInspectorTitle(d)
-	game.DrawShadedText(screen, crumb, g.inspector.x+12, 88, overlayMuted)
-	game.DrawShadedText(screen, clipText(title, g.inspector.w-30), g.inspector.x+12, 111, overlayText)
-	drawFilledRect(screen, g.inspector.x+12, 138, g.inspector.w-28, 1, overlayBorder)
-	fields := v.overlayFields(d)
+	game.DrawEditorText(screen, crumb, g.inspector.x+12, g.inspector.y+10, overlayAccent)
+	v.heading.Draw(screen, clipText(title, g.inspector.w-30), g.inspector.x+12, g.inspector.y+26, g.inspector.w-30, 28, viewerHeaderTextColor)
+	drawFilledRect(screen, g.inspector.x+12, view.y-12, g.inspector.w-28, 1, overlayBorder)
 	_, maxScroll := v.overlayInspectorRows(fields, 0)
 	v.overlay.fieldScroll = clampInt(v.overlay.fieldScroll, 0, maxScroll)
 	rows, _ := v.overlayInspectorRows(fields, v.overlay.fieldScroll)
@@ -197,7 +205,7 @@ func (v *viewer) drawOverlayInspector(screen *ebiten.Image, d *overlayDocument, 
 		if r.y+r.h <= view.y || r.y >= view.y+view.h {
 			continue
 		}
-		hover := my >= view.y && my < view.y+view.h && pointInRect(mx, my, r.x, r.y, r.w, r.h-6)
+		hover := v.liveControls() && my >= view.y && my < view.y+view.h && pointInRect(mx, my, r.x, r.y, r.w, r.h-6)
 		if (hover || v.overlay.fieldFocus == row.index && mx < view.x) && f.help != "" {
 			help = f.help
 		}
@@ -205,7 +213,8 @@ func (v *viewer) drawOverlayInspector(screen *ebiten.Image, d *overlayDocument, 
 		if f.disabled {
 			fg = overlayMuted
 		}
-		if f.interactive() && (hover || v.overlay.fieldFocus == row.index) {
+		focused := f.interactive() && (hover || v.overlay.fieldFocus == row.index)
+		if focused {
 			border = overlayAccent
 		}
 		switch f.presentation() {
@@ -215,6 +224,8 @@ func (v *viewer) drawOverlayInspector(screen *ebiten.Image, d *overlayDocument, 
 			v.drawStoryArt(clip, f.value, r)
 		case "ward-preview":
 			v.drawWardPreview(clip, d, r)
+		case "water-preview":
+			v.drawWaterPreview(clip, d, f.waterBody-1, r)
 		case "fold":
 			mark := "> "
 			if f.value == "open" {
@@ -224,56 +235,52 @@ func (v *viewer) drawOverlayInspector(screen *ebiten.Image, d *overlayDocument, 
 			if hover || v.overlay.fieldFocus == row.index {
 				drawRectBorder(clip, r.x, r.y, r.w, 30, 1, border)
 			}
-			game.DrawShadedText(clip, mark+strings.ToUpper(f.label), r.x+9, r.y+8, overlayAccent)
+			game.DrawEditorText(clip, mark+strings.ToUpper(f.label), r.x+9, r.y+8, overlayAccent)
 		case "heading":
-			game.DrawShadedText(clip, strings.ToUpper(f.label), r.x, r.y+12, overlayAccent)
+			v.heading.Draw(clip, strings.ToUpper(f.label), r.x, r.y, r.w, r.h, viewerHeaderTextColor)
 		case "note":
 			for i, line := range overlayNoteLines(f.value, r.w) {
-				game.DrawShadedText(clip, line, r.x, r.y+4+i*16, overlayMuted)
+				game.DrawEditorText(clip, line, r.x, r.y+4+i*16, overlayMuted)
 			}
 		case "button":
-			drawFilledRect(clip, r.x, r.y, r.w, 36, overlayButton)
-			drawRectBorder(clip, r.x, r.y, r.w, 36, 1, border)
+			fg = commandSurface(clip, rect{r.x, r.y, r.w, 36}, command, false, focused, !f.disabled)
 			if strings.HasPrefix(f.label, "Remove") || strings.HasPrefix(f.label, "Delete") {
 				fg = overlayDanger
 			}
-			game.DrawShadedText(clip, clipText(f.label, r.w-24), r.x+12, r.y+10, fg)
+			game.DrawEditorText(clip, clipText(f.label, r.w-24), r.x+12, r.y+10, fg)
 		case "navigation":
-			drawFilledRect(clip, r.x, r.y, r.w, 56, overlayInput)
+			panel(clip, rect{r.x, r.y, r.w, 56}, overlayButton)
 			if hover || v.overlay.fieldFocus == row.index {
 				drawRectBorder(clip, r.x, r.y, r.w, 56, 1, border)
 			}
-			game.DrawShadedText(clip, clipText(f.label, r.w-32), r.x+12, r.y+9, fg)
-			game.DrawShadedText(clip, clipText(f.value, r.w-32), r.x+12, r.y+31, overlayMuted)
-			game.DrawShadedText(clip, ">", r.x+r.w-18, r.y+19, overlayAccent)
+			game.DrawEditorText(clip, clipText(f.label, r.w-32), r.x+12, r.y+9, fg)
+			game.DrawEditorText(clip, clipText(f.value, r.w-32), r.x+12, r.y+31, overlayMuted)
+			game.DrawEditorText(clip, ">", r.x+r.w-18, r.y+19, overlayAccent)
 		case "toggle":
 			drawFilledRect(clip, r.x, r.y+8, 20, 20, overlayInput)
 			drawRectBorder(clip, r.x, r.y+8, 20, 20, 1, border)
 			if f.value == "Yes" {
-				game.DrawShadedText(clip, "x", r.x+5, r.y+10, overlayAccent)
+				game.DrawEditorText(clip, "x", r.x+5, r.y+10, overlayAccent)
 			}
-			game.DrawShadedText(clip, clipText(f.label, r.w-36), r.x+32, r.y+11, fg)
+			game.DrawEditorText(clip, clipText(f.label, r.w-36), r.x+32, r.y+11, fg)
 		case "info":
-			game.DrawShadedText(clip, clipText(f.label, r.w), r.x, r.y+2, overlayMuted)
-			game.DrawShadedText(clip, clipText(f.value, r.w), r.x, r.y+24, fg)
+			game.DrawEditorText(clip, clipText(f.label, r.w), r.x, r.y+2, overlayMuted)
+			game.DrawEditorText(clip, clipText(f.value, r.w), r.x, r.y+24, fg)
 		default:
-			game.DrawShadedText(clip, clipText(f.label, r.w), r.x, r.y+2, overlayMuted)
-			drawFilledRect(clip, r.x, r.y+20, r.w, 32, overlayInput)
-			drawRectBorder(clip, r.x, r.y+20, r.w, 32, 1, border)
+			game.DrawEditorText(clip, clipText(f.label, r.w), r.x, r.y+2, overlayMuted)
+			fieldSurface(clip, rect{r.x, r.y + 20, r.w, 32}, focused)
 			value := f.value
 			if value == "" {
 				value = "None"
 			}
-			game.DrawShadedText(clip, clipText(value, r.w-58), r.x+10, r.y+29, fg)
+			game.DrawEditorText(clip, clipText(value, r.w-58), r.x+10, r.y+29, fg)
 			mark := "Edit"
 			if len(f.choices) > 0 || f.multi {
 				mark = "v"
 			}
-			game.DrawShadedText(clip, mark, r.x+r.w-40, r.y+29, overlayMuted)
+			game.DrawEditorText(clip, mark, r.x+r.w-40, r.y+29, overlayMuted)
 		}
 	}
-	if y, h, ok := catalogScrollThumb(view, v.overlay.fieldScroll, maxScroll+view.h); ok {
-		drawFilledRect(screen, view.x+view.w-4, y, 3, h, overlayAccent)
-	}
+	drawCatalogScroll(screen, view, v.overlay.fieldScroll, maxScroll+view.h)
 	return help
 }

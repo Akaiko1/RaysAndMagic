@@ -555,13 +555,12 @@ func TestMapsTabKeepsObjectWardsIntact(t *testing.T) {
 		t.Fatal(err)
 	}
 	for key := range atlas.NPCs {
-		catalog[key] = shipped[key]
-		_ = shipped[key].Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
-			if c.Action == "enter_map" { // this campaign has one map
-				c.Map, c.ArrivalTile = m.Key, nil
-			}
-			return nil
-		})
+		// Atlas-only NPCs have no placements here. Keep the one-map fixture
+		// independent of their campaign destinations and quest chains.
+		if catalog[key] == nil {
+			catalog[key] = overlayClone(shipped["solstice_camp"])
+			catalog[key].Dialogue = &character.NPCDialogue{Greeting: "Camp."}
+		}
 	}
 	ferry, err := yaml.Marshal(character.NPCConfig{NPCs: catalog})
 	if err != nil {

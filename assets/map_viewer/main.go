@@ -39,7 +39,7 @@ const (
 	windowWidth   = 1200
 	windowHeight  = 800
 	sidebarWidth  = 300
-	pageBarHeight = 32 // shared top-level page bar
+	pageBarHeight = 44 // shared top-level page bar
 )
 
 // Top-level pages within the viewer window.
@@ -55,23 +55,31 @@ const (
 	pageOpenWorld = 8 // unified-world layout editor (open_world_page.go)
 )
 
-// pageTabDefs drives both the top tab bar and its F-key shortcuts.
-var pageTabDefs = []struct {
-	page   int
-	label  string
-	hotkey string
-}{
-	{pageMaps, "Maps", "F1"},
-	{pageItems, "Items", "F2"},
-	{pageSpells, "Spells", "F3"},
-	{pageChars, "Characters", "F4"},
-	{pageSkills, "Skills", "F5"},
-	{pageFX, "FX", "F6"},
-	{pageMobs, "Mobs", "F7"},
-	{pageSaves, "Save Stashes", "F8"},
-	{pageOpenWorld, "Open World", "F9"},
-	{pageOverlay, "Overlay", "F10"},
-	{pageActionables, "Actionables", "F11"},
+// Display order follows the editing workflow. The original page numbers
+// own the shortcuts, so moving a tab never moves its key.
+type pageTab struct {
+	page               int
+	label, art, hotkey string
+	key                ebiten.Key
+	divider            bool
+}
+
+func tab(page int, label, art string, divider bool) pageTab {
+	return pageTab{page, label, art, fmt.Sprintf("F%d", page+1), ebiten.KeyF1 + ebiten.Key(page), divider}
+}
+
+var pageTabDefs = [...]pageTab{
+	tab(pageMaps, "Maps", "editor_tab_maps", false),
+	tab(pageOverlay, "Overlay", "editor_tab_overlay", false),
+	tab(pageOpenWorld, "Open World", "editor_tab_world", false),
+	tab(pageMobs, "Mobs", "editor_tab_mobs", true),
+	tab(pageFX, "FX", "editor_tab_fx", false),
+	tab(pageItems, "Items", "editor_tab_items", true),
+	tab(pageSpells, "Spells", "editor_tab_spells", false),
+	tab(pageChars, "Characters", "editor_tab_chars", false),
+	tab(pageSkills, "Skills", "editor_tab_skills", false),
+	tab(pageSaves, "Save Stashes", "editor_tab_saves", true),
+	tab(pageActionables, "Actionables", "editor_tab_actionables", false),
 }
 
 type mapInfo struct {
@@ -91,6 +99,7 @@ type mapInfo struct {
 }
 
 type viewer struct {
+	heading         game.EditorHeading
 	browser         editorBrowser
 	viewportW       int
 	viewportH       int
@@ -147,6 +156,7 @@ type viewer struct {
 	gameSprites *graphics.SpriteManager
 	// abysses draws the holes of the map; abyssPictures keeps one still a hole.
 	abysses       game.AbyssPlan
+	waterSamples  game.WaterPreview
 	abyssPictures map[game.AbyssSample]*ebiten.Image
 	modelPictures map[game.ModelSample]*ebiten.Image // of the objects whose shape has no flat form
 	modelAsked    map[game.ModelSample]int64         // the tick each was last asked for
@@ -158,10 +168,12 @@ type viewer struct {
 	// Content page state: per-page card lists and independent scroll offsets.
 	pageCards     map[int][]contentCard
 	pageScroll    map[int]int
+	foundCard     *contentCard
 	charDetails   []charDetail // Characters page rows, wrapped to charCols (see characterDetails)
 	charCols      int
 	iconImages    *graphics.AsyncImageCache
 	mapThumbnails map[string]*ebiten.Image
+	monsterSheets map[string]string
 }
 
 // contentCard, contentKind, and the cardX constants live in content_cards.go.
@@ -280,6 +292,10 @@ func main() {
 	}
 	// Shared content configs + bridges, same sequence as the game.
 	cfg, monsterCfg := boot.LoadGameData()
+	heading, err := game.NewEditorHeading(cfg.Display)
+	if err != nil {
+		log.Fatal(err)
+	}
 	story, err := game.ReadStoryEvents(game.StoryEventsFile)
 	if err != nil {
 		log.Fatal(err)
@@ -291,6 +307,7 @@ func main() {
 	}
 
 	v := &viewer{
+		heading:         heading,
 		page:            pageMaps,
 		cfg:             cfg,
 		maps:            maps,
@@ -370,6 +387,20 @@ func (v *viewer) leavingPage() {
 	}
 }
 
+// Mark disk-backed data stale on departure, before any destination's early return.
+func (v *viewer) switchPage(next int) {
+	v.leavingPage()
+	if v.page == pageSaves && next != pageSaves {
+		savesPage.stale = true
+	}
+	v.page = next
+	if next == pageOverlay && waterSection(v.overlay.section) {
+		v.syncWaterTerrain()
+	}
+}
+
+const editorUploadBudget = 8 << 20
+
 func (v *viewer) Update() error {
 	if v.overlay.quit {
 		return ebiten.Termination
@@ -377,7 +408,9 @@ func (v *viewer) Update() error {
 	if ebiten.IsWindowBeingClosed() && v.requestQuit() {
 		return ebiten.Termination
 	}
-	v.iconImages.Advance(256 << 10) // a dialog's sample picture loads too
+	// The editor uses the same queue for map sheets, cards and dialog art.
+	// A 512px four-frame sheet can reach the palette in a single update.
+	v.iconImages.Advance(editorUploadBudget)
 	if v.overlay.modal != nil {
 		v.updateOverlayModal()
 		return nil
@@ -411,10 +444,9 @@ func (v *viewer) Update() error {
 	}
 
 	// Top-page switching via the F-key declared by each page tab.
-	for i, def := range pageTabDefs {
-		if inpututil.IsKeyJustPressed(ebiten.KeyF1 + ebiten.Key(i)) {
-			v.leavingPage()
-			v.page = def.page
+	for _, def := range pageTabDefs {
+		if inpututil.IsKeyJustPressed(def.key) {
+			v.switchPage(def.page)
 		}
 	}
 
@@ -424,7 +456,6 @@ func (v *viewer) Update() error {
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		_, my := ebiten.CursorPosition()
 		if my < pageBarHeight {
-			v.leavingPage()
 			v.handlePageBarClick()
 			if v.page == pageOverlay {
 				v.overlayDoc() // drafts open in Update; Draw only reads them
@@ -462,9 +493,16 @@ func (v *viewer) Update() error {
 		v.updateSavesPage()
 		return nil
 	}
-	savesPage.stale = true
 
 	if v.page != pageMaps {
+		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+			for _, c := range v.referenceControls() {
+				if c.r.hovered() {
+					c.action()
+					return nil
+				}
+			}
+		}
 		scroll := v.pageScroll[v.page]
 		_, wheelY := ebiten.Wheel()
 		if wheelY != 0 {
@@ -485,17 +523,10 @@ func (v *viewer) Update() error {
 		if scroll < 0 {
 			scroll = 0
 		}
-		maxScroll := v.maxContentScroll()
-		if v.page == pageChars {
-			maxScroll = v.maxCharactersScroll()
-		}
-		if scroll > maxScroll {
-			scroll = maxScroll
-		}
+		limit := v.contentLimit()
+		track := v.contentTrack()
+		scroll, _ = v.dragCatalogScroll("content", track, min(scroll, limit), limit+track.h, readCatalogListInput())
 		v.pageScroll[v.page] = scroll
-		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-			v.handlePageBarClick()
-		}
 		return nil
 	}
 
@@ -682,7 +713,7 @@ func (v *viewer) updateMapDrag() {
 
 func (v *viewer) Draw(screen *ebiten.Image) {
 	defer v.drawOverlayModal(screen)
-	screen.Fill(color.RGBA{15, 15, 22, 255})
+	screen.Fill(desk)
 
 	v.drawPageBar(screen)
 
@@ -710,12 +741,13 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 		v.drawOpenWorldPage(screen)
 		return
 	}
-	if v.page == pageChars {
-		v.drawCharactersPage(screen)
-		return
-	}
 	if v.page != pageMaps {
-		v.drawContentPage(screen)
+		v.drawReferenceBar(screen)
+		if v.page == pageChars {
+			v.drawCharactersPage(screen)
+		} else {
+			v.drawContentPage(screen)
+		}
 		return
 	}
 
@@ -766,11 +798,7 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 	}
 
 	if v.saveDialogOpen {
-		note := ""
-		if m.placementsMoved() && m.Config != nil && v.savePath == m.Config.Path() {
-			note = "What you moved for quests goes into " + overlayQuestsPath + " at the same time."
-		}
-		drawSaveDialog(screen, v.savePath, note, v.saveError)
+		v.drawSaveDialog(screen)
 	}
 }
 
@@ -955,6 +983,7 @@ func appendTileTooltipLines(lines []string, data *config.TileData, biome string)
 // the tile or the object it belongs to.
 type hoveredArt struct {
 	caption, sprite string
+	animated        bool
 	tile            *config.TileData
 	npc             *character.NPCData
 }
@@ -970,8 +999,8 @@ func (v *viewer) artAtCursor(m mapInfo, lay layout) (art hoveredArt) {
 		return art.npc != nil
 	}
 	creature := func(caption, key string) bool {
-		if s := monsterSpriteForKey(key); s != "" {
-			art = hoveredArt{caption: caption, sprite: s}
+		if source, animated := v.monsterArt(key); source != "" {
+			art = hoveredArt{caption: caption, sprite: source, animated: animated}
 		}
 		return art.sprite != ""
 	}
@@ -1049,10 +1078,11 @@ func (v *viewer) drawShiftSpritePopup(screen *ebiten.Image, m mapInfo, lay layou
 	} else if img = v.beamPicture(art.tile); img != nil {
 		caption = art.tile.Name
 	} else if img = v.modelPicture(art.npc); img == nil {
-		if !v.hasSprite(art.sprite) {
-			return
+		if art.animated {
+			img = v.movingFrame(art.sprite)
+		} else if v.hasSprite(art.sprite) {
+			img = v.gameSprites.GetSprite(art.sprite)
 		}
-		img = v.gameSprites.GetSprite(art.sprite) // game load pipeline: color key/despill applied
 		if img == nil {
 			return
 		}
@@ -1081,15 +1111,18 @@ func (v *viewer) drawShiftSpritePopup(screen *ebiten.Image, m mapInfo, lay layou
 	boxX := clampInt(mouseX+18, 4, screen.Bounds().Dx()-boxW-4)
 	boxY := clampInt(mouseY-boxH-8, 4, screen.Bounds().Dy()-boxH-4)
 
-	drawFilledRect(screen, boxX, boxY, boxW, boxH, color.RGBA{18, 18, 28, 250})
-	drawRectBorder(screen, boxX, boxY, boxW, boxH, 1, color.RGBA{120, 170, 220, 255})
+	tooltipSurface(screen, rect{boxX, boxY, boxW, boxH}, viewerHeaderTextColor)
 	drawImageScaled(screen, img, boxX+8, boxY+8, drawW, drawH)
-	game.DrawPlainText(screen, clipText(caption, boxW-16), boxX+8, boxY+8+drawH)
+	game.DrawEditorText(screen, clipText(caption, boxW-16), boxX+8, boxY+8+drawH, overlayText)
 }
 
 // drawTooltipBox renders tooltip lines in a bordered box near the cursor,
 // clamped to the window.
 func drawTooltipBox(screen *ebiten.Image, lines []string, mouseX, mouseY int) {
+	drawInspectorBox(screen, lines, mouseX, mouseY, nil)
+}
+
+func drawInspectorBox(screen *ebiten.Image, lines []string, mouseX, mouseY int, picture *ebiten.Image) {
 	const (
 		lineH   = 14
 		headerH = 18
@@ -1101,7 +1134,12 @@ func drawTooltipBox(screen *ebiten.Image, lines []string, mouseX, mouseY int) {
 			maxLineW = w
 		}
 	}
-	boxW := maxLineW + 24
+	const specimen = 96
+	inset := 0
+	if picture != nil {
+		inset = specimen + 12
+	}
+	boxW := maxLineW + 24 + inset
 	boxH := 16
 	for _, line := range lines {
 		switch {
@@ -1112,6 +1150,9 @@ func drawTooltipBox(screen *ebiten.Image, lines []string, mouseX, mouseY int) {
 		default:
 			boxH += lineH
 		}
+	}
+	if picture != nil {
+		boxH = max(boxH, specimen+24)
 	}
 	boxX := mouseX + 16
 	boxY := mouseY + 12
@@ -1127,9 +1168,14 @@ func drawTooltipBox(screen *ebiten.Image, lines []string, mouseX, mouseY int) {
 	if boxY < 4 {
 		boxY = 4
 	}
-	drawFilledRect(screen, boxX, boxY, boxW, boxH, color.RGBA{16, 17, 25, 248})
-	drawRectBorder(screen, boxX, boxY, boxW, boxH, 1, color.RGBA{105, 145, 185, 255})
-	drawFilledRect(screen, boxX+1, boxY+1, boxW-2, 3, color.RGBA{105, 170, 220, 255})
+	tooltipSurface(screen, rect{boxX, boxY, boxW, boxH}, overlayAccent)
+	if picture != nil {
+		box := rect{boxX + 10, boxY + (boxH-specimen)/2, specimen, specimen}
+		drawImageScaled(screen, picture, box.x, box.y, box.w, box.h)
+		registerCorners(screen, box, brassEdge)
+		boxX += inset
+		boxW -= inset
+	}
 	y := boxY + 8
 	for _, line := range lines {
 		switch {
@@ -1155,20 +1201,20 @@ func (v *viewer) Layout(outsideWidth, outsideHeight int) (int, int) {
 
 func (v *viewer) computeLayout(m mapInfo) layout {
 	padding := 16
-	toolbarH := 36
+	toolbarH := 48
 	width, height := v.canvasSize()
 	sideWidth := v.catalogSidebarWidth()
 	topOffset := pageBarHeight + 60
 	mapAreaW := width - sideWidth - padding*3
-	mapAreaH := height - topOffset - padding - toolbarH - padding
+	mapAreaH := height - topOffset - 8 - toolbarH - padding
 	mapAreaX := padding
 	mapAreaY := topOffset
 	toolbarX := mapAreaX
-	toolbarY := mapAreaY + mapAreaH + padding
+	toolbarY := mapAreaY + mapAreaH + 8
 	toolbarW := mapAreaW
 	sidebarX := mapAreaX + mapAreaW + padding
 	sidebarY := topOffset
-	tabHeight := 24
+	tabHeight := 32
 
 	legendX := sidebarX
 	legendY := sidebarY + tabHeight + 12
@@ -1176,7 +1222,7 @@ func (v *viewer) computeLayout(m mapInfo) layout {
 	if v.sidebarTab == tabLegend {
 		legendY += 76
 	}
-	legendH := mapAreaH + toolbarH + padding - (legendY - sidebarY) - 12
+	legendH := toolbarY + toolbarH - legendY
 
 	originX := mapAreaX
 	originY := mapAreaY
@@ -1304,14 +1350,11 @@ func (v *viewer) handleMouseClick(mouseX, mouseY int) {
 	m := v.maps[v.mapIndex]
 	lay := v.computeLayout(m)
 
-	tabW := lay.legendW / 2
-	if pointInRect(mouseX, mouseY, lay.sidebarX, lay.sidebarY, tabW, lay.tabHeight) {
-		v.sidebarTab = tabInfo
-		return
-	}
-	if pointInRect(mouseX, mouseY, lay.sidebarX+tabW, lay.sidebarY, lay.legendW-tabW, lay.tabHeight) {
-		v.sidebarTab = tabLegend
-		return
+	for i, r := range lay.sidebarTabs() {
+		if r.contains(mouseX, mouseY) {
+			v.sidebarTab = i
+			return
+		}
 	}
 
 	if v.sidebarTab == tabLegend && pointInRect(mouseX, mouseY, lay.legendX, lay.legendY, lay.legendW, lay.legendH) {
@@ -1380,7 +1423,8 @@ func (v *viewer) maxLegendScroll() int {
 }
 
 func (v *viewer) toggleLegendCollapse(id string) {
-	if id == "" {
+	// A search shows every match, so a fold made during it would only be seen later.
+	if id == "" || v.browser.legendQuery != "" {
 		return
 	}
 	if v.legendCollapsed == nil {
@@ -1395,8 +1439,9 @@ func (v *viewer) toggleLegendCollapse(id string) {
 func (v *viewer) drawMapPanel(screen *ebiten.Image, m mapInfo, lay layout, npc func(key string) *character.NPCData) {
 	tm, tileDataByKey := v.tileManager, v.tileDataByKey
 	x, y, w, h := lay.mapAreaX, lay.mapAreaY, lay.mapAreaW, lay.mapAreaH
-	drawFilledRect(screen, x, y, w, h, color.RGBA{20, 20, 35, 255})
-	drawRectBorder(screen, x, y, w, h, 2, color.RGBA{70, 70, 90, 255})
+	area := rect{x, y, w, h}
+	panel(screen, area, overlayInput)
+	registerCorners(screen, area, brassEdge)
 
 	if m.Data == nil || m.Config == nil {
 		game.DrawPlainText(screen, "map data missing", x+12, y+12)
@@ -1454,19 +1499,26 @@ func (v *viewer) drawMapHeader(screen *ebiten.Image, m mapInfo, l layout) {
 	if m.Config != nil {
 		title = fmt.Sprintf("%s (%s)", m.Config.Name, m.Key)
 	}
-	game.DrawPlainText(screen, title, x+12, y+8)
+	// The upper right belongs to the active document. Keep the map itself
+	// unobstructed, including the first paintable row and its quest placements.
+	v.heading.Draw(screen, title, l.legendX+8, pageBarHeight+6, l.legendW-16, 22, viewerHeaderTextColor)
+	summary := fmt.Sprintf("%d x %d   |   %d px / tile", l.worldW, l.worldH, l.tileSize)
+	mx, my := ebiten.CursorPosition()
+	if tx, ty, ok := hoveredMapTile(l, mx, my); ok && v.liveControls() {
+		summary += fmt.Sprintf("   |   Tile %d, %d", tx, ty)
+	}
+	game.DrawEditorText(screen, summary, l.legendX+8, pageBarHeight+32, overlayMuted)
 	if len(m.Placed) > 0 {
-		drawFilledRect(screen, x+8, y+22, min(w-16, game.ShadedTextWidth(placementLegend)+8), 18, color.RGBA{20, 20, 35, 255})
-		v.drawPlacementLegend(screen, m, x+12, y+24, w-24)
+		v.drawPlacementLegend(screen, m, x+4, y-17, w-8)
 	} else {
 		esc := "to quit"
 		if v.wallPageOpen() {
 			esc = "back to the palette"
 		}
-		game.DrawPlainText(screen, "Left/Right (or A/D) to switch maps, Esc "+esc, x+12, y+24)
+		game.DrawEditorText(screen, "Left/Right (or A/D) to switch maps, Esc "+esc, x+4, y-17, overlayMuted)
 	}
 	if v.lastErr != "" {
-		drawFilledRect(screen, x+8, y+42, w-16, 18, color.RGBA{20, 20, 35, 255})
+		drawFilledRect(screen, x+8, y+42, w-16, 18, overlayInput)
 		game.DrawShadedText(screen, clipText(v.lastErr, w-24), x+12, y+44, overlayDanger)
 	}
 }
@@ -1521,9 +1573,9 @@ func (v *viewer) drawOverlays(screen *ebiten.Image, m mapInfo, originX, originY,
 		drawTileThumb(screen, originX, originY, tileSize, spawn.X, spawn.Y, v.npcPicture(npc(spawn.NPCKey)), color.RGBA{255, 220, 0, 255}, "@")
 	}
 
-	// Monsters - sprite thumbnail (red outline), monster letter fallback.
+	// Monsters - map miniature (red outline), monster letter fallback.
 	for _, spawn := range m.Data.MonsterSpawns {
-		drawTileThumb(screen, originX, originY, tileSize, spawn.X, spawn.Y, v.tileSpriteThumbnail(monsterSpriteForKey(spawn.MonsterKey)), color.RGBA{230, 80, 80, 255}, monsterLetterForKey(spawn.MonsterKey))
+		drawTileThumb(screen, originX, originY, tileSize, spawn.X, spawn.Y, v.monsterMarker(spawn.MonsterKey), color.RGBA{230, 80, 80, 255}, monsterLetterForKey(spawn.MonsterKey))
 	}
 
 	// Special tiles without a picture show their letter.
@@ -1565,7 +1617,8 @@ func buildMapInfoLines(m mapInfo, currentBrush brush) []infoLine {
 		if m.Config.WallTorches {
 			add("Wall torches: enabled")
 		}
-		if shade := m.Config.CanopyShade; shade != nil {
+		if m.Config.CanopyShade != nil {
+			shade := m.Config.CanopyShade.Effective()
 			add("Canopy: %.2f light, %.1ft radius", shade.MinAmbient, shade.RadiusTiles)
 			add("Canopy density: %d -> %d", shade.StartDensity, shade.FullDensity)
 		}
@@ -1583,7 +1636,7 @@ func buildMapInfoLines(m mapInfo, currentBrush brush) []infoLine {
 		if m.Config.RespawnDays > 0 {
 			add("Respawn: every %d days", m.Config.RespawnDays)
 		}
-		if m.Config.ClearEncounter != nil {
+		if m.Config.WholeMapClear() != nil {
 			add("Clear encounter: map-wide")
 		}
 		if len(m.Config.ClearEncounters) > 0 {
@@ -1603,33 +1656,39 @@ func buildMapInfoLines(m mapInfo, currentBrush brush) []infoLine {
 	return out
 }
 
-func drawSidebarTabs(screen *ebiten.Image, x, y, w, h int, active int) {
-	tabW := w / 2
-	infoColor := color.RGBA{40, 40, 55, 255}
-	legendColor := color.RGBA{40, 40, 55, 255}
-	if active == tabInfo {
-		infoColor = color.RGBA{70, 70, 95, 255}
-	} else {
-		legendColor = color.RGBA{70, 70, 95, 255}
-	}
-	drawFilledRect(screen, x, y, tabW, h, infoColor)
-	drawFilledRect(screen, x+tabW, y, w-tabW, h, legendColor)
-	drawRectBorder(screen, x, y, w, h, 2, color.RGBA{70, 70, 90, 255})
-	drawCenteredLabel(screen, "Info (1)", rect{x: x, y: y, w: tabW, h: h})
-	drawCenteredLabel(screen, "Legend (2)", rect{x: x + tabW, y: y, w: w - tabW, h: h})
+func (l layout) sidebarTabs() [2]rect {
+	half := l.legendW / 2
+	return [2]rect{{l.sidebarX, l.sidebarY, half, l.tabHeight}, {l.sidebarX + half, l.sidebarY, l.legendW - half, l.tabHeight}}
 }
 
-// monsterSpriteForKey is the sprite of a loaded monster, "" for an unknown key.
-func monsterSpriteForKey(key string) string {
-	if monster.MonsterConfig != nil {
-		if def, ok := monster.MonsterConfig.Monsters[key]; ok {
-			return def.Sprite
-		}
+// Only a model uses its dedicated silhouette. A missing movement sheet must
+// not silently resurrect an obsolete single-frame monster file.
+func (v *viewer) monsterArt(key string) (string, bool) {
+	if v.monsterCfg == nil {
+		return "", false
 	}
-	return ""
+	if sheet, ok := v.monsterSheets[key]; ok {
+		return sheet, true
+	}
+	def, ok := v.monsterCfg.Monsters[key]
+	if !ok {
+		return "", false
+	}
+	if def.Model != "" {
+		return def.GetSpriteFromConfig(), false
+	}
+	sheet := game.MonsterPreviewSheet(v.gameSprites, def)
+	if sheet == "" {
+		return "", false
+	}
+	if v.monsterSheets == nil {
+		v.monsterSheets = map[string]string{}
+	}
+	v.monsterSheets[key] = sheet
+	return sheet, true
 }
 
-func drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []legendEntry, scroll int, currentBrush brush, tileDataByKey map[string]*config.TileData, floorColor color.RGBA, thumb func(entry legendEntry) *ebiten.Image) {
+func (v *viewer) drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []legendEntry, scroll int, currentBrush brush, tileDataByKey map[string]*config.TileData, floorColor color.RGBA) {
 	lineHeight := catalogRowHeight
 	startY := y - scroll
 	for i, entry := range lines {
@@ -1640,18 +1699,19 @@ func drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []legendEntry, s
 		if drawY >= y+h {
 			break
 		}
-		if brushMatchesEntry(currentBrush, entry) {
-			drawFilledRect(screen, x+4, drawY-2, w-8, lineHeight+2, color.RGBA{70, 70, 95, 255})
-		}
-		// Group headers use the text-row helper so their background cannot paint
-		// over a descender or outline from the preceding compact row.
+		row := rect{x + 4, drawY, w - 8, lineHeight}
+		hover := v.liveControls() && row.hovered() && !shiftHeld() && !v.grab.active()
 		if entry.Section {
-			drawHeaderBandForTextRow(screen, x+4, drawY, w-8, lineHeight)
-			avail := (x + w) - (x + 10) - 8
-			game.DrawShadedText(screen, clipText(entry.Text, avail), x+10, drawY+7, overlayAccent)
+			drawHeaderBandRect(screen, row.x, row.y, row.w, row.h)
+			ink := viewerHeaderTextColor
+			if hover {
+				ink = overlayAccent
+			}
+			game.DrawEditorText(screen, clipText(entry.Text, w-18), x+10, drawY+6, ink)
 			continue
 		}
-		// Preview showing how the entry looks on the map, so the letter isn't
+		rowState(screen, row, brushMatchesEntry(currentBrush, entry), hover)
+		// Preview showing the actual artwork, so the letter isn't
 		// the only cue: its picture (sprite, 3D model or hole), otherwise a
 		// colour swatch matching the map grid. A floor without a hole has no
 		// picture.
@@ -1666,11 +1726,10 @@ func drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []legendEntry, s
 			drawn := false
 			// Falls back to a colour swatch (plain floors, teleporters, eraser)
 			// below.
-			if thumb != nil {
-				if img := thumb(entry); img != nil {
-					drawImageInBox(screen, img, sx, sy, sw, sw)
-					drawn = true
-				}
+			img := v.paletteThumbnail(entry, hover)
+			if img != nil {
+				drawImageInBox(screen, img, sx, sy, sw, sw)
+				drawn = true
 			}
 			if !drawn {
 				if swatch, ok := legendSwatchColor(entry, tileDataByKey, floorColor); ok {
@@ -1685,7 +1744,7 @@ func drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []legendEntry, s
 		}
 		// Clip text so long names don't run off the panel.
 		avail := (x + w) - textX - 8
-		game.DrawShadedText(screen, clipText(entry.Text, avail), textX, drawY+7, overlayText)
+		game.DrawEditorText(screen, clipText(entry.Text, avail), textX, drawY+6, overlayText)
 	}
 }
 
@@ -1731,80 +1790,86 @@ func legendSwatchColor(entry legendEntry, tileDataByKey map[string]*config.TileD
 	return color.RGBA{}, false
 }
 
-// drawToolbar draws the tools and, right of them, what the brush holds.
-func (v *viewer) drawToolbar(screen *ebiten.Image, lay layout) {
-	currentBrush := v.brush
-	drawFilledRect(screen, lay.toolbarX, lay.toolbarY, lay.toolbarW, lay.toolbarH, color.RGBA{18, 18, 26, 255})
-	drawRectBorder(screen, lay.toolbarX, lay.toolbarY, lay.toolbarW, lay.toolbarH, 2, color.RGBA{70, 70, 90, 255})
-
-	for _, btn := range v.toolbarButtons(lay) {
-		bg := color.RGBA{40, 40, 55, 255}
-		if btn.id == "eraser" && currentBrush.kind == brushEraser {
-			bg = color.RGBA{70, 70, 95, 255}
-		}
-		if btn.id == "brush" && currentBrush.kind != brushEraser && currentBrush.kind != brushNone {
-			bg = color.RGBA{70, 70, 95, 255}
-		}
-		drawFilledRect(screen, btn.rect.x, btn.rect.y, btn.rect.w, btn.rect.h, bg)
-		drawRectBorder(screen, btn.rect.x, btn.rect.y, btn.rect.w, btn.rect.h, 1, color.RGBA{90, 90, 115, 255})
-		drawCenteredLabel(screen, btn.label, btn.rect)
-	}
-	if v.wallPageOpen() {
-		game.DrawShadedText(screen, "The map is not painted while a wall is edited.", lay.toolbarX+toolbarPad, lay.toolbarY+(lay.toolbarH-wallPageLine)/2, overlayMuted)
-		return
-	}
-	const art = brushArt
-	r := v.brushNameRect(lay)
-	if img := v.legendThumbnail(legendEntry{Kind: v.brush.kind, TileKey: v.brush.tileKey, MonsterKey: v.brush.monsterKey, NPCKey: v.brush.npcKey}); img != nil {
-		drawImageScaled(screen, img, r.x-art-toolbarPad, r.y+(r.h-art)/2, art, art)
-	}
-	rows := wrapTooltipLines(v.brushName(), game.ShadedTextColumns(r.w))
-	y := r.y + (r.h-len(rows)*wallPageLine)/2
-	for i, row := range rows {
-		game.DrawShadedText(screen, row, r.x, y+i*wallPageLine, overlayText)
-	}
-}
-
-// brushNameRect is the room for the brush's name: after the tools and its
-// picture, up to the wall's button when there is one.
-func (v *viewer) brushNameRect(lay layout) rect {
-	buttons := v.toolbarButtons(lay)
-	save, end := buttons[2].rect, lay.toolbarX+lay.toolbarW-toolbarPad
-	if len(buttons) > 3 {
-		end = buttons[3].rect.x - toolbarPad
-	}
-	x := save.x + save.w + 2*toolbarPad + brushArt + toolbarPad
-	return rect{x, lay.toolbarY, end - x, lay.toolbarH}
-}
-
+// Editing tools stay beside the palette. Save has its own end of the bar,
+// outside the path from a palette row to the eraser. Wall settings never
+// displace these three controls.
 const (
 	toolbarPad = 8
-	brushArt   = 24 // side of the brush's picture on the toolbar
+	brushArt   = 32
 )
 
-// toolbarButtons are the tools under the map; none while the wall page is open.
-func (v *viewer) toolbarButtons(lay layout) []toolbarButton {
+type paintBar struct {
+	save, brush, eraser, wall, name rect
+}
+
+func paintTools(l layout, wall bool) paintBar {
+	x, y := l.toolbarX+toolbarPad, l.toolbarY+toolbarPad
+	h := l.toolbarH - 2*toolbarPad
+	right := x + l.toolbarW - 2*toolbarPad
+	p := paintBar{
+		save:   rect{x, y, 116, h},
+		brush:  rect{right - 108, y, 108, h},
+		eraser: rect{right - 212, y, 100, h},
+	}
+	end := p.eraser.x - toolbarPad
+	if wall {
+		p.wall = rect{end - 112, y, 112, h}
+		end = p.wall.x - toolbarPad
+	}
+	start := p.save.x + p.save.w + 3*toolbarPad + brushArt
+	p.name = rect{start, l.toolbarY, end - start, l.toolbarH}
+	return p
+}
+
+func (v *viewer) brushNameRect(l layout) rect { return paintTools(l, v.brushWall() != "").name }
+
+func (v *viewer) toolbarButtons(l layout) []toolbarButton {
 	if v.wallPageOpen() {
 		return nil
 	}
-	padding := toolbarPad
-	btnW := 96
-	btnH := lay.toolbarH - padding*2
-	if btnH < 18 {
-		btnH = 18
+	p := paintTools(l, v.brushWall() != "")
+	buttons := []toolbarButton{
+		{"brush", "Brush", p.brush}, {"eraser", "Eraser  E", p.eraser}, {"save", "Save map", p.save},
 	}
-	x := lay.toolbarX + padding
-	y := lay.toolbarY + padding
-	labels := []toolbarButton{
-		{id: "brush", label: "Brush", rect: rect{x: x, y: y, w: btnW, h: btnH}},
-		{id: "eraser", label: "Eraser", rect: rect{x: x + btnW + padding, y: y, w: btnW, h: btnH}},
-		{id: "save", label: "Save map", rect: rect{x: x + (btnW+padding)*2, y: y, w: btnW, h: btnH}},
+	if p.wall.w > 0 {
+		buttons = append(buttons, toolbarButton{"wall", "Edit wall...", p.wall})
 	}
-	if v.brushWall() != "" { // at the far end: the brush's name stands between
-		w := btnW + padding
-		labels = append(labels, toolbarButton{id: "wall", label: "Edit wall...", rect: rect{x: lay.toolbarX + lay.toolbarW - padding - w, y: y, w: w, h: btnH}})
+	return buttons
+}
+
+func (v *viewer) drawToolbar(screen *ebiten.Image, l layout) {
+	panel(screen, rect{l.toolbarX, l.toolbarY, l.toolbarW, l.toolbarH}, overlayBG)
+	if v.wallPageOpen() {
+		game.DrawShadedText(screen, "The map is not painted while a wall is edited.", l.toolbarX+toolbarPad, l.toolbarY+(l.toolbarH-wallPageLine)/2, overlayMuted)
+		return
 	}
-	return labels
+	for _, b := range v.toolbarButtons(l) {
+		style, selected := command, false
+		switch b.id {
+		case "brush":
+			style, selected = picker, v.brush.kind != brushEraser && v.brush.kind != brushNone
+		case "eraser":
+			selected = v.brush.kind == brushEraser
+		case "save":
+			style = commit
+		}
+		v.drawCommand(screen, b.rect, b.label, style, selected, true)
+	}
+	r := v.brushNameRect(l)
+	if img := v.legendThumbnail(legendEntry{Kind: v.brush.kind, TileKey: v.brush.tileKey, MonsterKey: v.brush.monsterKey, NPCKey: v.brush.npcKey}); img != nil {
+		drawImageScaled(screen, img, r.x-brushArt-toolbarPad, r.y+(r.h-brushArt)/2, brushArt, brushArt)
+	}
+	rows := wrapTooltipLines(v.brushName(), game.ShadedTextColumns(r.w))
+	if len(rows) == 1 {
+		game.DrawEditorText(screen, "ACTIVE TOOL", r.x, r.y+7, overlayMuted)
+	}
+	y := r.y + (r.h-len(rows)*wallPageLine)/2
+	if len(rows) == 1 {
+		y += 8
+	}
+	for i, row := range rows {
+		game.DrawEditorText(screen, row, r.x, y+i*wallPageLine, overlayText)
+	}
 }
 
 // brushName is what the brush holds, by the name the palette shows.
@@ -1890,19 +1955,21 @@ func (v *viewer) openSaveDialog() {
 }
 
 func (v *viewer) handleSaveDialogInput() {
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+	click := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
+	confirm, cancel := inpututil.IsKeyJustPressed(ebiten.KeyEnter), inpututil.IsKeyJustPressed(ebiten.KeyEscape)
+	if click {
+		d := v.mapSaveDialog()
+		confirm, cancel = confirm || d.save.hovered(), cancel || d.cancel.hovered()
+	}
+	if cancel || confirm {
+		if !cancel {
+			if err := v.saveCurrentMap(); err != nil {
+				v.saveError = err.Error()
+				return
+			}
+		}
 		v.saveDialogOpen = false
 		v.saveError = ""
-		return
-	}
-
-	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
-		if err := v.saveCurrentMap(); err != nil {
-			v.saveError = err.Error()
-		} else {
-			v.saveDialogOpen = false
-			v.saveError = ""
-		}
 		return
 	}
 
@@ -2409,11 +2476,12 @@ func (v *viewer) saveCurrentMap() error {
 	own := &v.maps[v.mapIndex]
 	own.DiskBase, own.PlacedDisk = grid, own.Placed
 	if len(files) > 1 {
-		v.adoptQuests(files[1].before, files[1].after)
+		v.adoptQuests(files[1].before, files[1].after, nil)
 	}
-	// An overlay with nothing unsaved opens again on what this save wrote.
+	// An overlay with nothing unsaved goes on from what this save wrote.
 	if d := v.overlayDraft(); d != nil && !d.dirty() {
-		delete(v.overlay.documents, own.Key)
+		v.rebaseDraft(d, own.Data, own.Placed)
+		d.mapBase = grid
 		v.overlaySelect("settings", 0)
 	}
 	return nil
@@ -2473,32 +2541,60 @@ func (v *viewer) mapChanged(m *mapInfo) bool {
 	return err != nil || !bytes.Equal(now, was)
 }
 
-func drawSaveDialog(screen *ebiten.Image, path, note, errMsg string) {
-	w := 640
-	var lines []string
-	if note != "" {
-		lines = wrapTooltipLines(note, game.ShadedTextColumns(w-24))
-	}
-	if errMsg != "" {
-		lines = append(lines, wrapTooltipLines("Error: "+errMsg, game.ShadedTextColumns(w-24))...)
-	}
-	h := 104 + len(lines)*16
-	screenW := screen.Bounds().Dx()
-	screenH := screen.Bounds().Dy()
-	x := (screenW - w) / 2
-	y := (screenH - h) / 2
+type mapSaveLayout struct {
+	box, save, cancel rect
+	lines, path       []string
+}
 
-	drawFilledRect(screen, 0, 0, screenW, screenH, color.RGBA{0, 0, 0, 140})
-	drawFilledRect(screen, x, y, w, h, color.RGBA{25, 25, 35, 255})
-	drawRectBorder(screen, x, y, w, h, 2, color.RGBA{90, 90, 120, 255})
-	game.DrawPlainText(screen, "Save map as:", x+12, y+12)
-	drawFilledRect(screen, x+12, y+34, w-24, 24, color.RGBA{15, 15, 20, 255})
-	drawRectBorder(screen, x+12, y+34, w-24, 24, 1, color.RGBA{80, 80, 100, 255})
-	game.DrawPlainText(screen, path, x+16, y+38)
-	game.DrawPlainText(screen, "Enter: save  Esc: cancel", x+12, y+70)
-	for i, line := range lines {
-		game.DrawPlainText(screen, line, x+12, y+92+i*16)
+func (v *viewer) mapSaveDialog() mapSaveLayout {
+	const width = 640
+	cols := game.ShadedTextColumns(width - 56)
+	var d mapSaveLayout
+	m := &v.maps[v.mapIndex]
+	if m.placementsMoved() && m.Config != nil && v.savePath == m.Config.Path() {
+		d.lines = wrapTooltipLines("What you moved for quests goes into "+overlayQuestsPath+" at the same time.", cols)
 	}
+	if v.saveError != "" {
+		d.lines = append(d.lines, wrapTooltipLines("Error: "+v.saveError, cols)...)
+	}
+	for runes := []rune(v.savePath + "|"); len(runes) > 0; {
+		n := min(len(runes), max(1, cols))
+		d.path = append(d.path, string(runes[:n]))
+		runes = runes[n:]
+	}
+	w, h := v.canvasSize()
+	height := 144 + (len(d.lines)+len(d.path)-1)*18
+	d.box = rect{(w - width) / 2, (h - height) / 2, width, height}
+	d.save, d.cancel = modalActions(d.box)
+	return d
+}
+
+func (v *viewer) drawSaveDialog(screen *ebiten.Image) {
+	d := v.mapSaveDialog()
+	b := d.box
+	drawFilledRect(screen, 0, 0, screen.Bounds().Dx(), screen.Bounds().Dy(), color.RGBA{0, 0, 0, 160})
+	panel(screen, b, overlayBG)
+	registerCorners(screen, b, viewerHeaderTextColor)
+	x, y := b.x+20, b.y+12
+	v.heading.Draw(screen, "Save map as:", x, y, b.w-40, 24, viewerHeaderTextColor)
+	y += 32
+	fieldSurface(screen, rect{x, y, b.w - 40, 16 + len(d.path)*18}, true)
+	for _, row := range d.path {
+		game.DrawEditorText(screen, row, x+8, y+9, overlayText)
+		y += 18
+	}
+	y += 22
+	for _, line := range d.lines {
+		ink := overlayMuted
+		if v.saveError != "" {
+			ink = overlayDanger
+		}
+		game.DrawEditorText(screen, line, x, y, ink)
+		y += 18
+	}
+	game.DrawEditorText(screen, "Enter: save  Esc: cancel", x, d.save.y+10, overlayMuted)
+	modalCommand(screen, d.cancel, "Cancel", command)
+	modalCommand(screen, d.save, "Save map", commit)
 }
 
 func brushFromEntry(entry legendEntry) brush {
@@ -2533,24 +2629,6 @@ func trimLastRune(s string) string {
 		return ""
 	}
 	return string(runes[:len(runes)-1])
-}
-
-func drawCenteredLabel(screen *ebiten.Image, label string, r rect) {
-	if label == "" {
-		return
-	}
-	const charH = 13
-	textW := game.ShadedTextWidth(label)
-	textH := charH
-	x := r.x + (r.w-textW)/2
-	y := r.y + (r.h-textH)/2
-	if x < r.x+2 {
-		x = r.x + 2
-	}
-	if y < r.y+2 {
-		y = r.y + 2
-	}
-	game.DrawPlainText(screen, label, x, y)
 }
 
 // Shared cell primitives. Each of these used to be spelled out at several call
@@ -3710,20 +3788,11 @@ func drawFilledRect(screen *ebiten.Image, x, y, w, h int, clr color.RGBA) {
 	vector.FillRect(screen, float32(x), float32(y), float32(w), float32(h), clr, false)
 }
 
-// Shared header styling for every panel in the map viewer (legend / saves /
-// mobs / content grid), so group headers read identically everywhere.
-var (
-	viewerHeaderFill      = color.RGBA{40, 40, 60, 255}
-	viewerHeaderBorder    = color.RGBA{70, 70, 100, 255}
-	viewerHeaderTextColor = color.RGBA{110, 220, 110, 255} // green, like the game's item-section headers
-)
-
 // drawHeaderBandRect draws a group-header band inside the given row rect, inset
 // 1px at top and bottom so consecutive headers never touch (the 1px breathing
 // room the whole viewer's headers share). Caller draws the label over it.
 func drawHeaderBandRect(screen *ebiten.Image, x, y, w, h int) {
-	drawFilledRect(screen, x, y+1, w, h-2, viewerHeaderFill)
-	drawRectBorder(screen, x, y+1, w, h-2, 1, viewerHeaderBorder)
+	sectionBand(screen, rect{x, y + 1, w, h - 2})
 }
 
 // headerBandForTextRowBounds places a compact header band behind this row's
@@ -3742,8 +3811,7 @@ func headerBandForTextRowBounds(textY, rowAdvance int) (y, h int) {
 
 func drawHeaderBandForTextRow(screen *ebiten.Image, x, textY, w, rowAdvance int) {
 	y, h := headerBandForTextRowBounds(textY, rowAdvance)
-	drawFilledRect(screen, x, y, w, h, viewerHeaderFill)
-	drawRectBorder(screen, x, y, w, h, 1, viewerHeaderBorder)
+	sectionBand(screen, rect{x, y, w, h})
 }
 
 // drawImageScaled uses the same resampling policy as the game's interface.

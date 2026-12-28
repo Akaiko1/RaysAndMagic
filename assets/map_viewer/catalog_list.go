@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"ugataima/internal/game"
+	"ugataima/internal/graphics"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -96,12 +97,20 @@ func (v *viewer) foldCatalogGroups(rows []catalogEntryRow) {
 	v.browser.revision++
 }
 
-func (v *viewer) catalogFoldControl(r rect, rows func() []catalogEntryRow) catalogControl {
-	label := "Fold all"
-	if v.catalogAllFolded(rows()) {
-		label = "Unfold all"
+func foldLabel(folded bool) string {
+	if folded {
+		return "Unfold all"
 	}
-	return catalogControl{r: r, label: label, action: func() { v.foldCatalogGroups(rows()) }}
+	return "Fold all"
+}
+
+func (v *viewer) catalogFoldControl(r rect, query string, rows func() []catalogEntryRow) catalogControl {
+	list := rows()
+	c := catalogControl{r: r, label: foldLabel(v.catalogAllFolded(list))}
+	if query == "" && len(list) > 0 {
+		c.action = func() { v.foldCatalogGroups(list) }
+	}
+	return c
 }
 
 func catalogSelectedRow(rows []catalogEntryRow, selected catalogEntryRow, source int) int {
@@ -202,25 +211,54 @@ func catalogMoveSelection(rows []catalogEntryRow, current, delta int) int {
 	return leaves[clampInt(position+delta, 0, len(leaves)-1)]
 }
 
-func drawCatalogList(screen *ebiten.Image, r rect, rows []catalogEntryRow, scroll, selected int) {
+func (v *viewer) drawCatalogList(screen *ebiten.Image, r rect, rows []catalogEntryRow, scroll, selected int) {
 	list := catalogClip(screen, r)
 	for i, row := range rows {
 		y := r.y + i*catalogRowHeight - scroll
 		if y < r.y-catalogRowHeight || y >= r.y+r.h {
 			continue
 		}
-		fg := overlayText
+		line := rect{r.x + 1, y, r.w - 2, catalogRowHeight}
+		hover := v.liveControls() && line.hovered() && r.hovered()
+		ink := overlayText
 		if row.index < 0 {
-			drawFilledRect(list, r.x, y, r.w, catalogRowHeight, overlayButton)
-			fg = overlayAccent
-		} else if i == selected {
-			drawFilledRect(list, r.x, y, r.w, catalogRowHeight, overlayButton)
-			drawFilledRect(list, r.x, y, 3, catalogRowHeight, overlayAccent)
+			drawHeaderBandRect(list, line.x, y, line.w, line.h)
+			ink = viewerHeaderTextColor
+			if hover {
+				ink = overlayAccent
+			}
+		} else {
+			rowState(list, line, i == selected, hover)
+			if i == selected {
+				ink = overlayAccent
+			}
 		}
-		game.DrawShadedText(list, clipText(row.label, r.w-24), r.x+12, y+7, fg)
+		game.DrawEditorText(list, clipText(row.label, r.w-24), r.x+12, y+(catalogRowHeight-16)/2, ink)
 	}
 	if len(rows) == 0 {
 		game.DrawShadedText(list, "No matching entries", r.x+12, r.y+12, overlayMuted)
 	}
 	drawCatalogScroll(screen, r, scroll, len(rows)*catalogRowHeight)
+}
+
+// The scene owns the middle of the stage, between the identity and playback
+// strips. Use the full available height while preserving its camera aspect.
+func (v *viewer) drawStage(dst *ebiten.Image, r rect, scene *ebiten.Image, title, key, status string) {
+	panel(dst, r, overlayBG)
+	v.heading.Draw(dst, clipText(title, r.w-24), r.x+12, r.y+8, r.w-24, 24, viewerHeaderTextColor)
+	game.DrawEditorText(dst, clipText(key, r.w-24), r.x+12, r.y+34, overlayMuted)
+	view := rect{r.x + 8, r.y + 60, r.w - 16, r.h - 96}
+	drawFilledRect(dst, view.x, view.y, view.w, view.h, desk)
+	sw, sh := scene.Bounds().Dx(), scene.Bounds().Dy()
+	scale := min(float64(view.w)/float64(sw), float64(view.h)/float64(sh))
+	w, h := float64(sw)*scale, float64(sh)*scale
+	graphics.DrawImageScaled(dst, scene, float64(view.x)+(float64(view.w)-w)/2, float64(view.y)+(float64(view.h)-h)/2, w, h, nil)
+	registerCorners(dst, rect{view.x - 2, view.y - 2, view.w + 4, view.h + 4}, brassEdge)
+	game.DrawEditorText(dst, status, r.x+12, r.y+r.h-25, overlayAccent)
+}
+
+func (v *viewer) drawLabHeading(dst *ebiten.Image, title string, list, stage rect) {
+	v.heading.Draw(dst, title, 16, pageBarHeight+4, list.w, 28, viewerHeaderTextColor)
+	game.DrawEditorText(dst, "CATALOG", list.x, 120, overlayMuted)
+	game.DrawEditorText(dst, "PREVIEW", stage.x, 120, overlayMuted)
 }

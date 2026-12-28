@@ -9,6 +9,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/game"
+	"ugataima/internal/graphics"
 	"ugataima/internal/quests"
 	"ugataima/internal/world"
 
@@ -202,14 +203,15 @@ func relaid[T any](rows []T, now []questPlacement, key string, on func(T) string
 	return out
 }
 
-// adoptQuests follows a save that took quests.yaml from was to now: every draft
-// that stems from was stems from now.
-func (v *viewer) adoptQuests(was, now []byte) {
+// adoptQuests follows a save of writer's (nil: the Maps page's) that took
+// quests.yaml from was to now: every draft that stems from was stems from now.
+func (v *viewer) adoptQuests(was, now []byte, writer *overlayDocument) {
 	for _, d := range v.overlay.documents {
 		if string(d.questsBase) == string(was) {
 			d.questsBase = now
 		}
 	}
+	v.adoptShared(overlayQuestsPath, was, now, writer)
 	v.loadOverlayCatalogs()
 }
 
@@ -474,19 +476,32 @@ func (v *viewer) drawPlacements(screen *ebiten.Image, m mapInfo, l layout, npc f
 		}
 		drawRectBorder(screen, x, y, l.tileSize, l.tileSize, 1, questPropColor)
 		if l.tileSize >= questMarkTile {
-			drawFilledRect(screen, x+1, y+1, 10, 14, color.RGBA{38, 25, 56, 255})
+			drawFilledRect(screen, x+1, y+1, 10, 14, color.RGBA{20, 13, 30, 138})
 			game.DrawShadedText(screen, "Q", x+2, y+1, questPropColor)
 		}
 	}
 }
 
-// drawPlacementPicture fills the cell at (x, y) of the canvas with the thing.
+// Show a possible future, not a replacement for the live terrain. A tile
+// change covers the entire cell, unlike an object or monster silhouette.
 func (v *viewer) drawPlacementPicture(screen *ebiten.Image, m mapInfo, l layout, p questPlacement, x, y int, npc world.NPCLookup) {
-	if img := v.placementPicture(p, npc); img != nil && l.tileSize >= minPictureTile {
-		drawImageInBox(screen, img, x, y, l.tileSize, l.tileSize)
-	} else if c, ok := tileSwatchColor(p.Key, v.tileDataByKey[p.Key], effectiveFloorColor(m, v.tileManager, v.tileDataByKey)); ok && p.Kind == placedTile {
-		drawFilledRect(screen, x, y, l.tileSize, l.tileSize, c)
+	alpha := float32(0.62)
+	if p.Kind == placedTile {
+		alpha = 0.20
+	}
+	var style ebiten.DrawImageOptions
+	style.ColorScale.ScaleAlpha(alpha)
+	var img *ebiten.Image
+	if p.spawns() {
+		img = v.monsterMarker(p.Key)
 	} else {
-		drawTileMarkerCircle(screen, l.originX, l.originY, l.tileSize, p.X, p.Y, questPropColor, false)
+		img = v.placementPicture(p, npc)
+	}
+	if img != nil && l.tileSize >= minPictureTile {
+		graphics.DrawImageScaled(screen, img, float64(x), float64(y), float64(l.tileSize), float64(l.tileSize), &style)
+	} else if c, ok := tileSwatchColor(p.Key, v.tileDataByKey[p.Key], effectiveFloorColor(m, v.tileManager, v.tileDataByKey)); ok && p.Kind == placedTile {
+		drawFilledRect(screen, x, y, l.tileSize, l.tileSize, fadedInk(c, alpha))
+	} else {
+		drawTileMarkerCircle(screen, l.originX, l.originY, l.tileSize, p.X, p.Y, fadedInk(questPropColor, alpha), false)
 	}
 }

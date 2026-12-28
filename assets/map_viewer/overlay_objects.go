@@ -10,7 +10,9 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
+	"ugataima/internal/items"
 	"ugataima/internal/quests"
+	"ugataima/internal/sound"
 	"ugataima/internal/world"
 )
 
@@ -21,16 +23,24 @@ func (v *viewer) overlayChoose(title, help string, choices []string, apply func(
 	v.overlay.modal = &overlayModal{title: title, help: help, choices: choices, apply: apply}
 }
 
-// loadOverlayCatalogs takes the keys the Overlay offers from the catalogs
-// loaded at startup, which the editor never writes, so its pickers and its
-// checks agree; it rereads the quest definitions, which saves write. Boot, a
-// new draft and a reload call it; Draw only reads what it left.
+// Refresh catalogs outside Draw, including after shared edits.
 func (v *viewer) loadOverlayCatalogs() {
 	catalogs := map[string][]string{}
+	skies := map[string]bool{"": true}
+	for _, name := range game.EditorSkies() {
+		skies[name] = true
+	}
+	for _, m := range v.maps {
+		if m.Config != nil {
+			skies[m.Config.SkyTexture] = true
+		}
+	}
+	catalogs["skies"] = slices.Sorted(maps.Keys(skies))
 	if c := config.GlobalSpells; c != nil {
 		catalogs["spells"] = slices.Sorted(maps.Keys(c.Spells))
 	}
 	if c := config.GlobalItems; c != nil {
+		catalogs["sets"] = slices.Sorted(maps.Keys(c.Sets))
 		catalogs["items"] = slices.Sorted(maps.Keys(c.Items))
 	}
 	if c := config.GlobalWeapons; c != nil {
@@ -38,8 +48,28 @@ func (v *viewer) loadOverlayCatalogs() {
 	}
 	material := map[string]bool{}
 	_ = config.GlobalAlchemy.EachMaterial(func(_, item string) error { material[item] = true; return nil })
+	slots := map[string]bool{}
 	for _, key := range catalogs["items"] {
+		def := config.GlobalItems.Items[key]
+		if def == nil {
+			continue
+		}
+		if def.FitsCrateItem() {
+			catalogs["crate_items"] = append(catalogs["crate_items"], key)
+		}
+		if slot := def.CrateEquipmentSlot(); slot != "" {
+			slots[slot] = true
+		}
+		if config.ValidateMonsterHarvestGrant(key) == nil {
+			catalogs["harvest"] = append(catalogs["harvest"], key)
+		}
+		if def.Type == "consumable" {
+			catalogs["consumables"] = append(catalogs["consumables"], key)
+		}
 		if config.ValidateOrdinaryItemGrant(key) == nil {
+			if items.StackableCatalogType(def.Type) {
+				catalogs["pack_items"] = append(catalogs["pack_items"], key)
+			}
 			catalogs["grants"] = append(catalogs["grants"], key)
 		} else {
 			catalogs["gathered"] = append(catalogs["gathered"], key)
@@ -48,9 +78,25 @@ func (v *viewer) loadOverlayCatalogs() {
 			catalogs["currencies"] = append(catalogs["currencies"], key)
 		}
 	}
+	catalogs["slots"] = slices.Sorted(maps.Keys(slots))
+	if v.monsterCfg != nil {
+		names := map[string]bool{}
+		for key, m := range v.monsterCfg.Monsters {
+			names[quests.NormalizeTarget(m.Name)] = true
+			if m.Boss {
+				catalogs["bosses"] = append(catalogs["bosses"], key)
+			}
+		}
+		catalogs["targets"] = slices.Sorted(maps.Keys(names))
+		slices.Sort(catalogs["bosses"])
+	}
 	if c := config.GlobalLoots; c != nil {
 		catalogs["loots"] = slices.Sorted(maps.Keys(c.WeightedLootTables))
 	}
+	if c, err := sound.ReadCatalog(sound.CatalogPath); err == nil {
+		catalogs["sounds"] = slices.Sorted(maps.Keys(c.Sounds))
+	}
+	catalogs["status_icons"] = game.StatusIconTokens(v.gameSprites)
 	v.overlay.catalogs = catalogs
 	defs := map[string]*quests.QuestDefinition{}
 	if cfg, err := quests.LoadQuestConfig(overlayQuestsPath); err == nil {
@@ -182,6 +228,9 @@ func (v *viewer) overlayMovePlacement(d *overlayDocument, monster bool, i int, t
 // overlayGround rebuilds a draft grid's floors from the draft's catalog, as the
 // saved file would load with it.
 func (v *viewer) overlayGround(d *overlayDocument, data *world.MapData) {
+	if data == d.state.Data {
+		d.water = overlayWater{}
+	}
 	data.ReloadGround(v.tileManager, v.currentBiome(), d.npc)
 }
 
@@ -313,7 +362,7 @@ func (v *viewer) overlayDialogueRows(d *overlayDocument, key string, parent []in
 				continue
 			}
 		case "start_arena_duel":
-			if mc := v.overlayMapConfig(d.key); mc == nil || mc.Duel == nil {
+			if d.state.Settings.Duel == nil {
 				continue
 			}
 		case "disarm_environment":
@@ -406,10 +455,6 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 	if len(conditions) > 0 {
 		out = append(append(out, overlayHeading("Conditions")), conditions...)
 	}
-	maps := []string{}
-	for _, m := range v.maps {
-		maps = append(maps, m.Key)
-	}
 	out = append(out, overlayHeading("Action settings"))
 	switch c.Action {
 	case "info":
@@ -427,7 +472,7 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 			out = append(out, f)
 		}
 	case "enter_map":
-		out = append(out, overlayString("Destination map", &c.Map, "Travel to a map or an open-world region.", maps...))
+		out = append(out, overlayString("Destination map", &c.Map, "Travel to a map or an open-world region.", v.mapKeys()...))
 		if c.ArrivalTile == nil {
 			out = append(out, overlayAction("Set arrival position", "Without an override, use the destination's entry point or return pose.", func() { d.checkpoint(); overlayChoiceAt(d.editNPC(key), path).ArrivalTile = &[2]int{} }))
 		} else {
@@ -451,7 +496,10 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 		}
 		out = append(out, overlayString("Target", &c.Control, "Choose a mechanism or trap from this map.", targets...))
 	case "give_quest", "turn_in_quest":
-		out = append(out, overlayString("Quest", &c.QuestID, "Existing quest definition. Quest objectives remain owned by quests.yaml.", append([]string{""}, v.overlayQuestIDs()...)...))
+		if c.QuestID != "" {
+			out = append(out, v.sharedLink(d, "Quest objectives", "quests", c.QuestID))
+		}
+		out = append(out, overlayString("Quest", &c.QuestID, "Existing quest definition. Edit its objectives in Shared catalogs.", append([]string{""}, v.overlayQuestIDs()...)...))
 	case "teach_spell":
 		out = append(out, overlayString("Spell", &c.Spell, "The spell to teach.", v.overlayCatalog("spells")...), overlayInt("Gold price", &c.Cost, "Must be positive."),
 			overlayString("Nobody can learn", &c.NoLearner, "Required. Shown when no hero has the spell's magic school: say what to do instead."))
@@ -469,7 +517,7 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 			}
 		}
 		sort.Strings(tiers)
-		out = append(out, overlayString("Champion tier", &c.Tier, "The duel runs on this map's duel arena (duel: in map_configs.yaml) against a champion of this tier.", tiers...))
+		out = append(out, overlayString("Champion tier", &c.Tier, "The duel runs on this map's duel arena (Map rules > Duel positions) against a champion of this tier.", tiers...))
 	case "combat":
 		out = append(out, overlayInfo("Fight source", key, "Edit monster groups and rewards under the object's Combat encounter section. Only encounter objects can fight."))
 	case "prop":
@@ -478,6 +526,14 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 		}
 		q := c.Prop
 		defs := v.overlayQuestDefs()
+		if len(d.state.Shared) > 0 {
+			defs = maps.Clone(defs)
+			for key, entry := range d.state.Shared {
+				if entry.Quest != nil {
+					defs[strings.TrimPrefix(key, "quests/")] = entry.Quest
+				}
+			}
+		}
 		// parts are those of a quest this object can do, and the one the row has.
 		parts := func(id string) []string {
 			a := defs[id].Activity
@@ -556,7 +612,7 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 				out = append(out, overlayString("Sprite while dormant", &q.DormantSprite, "Optional art for the other half of the day, while the party has the quest.", append([]string{""}, v.overlaySprites()...)...))
 			}
 		} else if def != nil {
-			out = append(out, overlayString("Loot table", &q.LootTable, "Optional loot rolled on use. Needs the loot message too.", append([]string{""}, v.overlayCatalog("loots")...)...), overlayString("Loot message", &q.LootLine, "Shown with the loot. Required with a loot table."))
+			out = append(out, overlayString("Loot table", &q.LootTable, "Optional loot rolled on use. Needs the loot message too.", append([]string{""}, v.poolKeys(d)...)...), overlayString("Loot message", &q.LootLine, "Shown with the loot. Required with a loot table."))
 		}
 		out = append(out, overlayString("Before the quest needs it", &q.NotYet, "Shown while the quest does not need this object yet."), overlayString("When it counts", &q.Took, "Shown when using the object is credited."), overlayString("When the quest completes", &q.Completed, "Shown when this completes the quest. May stay empty on an object that can never be the last."), overlayBool("Hide map marker", &q.HideMapMarker, "Do not mark this object on the world map."), overlayNote("A quest object must hide after use or have a Message after use (object settings)."))
 	case "back", "leave", "open_roster", "manage_stash", "manage_collections":

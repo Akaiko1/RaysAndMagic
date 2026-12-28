@@ -132,7 +132,7 @@ func (v *viewer) owRebuild() {
 
 	ow.RebuildInheritedFloors()
 	img := image.NewRGBA(image.Rect(0, 0, ow.Width, ow.Height))
-	voidColor := color.RGBA{12, 12, 18, 255}
+	voidColor := desk
 	for ty := 0; ty < ow.Height; ty++ {
 		for tx := 0; tx < ow.Width; tx++ {
 			mc := wm.MapConfigAtTile(tx, ty)
@@ -165,10 +165,10 @@ func (v *viewer) owRecordDims() {
 // owViewport is the preview's on-screen placement: fit-to-panel scale (>=2 px
 // per tile when it fits) and the panel rect left of the side panel.
 func (v *viewer) owViewport() (panelX, panelY, panelW, panelH int, scale float64, viewX, viewY int) {
-	cw, ch := v.canvasSize()
-	panelX, panelY = 8, pageBarHeight+8
-	panelW = cw - sidebarWidth - 24
-	panelH = ch - pageBarHeight - 16
+	side := v.worldSidebar()
+	panelX, panelY = 8, side.y
+	panelW = side.x - panelX - 8
+	panelH = side.h
 	gw, gh := owPage.gridW, owPage.gridH
 	if (gw <= 0 || gh <= 0) && v.owc != nil {
 		// No successful stitch yet: size the viewport around the raw placements.
@@ -198,6 +198,44 @@ func (v *viewer) owViewport() (panelX, panelY, panelW, panelH int, scale float64
 	return
 }
 
+// Keyboard and mouse both produce the same placement command. Buttons are
+// on the inspector side of the canvas, never part of a region's drop area.
+type worldControl struct {
+	key     ebiten.Key
+	label   string
+	box     rect
+	style   commandStyle
+	enabled bool
+}
+
+func (v *viewer) worldSidebar() rect {
+	w, h := v.canvasSize()
+	return rect{w - sidebarWidth - 8, pageBarHeight + 8, sidebarWidth - 16, h - pageBarHeight - 16}
+}
+
+func (v *viewer) worldControls() [8]worldControl {
+	side := v.worldSidebar()
+	x, y := side.x+10, side.y+160
+	inner := side.w - 20
+	half := (inner - 8) / 2
+	step := (inner + 4) / 4
+	loaded := v.owc != nil
+	selected := false
+	if loaded && owPage.selected != "" {
+		_, selected = v.owc.Placements[owPage.selected]
+	}
+	return [8]worldControl{
+		{ebiten.KeyLeft, "Left", rect{x, y, step - 4, 32}, command, selected},
+		{ebiten.KeyUp, "Up", rect{x + step, y, step - 4, 32}, command, selected},
+		{ebiten.KeyDown, "Down", rect{x + 2*step, y, step - 4, 32}, command, selected},
+		{ebiten.KeyRight, "Right", rect{x + 3*step, y, step - 4, 32}, command, selected},
+		{ebiten.KeyR, "Rotate  R", rect{x, y + 40, half, 36}, command, selected},
+		{ebiten.KeyM, "Mirror  M", rect{x + half + 8, y + 40, half, 36}, command, selected},
+		{ebiten.KeyL, "Reload  L", rect{x, y + 128, half, 36}, destructive, true},
+		{ebiten.KeyS, "Save  S", rect{x + half + 8, y + 128, half, 36}, commit, loaded},
+	}
+}
+
 func (v *viewer) updateOpenWorldPage() {
 	if !owPage.loaded {
 		owPage.loaded = true
@@ -208,7 +246,22 @@ func (v *viewer) updateOpenWorldPage() {
 		}
 		owPage.dirty = true
 	}
-	if !owPage.dragging && inpututil.IsKeyJustPressed(ebiten.KeyL) {
+	mx, my := ebiten.CursorPosition()
+	click := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
+	pointerKey := ebiten.Key(-1)
+	if click && !owPage.dragging {
+		for _, b := range v.worldControls() {
+			if b.box.contains(mx, my) {
+				if !b.enabled {
+					return
+				}
+				pointerKey = b.key
+				break
+			}
+		}
+	}
+	pressed := func(key ebiten.Key) bool { return pointerKey == key || inpututil.IsKeyJustPressed(key) }
+	if !owPage.dragging && pressed(ebiten.KeyL) {
 		v.owRequestReload()
 		return // nothing else acts while the question may be open
 	}
@@ -220,13 +273,12 @@ func (v *viewer) updateOpenWorldPage() {
 	}
 
 	_, _, _, _, scale, viewX, viewY := v.owViewport()
-	mx, my := ebiten.CursorPosition()
 	tileAt := func() (int, int) {
 		return int(float64(mx-viewX) / scale), int(float64(my-viewY) / scale)
 	}
 
 	// Selection + drag start.
-	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && my > pageBarHeight {
+	if click && pointerKey < 0 && my > pageBarHeight {
 		tx, ty := tileAt()
 		hit := ""
 		for key := range v.owc.Placements {
@@ -251,22 +303,22 @@ func (v *viewer) updateOpenWorldPage() {
 	if owPage.selected != "" {
 		if p, ok := v.owc.Placements[owPage.selected]; ok {
 			orig := p
-			if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+			if pressed(ebiten.KeyR) {
 				p.Orient = nextInCycle(p.Orient, []string{"", "rot90", "rot180", "rot270"})
 			}
-			if inpututil.IsKeyJustPressed(ebiten.KeyM) {
+			if pressed(ebiten.KeyM) {
 				p.Orient = nextInCycle(p.Orient, []string{"", "mirror_x", "mirror_y"})
 			}
-			if inpututil.IsKeyJustPressed(ebiten.KeyLeft) && p.X > 0 {
+			if pressed(ebiten.KeyLeft) && p.X > 0 {
 				p.X--
 			}
-			if inpututil.IsKeyJustPressed(ebiten.KeyRight) {
+			if pressed(ebiten.KeyRight) {
 				p.X++
 			}
-			if inpututil.IsKeyJustPressed(ebiten.KeyUp) && p.Y > 0 {
+			if pressed(ebiten.KeyUp) && p.Y > 0 {
 				p.Y--
 			}
-			if inpututil.IsKeyJustPressed(ebiten.KeyDown) {
+			if pressed(ebiten.KeyDown) {
 				p.Y++
 			}
 			if p != orig {
@@ -278,7 +330,7 @@ func (v *viewer) updateOpenWorldPage() {
 		}
 	}
 
-	if inpututil.IsKeyJustPressed(ebiten.KeyS) {
+	if pressed(ebiten.KeyS) {
 		if err := v.owSave(); err != nil {
 			owPage.fileErr, owPage.status = "save refused: "+err.Error(), ""
 		} else {
@@ -412,12 +464,14 @@ func (v *viewer) owSave() error {
 
 func (v *viewer) drawOpenWorldPage(screen *ebiten.Image) {
 	panelX, panelY, panelW, panelH, scale, viewX, viewY := v.owViewport()
-	drawFilledRect(screen, panelX, panelY, panelW, panelH, color.RGBA{20, 20, 35, 255})
-	drawRectBorder(screen, panelX, panelY, panelW, panelH, 2, color.RGBA{70, 70, 90, 255})
+	area := rect{panelX, panelY, panelW, panelH}
+	panel(screen, area, desk)
+	registerCorners(screen, area, brassEdge)
 
 	if v.owc == nil {
 		game.DrawPlainText(screen, "no open_world.yaml: "+owPage.err+" (L reloads it)", panelX+12, panelY+12)
 		game.DrawPlainText(screen, owPage.fileErr, panelX+12, panelY+30)
+		v.drawWorldControls(screen)
 		return
 	}
 
@@ -444,16 +498,20 @@ func (v *viewer) drawOpenWorldPage(screen *ebiten.Image) {
 		py := float32(viewY) + float32(float64(y)*scale)
 		pw := float32(float64(w) * scale)
 		ph := float32(float64(h) * scale)
-		frame := color.RGBA{110, 110, 130, 255}
+		frame := color.RGBA{106, 134, 146, 255}
 		if key == owPage.selected {
-			frame = color.RGBA{255, 220, 80, 255}
+			frame = overlayAccent
 		}
 		vector.StrokeRect(screen, px, py, pw, ph, 2, frame, false)
 		label := key
 		if p := v.owc.Placements[key]; p.Orient != "" && p.Orient != "none" {
 			label += " [" + p.Orient + "]"
 		}
-		game.DrawPlainText(screen, label, int(px)+4, int(py)+4)
+		ink := overlayText
+		if key == owPage.selected {
+			ink = overlayAccent
+		}
+		game.DrawShadedText(screen, label, int(px)+4, int(py)+4, ink)
 	}
 
 	// Connection openings from the last good stitch (placed via the real
@@ -472,7 +530,7 @@ func (v *viewer) drawOpenWorldPage(screen *ebiten.Image) {
 		}
 	}
 
-	v.drawOpenWorldSidebar(screen, panelX+panelW+8)
+	v.drawOpenWorldSidebar(screen)
 }
 
 func owRegionByKey(regions []world.OpenWorldRegion, key string) *world.OpenWorldRegion {
@@ -484,53 +542,59 @@ func owRegionByKey(regions []world.OpenWorldRegion, key string) *world.OpenWorld
 	return nil
 }
 
-func (v *viewer) drawOpenWorldSidebar(screen *ebiten.Image, x int) {
-	_, ch := v.canvasSize()
-	y := pageBarHeight + 8
-	drawFilledRect(screen, x, y, sidebarWidth-16, ch-y-8, color.RGBA{25, 25, 40, 255})
-	drawRectBorder(screen, x, y, sidebarWidth-16, ch-y-8, 2, color.RGBA{70, 70, 90, 255})
-	line := func(s string) {
-		for _, row := range wrapTooltipLines(s, game.ShadedTextColumns(sidebarWidth-36)) {
-			game.DrawPlainText(screen, row, x+10, y+8)
-			y += 16
+func (v *viewer) drawOpenWorldSidebar(screen *ebiten.Image) {
+	side := v.worldSidebar()
+	panel(screen, side, overlayBG)
+	x, y, w := side.x+10, side.y+10, side.w-20
+	section := func(title string) {
+		v.section(screen, rect{x, y, w, 26}, title)
+		y += 32
+	}
+	line := func(text string, ink color.RGBA) {
+		for _, row := range wrapTooltipLines(text, game.ShadedTextColumns(w)) {
+			game.DrawEditorText(screen, row, x, y, ink)
+			y += 18
 		}
 	}
-	line("OPEN WORLD EDITOR")
-	line(fmt.Sprintf("grid %dx%d", owPage.gridW, owPage.gridH))
-	line("")
-	line("click map: select")
-	line("drag: move (snaps to tiles)")
-	line("arrows: nudge 1 tile")
-	line("R: rotate  M: mirror")
-	line("S: save open_world.yaml")
-	line("L: reload it from disk")
-	line("")
+	section("OPEN WORLD EDITOR")
+	line(fmt.Sprintf("grid %dx%d", owPage.gridW, owPage.gridH), overlayText)
+	y += 10
 	if owPage.selected != "" {
 		p := v.owc.Placements[owPage.selected]
 		orient := p.Orient
 		if orient == "" {
 			orient = "none"
 		}
-		line("selected: " + owPage.selected)
-		line(fmt.Sprintf("  at (%d,%d) %s", p.X, p.Y, orient))
+		line("selected: "+owPage.selected, overlayAccent)
+		line(fmt.Sprintf("  at (%d,%d) %s", p.X, p.Y, orient), overlayText)
 	} else {
-		line("selected: -")
+		line("selected: -", overlayMuted)
 	}
-	line("")
+	controls := v.worldControls()
+	y = controls[0].box.y - 36
+	section("Move one tile")
+	v.drawWorldControls(screen)
+	y = controls[6].box.y - 36
+	section("open_world.yaml")
+	y = controls[6].box.y + controls[6].box.h + 12
+	line("Click to select; drag snaps to tiles.", overlayText)
+	line("Arrows: nudge one tile", overlayMuted)
+	y += 12
+	section("Validation")
 	if owPage.err != "" {
-		line("LAYOUT ERROR: " + owPage.err)
+		line("LAYOUT ERROR: "+owPage.err, overlayDanger)
 	} else if owPage.dirty || owPage.dragging {
-		line("editing... (stitch on release)")
+		line("editing... (stitch on release)", viewerHeaderTextColor)
 	} else {
-		line("stitch OK")
+		line("stitch OK", overlayAccent)
 	}
 	if owPage.fileErr != "" {
-		line(owPage.fileErr)
+		line(owPage.fileErr, overlayDanger)
 	}
 	if owPage.unsaved {
-		line("UNSAVED CHANGES (S to save)")
+		line("UNSAVED CHANGES (S to save)", viewerHeaderTextColor)
 	} else if owPage.status != "" {
-		line(owPage.status)
+		line(owPage.status, overlayText)
 	}
 }
 
@@ -580,5 +644,11 @@ func (v *viewer) drawOpenWorldHighlights(screen *ebiten.Image, m mapInfo, lay la
 			}
 			game.DrawPlainText(clip, "OW> "+partner, labelX+2, labelY-14)
 		}
+	}
+}
+
+func (v *viewer) drawWorldControls(screen *ebiten.Image) {
+	for _, b := range v.worldControls() {
+		v.drawCommand(screen, b.box, b.label, b.style, b.style == commit && owPage.unsaved, b.enabled && !owPage.dragging)
 	}
 }

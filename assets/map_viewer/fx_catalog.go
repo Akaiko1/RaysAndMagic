@@ -9,7 +9,6 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
-	"ugataima/internal/graphics"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -32,8 +31,8 @@ func (v *viewer) fxCatalogControls() []catalogControl {
 	}
 	return []catalogControl{
 		{r: rect{16, 80, list.w - 104, 30}, label: "Search name or key", field: "fx"},
-		v.catalogFoldControl(rect{list.x + list.w - 96, 80, 96, 30}, v.fxCatalogRows),
-		{r: rect{stage.x, 80, 190, 30}, label: kind, action: func() {
+		v.catalogFoldControl(rect{list.x + list.w - 96, 80, 96, 30}, v.browser.fxQuery, v.fxCatalogRows),
+		{r: rect{stage.x, 80, 228, 32}, style: picker, label: kind, action: func() {
 			v.catalogChoose("Effect category", fxCategoryChoices(fxPage.items), func(s string) {
 				if s == "All effects" {
 					s = ""
@@ -42,13 +41,13 @@ func (v *viewer) fxCatalogControls() []catalogControl {
 				fxPage.scroll = 0
 			})
 		}},
-		{r: rect{stage.x + 206, 80, 100, 30}, label: "Replay", action: func() {
+		{r: rect{stage.x + stage.w - 232, 80, 112, 32}, label: "Replay", action: func() {
 			if fxPage.preview != nil && len(fxPage.items) > 0 {
 				fxPage.preview.Select(fxPage.items[fxPage.selIdx])
 				v.browser.fxPaused = false
 			}
 		}},
-		{r: rect{stage.x + 314, 80, 100, 30}, label: pause, action: func() { v.browser.fxPaused = !v.browser.fxPaused }},
+		{r: rect{stage.x + stage.w - 112, 80, 112, 32}, active: v.browser.fxPaused, label: pause, action: func() { v.browser.fxPaused = !v.browser.fxPaused }},
 	}
 }
 
@@ -134,7 +133,8 @@ func (v *viewer) updateFXPage() {
 func (v *viewer) drawFXPage(screen *ebiten.Image) {
 	w, h := v.canvasSize()
 	drawFilledRect(screen, 0, pageBarHeight, w, h-pageBarHeight, overlayInput)
-	game.DrawShadedText(screen, "EFFECTS LAB", 16, 49, overlayAccent)
+	list, stage := v.fxCatalogLayout()
+	v.drawLabHeading(screen, "EFFECTS LAB", list, stage)
 	v.drawCatalogControls(screen)
 	if fxPage.initErr != "" {
 		game.DrawShadedText(screen, fxPage.initErr, 16, 150, overlayDanger)
@@ -144,25 +144,14 @@ func (v *viewer) drawFXPage(screen *ebiten.Image) {
 		game.DrawShadedText(screen, "Loading preview...", 16, 150, overlayMuted)
 		return
 	}
-	list, stage := v.fxCatalogLayout()
-	for _, r := range []rect{list, stage} {
-		drawFilledRect(screen, r.x, r.y, r.w, r.h, overlayBG)
-		drawRectBorder(screen, r.x, r.y, r.w, r.h, 1, overlayBorder)
-	}
+	panel(screen, list, overlayBG)
 	rows := v.fxCatalogRows()
-	drawCatalogList(screen, list, rows, fxPage.scroll, catalogSelectedRow(rows, v.browser.fxSelection, fxPage.selIdx))
+	v.drawCatalogList(screen, list, rows, fxPage.scroll, catalogSelectedRow(rows, v.browser.fxSelection, fxPage.selIdx))
 	selected := fxPage.items[fxPage.selIdx]
-	game.DrawShadedText(screen, clipText(selected.Label, stage.w-32), stage.x+16, stage.y+16, overlayAccent)
-	game.DrawShadedText(screen, clipText(fxKindTag(selected.Kind)+" / "+selected.Key, stage.w-32), stage.x+16, stage.y+40, overlayMuted)
-	scene := fxPage.preview.Scene()
-	sw, sh := scene.Bounds().Dx(), scene.Bounds().Dy()
-	scale := min(float64(stage.w-32)/float64(sw), float64(stage.h-104)/float64(sh))
-	dw, dh := float64(sw)*scale, float64(sh)*scale
-	graphics.DrawImageScaled(screen, scene, float64(stage.x)+(float64(stage.w)-dw)/2, float64(stage.y+72)+(float64(stage.h-104)-dh)/2, dw, dh, nil)
 	status := "LIVE / automatic replay"
 	if v.browser.fxPaused {
 		status = "PAUSED"
 	}
-	game.DrawShadedText(screen, status, stage.x+16, stage.y+stage.h-22, overlayAccent)
-	game.DrawShadedText(screen, fmt.Sprintf("%d effects  |  Up/Down: select  |  Wheel: scroll catalog", len(fxPage.items)), 16, h-20, overlayMuted)
+	v.drawStage(screen, stage, fxPage.preview.Scene(), selected.Label, fxKindTag(selected.Kind)+" / "+selected.Key, status)
+	game.DrawEditorText(screen, fmt.Sprintf("%d effects  |  Up/Down: select  |  Wheel: scroll catalog", len(fxPage.items)), 16, h-20, overlayMuted)
 }

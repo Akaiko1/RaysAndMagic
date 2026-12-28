@@ -18,6 +18,40 @@ import (
 	"ugataima/internal/world"
 )
 
+func TestReferenceSearchReflowsWhilePickerIsOpen(t *testing.T) {
+	cards := make([]contentCard, 160)
+	for i := range cards {
+		cards[i] = contentCard{name: "Blade", key: fmt.Sprintf("blade_%d", i), section: "Weapons"}
+	}
+	v := &viewer{page: pageItems, pageCards: map[int][]contentCard{pageItems: cards}, pageScroll: map[int]int{}}
+	v.Layout(windowWidth, windowHeight)
+	v.referenceControls()[0].action()
+	m := v.overlay.modal
+	if m == nil {
+		t.Fatal("item picker did not open")
+	}
+	m.text = "blade_95"
+	choice, ok := m.submission()
+	if !ok {
+		t.Fatal("cannot disambiguate same-name items by key")
+	}
+	v.Layout(1920, 1080)
+	if err := m.apply(choice); err != nil {
+		t.Fatal(err)
+	}
+	if v.foundCard != &cards[95] {
+		t.Fatal("wrong card marked")
+	}
+	v.layoutCards(func(c catalogCell) {
+		if !c.header && c.index == 95 {
+			y := c.box.y - v.pageScroll[v.page]
+			if y < 0 || y+c.box.h > v.contentTrack().h {
+				t.Fatal("match was scrolled to its pre-resize position")
+			}
+		}
+	})
+}
+
 func TestCatalogFiltersPreserveEditingIdentity(t *testing.T) {
 	v := overlayTestViewer(t)
 	v.page = pageMaps
@@ -65,6 +99,20 @@ func TestCatalogFiltersPreserveEditingIdentity(t *testing.T) {
 			if c.r.x < l.mapAreaX+l.mapAreaW && c.r.x+c.r.w > l.mapAreaX && c.r.y < l.mapAreaY+l.mapAreaH && c.r.y+c.r.h > l.mapAreaY {
 				t.Fatal("new catalog control intercepts a map gesture")
 			}
+		}
+	}
+	v.browser.legendQuery = ""
+	v.legendCollapsed = nil
+	v.rebuildLegend(true)
+	for _, folded := range []bool{false, true} {
+		controls := v.catalogControls()
+		i := slices.IndexFunc(controls, func(c catalogControl) bool { return c.label == foldLabel(folded) })
+		if i < 0 || controls[i].action == nil {
+			t.Fatalf("no toggle for folded=%t", folded)
+		}
+		controls[i].action()
+		if hasCatalogBrush(v.legendLines, v.brush) != folded || !brushMatchesEntry(v.brush, chosen) {
+			t.Fatal("palette toggle lost the selected brush or failed to toggle its nested group")
 		}
 	}
 	selected := v.mapIndex

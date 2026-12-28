@@ -6,7 +6,6 @@ import (
 
 	"ugataima/internal/config"
 	"ugataima/internal/game"
-	"ugataima/internal/graphics"
 	"ugataima/internal/monster"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -113,20 +112,24 @@ func (v *viewer) mobCatalogControls() []catalogControl {
 	}
 	out := []catalogControl{
 		{r: rect{16, 80, l.list.w - 104, 30}, label: "Search name, key, biome", field: "mob"},
-		v.catalogFoldControl(rect{l.list.x + l.list.w - 96, 80, 96, 30}, v.mobCatalogRows),
-		{r: rect{l.stage.x, 80, 150, 30}, label: "Group: " + group, action: func() {
+		v.catalogFoldControl(rect{l.list.x + l.list.w - 96, 80, 96, 30}, v.browser.mobQuery, v.mobCatalogRows),
+		{r: rect{l.stage.x, 80, 150, 32}, style: picker, label: "Group: " + group, action: func() {
 			v.catalogChoose("Group monsters", []string{"Role", "Biome", "Type", "Ability"}, func(s string) { v.browser.mobGroup = s; mobsPage.scroll = 0 })
 		}},
-		{r: rect{l.stage.x + 158, 80, 160, 30}, label: order, action: func() {
+		{r: rect{l.stage.x + 158, 80, 186, 32}, style: picker, label: "Sort: " + order, action: func() {
 			v.catalogChoose("Sort monsters", []string{"Level", "Level descending", "Name"}, func(s string) { v.browser.mobSort = s; mobsPage.scroll = 0 })
 		}},
+	}
+	active := v.browser.mobTab
+	if active == "" {
+		active = "Overview"
 	}
 	x := l.details.x
 	for _, tab := range []string{"Overview", "Abilities", "Drops", "Source"} {
 		tab := tab
-		tw := (l.details.w - 18) / 4
-		out = append(out, catalogControl{r: rect{x, 80, tw, 30}, label: tab, action: func() { v.browser.mobTab = tab; mobsPage.infoOffset = 0 }})
-		x += tw + 6
+		tw := l.details.w / 4
+		out = append(out, catalogControl{r: rect{x, 80, tw, 32}, style: subtab, active: tab == active, label: tab, action: func() { v.browser.mobTab = tab; mobsPage.infoOffset = 0 }})
+		x += tw
 	}
 	return out
 }
@@ -280,7 +283,8 @@ func (v *viewer) updateMobsPage() {
 func (v *viewer) drawMobsPage(screen *ebiten.Image) {
 	w, h := v.canvasSize()
 	drawFilledRect(screen, 0, pageBarHeight, w, h-pageBarHeight, overlayInput)
-	game.DrawShadedText(screen, "BESTIARY", 16, 49, overlayAccent)
+	l := v.mobCatalogLayout()
+	v.drawLabHeading(screen, "BESTIARY", l.list, l.stage)
 	v.drawCatalogControls(screen)
 	if mobsPage.initErr != "" {
 		game.DrawShadedText(screen, mobsPage.initErr, 16, 150, overlayDanger)
@@ -290,22 +294,13 @@ func (v *viewer) drawMobsPage(screen *ebiten.Image) {
 		game.DrawShadedText(screen, "Loading preview...", 16, 150, overlayMuted)
 		return
 	}
-	l := v.mobCatalogLayout()
-	for _, r := range []rect{l.list, l.stage, l.details} {
-		drawFilledRect(screen, r.x, r.y, r.w, r.h, overlayBG)
-		drawRectBorder(screen, r.x, r.y, r.w, r.h, 1, overlayBorder)
-	}
+	panel(screen, l.list, overlayBG)
+	panel(screen, l.details, overlayBG)
 	rows := v.mobCatalogRows()
-	drawCatalogList(screen, l.list, rows, mobsPage.scroll, catalogSelectedRow(rows, v.browser.mobSelection, mobsPage.selIdx))
+	v.drawCatalogList(screen, l.list, rows, mobsPage.scroll, catalogSelectedRow(rows, v.browser.mobSelection, mobsPage.selIdx))
 	key := mobsPage.keys[mobsPage.selIdx]
 	d := v.monsterCfg.Monsters[key]
-	game.DrawShadedText(screen, clipText(d.Name, l.stage.w-24), l.stage.x+12, l.stage.y+16, overlayAccent)
-	game.DrawShadedText(screen, clipText(key, l.stage.w-24), l.stage.x+12, l.stage.y+40, overlayMuted)
-	scene := mobsPage.preview.Scene()
-	sw, sh := scene.Bounds().Dx(), scene.Bounds().Dy()
-	scale := min(float64(l.stage.w-16)/float64(sw), float64(l.stage.h-190)/float64(sh))
-	dw, dh := float64(sw)*scale, float64(sh)*scale
-	graphics.DrawImageScaled(screen, scene, float64(l.stage.x)+(float64(l.stage.w)-dw)/2, float64(l.stage.y+76), dw, dh, nil)
+	v.drawStage(screen, l.stage, mobsPage.preview.Scene(), d.Name, key, "LIVE / animation and AI")
 	details := v.visibleMobDetails(l.details.w)
 	clip := catalogClip(screen, l.details)
 	offset := int(mobsPage.infoOffset)
@@ -314,17 +309,13 @@ func (v *viewer) drawMobsPage(screen *ebiten.Image) {
 		if y >= l.details.y+l.details.h {
 			break
 		}
-		row := details[i]
-		if row.header {
-			drawFilledRect(clip, l.details.x+1, y, l.details.w-2, 22, overlayButton)
-		}
-		game.DrawShadedText(clip, clipText(row.text, l.details.w-32-row.depth*12), l.details.x+12+row.depth*12, y+4, row.col)
+		drawDetailRow(clip, l.details, y, details[i].infoLine)
 	}
 	drawCatalogScroll(screen, l.details, offset*22, len(details)*22)
 	tab := v.browser.mobTab
 	if tab == "" {
 		tab = "Overview"
 	}
-	game.DrawShadedText(screen, strings.ToUpper(tab)+" / click headings to fold", l.details.x, 120, overlayAccent)
-	game.DrawShadedText(screen, fmt.Sprintf("%d monsters   |   Arrow keys: select   |   Wheel: scroll hovered pane", len(mobsPage.keys)), 16, h-20, overlayMuted)
+	game.DrawEditorText(screen, strings.ToUpper(tab)+" / click headings to fold", l.details.x, 120, overlayAccent)
+	game.DrawEditorText(screen, fmt.Sprintf("%d monsters   |   Arrow keys: select   |   Wheel: scroll hovered pane", len(mobsPage.keys)), 16, h-20, overlayMuted)
 }

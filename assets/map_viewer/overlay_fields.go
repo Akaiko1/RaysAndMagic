@@ -19,9 +19,11 @@ type overlayField struct {
 	label, value, help string
 	kind               string
 	depth              int
+	crossingKey        string // shared tile type in the crossing inspector
+	waterBody          int    // 1-based inspector group; zero outside water entries
 	disabled           bool
 	choices            []string
-	multi              bool
+	multi, ordered     bool
 	apply              func(string) error
 	action             func()
 	picture            func() *ebiten.Image // of a "token-preview"
@@ -126,11 +128,20 @@ func overlayBool(label string, p *bool, help string) overlayField {
 	return overlayField{label: label, value: value, help: help, kind: "toggle", choices: []string{"No", "Yes"}, apply: func(s string) error { *p = s == "Yes"; return nil }}
 }
 func overlayList(label string, p *[]string, help string, choices []string) overlayField {
-	return overlayField{label: label, value: strings.Join(*p, ", "), help: help, choices: choices, multi: true, apply: func(s string) error {
+	return overlaySelection(label, p, help, choices, false)
+}
+
+// A rotation or reward list is a sequence. A phase volley or a switch
+// binding is a set. Both share the same filter and submission path.
+func overlaySequence(label string, p *[]string, help string, choices []string) overlayField {
+	return overlaySelection(label, p, help, choices, true)
+}
+func overlaySelection(label string, p *[]string, help string, choices []string, ordered bool) overlayField {
+	return overlayField{label: label, value: strings.Join(*p, ", "), help: help, choices: choices, multi: true, ordered: ordered, apply: func(s string) error {
 		*p = nil
 		for _, x := range strings.Split(s, ",") {
 			x = strings.TrimSpace(x)
-			if x != "" && !slices.Contains(*p, x) {
+			if x != "" && (ordered || !slices.Contains(*p, x)) {
 				*p = append(*p, x)
 			}
 		}
@@ -156,6 +167,12 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 		}
 	}
 	switch p.section {
+	case "catalogs", "shared":
+		return v.sharedFields(d)
+	case "crossings":
+		return v.crossingFields(d)
+	case "environment", "water", "duels", "victory":
+		return v.sceneFields(d)
 	case "preview":
 		return v.previewFields(d)
 	case "notice":
@@ -176,6 +193,7 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 		}
 		e := &a.Effects[p.selected]
 		fields = append(fields, v.zoneFields(d, e)...)
+		fields = append(fields, groundAppearance(e)...)
 		fields = append(fields, overlayHeading("Zone settings"), overlayField{label: "ID", value: e.ID, help: "Renaming also updates links in this map.", apply: func(s string) error { return d.renameID("effect", p.selected, s, v.overlayShared(d)) }}, overlayString("Name", &e.Name, "Shown in combat messages."), overlayField{label: "Behavior", value: string(e.Kind), help: "trap: hits once on entry. occupation: damages every second while standing in it. transfer: moves the party to a receiver tile. lane: a boss attack announced before it strikes.", choices: config.KindNames(config.EffectKinds), apply: func(s string) error { return d.changeKind(p.selected, config.EffectKind(s)) }})
 		fields = append(fields, overlayHeading("Area"))
 		box(&e.Rect)
@@ -323,11 +341,12 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 		}
 		fields = append(fields, overlayAction("Pick endpoints", "Click the launch tile and then the landing tile.", func() { p.tool = "link-redraw"; p.anchorSet = false }))
 	case "settings":
+		fields = v.sceneLinks(d)
 		fields = append(fields, overlayNote("Every map supports zones, switches, objects and wards. Scheduled chambers also support jump links and boss movement boundaries."), overlayHeading("Map lifetime"))
 		if v.overlayInOpenWorld(d.key) {
 			fields = append(fields, overlayInfo("Respawn", "Not available", "Maps merged into the open world never respawn as a whole."))
 		} else {
-			fields = append(fields, overlayInt("Respawn every (days)", &d.state.RespawnDays, "The map's monsters return when the party comes back after this many days. 0: never. Must be 0 on scheduled maps."))
+			fields = append(fields, overlayInt("Respawn every (days)", &d.state.Settings.RespawnDays, "The map's monsters return when the party comes back after this many days. 0: never. Must be 0 on scheduled maps."))
 		}
 		opening := overlayBool("Opens on a schedule", &a.OpeningOwned, "Entered through scheduled openings; each visit starts fresh instead of respawning.")
 		applyOpening := opening.apply

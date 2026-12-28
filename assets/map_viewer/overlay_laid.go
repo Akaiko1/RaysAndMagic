@@ -88,6 +88,11 @@ func (v *viewer) overlayLaidFields(d *overlayDocument) []overlayField {
 	if quest != "" {
 		fields = append(fields, overlayInfo("Quest", v.questTitle(quest), "Key in quests.yaml: "+quest), overlayNote(v.placementWhen(d.state.Laid[i])))
 	}
+	if v.laidTileSelected(d) {
+		if span := v.crossings(d)[key]; span != nil && slices.Contains(span.cells, [2]int{x, y}) {
+			fields = append(fields, v.crossingLink(d, key))
+		}
+	}
 	at, beam := v.beamAt(key, d.key, x, y)
 	if beam && (section == "special" || d.state.Laid[i].Kind == placedTile) {
 		fields = append(fields, v.beamFields(d, at, quest)...)

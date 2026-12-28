@@ -29,6 +29,35 @@ func DrawPlainText(dst *ebiten.Image, text string, x, y int) {
 	}
 }
 
+// DrawEditorText uses the same metrics as DrawPlainText, with no metallic
+// outline on dense fields and lists. Keep outlined labels over scene art.
+func DrawEditorText(dst *ebiten.Image, text string, x, y int, ink color.Color) {
+	rasterUIText(dst, text, x, y, colorScaleRGBA(ink.RGBA()))
+}
+
+// EditorHeading borrows the game's display face without changing the font of
+// fixed-width rows, tooltips or a running preview.
+type EditorHeading struct{ face *uiGlyphAtlas }
+
+func NewEditorHeading(d config.DisplayConfig) (EditorHeading, error) {
+	f, ok := d.UIFont(d.DefaultFont)
+	if !ok {
+		return EditorHeading{}, fmt.Errorf("missing display font %q", d.DefaultFont)
+	}
+	face, err := loadUIFont(f)
+	return EditorHeading{face}, err
+}
+
+// Draw falls back to the original label face rather than losing words or
+// resizing the control if a title is wider in the display face.
+func (title EditorHeading) Draw(dst *ebiten.Image, text string, x, y, w, h int, ink color.Color) {
+	font := title.face
+	if font == nil || font.width(text) > w {
+		font = activeUIFont()
+	}
+	font.raster(dst, text, x, font.rowTextY(layoutRect{x, y, w, h}), colorScaleRGBA(ink.RGBA()))
+}
+
 // ShadedTextWidth is the advance of the font used by DrawShadedText and
 // DrawPlainText. Editor labels must not estimate a different glyph width.
 func ShadedTextWidth(text string) int { return uiTextWidth(text) }

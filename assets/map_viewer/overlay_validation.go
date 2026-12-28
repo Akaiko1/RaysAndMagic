@@ -76,8 +76,8 @@ func (v *viewer) validateOverlayObjects(d *overlayDocument) error {
 					return fail("select an existing quest")
 				}
 			case "start_arena_duel": // ValidateEditorNPCs checks the tier
-				if mc := v.overlayMapConfig(d.key); mc == nil || mc.Duel == nil {
-					return fail("this map has no duel arena; add a duel: block to its map_configs.yaml entry first")
+				if d.state.Settings.Duel == nil {
+					return fail("this map has no duel arena; configure Map rules > Duel positions first")
 				}
 			}
 			for _, q := range []string{c.RequiresQuest, c.QuestStep} {
@@ -112,15 +112,8 @@ func (v *viewer) validateMapSettings(key string, mc *config.MapConfig, a *config
 		}
 	}
 	rewards := *mc
-	rewards.ClearEncounters = slices.Clone(mc.ClearEncounters)
-	for i := range rewards.ClearEncounters {
-		enc := &rewards.ClearEncounters[i]
-		enc.Monsters = slices.Clone(enc.Monsters)
-		for j := range enc.Monsters {
-			if from != "" && enc.Monsters[j].Type == from {
-				enc.Monsters[j].Type = to
-			}
-		}
+	if from != "" {
+		rewards.ClearEncounters = groupsWithBoss(mc.ClearEncounters, from, to)
 	}
 	placed := map[string]int{}
 	for _, s := range data.MonsterSpawns {
@@ -292,13 +285,6 @@ func (v *viewer) bootCampaign(read func(string) ([]byte, error), owc *config.Ope
 		return wm, fmt.Errorf("Campaign validation failed (%s): %w", layout, err)
 	}
 	return wm, nil
-}
-
-func (v *viewer) overlayMapConfig(key string) *config.MapConfig {
-	if m := v.loadedMap(key); m != nil {
-		return m.Config
-	}
-	return nil
 }
 
 // loadedMap is the Maps entry of key, nil when none is loaded.

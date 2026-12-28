@@ -18,14 +18,20 @@ import (
 // A document is isolated from the Maps brush and runtime catalogs until Save.
 // History includes created switch definitions and placements, not just effects.
 type overlayState struct {
-	Mechanics   []config.BossMechanic
-	RespawnDays int
-	Adventure   config.AdventureConfig
-	Data        *world.MapData
-	NPCs        map[string]*character.NPCData
-	Laid        []questPlacement // what quests put on this map
+	Crossings    map[string]bool         // tile keys with the shared crossing surface enabled
+	FlowMaterial string                  // shared by all maps of Settings.Biome
+	Shared       map[string]*sharedEntry // immutable copies, keyed by section/id
+	Mechanics    []config.BossMechanic
+	Settings     config.MapConfig // Adventure stays in the non-null workspace below
+	Adventure    config.AdventureConfig
+	Data         *world.MapData
+	NPCs         map[string]*character.NPCData
+	Laid         []questPlacement // what quests put on this map
 }
 type overlayDocument struct {
+	water                        overlayWater
+	sharedSource                 map[string]*sharedEntry
+	sharedBase                   map[string][]byte
 	originalNPCs                 map[string]*character.NPCData
 	writtenNPCs                  map[string]*character.NPCData // as this draft's last save of each key left it; nil: removed
 	authoredNPCs                 map[string]*character.NPCData // npcs.yaml as written, before load-time backfill
@@ -48,7 +54,7 @@ func overlayClone[T any](in T) T {
 	return out
 }
 func (s overlayState) clone() overlayState {
-	return overlayState{Mechanics: overlayClone(s.Mechanics), RespawnDays: s.RespawnDays, Adventure: overlayClone(s.Adventure), Data: s.Data.Clone(), NPCs: overlayClone(s.NPCs), Laid: slices.Clone(s.Laid)}
+	return overlayState{Crossings: maps.Clone(s.Crossings), FlowMaterial: s.FlowMaterial, Shared: maps.Clone(s.Shared), Mechanics: overlayClone(s.Mechanics), Settings: overlayClone(s.Settings), Adventure: overlayClone(s.Adventure), Data: s.Data.Clone(), NPCs: overlayClone(s.NPCs), Laid: slices.Clone(s.Laid)}
 }
 func overlaySame(a, b any) bool {
 	x, _ := json.Marshal(a)
@@ -59,7 +65,7 @@ func overlaySame(a, b any) bool {
 // Compare authored state directly; drawing must not serialize whole maps.
 func (d *overlayDocument) dirty() bool {
 	a, b := &d.state, &d.saved
-	return a.RespawnDays != b.RespawnDays || !samePlacements(a.Laid, b.Laid) || !reflect.DeepEqual(a.Mechanics, b.Mechanics) ||
+	return !maps.Equal(a.Crossings, b.Crossings) || a.FlowMaterial != b.FlowMaterial || !maps.EqualFunc(a.Shared, b.Shared, sameShared) || !reflect.DeepEqual(a.Settings, b.Settings) || !samePlacements(a.Laid, b.Laid) || !reflect.DeepEqual(a.Mechanics, b.Mechanics) ||
 		!reflect.DeepEqual(a.Adventure, b.Adventure) || !reflect.DeepEqual(a.NPCs, b.NPCs) || !overlayMapSame(a.Data, b.Data)
 }
 func overlayMapSame(a, b *world.MapData) bool {
@@ -80,6 +86,7 @@ func (d *overlayDocument) checkpoint() {
 	d.checkpointState(d.state.clone())
 }
 func (d *overlayDocument) checkpointState(before overlayState) {
+	d.water = overlayWater{}
 	d.undo = append(d.undo, before)
 	if len(d.undo) > 60 {
 		d.undo = d.undo[1:]
@@ -88,6 +95,25 @@ func (d *overlayDocument) checkpointState(before overlayState) {
 	d.err = ""
 	d.status = ""
 }
+
+// takeUnedited puts a value another draft's save wrote into this one: into its
+// state and every step of its history that show what it last saved. A draft with
+// an edit of its own keeps it, and its save says the value changed.
+func (d *overlayDocument) takeUnedited(same func(a, b *overlayState) bool, set func(*overlayState)) {
+	if !same(&d.state, &d.saved) {
+		return
+	}
+	for _, stack := range [][]overlayState{d.undo, d.redo} {
+		for i := range stack {
+			if same(&stack[i], &d.saved) {
+				set(&stack[i])
+			}
+		}
+	}
+	set(&d.state)
+	set(&d.saved)
+}
+
 func (d *overlayDocument) history(redo bool) {
 	from, to := &d.undo, &d.redo
 	if redo {
@@ -168,6 +194,12 @@ func (d *overlayDocument) catalog() (map[string]*character.NPCData, error) {
 		}
 	}
 	return out, err
+}
+
+// readCatalog takes npcs.yaml as it is now.
+func (d *overlayDocument) readCatalog() {
+	d.npcBase, d.authoredErr = os.ReadFile(overlayNPCPath)
+	d.authoredNPCs = nil
 }
 
 // authored is npcs.yaml as this draft read it, before load-time backfill;
@@ -264,6 +296,11 @@ func (d *overlayDocument) adoptNPC(key string) {
 		return
 	}
 	d.originalNPCs[key] = overlayClone(d.npc(key))
+}
+
+// holdsNPC reports a definition this draft pinned, edited or saved.
+func (d *overlayDocument) holdsNPC(key string) bool {
+	return d.originalNPCs[key] != nil || d.state.NPCs[key] != nil || d.saved.NPCs[key] != nil
 }
 
 func (d *overlayDocument) editNPC(key string) *character.NPCData {
@@ -526,14 +563,13 @@ func (v *viewer) validateOverlay(d *overlayDocument) error {
 			configs.Maps[m.Key] = *m.Config
 		}
 	}
-	mc := configs.Maps[d.key]
+	mc := d.state.Settings
 	mc.Adventure = &d.state.Adventure
-	mc.RespawnDays = d.state.RespawnDays
 	configs.Maps[d.key] = mc
 	if err := configs.ValidateAdventures(); err != nil {
 		return err
 	}
-	if d.state.RespawnDays > 0 && v.overlayInOpenWorld(d.key) {
+	if mc.RespawnDays > 0 && v.overlayInOpenWorld(d.key) {
 		return fmt.Errorf("Maps merged into the open world cannot respawn; set Respawn every (days) to 0")
 	}
 	if s := d.state.Adventure.Schedule; s != nil {
@@ -576,6 +612,9 @@ func (v *viewer) validateOverlay(d *overlayDocument) error {
 	}
 	// A changed boss carries its clear reward along on save.
 	oldBoss, newBoss := d.bossRename()
+	if err := v.validateSceneSettings(d, data); err != nil {
+		return err
+	}
 	if err := v.validateMapSettings(d.key, &mc, a, data, d.npc, oldBoss, newBoss); err != nil {
 		return err
 	}
@@ -620,7 +659,7 @@ func (d *overlayDocument) changeKind(index int, kind config.EffectKind) error {
 	}
 	e.Kind = kind
 	if !e.Visual.FitsKind(kind) {
-		e.Visual = nil // no picker here can repair it: the classic curtain fits every kind
+		e.Visual = nil // the classic curtain fits every kind
 	}
 	if kind != config.EffectTrap {
 		e.RearmSeconds, e.RearmRounds = 0, 0
@@ -681,4 +720,43 @@ func (d *overlayDocument) bossRename() (old, next string) {
 		return "", ""
 	}
 	return a.Monster, b.Monster
+}
+
+// bossReplaced takes a save's renaming of the boss into what the draft keeps
+// aside: the quests it holds, all by the boss last saved, and the reward groups
+// of each step of its history by the boss that step shows.
+func (d *overlayDocument) bossReplaced(old, next string) {
+	if old == "" {
+		return
+	}
+	rename := func(held map[string]*sharedEntry) {
+		for key, e := range held {
+			held[key] = e.withBoss(d.key, old, next)
+		}
+	}
+	rename(d.sharedSource)
+	rename(d.state.Shared)
+	for _, stack := range [][]overlayState{d.undo, d.redo} {
+		for i := range stack {
+			s := &stack[i]
+			rename(s.Shared)
+			if s.Adventure.Boss != nil {
+				s.Settings.ClearEncounters = groupsWithBoss(s.Settings.ClearEncounters, old, s.Adventure.Boss.Monster)
+			}
+		}
+	}
+}
+
+// groupsWithBoss is a map's reward groups counting next where they counted old.
+func groupsWithBoss(groups []config.MapClearEncounterConfig, old, next string) []config.MapClearEncounterConfig {
+	groups = slices.Clone(groups)
+	for i := range groups {
+		groups[i].Monsters = slices.Clone(groups[i].Monsters)
+		for j := range groups[i].Monsters {
+			if kind := &groups[i].Monsters[j].Type; *kind == old {
+				*kind = next
+			}
+		}
+	}
+	return groups
 }

@@ -12,6 +12,9 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/game"
+	"ugataima/internal/monster"
+	"ugataima/internal/sound"
 	"ugataima/internal/storage"
 	"ugataima/internal/strictyaml"
 	"ugataima/internal/world"
@@ -157,6 +160,69 @@ func (v *viewer) regroundMaps() {
 	}
 }
 
+// Wall and crossing edits share one catalog. Parse in isolation, patch only
+// changed fields and check the entire result before publishing any file.
+func (v *viewer) parseTileCatalog(raw []byte) (map[string]*config.TileData, error) {
+	tm := world.NewTileManager(v.cfg.Graphics.SizeClasses)
+	if err := tm.ParseTileConfig(tilesConfigPath, raw); err != nil {
+		return nil, err
+	}
+	return tm.ListTiles(), nil
+}
+
+func (v *viewer) planTileEdits(edits map[string]config.TileData) (overlayWrite, error) {
+	raw, err := os.ReadFile(tilesConfigPath)
+	if err != nil {
+		return overlayWrite{}, err
+	}
+	want, err := v.parseTileCatalog(raw)
+	if err != nil {
+		return overlayWrite{}, err
+	}
+	next := raw
+	for _, key := range slices.Sorted(maps.Keys(edits)) {
+		d := edits[key]
+		if want[key] == nil || !reflect.DeepEqual(want[key], v.tileDataByKey[key]) {
+			return overlayWrite{}, fmt.Errorf("%s changed in %s since the editor read it. Restart the editor", d.Name, tilesConfigPath)
+		}
+		next, err = patchOverlayFields(next, []string{"tiles", key}, *want[key], d)
+		if err != nil {
+			return overlayWrite{}, fmt.Errorf("%s: %s: %w", tilesConfigPath, key, err)
+		}
+		want[key] = &d
+	}
+	if got, err := v.parseTileCatalog(next); err != nil {
+		return overlayWrite{}, err
+	} else if !reflect.DeepEqual(got, want) {
+		return overlayWrite{}, fmt.Errorf("%s would not read back as chosen. Nothing was written", tilesConfigPath)
+	}
+	return overlayWrite{tilesConfigPath, raw, next}, nil
+}
+
+func (v *viewer) adoptTile(key string, tile config.TileData) {
+	*v.tileDataByKey[key] = tile
+	v.tileManager.SetTileData(key, tile)
+}
+
+// A biome can serve several maps. Refresh unedited fields and their history
+// without discarding a sibling draft's own edit or rebasing its file guard.
+func (v *viewer) adoptFlowMaterial(biome, material string, owner *overlayDocument) {
+	for i := range v.maps {
+		m := &v.maps[i]
+		if m.Config == nil || m.Config.Biome != biome {
+			continue
+		}
+		m.Biome.FlowMaterial = material
+		d := v.overlay.documents[m.Key]
+		if d == nil || d == owner {
+			continue
+		}
+		d.takeUnedited(func(a, b *overlayState) bool { return a.FlowMaterial == b.FlowMaterial },
+			func(s *overlayState) { s.FlowMaterial = material })
+	}
+	owner.state.FlowMaterial = material
+}
+
 // overlayDoc is the current map's draft, opened from the files when there is
 // none. It reads catalogs and files: never call it from Draw.
 func (v *viewer) overlayDoc() *overlayDocument {
@@ -170,12 +236,20 @@ func (v *viewer) overlayDoc() *overlayDocument {
 	v.loadOverlayCatalogs()
 	m := v.maps[v.mapIndex]
 	d := &overlayDocument{key: m.Key, state: overlayState{Data: m.Data.Clone(), NPCs: map[string]*character.NPCData{}, Laid: slices.Clone(m.Placed)}}
+	d.state.Crossings = make(map[string]bool)
+	for key, tile := range v.tileDataByKey {
+		if tile.WaterCrossing {
+			d.state.Crossings[key] = true
+		}
+	}
 	d.questsBase = questsBase
 	// Each baseline is the bytes its part of the draft was read from: Data
 	// and Config at load, the rest now.
 	d.configBase, d.mapBase = m.ConfigBase, m.DiskBase
 	if m.Config != nil {
-		d.state.RespawnDays = m.Config.RespawnDays
+		d.state.FlowMaterial = m.Biome.FlowMaterial
+		d.state.Settings = overlayClone(*m.Config)
+		d.state.Settings.Adventure = nil
 	}
 	var rules *config.BossMechanicsConfig
 	var err error
@@ -190,7 +264,7 @@ func (v *viewer) overlayDoc() *overlayDocument {
 	if m.Config != nil && m.Config.Adventure != nil {
 		d.state.Adventure = overlayClone(*m.Config.Adventure)
 	}
-	d.npcBase, d.authoredErr = os.ReadFile(overlayNPCPath)
+	d.readCatalog()
 	if d.authored(); d.authoredErr != nil && d.err == "" {
 		d.err = fmt.Sprintf("npcs.yaml: %v; objects show the loaded definitions and cannot be saved", d.authoredErr)
 	}
@@ -269,7 +343,18 @@ func (v *viewer) saveOverlay(d *overlayDocument) error {
 	if err := overlayPublish(plan.files, storage.WriteFileAtomic); err != nil {
 		return err
 	}
+	// Saved tile types regroup in the inspector. Keep Enter on the same
+	// switch even if another type takes its old row.
+	var focus string
+	if p := &v.overlay; p.section == "crossings" && p.fieldFocus >= 0 {
+		if fields := v.overlayFields(d); p.fieldFocus < len(fields) {
+			focus = fields[p.fieldFocus].crossingKey
+		}
+	}
 	plan.adopt()
+	if focus != "" {
+		v.focusCrossing(d, focus)
+	}
 	return nil
 }
 
@@ -282,6 +367,42 @@ type overlaySave struct {
 // planOverlaySave judges d as its save would, the game's boot on the files
 // the save leaves included, without writing anything.
 func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
+	changed := d.sharedChanges()
+	var loot *config.LootTablesConfig
+	var lootFile *overlayWrite
+	touches := func(file string) bool {
+		return slices.ContainsFunc(changed, func(key string) bool { source, _ := sharedPath(key); return source == file })
+	}
+	if touches(overlayLootPath) {
+		now, err := os.ReadFile(overlayLootPath)
+		if err != nil {
+			return nil, err
+		}
+		next, err := d.patchShared(changed, overlayLootPath, now)
+		if err != nil {
+			return nil, err
+		}
+		loot, err = config.ParseLootTables(next)
+		if err != nil {
+			return nil, err
+		}
+		lootFile = &overlayWrite{overlayLootPath, now, next}
+		// All reference checks must see the candidate pools, never a partially
+		// published catalog. Restore even when validation rejects the draft.
+		old := config.GlobalLoots
+		config.GlobalLoots = loot
+		defer func() { config.GlobalLoots = old }()
+		if err = monster.ValidateCatalogReferences(v.monsterCfg, v.cfg); err != nil {
+			return nil, err
+		}
+		sounds, err := sound.ReadCatalog(sound.CatalogPath)
+		if err != nil {
+			return nil, err
+		}
+		if err = sounds.ValidateSoundKeys(config.CrateSoundKeys()); err != nil {
+			return nil, err
+		}
+	}
 	if err := v.validateOverlay(d); err != nil {
 		return nil, err
 	}
@@ -346,22 +467,19 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 	} else if !same {
 		return nil, fmt.Errorf("This overlay changed on disk; reload before saving")
 	}
-	next, err := overlayPatch(current, []string{"maps", d.key, "adventure"}, d.state.Adventure)
+	next, err := d.patchScene(current)
 	if err != nil {
 		return nil, err
 	}
-	if d.state.RespawnDays != d.saved.RespawnDays {
-		if next, err = overlayPatch(next, []string{"maps", d.key, "respawn_days"}, d.state.RespawnDays); err != nil {
-			return nil, err
-		}
-	}
 	var questsNow, questsNext []byte
 	oldBoss, newBoss := d.bossRename()
-	if oldBoss != "" || !samePlacements(d.state.Laid, m.PlacedDisk) {
+	if oldBoss != "" || touches(overlayQuestsPath) || !samePlacements(d.state.Laid, m.PlacedDisk) {
 		if questsNow, err = os.ReadFile(overlayQuestsPath); err != nil {
 			return nil, err
 		}
-		questsNext = questsNow
+		if questsNext, err = d.patchShared(changed, overlayQuestsPath, questsNow); err != nil {
+			return nil, err
+		}
 	}
 	// A changed boss archetype takes this map's clear reward and the quest
 	// objectives waiting for it along.
@@ -407,6 +525,20 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 		return nil, err
 	}
 	files := []overlayWrite{{overlayConfigPath, current, next}}
+	tiles, err := v.crossingEdits(d)
+	if err != nil {
+		return nil, err
+	}
+	if len(tiles) > 0 {
+		file, err := v.planTileEdits(tiles)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, file)
+	}
+	if lootFile != nil {
+		files = append(files, *lootFile)
+	}
 	if questsNext != nil {
 		files = append(files, overlayWrite{overlayQuestsPath, questsNow, questsNext})
 	}
@@ -473,7 +605,14 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 		}
 	}
 	return &overlaySave{files: files, adopt: func() {
+		v.adoptCrossings(tiles, d)
 		d.configBase = next
+		if lootFile != nil {
+			config.GlobalLoots = loot
+			v.overlay.catalogs["loots"] = slices.Sorted(maps.Keys(loot.WeightedLootTables))
+			v.browser.revision++
+			v.adoptShared(overlayLootPath, lootFile.before, lootFile.after, d)
+		}
 		if npcNext != nil {
 			d.npcBase = npcNext
 			d.authoredNPCs, d.authoredErr = nil, nil
@@ -498,14 +637,15 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 		m.PlacedDisk = m.Placed
 		if questsNext != nil {
 			d.questsBase = questsNext
-			v.adoptQuests(questsNow, questsNext)
+			v.adoptQuests(questsNow, questsNext, d)
 		}
-		m.Config.RespawnDays = d.state.RespawnDays
-		m.Config.Adventure = overlayClone(&d.state.Adventure)
-		if overlayZero(d.state.Adventure) {
-			m.Config.Adventure = nil
-		}
-		m.Config.ClearEncounters = cfg.Maps[d.key].ClearEncounters
+		d.bossReplaced(oldBoss, newBoss)
+		published := cfg.Maps[d.key]
+		m.Config = &published
+		v.adoptFlowMaterial(published.Biome, cfg.Biomes[published.Biome].FlowMaterial, d)
+		m.LightingText = game.MapLightingText(m.Config)
+		d.state.Settings = overlayClone(published)
+		d.state.Settings.Adventure = nil
 		m.Data = d.state.Data.Clone()
 		if character.NPCConfigInstance != nil {
 			for key, n := range npcChanges {
@@ -518,7 +658,7 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 		}
 		v.regroundMaps()
 		d.saved = d.state.clone()
-		d.status = "Saved scene, objects and boss mechanics."
+		d.status = "Saved map and shared edits."
 		d.err = ""
 		v.refreshLegend()
 	}}, nil

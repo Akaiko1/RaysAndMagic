@@ -62,13 +62,13 @@ type actionablesGeometry struct {
 
 func (v *viewer) actionablesGeometry() actionablesGeometry {
 	w, h := v.canvasSize()
-	top, bottom := pageBarHeight+48, h-34
+	top, bottom := pageBarHeight+60, h-34
 	g := actionablesGeometry{body: rect{8, top, w - 16, bottom - top}}
 	g.ledger = rect{8, top, actionablesLedgerW, bottom - top}
 	g.maps = rect{g.ledger.x + g.ledger.w + 8, top, w - 8 - (g.ledger.x + g.ledger.w + 8), bottom - top}
 	tabX := 16 + game.ShadedTextWidth("ACTIONABLES") + 24
 	for i := range g.tabs {
-		g.tabs[i] = rect{tabX + i*(actionablesTabW+4), pageBarHeight + 6, actionablesTabW, 22}
+		g.tabs[i] = rect{tabX + i*actionablesTabW, pageBarHeight + 4, actionablesTabW, 32}
 	}
 	return g
 }
@@ -141,7 +141,9 @@ func (g actionablesGeometry) statusListView() rect {
 // ledgerRow is the ledger row of a visit level; ok is false for a row below
 // the panel, which is neither drawn nor clickable.
 func (g actionablesGeometry) ledgerRow(i int) (rect, bool) {
-	r := rect{g.ledger.x + 6, g.ledger.y + actionablesLedgerTop + i*actionablesLedgerRowH, g.ledger.w - 12, actionablesLedgerRowH}
+	const rows = actionablesLevelMax / actionablesLevelStep
+	h := min(actionablesLedgerRowH, (g.ledger.h-actionablesLedgerTop-4)/rows)
+	r := rect{g.ledger.x + 6, g.ledger.y + actionablesLedgerTop + i*h, g.ledger.w - 12, h}
 	return r, r.y+r.h <= g.ledger.y+g.ledger.h
 }
 
@@ -197,33 +199,24 @@ func (v *viewer) updateActionablesPage() {
 func (v *viewer) drawActionablesPage(screen *ebiten.Image) {
 	g := v.actionablesGeometry()
 	w, h := v.canvasSize()
-	game.DrawShadedText(screen, "ACTIONABLES", 16, pageBarHeight+12, overlayAccent)
+	v.heading.Draw(screen, "ACTIONABLES", 16, pageBarHeight+6, g.tabs[0].x-24, g.tabs[0].h, viewerHeaderTextColor)
 	for i, label := range [2]string{"1  STATUSES", "2  AUTO-LEVEL"} {
-		t := g.tabs[i]
-		fill, text := overlayInput, overlayMuted
-		if i == actionablesPage.view {
-			fill, text = overlayButton, overlayText
-			drawFilledRect(screen, t.x, t.y+t.h-2, t.w, 2, overlayAccent)
-		}
-		drawFilledRect(screen, t.x, t.y, t.w, t.h, fill)
-		drawRectBorder(screen, t.x, t.y, t.w, t.h, 1, overlayBorder)
-		game.DrawShadedText(screen, label, t.x+10, t.y+6, text)
+		v.drawCommand(screen, g.tabs[i], label, subtab, i == actionablesPage.view, true)
 	}
 	if actionablesPage.view == actionablesViewAutoLevel {
-		game.DrawShadedText(screen, clipText("Every map an adventure schedule opens moves its monsters from their own level to the visit level. Tune config.yaml adventure_scaling; hazard percents live in map_configs.yaml.", w-32), 16, pageBarHeight+34, overlayMuted)
+		game.DrawEditorText(screen, clipText("Every map an adventure schedule opens moves its monsters from their own level to the visit level. Tune config.yaml adventure_scaling; hazard percents live in map_configs.yaml.", w-32), 16, pageBarHeight+40, overlayMuted)
 		v.drawAutoLevelLedger(screen, g)
 		v.drawDungeons(screen, g)
-		game.DrawShadedText(screen, clipText("Click a row or Up / Down: every map at that visit level   |   Wheel: scroll the maps   |   Tab, 1, 2: switch view", w-32), 16, h-20, overlayMuted)
+		game.DrawEditorText(screen, clipText("Click a row or Up / Down: every map at that visit level   |   Wheel: scroll the maps   |   Tab, 1, 2: switch view", w-32), 16, h-20, overlayMuted)
 		return
 	}
-	game.DrawShadedText(screen, clipText("Statuses come from assets/statuses.yaml. Each source authors its duration in seconds of whole 3 s rounds: the same span in RT and TB.", w-32), 16, pageBarHeight+34, overlayMuted)
+	game.DrawEditorText(screen, clipText("Statuses come from assets/statuses.yaml. Each source authors its duration in seconds of whole 3 s rounds: the same span in RT and TB.", w-32), 16, pageBarHeight+40, overlayMuted)
 	v.drawActionableStatuses(screen, g)
-	game.DrawShadedText(screen, clipText("Wheel or arrow keys: scroll   |   Durations per monster: Mobs > Abilities   |   Tab, 1, 2: switch view", w-32), 16, h-20, overlayMuted)
+	game.DrawEditorText(screen, clipText("Wheel or arrow keys: scroll   |   Durations per monster: Mobs > Abilities   |   Tab, 1, 2: switch view", w-32), 16, h-20, overlayMuted)
 }
 
 func (v *viewer) drawActionableStatuses(screen *ebiten.Image, g actionablesGeometry) {
-	drawFilledRect(screen, g.body.x, g.body.y, g.body.w, g.body.h, overlayBG)
-	drawRectBorder(screen, g.body.x, g.body.y, g.body.w, g.body.h, 1, overlayBorder)
+	panel(screen, g.body, overlayBG)
 	view := g.statusListView()
 	rows, total := actionableRows(view.w - 12)
 	clip := catalogClip(screen, view)
@@ -234,14 +227,13 @@ func (v *viewer) drawActionableStatuses(screen *ebiten.Image, g actionablesGeome
 		}
 		switch row.kind {
 		case actionGroup:
-			drawHeaderBandRect(clip, view.x, y+6, view.w-12, row.h-6)
-			game.DrawShadedText(clip, row.text, view.x+10, y+11, viewerHeaderTextColor)
+			v.section(clip, rect{view.x, y + 6, view.w - 12, row.h - 6}, row.text)
 		case actionName:
 			drawFilledRect(clip, view.x, y+row.h-3, view.w-12, 1, overlayBorder)
-			game.DrawShadedText(clip, row.text, view.x, y+5, overlayAccent)
+			game.DrawEditorText(clip, row.text, view.x, y+5, overlayAccent)
 		case actionLine:
-			game.DrawShadedText(clip, row.label, view.x, y+1, actionSideColor(row.label))
-			game.DrawShadedText(clip, row.text, view.x+actionablesLabelW, y+1, overlayText)
+			game.DrawEditorText(clip, row.label, view.x, y+1, actionSideColor(row.label))
+			game.DrawEditorText(clip, row.text, view.x+actionablesLabelW, y+1, overlayText)
 		}
 	}
 	drawCatalogScroll(screen, view, actionablesPage.scroll, total)
@@ -269,7 +261,7 @@ func sideColor(boss bool) color.RGBA {
 
 // drawRightText ends text at x: numbers line up in their columns.
 func drawRightText(dst *ebiten.Image, text string, x, y int, c color.RGBA) {
-	game.DrawShadedText(dst, text, x-game.ShadedTextWidth(text), y, c)
+	game.DrawEditorText(dst, text, x-game.ShadedTextWidth(text), y, c)
 }
 
 // drawAutoLevelLedger is what a monster authored on its curve has at each
@@ -277,10 +269,9 @@ func drawRightText(dst *ebiten.Image, text string, x, y int, c color.RGBA) {
 // metric's bars share one scale, so a boss falling behind shows at a glance.
 func (v *viewer) drawAutoLevelLedger(screen *ebiten.Image, g actionablesGeometry) {
 	s, r := v.cfg.AdventureScaling, g.ledger
-	drawFilledRect(screen, r.x, r.y, r.w, r.h, overlayBG)
-	drawRectBorder(screen, r.x, r.y, r.w, r.h, 1, overlayBorder)
+	panel(screen, r, overlayBG)
 	x := r.x + 12
-	game.DrawShadedText(screen, "CURVES", x, r.y+10, overlayAccent)
+	v.heading.Draw(screen, "CURVES", x, r.y+5, r.w-24, 22, viewerHeaderTextColor)
 	flat := func(name string, reg, boss config.LevelCurve) string {
 		return fmt.Sprintf("%s flat past L%d +%g/L, boss past L%d +%g/L.", name, reg.FlatFrom(), reg.FlatPerLevel, boss.FlatFrom(), boss.FlatPerLevel)
 	}
@@ -291,15 +282,15 @@ func (v *viewer) drawAutoLevelLedger(screen *ebiten.Image, g actionablesGeometry
 		fmt.Sprintf("XP = %d%% / %d%% (boss) of a party-level hero's next level.", s.Regular.ExperienceLevelPercent, s.Boss.ExperienceLevelPercent),
 		"Rows: a monster on its curve; HIT = average melee hit.",
 	} {
-		game.DrawShadedText(screen, clipText(line, r.w-24), x, r.y+30+i*16, overlayMuted)
+		game.DrawEditorText(screen, clipText(line, r.w-24), x, r.y+30+i*16, overlayMuted)
 	}
 	head := r.y + actionablesLedgerTop - 46
 	drawHeaderBandRect(screen, r.x+6, head, r.w-12, 22)
-	game.DrawShadedText(screen, "LEVEL", x, head+5, viewerHeaderTextColor)
+	game.DrawEditorText(screen, "LEVEL", x, head+5, viewerHeaderTextColor)
 	pairW := (r.w - 12 - 52) / 3
 	cell := func(metric, side int) int { return r.x + 6 + 52 + metric*pairW + side*pairW/2 }
 	for m, label := range [3]string{"HP", "HIT", "XP"} {
-		game.DrawShadedText(screen, label, cell(m, 0)+(pairW-game.ShadedTextWidth(label))/2, head+5, viewerHeaderTextColor)
+		game.DrawEditorText(screen, label, cell(m, 0)+(pairW-game.ShadedTextWidth(label))/2, head+5, viewerHeaderTextColor)
 		for side, sub := range [2]string{"reg", "boss"} {
 			drawRightText(screen, sub, cell(m, side)+pairW/2-8, head+28, sideColor(side == 1))
 		}
@@ -318,24 +309,18 @@ func (v *viewer) drawAutoLevelLedger(screen *ebiten.Image, g actionablesGeometry
 			break
 		}
 		selected := level == actionablesPage.level
-		switch {
-		case selected:
-			drawFilledRect(screen, row.x, row.y, row.w, row.h, overlayButton)
-			drawFilledRect(screen, row.x, row.y, 3, row.h, overlayAccent)
-		case pointInRect(mx, my, row.x, row.y, row.w, row.h):
-			drawFilledRect(screen, row.x, row.y, row.w, row.h, overlayInput)
-		}
+		rowState(screen, row, selected, row.contains(mx, my))
 		levelColor := overlayMuted
 		if selected {
 			levelColor = overlayAccent
 		}
-		game.DrawShadedText(screen, "L"+strconv.Itoa(level), x, row.y+5, levelColor)
+		game.DrawEditorText(screen, "L"+strconv.Itoa(level), x, row.y+(row.h-16)/2, levelColor)
 		for side, boss := range [2]bool{false, true} {
 			hp, hit, xp := game.AdventureCurve(s, boss, level)
 			for m, value := range [3]int{hp, hit, xp} {
 				left, right := cell(m, side)+6, cell(m, side)+pairW/2-8
-				drawRightText(screen, strconv.Itoa(value), right, row.y+3, sideColor(boss))
-				drawFilledRect(screen, left, row.y+20, max(1, (right-left)*value/max(1, top[m])), 2, sideColor(boss))
+				drawRightText(screen, strconv.Itoa(value), right, row.y+(row.h-20)/2, sideColor(boss))
+				drawFilledRect(screen, left, row.y+row.h-5, max(1, (right-left)*value/max(1, top[m])), 2, sideColor(boss))
 			}
 		}
 	}
@@ -473,12 +458,12 @@ func (g actionablesGeometry) dungeonView() rect {
 func (v *viewer) drawDungeons(screen *ebiten.Image, g actionablesGeometry) {
 	level, r := actionablesPage.level, g.maps
 	header := fmt.Sprintf("AUTO-LEVEL MAPS AT VISIT LEVEL %d", level)
-	game.DrawShadedText(screen, header, r.x+4, r.y+4, overlayAccent)
-	game.DrawShadedText(screen, fmt.Sprintf("party average %d", level-v.cfg.AdventureScaling.VisitLevelBonus), r.x+4+game.ShadedTextWidth(header)+16, r.y+4, overlayMuted)
+	game.DrawEditorText(screen, header, r.x+4, r.y+4, overlayAccent)
+	game.DrawEditorText(screen, fmt.Sprintf("party average %d", level-v.cfg.AdventureScaling.VisitLevelBonus), r.x+4+game.ShadedTextWidth(header)+16, r.y+4, overlayMuted)
 	view := g.dungeonView()
 	cards, cardW, total := v.dungeonCards(view.w)
 	if len(cards) == 0 {
-		game.DrawShadedText(screen, "No adventure schedule opens a map.", r.x+4, view.y+6, overlayMuted)
+		game.DrawEditorText(screen, "No adventure schedule opens a map.", r.x+4, view.y+6, overlayMuted)
 		return
 	}
 	clip := catalogClip(screen, view)
@@ -494,12 +479,11 @@ func (v *viewer) drawDungeons(screen *ebiten.Image, g actionablesGeometry) {
 
 func (v *viewer) drawDungeonCard(screen *ebiten.Image, r rect, d autoLevelDungeon, level int) {
 	s, a := v.cfg.AdventureScaling, d.m.Config.Adventure
-	drawFilledRect(screen, r.x, r.y, r.w, r.h, overlayBG)
-	drawRectBorder(screen, r.x, r.y, r.w, r.h, 1, overlayBorder)
+	panel(screen, r, overlayBG)
 	tint := d.m.Config.DefaultFloorColor
 	drawFilledRect(screen, r.x+1, r.y+1, r.w-2, 3, color.RGBA{uint8(tint[0]), uint8(tint[1]), uint8(tint[2]), 255})
 	x, right := r.x+10, r.x+r.w-10
-	game.DrawShadedText(screen, clipText(d.m.Config.Name, r.w/2), x, r.y+12, overlayText)
+	game.DrawEditorText(screen, clipText(d.m.Config.Name, r.w/2), x, r.y+12, overlayText)
 	if a.ExperienceCap > 0 {
 		drawRightText(screen, fmt.Sprintf("XP cap %d / hero", a.ExperienceCap), right, r.y+12, overlayMuted)
 	}
@@ -509,7 +493,7 @@ func (v *viewer) drawDungeonCard(screen *ebiten.Image, r rect, d autoLevelDungeo
 	for i, label := range [5]string{"OWN", "HP", "HIT", "AC", "XP"} {
 		drawRightText(screen, label, cols[i], y, overlayMuted)
 	}
-	game.DrawShadedText(screen, "MONSTER", x, y, overlayMuted)
+	game.DrawEditorText(screen, "MONSTER", x, y, overlayMuted)
 	y += actionablesChamberRow + 2
 	nameW := cols[0] - game.ShadedTextWidth("OWN") - 8 - x
 	for _, c := range d.monsters {
@@ -519,7 +503,7 @@ func (v *viewer) drawDungeonCard(screen *ebiten.Image, r rect, d autoLevelDungeo
 			name += " x" + strconv.Itoa(c.count)
 		}
 		tc := sideColor(c.def.Boss)
-		game.DrawShadedText(screen, clipText(name, nameW), x, y, tc)
+		game.DrawEditorText(screen, clipText(name, nameW), x, y, tc)
 		for i, text := range [5]string{strconv.Itoa(c.def.Level), strconv.Itoa(st.HP), config.SpanText(st.DamageMin, st.DamageMax), strconv.Itoa(st.ArmorClass), strconv.Itoa(st.Experience)} {
 			col := tc
 			if i == 0 {
@@ -534,10 +518,10 @@ func (v *viewer) drawDungeonCard(screen *ebiten.Image, r rect, d autoLevelDungeo
 	}
 	y += 6
 	drawFilledRect(screen, x, y, r.w-20, 1, overlayBorder)
-	game.DrawShadedText(screen, "HAZARDS  (% of the boss hit)", x, y+6, overlayMuted)
+	game.DrawEditorText(screen, "HAZARDS  (% of the boss hit)", x, y+6, overlayMuted)
 	y += actionablesChamberRow + 6
 	for _, h := range game.AdventureHazards(s, a, level) {
-		game.DrawShadedText(screen, clipText(h.Name, r.w*48/100), x, y, overlayText)
+		game.DrawEditorText(screen, clipText(h.Name, r.w*48/100), x, y, overlayText)
 		drawRightText(screen, hazardText(h), right, y, overlayDanger)
 		y += actionablesChamberRow
 	}

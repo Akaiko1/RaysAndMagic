@@ -8,9 +8,9 @@ package main
 
 import (
 	"fmt"
-	"image"
 	"image/color"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"ugataima/internal/character"
@@ -24,10 +24,10 @@ import (
 
 const (
 	saveListW      = 320
-	saveListRowH   = 18
+	saveListRowH   = 22
 	saveListPadY   = 8
-	saveDetailRowH = 14
-	saveButtonH    = 24
+	saveDetailRowH = 18
+	saveButtonH    = 32
 )
 
 type saveEntryKind int
@@ -100,26 +100,25 @@ func (v *viewer) updateSavesPage() {
 		v.moveSaveSelection(moved)
 	}
 
-	mx, my := ebiten.CursorPosition()
-	if _, wheelY := ebiten.Wheel(); wheelY != 0 {
-		delta := -int(wheelY * 30)
-		partyPanel, lootPanel := v.saveDetailPanels()
-		switch {
-		case mx < saveListW:
-			savesPage.listScroll = clampScrollValue(savesPage.listScroll+delta, v.maxSaveListScroll())
-		case pointInRect(mx, my, partyPanel.x, partyPanel.y, partyPanel.w, partyPanel.h):
-			savesPage.partyScroll = clampScrollValue(savesPage.partyScroll+delta, maxDetailScroll(savesPage.partyLines, partyPanel))
-		case pointInRect(mx, my, lootPanel.x, lootPanel.y, lootPanel.w, lootPanel.h):
-			savesPage.lootScroll = clampScrollValue(savesPage.lootScroll+delta, maxDetailScroll(savesPage.lootLines, lootPanel))
-		}
+	in := readCatalogListInput()
+	party, loot := v.saveDetailPanels()
+	if v.scrollSavePane("saves:list", v.saveListPane(), &savesPage.listScroll, in) ||
+		v.scrollSavePane("saves:party", saveDetailPane(party, savesPage.partyLines), &savesPage.partyScroll, in) ||
+		v.scrollSavePane("saves:loot", saveDetailPane(loot, savesPage.lootLines), &savesPage.lootScroll, in) {
+		return
 	}
-
-	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		v.handleSavesClick(mx, my)
+	if in.click {
+		v.handleSavesClick(in.x, in.y)
 	}
 }
 
+// refreshSavesPage reads the lists again. The selected archive stays selected
+// wherever it stands now; when it is gone, there is nothing left to restore.
 func (v *viewer) refreshSavesPage() {
+	held := ""
+	if e, ok := selectedSaveEntry(); ok && e.kind == saveEntryArchive {
+		held = savesPage.archived[e.arch].Path
+	}
 	rows := make([]game.SaveSummary, game.SaveRowsTotal())
 	for i := range rows {
 		rows[i] = game.GetSaveRowSummary(i)
@@ -127,6 +126,11 @@ func (v *viewer) refreshSavesPage() {
 	savesPage.rows = rows
 	savesPage.archived = game.ListArchivedSaves()
 	savesPage.entries = buildSaveListEntries(rows, savesPage.archived)
+	if held != "" {
+		if savesPage.selIdx = archivedEntry(held); savesPage.selIdx < 0 {
+			savesPage.restoreArm = false
+		}
+	}
 	if savesPage.selIdx < 0 || savesPage.selIdx >= len(savesPage.entries) ||
 		savesPage.entries[savesPage.selIdx].kind == saveEntryHeader {
 		savesPage.selIdx = firstSelectableEntry(savesPage.entries)
@@ -200,10 +204,7 @@ func (v *viewer) handleSavesClick(mx, my int) {
 		}
 	}
 
-	if mx >= saveListW || my <= pageBarHeight {
-		return
-	}
-	idx := (my - pageBarHeight - saveListPadY + savesPage.listScroll) / saveListRowH
+	idx := v.saveListPane().rowAt(mx, my, savesPage.listScroll, saveListRowH)
 	if idx < 0 || idx >= len(savesPage.entries) {
 		return
 	}
@@ -263,13 +264,18 @@ func (v *viewer) performRestore(row int) {
 	setSavesStatus("Restored into "+game.SaveRowDisplayName(row), false)
 }
 
+// archivedEntry is the list row of an archived save, by its file; -1: none.
+func archivedEntry(path string) int {
+	return slices.IndexFunc(savesPage.entries, func(e saveListEntry) bool {
+		return e.kind == saveEntryArchive && savesPage.archived[e.arch].Path == path
+	})
+}
+
 func (v *viewer) selectArchivedPath(path string) {
-	for i, e := range savesPage.entries {
-		if e.kind == saveEntryArchive && savesPage.archived[e.arch].Path == path {
-			savesPage.selIdx = i
-			v.rebuildSaveDetail()
-			return
-		}
+	if i := archivedEntry(path); i >= 0 {
+		savesPage.selIdx = i
+		v.revealSaveSelection()
+		v.rebuildSaveDetail()
 	}
 }
 
@@ -277,6 +283,7 @@ func (v *viewer) selectSlotRow(row int) {
 	for i, e := range savesPage.entries {
 		if e.kind == saveEntrySlot && e.row == row {
 			savesPage.selIdx = i
+			v.revealSaveSelection()
 			v.rebuildSaveDetail()
 			return
 		}
@@ -310,14 +317,13 @@ func (v *viewer) moveSaveSelection(delta int) {
 	savesPage.status = ""
 	v.rebuildSaveDetail()
 
-	top := idx * saveListRowH
-	if top-savesPage.listScroll < 0 {
-		savesPage.listScroll = top
-	}
-	if bottom := top + saveListRowH; bottom-savesPage.listScroll > v.saveListViewportH() {
-		savesPage.listScroll = bottom - v.saveListViewportH()
-	}
-	savesPage.listScroll = clampScrollValue(savesPage.listScroll, v.maxSaveListScroll())
+	v.revealSaveSelection()
+}
+
+func (v *viewer) revealSaveSelection() {
+	p := v.saveListPane()
+	top := savesPage.selIdx * saveListRowH
+	savesPage.listScroll = clampInt(savesPage.listScroll, max(0, top+saveListRowH-p.h), top)
 }
 
 func setSavesStatus(msg string, isErr bool) {
@@ -555,67 +561,83 @@ func (v *viewer) saveDetailPanels() (partyPanel, lootPanel rect) {
 	return partyPanel, lootPanel
 }
 
-func (v *viewer) saveListViewportH() int {
-	_, ch := v.canvasSize()
-	return ch - pageBarHeight - saveListPadY*2
+type savePane struct {
+	rect
+	total int
 }
 
-func (v *viewer) maxSaveListScroll() int {
-	return len(savesPage.entries)*saveListRowH - v.saveListViewportH()
+func (v *viewer) saveListPane() savePane {
+	_, h := v.canvasSize()
+	r := rect{0, pageBarHeight + saveListPadY, saveListW, h - pageBarHeight - saveListPadY*2}
+	return savePane{r, len(savesPage.entries) * saveListRowH}
 }
 
-func maxDetailScroll(lines []infoLine, panel rect) int {
-	return len(lines)*saveDetailRowH - (panel.h - 16)
+func saveDetailPane(r rect, lines []infoLine) savePane {
+	r.y += 8
+	r.h -= 16
+	return savePane{r, len(lines) * saveDetailRowH}
 }
 
-func clampScrollValue(v, max int) int {
-	if max < 0 {
-		max = 0
+func (p savePane) rowAt(x, y, scroll, height int) int {
+	if !p.contains(x, y) || p.total > p.h && x >= p.x+p.w-catalogScrollGrip {
+		return -1
 	}
-	if v > max {
-		return max
+	return (y - p.y + scroll) / height
+}
+
+func (v *viewer) scrollSavePane(id string, p savePane, offset *int, in catalogListInput) bool {
+	if p.contains(in.x, in.y) {
+		*offset -= int(in.wheel * 30)
 	}
-	if v < 0 {
-		return 0
-	}
-	return v
+	*offset = clampInt(*offset, 0, max(0, p.total-p.h))
+	var held bool
+	*offset, held = v.dragCatalogScroll(id, p.rect, *offset, p.total, in)
+	return held
 }
 
 func (v *viewer) drawSavesPage(screen *ebiten.Image) {
 	// Left: the slot + archive list.
 	cw, ch := v.canvasSize()
-	drawFilledRect(screen, 0, pageBarHeight, saveListW, ch-pageBarHeight, color.RGBA{22, 22, 32, 255})
-	list := screen.SubImage(image.Rect(0, pageBarHeight, saveListW, ch)).(*ebiten.Image)
-	y0 := pageBarHeight + saveListPadY - savesPage.listScroll
+	drawFilledRect(screen, 0, pageBarHeight, saveListW, ch-pageBarHeight, overlayBG)
+	p := v.saveListPane()
+	list := catalogClip(screen, p.rect)
+	y0 := p.y - savesPage.listScroll
+	mx, my := ebiten.CursorPosition()
+	hover := p.rowAt(mx, my, savesPage.listScroll, saveListRowH)
 	for i, entry := range savesPage.entries {
 		ry := y0 + i*saveListRowH
 		if ry < pageBarHeight-saveListRowH || ry > ch {
 			continue
 		}
-		if i == savesPage.selIdx && entry.kind != saveEntryHeader {
-			drawFilledRect(list, 0, ry-2, saveListW, saveListRowH, color.RGBA{60, 90, 140, 200})
+		if entry.kind != saveEntryHeader {
+			row := rect{0, ry, saveListW, saveListRowH}
+			rowState(list, row, i == savesPage.selIdx, v.liveControls() && i == hover)
 		}
 		col := mobStatDefault
 		switch {
 		case entry.kind == saveEntryHeader:
 			// Section headers render on a filled band (editor/game convention).
-			drawHeaderBandForTextRow(list, 4, ry, saveListW-8, saveListRowH)
-			col = color.RGBA{255, 255, 255, 255}
+			drawHeaderBandRect(list, 4, ry, saveListW-8, saveListRowH)
+			col = viewerHeaderTextColor
 		case entry.dim:
-			col = color.RGBA{110, 110, 125, 255}
+			col = overlayMuted
 		}
 		// While restoring, spotlight the valid targets: free manual slots.
 		if savesPage.restoreArm && entry.kind == saveEntrySlot && entry.dim && !game.IsLoadOnlyRow(entry.row) {
 			col = mobStatHP
 		}
-		game.DrawShadedText(list, clipText(entry.label, saveListW-16), 8, ry, col)
+		game.DrawEditorText(list, clipText(entry.label, saveListW-16), 8, ry+(saveListRowH-16)/2, col)
 	}
+
+	drawCatalogScroll(screen, p.rect, savesPage.listScroll, p.total)
 
 	// Action buttons + status line.
 	for _, btn := range savesButtons() {
-		drawFilledRect(screen, btn.r.x, btn.r.y, btn.r.w, btn.r.h, color.RGBA{40, 40, 55, 255})
-		drawRectBorder(screen, btn.r.x, btn.r.y, btn.r.w, btn.r.h, 1, color.RGBA{90, 90, 115, 255})
-		drawCenteredLabel(screen, btn.label, btn.r)
+		style := command
+		if btn.id == "archive" || btn.id == "restore" {
+			style = commit
+		}
+		v.drawCommand(screen, btn.r, btn.label, style, false, true)
 	}
 	if savesPage.status != "" {
 		col := mobStatHP
@@ -626,11 +648,11 @@ func (v *viewer) drawSavesPage(screen *ebiten.Image) {
 	}
 
 	partyPanel, lootPanel := v.saveDetailPanels()
-	hovered := drawSaveDetailPanel(screen, partyPanel, savesPage.partyLines, savesPage.partyScroll)
-	if h := drawSaveDetailPanel(screen, lootPanel, savesPage.lootLines, savesPage.lootScroll); h != nil {
+	hovered := v.drawSaveDetailPanel(screen, partyPanel, savesPage.partyLines, savesPage.partyScroll)
+	if h := v.drawSaveDetailPanel(screen, lootPanel, savesPage.lootLines, savesPage.lootScroll); h != nil {
 		hovered = h
 	}
-	if hovered != nil {
+	if hovered != nil && v.liveControls() {
 		mx, my := ebiten.CursorPosition()
 		card := cardForSavedItem(*hovered)
 		drawCardTooltip(screen, &card, mx, my, 0, cw)
@@ -639,32 +661,32 @@ func (v *viewer) drawSavesPage(screen *ebiten.Image) {
 
 // drawSaveDetailPanel renders one panel and returns the item under the cursor
 // (nil when none), so the page can raise a tooltip over everything else.
-func drawSaveDetailPanel(screen *ebiten.Image, panel rect, lines []infoLine, scroll int) *items.Item {
-	drawFilledRect(screen, panel.x, panel.y, panel.w, panel.h, color.RGBA{20, 20, 30, 255})
-	drawRectBorder(screen, panel.x, panel.y, panel.w, panel.h, 1, color.RGBA{70, 70, 90, 255})
+func (v *viewer) drawSaveDetailPanel(screen *ebiten.Image, r rect, lines []infoLine, scroll int) *items.Item {
+	panel(screen, r, overlayBG)
+	registerCorners(screen, r, brassEdge)
 	if len(lines) == 0 {
-		game.DrawPlainText(screen, "(nothing selected)", panel.x+10, panel.y+8)
+		game.DrawPlainText(screen, "(nothing selected)", r.x+10, r.y+8)
 		return nil
 	}
-	clip := screen.SubImage(image.Rect(panel.x, panel.y, panel.x+panel.w, panel.y+panel.h)).(*ebiten.Image)
-	maxTextW := panel.w - 20
+	p := saveDetailPane(r, lines)
+	clip := catalogClip(screen, p.rect)
+	maxTextW := r.w - 20
 	for i, line := range lines {
-		ry := panel.y + 8 + i*saveDetailRowH - scroll
-		if ry < panel.y-saveDetailRowH || ry > panel.y+panel.h {
+		ry := p.y + i*saveDetailRowH - scroll
+		if ry < r.y-saveDetailRowH || ry > r.y+r.h {
 			continue
 		}
 		// Section headers render on a filled band (editor/game convention).
 		if line.header {
-			drawHeaderBandForTextRow(clip, panel.x+4, ry, panel.w-8, saveDetailRowH)
+			line.col = viewerHeaderTextColor
+			drawHeaderBandForTextRow(clip, r.x+4, ry, r.w-8, saveDetailRowH)
 		}
-		game.DrawShadedText(clip, clipText(line.text, maxTextW), panel.x+10, ry, line.col)
+		game.DrawEditorText(clip, clipText(line.text, maxTextW), r.x+10, ry, line.col)
 	}
 
+	drawCatalogScroll(screen, p.rect, scroll, p.total)
 	mx, my := ebiten.CursorPosition()
-	if !pointInRect(mx, my, panel.x, panel.y+8, panel.w, panel.h-8) {
-		return nil
-	}
-	idx := (my - panel.y - 8 + scroll) / saveDetailRowH
+	idx := p.rowAt(mx, my, scroll, saveDetailRowH)
 	if idx >= 0 && idx < len(lines) {
 		return lines[idx].item
 	}

@@ -14,6 +14,27 @@ import (
 	"ugataima/internal/game"
 )
 
+func TestSaveScrollDoesNotSelectRestoreTarget(t *testing.T) {
+	old := savesPage
+	t.Cleanup(func() { savesPage = old })
+	v := &viewer{}
+	savesPage.archived = nil
+	savesPage.entries = make([]saveListEntry, 100)
+	savesPage.entries[0].kind = saveEntryArchive
+	savesPage.selIdx, savesPage.restoreArm = 0, true
+	p := v.saveListPane()
+	in := catalogListInput{x: p.x + p.w - 2, y: p.y + p.h - 2, click: true, held: true}
+	if !v.scrollSavePane("saves:list", p, &savesPage.listScroll, in) || savesPage.listScroll == 0 {
+		t.Fatal("save scroll track did not take the click")
+	}
+	// Even a click without a held frame on this strip must not restore.
+	savesPage.entries[len(savesPage.entries)-1].kind = saveEntrySlot
+	v.handleSavesClick(in.x, in.y)
+	if !savesPage.restoreArm || savesPage.selIdx != 0 {
+		t.Fatal("scrollbar click selected a restore target")
+	}
+}
+
 func TestBuildSaveListEntries(t *testing.T) {
 	rows := make([]game.SaveSummary, game.SaveRowsTotal())
 	rows[2] = game.SaveSummary{Exists: true, Name: "Hero Run"}

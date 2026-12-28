@@ -74,6 +74,8 @@ func (v *viewer) catalogMapReady() bool {
 type catalogControl struct {
 	r            rect
 	label, field string
+	style        commandStyle
+	active       bool
 	action       func()                    // nil without a field: nothing to do now, drawn muted
 	draw         func(*ebiten.Image, rect) // instead of the plain button
 }
@@ -201,18 +203,20 @@ func (v *viewer) catalogControls() []catalogControl {
 		return nil
 	}
 	l := v.computeLayout(v.maps[v.mapIndex])
-	x, y := l.mapAreaX, pageBarHeight+12
+	x, y := l.mapAreaX, pageBarHeight+8
 	var out []catalogControl
-	add := func(w int, label, field string, action func()) {
-		out = append(out, catalogControl{r: rect{x, y, w, 30}, label: label, field: field, action: action})
+	add := func(w int, label, field string, style commandStyle, action func()) {
+		out = append(out, catalogControl{r: rect{x, y, w, 32}, label: label, field: field, style: style, action: action})
 		x += w + 8
 	}
-	add(180, "Search maps", "map", nil)
+	const biomeW, sortW, arrowW, fitW, mapsW = 172, 108, 44, 76, 104
+	reserved := biomeW + sortW + 2*arrowW + fitW + mapsW + 8*8
+	add(min(340, l.mapAreaW-reserved), "Search maps", "map", command, nil)
 	biome := v.browser.mapBiome
 	if biome == "" {
 		biome = "All biomes"
 	}
-	add(132, biome, "", func() {
+	add(biomeW, biome, "", picker, func() {
 		set := map[string]bool{"All biomes": true}
 		for _, m := range v.maps {
 			if m.Config != nil {
@@ -231,13 +235,14 @@ func (v *viewer) catalogControls() []catalogControl {
 	if order == "" {
 		order = "Name"
 	}
-	add(100, order, "", func() {
+	add(sortW, "Sort: "+order, "", picker, func() {
 		v.catalogChoose("Sort maps", []string{"Name", "Biome", "Size"}, func(s string) { v.browser.mapSort = s })
 	})
-	add(44, "<", "", func() { v.stepCatalogMap(-1) })
-	add(44, ">", "", func() { v.stepCatalogMap(1) })
-	add(64, "Fit", "", func() { v.resetMapView() })
-	add(min(240, max(90, l.mapAreaX+l.mapAreaW-x)), fmt.Sprintf("Maps (%d)", len(v.catalogMaps())), "", func() {
+	x += 8
+	matches := len(v.catalogMaps())
+	firstNavigation := len(out)
+	add(arrowW, "<", "", command, func() { v.stepCatalogMap(-1) })
+	add(min(260, l.mapAreaX+l.mapAreaW-x-arrowW-fitW-24), fmt.Sprintf("Maps (%d)", matches), "", picker, func() {
 		var choices []string
 		indices := map[string]int{}
 		for _, i := range v.catalogMaps() {
@@ -253,18 +258,26 @@ func (v *viewer) catalogControls() []catalogControl {
 			v.catalogChoose("Choose map", choices, func(s string) { v.selectCatalogMap(indices[s]) })
 		}
 	})
+	add(arrowW, ">", "", command, func() { v.stepCatalogMap(1) })
+	if matches == 0 {
+		for i := firstNavigation; i < len(out); i++ {
+			out[i].action = nil
+		}
+	}
+	x = l.mapAreaX + l.mapAreaW - fitW
+	add(fitW, "Fit map", "", command, v.resetMapView)
 	if v.wallPageOpen() && v.catalogMapReady() {
 		return append(out, v.wallControls(l)...)
 	}
 	if v.sidebarTab == tabLegend && v.catalogMapReady() {
-		x, y = l.legendX+8, l.mapAreaY+32
-		add(l.legendW-16, "Search palette", "legend", nil)
-		x, y = l.legendX+8, y+36
+		x, y = l.legendX+8, l.sidebarY+l.tabHeight+8
+		add(l.legendW-16, "Search palette", "legend", command, nil)
+		x, y = l.legendX+8, y+38
 		kind := v.browser.legendKind
 		if kind == "" {
 			kind = "All objects"
 		}
-		add(l.legendW-104, kind, "", func() {
+		add(l.legendW-120, kind, "", picker, func() {
 			v.catalogChoose("Palette category", []string{"All objects", "Terrain / tiles", "Monsters", "NPCs / services", "Special tiles", "Decorations", "Tools"}, func(s string) {
 				if s == "All objects" {
 					s = ""
@@ -273,19 +286,22 @@ func (v *viewer) catalogControls() []catalogControl {
 				v.rebuildLegend(true)
 			})
 		})
-		add(80, "Fold all", "", func() {
-			for _, e := range v.filteredLegend() {
-				if e.CollapseID != "" {
-					if v.legendCollapsed == nil {
-						v.legendCollapsed = map[string]bool{}
-					}
-					v.legendCollapsed[e.CollapseID] = true
-				}
-			}
-			v.rebuildLegend(true)
+		// A search always expands its matches. Folding is meaningful only
+		// when those groups are once again under the user's control.
+		fold := slices.ContainsFunc(v.legendLines, func(e legendEntry) bool {
+			return e.CollapseID != "" && !v.legendCollapsed[e.CollapseID]
 		})
+		var toggle func()
+		if v.browser.legendQuery == "" && len(v.legendLines) != 0 {
+			toggle = func() { v.setLegendFolded(fold) }
+		}
+		add(96, foldLabel(!fold), "", command, toggle)
 	}
 	return out
+}
+
+func (c catalogControl) clearBox() rect {
+	return rect{c.r.x + c.r.w - c.r.h, c.r.y, c.r.h, c.r.h}
 }
 
 func (v *viewer) updateCatalogControls() bool {
@@ -302,6 +318,10 @@ func (v *viewer) updateCatalogControls() bool {
 		for _, c := range controls {
 			if pointInRect(x, y, c.r.x, c.r.y, c.r.w, c.r.h) {
 				v.browser.focus = c.field
+				if text := v.catalogText(c.field); text != nil && *text != "" && c.clearBox().contains(x, y) {
+					*text = ""
+					v.searchChanged(c.field)
+				}
 				if c.action != nil {
 					c.action()
 				}
@@ -330,17 +350,20 @@ func (v *viewer) updateCatalogControls() bool {
 		}
 	}
 	if before != *text {
-		if v.browser.focus == "legend" {
-			v.rebuildLegend(true)
-		}
-		if v.browser.focus == "mob" {
-			mobsPage.scroll = 0
-		}
-		if v.browser.focus == "fx" {
-			fxPage.scroll = 0
-		}
+		v.searchChanged(v.browser.focus)
 	}
 	return true
+}
+
+func (v *viewer) searchChanged(field string) {
+	switch field {
+	case "legend":
+		v.rebuildLegend(true)
+	case "mob":
+		mobsPage.scroll = 0
+	case "fx":
+		fxPage.scroll = 0
+	}
 }
 
 func (v *viewer) drawCatalogControls(screen *ebiten.Image) {
@@ -349,38 +372,26 @@ func (v *viewer) drawCatalogControls(screen *ebiten.Image) {
 			c.draw(screen, c.r)
 			continue
 		}
-		bg, fg := overlayButton, overlayText
-		if c.action == nil {
-			bg, fg = overlayBG, overlayMuted
-		}
-		label := c.label
+		r := c.r
+		hover := v.liveControls() && r.hovered()
 		if text := v.catalogText(c.field); text != nil {
-			bg = overlayInput
-			fg = overlayMuted
+			focus := v.browser.focus == c.field
+			fieldSurface(screen, r, focus || hover)
+			label, ink := c.label, overlayMuted
 			if *text != "" {
-				label = *text
-				fg = overlayText
+				clear := c.clearBox()
+				v.drawCommand(screen, clear, "x", command, false, true)
+				r.w -= clear.w
+				label, ink = *text, overlayText
 			}
-			if v.browser.focus == c.field {
+			if focus && *text != "" {
 				label += "|"
+				label = label[max(0, len(label)-game.ShadedTextColumns(r.w-18)):]
 			}
+			game.DrawEditorText(screen, clipText(label, r.w-18), r.x+9, r.y+(r.h-16)/2, ink)
+			continue
 		}
-		drawFilledRect(screen, c.r.x, c.r.y, c.r.w, c.r.h, bg)
-		border := overlayBorder
-		if c.field != "" && v.browser.focus == c.field {
-			border = overlayAccent
-		}
-		drawRectBorder(screen, c.r.x, c.r.y, c.r.w, c.r.h, 1, border)
-		if v.page == pageMobs {
-			tab := v.browser.mobTab
-			if tab == "" {
-				tab = "Overview"
-			}
-			if c.label == tab {
-				drawFilledRect(screen, c.r.x, c.r.y+c.r.h-2, c.r.w, 2, overlayAccent)
-			}
-		}
-		game.DrawShadedText(screen, clipText(label, c.r.w-18), c.r.x+9, c.r.y+8, fg)
+		v.drawCommand(screen, r, c.label, c.style, c.active, c.action != nil)
 	}
 }
 
@@ -421,7 +432,11 @@ func (v *viewer) drawLegendHoverTooltip(screen *ebiten.Image, l layout) {
 		}
 	}
 	lines = append(lines, "", "Click: select brush   Shift: sprite preview")
-	drawTooltipBox(screen, lines, x, y)
+	var picture *ebiten.Image
+	if e.Kind == brushMonster && v.liveControls() && !v.grab.active() {
+		picture = v.paletteThumbnail(*e, true)
+	}
+	drawInspectorBox(screen, lines, x, y, picture)
 }
 
 func legendCatalogKind(e legendEntry) string {
@@ -467,9 +482,30 @@ func (v *viewer) legendSubgroup(e legendEntry) string {
 	return "General"
 }
 
+func (v *viewer) setLegendFolded(fold bool) {
+	if v.legendCollapsed == nil {
+		v.legendCollapsed = map[string]bool{}
+	}
+	// Include subgroups currently hidden by a folded parent, but leave
+	// categories outside the active filter alone.
+	for _, e := range v.legendRows(nil) {
+		if e.CollapseID != "" {
+			v.legendCollapsed[e.CollapseID] = fold
+		}
+	}
+	v.rebuildLegend(true)
+}
+
+func (v *viewer) filteredLegend() []legendEntry {
+	if v.browser.legendQuery != "" {
+		return v.legendRows(nil)
+	}
+	return v.legendRows(v.legendCollapsed)
+}
+
 // Reuse the canonical palette before applying display-only grouping/search.
 // Wrapped source labels are rejoined; an object has exactly one selectable row.
-func (v *viewer) filteredLegend() []legendEntry {
+func (v *viewer) legendRows(folded map[string]bool) []legendEntry {
 	all := buildLegendEntries(v.tileManager, v.monsterCfg, v.overlay.questObjects, v.currentBiome(), nil)
 	var leaves []legendEntry
 	for _, e := range all {
@@ -500,14 +536,13 @@ func (v *viewer) filteredLegend() []legendEntry {
 		groups[kind][sub] = append(groups[kind][sub], e)
 	}
 	var out []legendEntry
-	search := v.browser.legendQuery != ""
 	for _, kind := range slices.Sorted(maps.Keys(groups)) {
 		count := 0
 		for _, es := range groups[kind] {
 			count += len(es)
 		}
 		id := "catalog:" + kind
-		closed := v.legendCollapsed[id] && !search
+		closed := folded[id]
 		out = append(out, collapsibleHeader(fmt.Sprintf("%s (%d)", kind, count), id, closed, 0))
 		if closed {
 			continue
@@ -523,7 +558,7 @@ func (v *viewer) filteredLegend() []legendEntry {
 					label += " [" + config.SpanText(start+1, end) + "]"
 				}
 				sid := fmt.Sprintf("%s/%s/%d", id, sub, start)
-				closed := v.legendCollapsed[sid] && !search
+				closed := folded[sid]
 				out = append(out, collapsibleHeader(fmt.Sprintf("%s (%d)", label, end-start), sid, closed, 1))
 				if !closed {
 					out = append(out, es[start:end]...)
@@ -540,11 +575,13 @@ func catalogClip(screen *ebiten.Image, r rect) *ebiten.Image {
 
 func (v *viewer) drawCatalogSidebar(screen *ebiten.Image, m mapInfo, l layout) {
 	drawFilledRect(screen, l.legendX, l.mapAreaY, l.legendW, l.legendY+l.legendH-l.mapAreaY, overlayBG)
-	drawSidebarTabs(screen, l.legendX, l.mapAreaY, l.legendW, 24, v.sidebarTab)
+	for i, r := range l.sidebarTabs() {
+		v.drawCommand(screen, r, [2]string{"Info (1)", "Legend (2)"}[i], subtab, v.sidebarTab == i, true)
+	}
 	r := rect{l.legendX, l.legendY, l.legendW, l.legendH}
 	clip := catalogClip(screen, r)
 	if v.sidebarTab == tabLegend {
-		drawLegendList(clip, r.x, r.y, r.w, r.h, v.legendLines, v.legendScroll, v.brush, v.tileDataByKey, effectiveFloorColor(m, v.tileManager, v.tileDataByKey), v.legendThumbnail)
+		v.drawLegendList(clip, r.x, r.y, r.w, r.h, v.legendLines, v.legendScroll, v.brush, v.tileDataByKey, effectiveFloorColor(m, v.tileManager, v.tileDataByKey))
 		if len(v.legendLines) == 0 {
 			game.DrawShadedText(clip, "No matching objects", r.x+12, r.y+12, overlayMuted)
 		}
@@ -558,12 +595,19 @@ func (v *viewer) drawCatalogSidebar(screen *ebiten.Image, m mapInfo, l layout) {
 		if y < r.y-22 || y >= r.y+r.h {
 			continue
 		}
-		if row.header {
-			drawFilledRect(clip, r.x+8, y, r.w-16, 22, overlayButton)
-		}
-		game.DrawShadedText(clip, row.text, r.x+12+row.depth*12, y+4, row.col)
+		drawDetailRow(clip, r, y, row)
 	}
 	drawCatalogScroll(screen, r, v.browser.infoScroll, len(rows)*22)
+}
+
+func drawDetailRow(dst *ebiten.Image, r rect, y int, row infoLine) {
+	x := r.x + 12 + row.depth*12
+	ink := row.col
+	if row.header {
+		sectionBand(dst, rect{x - 8, y + 1, r.x + r.w - x, 20})
+		ink = viewerHeaderTextColor
+	}
+	game.DrawEditorText(dst, row.text, x, y+3, ink)
 }
 
 // The source inspector reads the actual typed catalog, so uncommon authored

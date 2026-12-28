@@ -19,7 +19,7 @@ const mapThumbnailSize = 128
 // Retain compact, owned first frames for the editor session. The finite content
 // catalog bounds the key set; each image uses at most 64 KiB instead of keeping
 // a full source sheet alive. Map and palette share these images across scrolling
-// and map changes. Full-size Shift previews still use gameSprites.
+// and map changes. Never retain a full animation sheet here.
 func (v *viewer) tileSpriteThumbnail(sprite string) *ebiten.Image {
 	sprite = strings.TrimSuffix(sprite, ".png")
 	if sprite == "" {
@@ -32,11 +32,15 @@ func (v *viewer) tileSpriteThumbnail(sprite string) *ebiten.Image {
 	if !ready {
 		return nil
 	}
+	return v.retainThumbnail(sprite, firstFrame(source))
+}
+
+func (v *viewer) retainThumbnail(sprite string, source *ebiten.Image) *ebiten.Image {
 	if v.mapThumbnails == nil {
 		v.mapThumbnails = make(map[string]*ebiten.Image)
 	}
 	var thumbnail *ebiten.Image
-	if source = firstFrame(source); source != nil {
+	if source != nil {
 		b := source.Bounds()
 		scale := math.Min(1, float64(mapThumbnailSize)/float64(max(b.Dx(), b.Dy())))
 		w, h := max(1, int(math.Round(float64(b.Dx())*scale))), max(1, int(math.Round(float64(b.Dy())*scale)))
@@ -48,9 +52,50 @@ func (v *viewer) tileSpriteThumbnail(sprite string) *ebiten.Image {
 	return thumbnail
 }
 
+// Only map cells use the atlas portrait. The brush, inspector and Shift
+// preview show the creature's actual artwork.
+func (v *viewer) monsterMarker(key string) *ebiten.Image {
+	return v.tileSpriteThumbnail(game.MonsterMiniature(key))
+}
+
+// Keep only a compact first cell per creature. Loading every full movement
+// sheet on every draw would churn the shared cache as the palette scrolls.
+func (v *viewer) paletteMonster(key string, hover bool) *ebiten.Image {
+	source, animated := v.monsterArt(key)
+	if !animated {
+		return v.tileSpriteThumbnail(source)
+	}
+	still := v.mapThumbnails[source]
+	if !hover && still != nil {
+		return still
+	}
+	if still == nil {
+		first := v.iconImages.Frame(source, 0)
+		if first == nil {
+			return nil
+		}
+		still = v.retainThumbnail(source, first)
+	}
+	if hover {
+		if img := v.movingFrame(source); img != nil {
+			return img
+		}
+	}
+	return still
+}
+
+func (v *viewer) movingFrame(sheet string) *ebiten.Image {
+	period := config.SecondsToFrames(v.cfg.Graphics.Monster.WalkFrameSeconds, ebiten.TPS())
+	return v.iconImages.Frame(sheet, ebiten.Tick()/int64(max(1, period)))
+}
+
 // legendThumbnail is the picture of a palette row, nil for one shown as a
 // colour.
 func (v *viewer) legendThumbnail(e legendEntry) *ebiten.Image {
+	return v.paletteThumbnail(e, false)
+}
+
+func (v *viewer) paletteThumbnail(e legendEntry, hover bool) *ebiten.Image {
 	switch e.Kind {
 	case brushTile, brushGeneral, brushSpecialTile:
 		tile := v.tileDataByKey[e.TileKey]
@@ -59,7 +104,7 @@ func (v *viewer) legendThumbnail(e legendEntry) *ebiten.Image {
 		}
 		return v.tilePicture(tile)
 	case brushMonster:
-		return v.tileSpriteThumbnail(monsterSpriteForKey(e.MonsterKey))
+		return v.paletteMonster(e.MonsterKey, hover)
 	case brushNPC:
 		return v.npcPicture(world.LoadedNPC(e.NPCKey))
 	}
@@ -149,6 +194,7 @@ func (v *viewer) abyssPicture(tile *config.TileData) *ebiten.Image {
 
 func (v *viewer) closeEditorArt() {
 	v.abysses.Close()
+	v.waterSamples.Close()
 	freePictures(v.abyssPictures, nil)
 	freePictures(v.modelPictures, nil)
 	freePictures(v.beamPictures, nil)

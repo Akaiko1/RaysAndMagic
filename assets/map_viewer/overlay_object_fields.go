@@ -241,6 +241,7 @@ func (d *overlayDocument) propShapes(n *character.NPCData) []string {
 func (d *overlayDocument) takePropShape(n *character.NPCData, shape string) {
 	panel := d.screenPanel()
 	n.PropModel.Shape = shape
+	n.HideWhenVisited = n.PropModel.Gathered() // the only value the loader takes
 	if !n.PropModel.AlwaysSolid() {
 		return
 	}
@@ -360,7 +361,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	}
 	add(overlayAction("Move object", "Click empty walkable ground.", func() { p.tool = "object-move" }))
 	if isCrate {
-		add(overlayNavigate("Loot object", n.Name, "Change the object and its reward for this tile only.", func() { v.chooseLootObject(d, p.selected) }), overlayNote(overlayLootDetails(d, key)))
+		add(overlayNavigate("Loot object", n.Name, "Change the object and its reward for this tile only.", func() { v.chooseLootObject(d, p.selected) }), v.sharedLink(d, "Edit shared loot", "crates", key), overlayNote(overlayLootDetails(d, key)))
 	}
 
 	if idx := d.wardAt(spawn.X, spawn.Y); idx >= 0 {
@@ -607,7 +608,6 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 				if x.PropModel.UsedUp() {
 					x.PropModel.UseSeconds = overlayPropUseSeconds
 				}
-				x.HideWhenVisited = false
 			})))
 		} else {
 			afterModel := "Draw the flat sprite again."
@@ -666,7 +666,9 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		}
 		add(night)
 	}
-	if n.HideWhenVisited || n.PropModel == nil && n.Type != character.NPCTypeThievesGuild && !canGate {
+	// With a 3D model the shape decides: offered only to clear what does not fit it.
+	gathered := n.PropModel != nil && n.PropModel.Gathered()
+	if n.HideWhenVisited != gathered || n.PropModel == nil && n.Type != character.NPCTypeThievesGuild && !canGate {
 		add(overlayBool("Hide after use", &n.HideWhenVisited, "Disappears once used. Use only when its action records a visit."))
 	}
 	if canGate || n.RequiresQuest != "" {
@@ -973,7 +975,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			}
 			add(overlayHeading("Spell book"), spell)
 			if n.Lectern.Spell == "" {
-				add(overlayList("Random spell pool", &n.Lectern.Pool, "One spell from this list is taught at random.", v.overlayCatalog("spells")))
+				add(overlaySequence("Random spell pool", &n.Lectern.Pool, "One spell from this list is taught at random.", v.overlayCatalog("spells")))
 			}
 		}
 	}
@@ -1040,7 +1042,6 @@ func (v *viewer) overlayEncounterFields(d *overlayDocument, n *character.NPCData
 		}))}
 	}
 	e := n.Encounter
-	nested := func(f overlayField) overlayField { f.depth = 1; return f }
 	out := []overlayField{overlayBool("Offer only once", &e.FirstVisitOnly, "The fight is offered once: the object counts as used as soon as the fight starts, win or lose."), overlayString("Quest log ID", &e.QuestID, "Unique save identity for this fight."), overlayString("Quest log title", &e.QuestName, "Name in the quest log."), overlayString("Quest log description", &e.QuestDescription, "Objective text in the quest log."), overlayString("Fight announcement", &e.StartMessage, "Message when the fight begins.")}
 	keys := v.overlayEncounterMonsters()
 	for i, m := range e.Monsters {
@@ -1066,38 +1067,21 @@ func (v *viewer) overlayEncounterFields(d *overlayDocument, n *character.NPCData
 	for i := range r.TreasureChests {
 		chests = append(chests, &r.TreasureChests[i])
 	}
-	tables := append([]string{""}, v.overlayCatalog("loots")...)
-	items := v.overlayCatalog("grants")
-	weapons := v.overlayCatalog("weapons")
-	maps := []string{""}
-	for _, m := range v.maps {
-		maps = append(maps, m.Key)
-	}
 	for i, c := range chests {
 		label := fmt.Sprintf("Chest %d", i+1)
-		out = append(out, nested(overlayString(label+" ID", &c.ID, "Unique save identity for the chest.")),
-			nested(overlayString(label+" map", &c.Map, "Empty: this map.", maps...)),
-			nested(overlayInt(label+" column", &c.TileX, "Tile where the chest appears.")),
-			nested(overlayInt(label+" row", &c.TileY, "Tile where the chest appears.")),
-			nested(overlayString(label+" sprite", &c.Sprite, "Optional chest art.", append([]string{""}, v.overlaySprites()...)...)),
-			nested(overlayFloat(label+" size (tiles)", &c.SizeTiles, "0 uses the default chest size.")),
-			nested(overlayInt(label+" gold", &c.Gold, "Gold inside.")),
-			nested(overlayList(label+" items", &c.Items, "Item keys inside.", items)),
-			nested(overlayList(label+" weapons", &c.Weapons, "Weapon keys inside.", weapons)),
-			nested(overlayInt(label+" random weapons", &c.RandomWeaponCount, "Extra random weapons.")),
-			nested(overlayString(label+" loot table", &c.LootTable, "Optional loot table rolled into the chest.", tables...)),
-			nested(overlayString(label+" message", &c.CompletionMessage, "Shown when the chest appears.")),
-			nested(overlayAction("Remove "+strings.ToLower(label), "Remove this chest reward.", edit(func(x *character.NPCData) {
-				rw := x.Encounter.Rewards
-				if rw.TreasureChest != nil {
-					if i == 0 {
-						rw.TreasureChest = nil
-						return
-					}
-					i--
+		out = append(out, v.chestFields(d, label, (*config.MapTreasureChestRewardConfig)(c))...)
+		out = append(out, overlayAction("Remove "+strings.ToLower(label), "Remove this chest reward.", edit(func(x *character.NPCData) {
+			rw := x.Encounter.Rewards
+			if rw.TreasureChest != nil {
+				if i == 0 {
+					rw.TreasureChest = nil
+					return
 				}
-				rw.TreasureChests = slices.Delete(rw.TreasureChests, i, i+1)
-			}))))
+				i--
+			}
+			rw.TreasureChests = slices.Delete(rw.TreasureChests, i, i+1)
+		})))
+		out[len(out)-1].depth = 1
 	}
 	out = append(out, overlayAction("+ Add reward chest", "A chest appears when the fight is won.", edit(func(x *character.NPCData) {
 		if x.Encounter.Rewards == nil {
@@ -1108,6 +1092,28 @@ func (v *viewer) overlayEncounterFields(d *overlayDocument, n *character.NPCData
 	return out
 }
 
+func (v *viewer) chestFields(d *overlayDocument, label string, c *config.MapTreasureChestRewardConfig) []overlayField {
+	nested := func(f overlayField) overlayField { f.depth = 1; return f }
+	tables := append([]string{""}, v.poolKeys(d)...)
+	items := v.overlayCatalog("grants")
+	weapons := v.overlayCatalog("weapons")
+	maps := append([]string{""}, v.mapKeys()...)
+
+	return []overlayField{nested(overlayString(label+" ID", &c.ID, "Unique save identity for the chest.")),
+		nested(overlayString(label+" map", &c.Map, "Empty: this map.", maps...)),
+		nested(overlayInt(label+" column", &c.TileX, "Tile where the chest appears.")),
+		nested(overlayInt(label+" row", &c.TileY, "Tile where the chest appears.")),
+		nested(overlayString(label+" sprite", &c.Sprite, "Optional chest art.", append([]string{""}, v.overlaySprites()...)...)),
+		nested(overlayFloat(label+" size (tiles)", &c.SizeTiles, "0 uses the default chest size.")),
+		nested(overlayInt(label+" gold", &c.Gold, "Gold inside.")),
+		nested(overlaySequence(label+" items", &c.Items, "Item keys inside.", items)),
+		nested(overlaySequence(label+" weapons", &c.Weapons, "Weapon keys inside.", weapons)),
+		nested(overlayInt(label+" random weapons", &c.RandomWeaponCount, "Extra random weapons.")),
+		nested(overlayString(label+" loot table", &c.LootTable, "Optional loot table rolled into the chest.", tables...)),
+		nested(overlayString(label+" message", &c.CompletionMessage, "Shown when the chest appears.")),
+	}
+}
+
 // overlayFreeChestID names a new reward chest after its object, skipping every
 // chest ID the game knows: chests share one world-wide list keyed by ID.
 func (v *viewer) overlayFreeChestID(d *overlayDocument, key string) string {
@@ -1115,6 +1121,7 @@ func (v *viewer) overlayFreeChestID(d *overlayDocument, key string) string {
 	for _, m := range v.maps {
 		configs[m.Key] = m.Config
 	}
+	configs[d.key] = &d.state.Settings
 	npcs, _ := d.catalog() // unreadable npcs.yaml: the save's merged check still refuses a clash
 	used := game.RewardChestIDs(npcs, configs)
 	id := key + "_chest"

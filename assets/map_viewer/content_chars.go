@@ -6,7 +6,6 @@ package main
 
 import (
 	"fmt"
-	"image"
 	"image/color"
 	"strings"
 
@@ -217,8 +216,7 @@ func (v *viewer) charPanelHeight(d *charDetail) int {
 func (v *viewer) drawCharactersPage(screen *ebiten.Image) {
 	areaX, areaY, areaW, areaH := v.contentArea()
 
-	clip := screen.SubImage(image.Rect(areaX, areaY, areaX+areaW, areaY+areaH)).(*ebiten.Image)
-	clip.Fill(color.RGBA{20, 20, 30, 255})
+	clip := catalogClip(screen, rect{areaX, areaY, areaW, areaH})
 
 	y := areaY - v.pageScroll[pageChars]
 	var hovered *contentCard
@@ -233,18 +231,20 @@ func (v *viewer) drawCharactersPage(screen *ebiten.Image) {
 		}
 		y += h + charPanelGap
 	}
-	if hovered != nil {
+	v.drawContentTrack(screen)
+	if hovered != nil && v.liveControls() {
 		mouseX, mouseY := ebiten.CursorPosition()
 		drawCardTooltip(screen, hovered, mouseX, mouseY, areaX, areaW)
 	}
 }
 
 func (v *viewer) drawCharPanel(dst *ebiten.Image, d *charDetail, x, y, w, h int) *contentCard {
-	drawFilledRect(dst, x, y, w, h, color.RGBA{30, 30, 42, 255})
-	drawRectBorder(dst, x, y, w, h, 1, color.RGBA{72, 72, 96, 255})
+	panel(dst, rect{x, y, w, h}, overlayBG)
+	drawFilledRect(dst, x+1, y+1, charPanelPad*2+charPortraitSz, h-2, overlayInput)
 
 	// Portrait on the left.
 	px, py := x+charPanelPad, y+charPanelPad
+	registerCorners(dst, rect{px - 3, py - 3, charPortraitSz + 6, charPortraitSz + 6}, viewerHeaderTextColor)
 	if img := v.charPortrait(d.portrait, d.portraitKey); img != nil {
 		drawImageScaled(dst, img, px, py, charPortraitSz, charPortraitSz)
 	} else {
@@ -259,10 +259,13 @@ func (v *viewer) drawCharPanel(dst *ebiten.Image, d *charDetail, x, y, w, h int)
 	ry := y + charPanelPad
 	mouseX, mouseY := ebiten.CursorPosition()
 	var hovered *contentCard
-	for _, r := range d.rows {
+	for i, r := range d.rows {
 		if r.hasIcon {
-			if pointInRect(mouseX, mouseY, rx, ry, rw, charIconSz) {
+			if mouseY >= dst.Bounds().Min.Y && mouseY < dst.Bounds().Max.Y && pointInRect(mouseX, mouseY, rx, ry, rw, charIconSz) {
 				hovered = v.cardForKindKey(r.iconKind, r.iconKey)
+				if hovered != nil && v.liveControls() {
+					rowState(dst, rect{rx - 4, ry, rw, charIconSz}, false, true)
+				}
 			}
 			if icon := v.iconForCard(&contentCard{kind: r.iconKind, key: r.iconKey}); icon.Art != nil {
 				icon.Draw(dst, float64(rx), float64(ry), charIconSz, charIconSz, nil)
@@ -273,10 +276,19 @@ func (v *viewer) drawCharPanel(dst *ebiten.Image, d *charDetail, x, y, w, h int)
 			game.DrawPlainText(dst, truncate(r.text, cols), rx+charIconSz+8, ry+charIconSz/2-7)
 			ry += charIconSz + 6
 		} else {
+			ink := overlayText
 			if r.header {
+				if i == 0 {
+					v.heading.Draw(dst, r.text, rx, ry, rw, charLineH, viewerHeaderTextColor)
+					ry += charLineH
+					continue
+				}
 				drawHeaderBandForTextRow(dst, rx-4, ry, rw, charLineH)
+				ink = viewerHeaderTextColor
+			} else if i == 1 {
+				ink = overlayAccent
 			}
-			game.DrawPlainText(dst, truncate(r.text, cols), rx, ry)
+			game.DrawEditorText(dst, truncate(r.text, cols), rx, ry, ink)
 			ry += charLineH
 		}
 	}
@@ -298,7 +310,7 @@ func (v *viewer) cardForKindKey(kind contentKind, key string) *contentCard {
 	return nil
 }
 
-// maxCharactersScroll mirrors maxContentScroll for the custom Characters page.
+// maxCharactersScroll reports the scroll limit for the custom Characters page.
 func (v *viewer) maxCharactersScroll() int {
 	_, _, _, areaH := v.contentArea()
 	total := 0

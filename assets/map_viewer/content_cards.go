@@ -27,8 +27,9 @@ type contentCard struct {
 	section  string // section header this card belongs under
 	key      string // YAML key (used to resolve icon filename)
 	name     string
-	subtitle string // short stat line shown on the card
-	rarity   string // item/weapon rarity - tints the name on the card and in the tooltip
+	summary  []string // visible lines, wrapped once for the fixed card width
+	subtitle string   // short stat line shown on the card
+	rarity   string   // item/weapon rarity - tints the name on the card and in the tooltip
 
 	// Tooltip-only fields (full data).
 	description string
@@ -63,6 +64,7 @@ func groupCardsBySection(cards []contentCard) []contentCard {
 		if _, seen := bySection[card.section]; !seen {
 			order = append(order, card.section)
 		}
+		card.summary = cardSummary(card)
 		bySection[card.section] = append(bySection[card.section], card)
 	}
 	out := make([]contentCard, 0, len(cards))
@@ -492,7 +494,7 @@ func titleCase(s string) string { return config.TitleWords(s) }
 // (icon_<kind>_<key>), resolved anywhere under assets/sprites via the shared
 // index. Missing or loading icons have no art yet.
 func (v *viewer) iconForCard(c *contentCard) graphics.IconLayers {
-	// Skills have no art (the card renderer draws a placeholder box).
+	// Skills have no art (the card renderer shows their effect instead).
 	if c.kind == cardSkill {
 		return graphics.IconLayers{}
 	}

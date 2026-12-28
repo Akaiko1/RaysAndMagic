@@ -13,7 +13,7 @@ func (v *viewer) overlayTree(d *overlayDocument) ([]overlayWidget, int) {
 	bottom := track.y + track.h
 	add := func(label, kind string, index, depth int) {
 		r := rect{12 + depth*16, y - p.treeScroll, 214 - depth*16, 28}
-		if r.y >= 80 && r.y+r.h <= bottom {
+		if r.y >= track.y-10 && r.y+r.h <= bottom {
 			rows = append(rows, overlayWidget{r: r, text: label, kind: "tree", active: p.section == kind && p.selected == index, help: "Select to edit. Indented rows belong to their parent.", action: func() { v.overlaySelect(kind, index) }})
 		}
 		y += 32
@@ -25,7 +25,7 @@ func (v *viewer) overlayTree(d *overlayDocument) ([]overlayWidget, int) {
 			mark = "> "
 		}
 		r := rect{12, y - p.treeScroll, 214, 32}
-		if r.y >= 80 && r.y+r.h <= bottom {
+		if r.y >= track.y-10 && r.y+r.h <= bottom {
 			rows = append(rows, overlayWidget{r: r, kind: "heading", text: fmt.Sprintf("%s%s (%d)", mark, strings.ToUpper(label), count), help: "Expand or collapse this group.", action: func() {
 				if p.collapsed == nil {
 					p.collapsed = map[string]bool{}
@@ -50,6 +50,8 @@ func (v *viewer) overlayTree(d *overlayDocument) ([]overlayWidget, int) {
 	}
 	add("Scene overview", "overview", 0, 0)
 	add("Map rules", "settings", 0, 0)
+	add(sceneTitle["water"], "water", 0, 1)
+	add("Shared catalogs", "catalogs", 0, 0)
 	if b := d.state.Adventure.Boss; b != nil {
 		if group("boss", "Boss encounter", 1) {
 			name := b.Monster

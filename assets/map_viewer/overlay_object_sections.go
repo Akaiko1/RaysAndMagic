@@ -183,6 +183,9 @@ func (v *viewer) chooseLootObject(d *overlayDocument, index int) {
 }
 
 func lootShare(weight, total int) string {
+	if total <= 0 {
+		return "No weight: "
+	}
 	return strconv.FormatFloat(float64(weight)*100/float64(total), 'g', 3, 64) + "% "
 }
 
@@ -190,6 +193,9 @@ func lootShare(weight, total int) string {
 // the draft map's monster kinds, as the game would roll them there.
 func overlayLootDetails(d *overlayDocument, key string) string {
 	c := config.GetCrateConfig(key)
+	if entry := d.state.Shared["crates/"+key]; entry != nil {
+		c = entry.Crate
+	}
 	if c == nil {
 		return "No matching loot table. Choose another loot object."
 	}
@@ -209,7 +215,11 @@ func overlayLootDetails(d *overlayDocument, key string) string {
 	}
 	if c.LootTable != "" {
 		result = append(result, "Loot table "+c.LootTable+".")
-		if table, ok := config.GetWeightedLootTable(c.LootTable); ok {
+		table, _ := config.GetWeightedLootTable(c.LootTable)
+		if entry := d.state.Shared["loot_tables/"+c.LootTable]; entry != nil {
+			table = entry.Pool
+		}
+		if table != nil {
 			if table.GoldMax > 0 {
 				result = append(result, config.SpanText(table.GoldMin, table.GoldMax)+" gold.")
 			}
