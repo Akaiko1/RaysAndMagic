@@ -1,16 +1,13 @@
 // Sawn oak. The figure bends around an elliptical knot. Its broad growth
 // bands survive at a distance after the fine latewood lines drop out.
 func sceneryWood(p vec2, base vec3, light float, panel bool) vec3 {
-	variant := float(0)
 	board := float(0)
 	across := p.x
 	if panel {
-		variant = floor((p.y+.25)*.5)
-		p.y -= 2*variant
 		across *= 4.0
 		board = floor(min(across, 3.999))
 	}
-	seed := fract(board*.618+variant*.414+.31)
+	seed := fract(board*.618+.31)
 	u := across-board
 	// Saw lines follow a shallow bow along each board. Only wide planks
 	// resolve the tighter bend and dark eye of a knot.
@@ -38,32 +35,6 @@ func sceneryWood(p vec2, base vec3, light float, panel bool) vec3 {
 		tone += .16*(1-smoothstep(.0,.14,u))-.18*(1-smoothstep(.0,.12,1-u))
 	}
 	return base*vec3(1.10,1.02,.91)*(.38+.75*light)*tone
-}
-
-// One iron nail at each end fastens the diagonal. Keep the two grain lines
-// lengthwise across both planes and light the nail within its recessed seat.
-func crateBrace(p vec2, base vec3, light float) vec3 {
-	q := vec2((p.x-.5)*2,(min(p.y,1-p.y)-.10)*17)
-	r2 := dot(q,q)
-	fibre := abs(fract(p.x*2.6+.5*p.y*(1-p.y))-.5)
-	oak := base*vec3(1.18,1.05,.91)*(.50+.78*light)*(.93+.13*smoothstep(.06,.28,fibre))
-	seat := 1-smoothstep(.16,.38,r2)
-	head := 1-smoothstep(.09,.19,r2)
-	return mix(oak*(1-.63*seat),base*vec3(.89,1.12,1.54)*(.6+.55*clamp(.5-q.x+q.y,0,1)),head)
-}
-
-// The broad face of a forged strap has a rolled lip and two domed studs.
-// Its narrow side walls keep the ordinary iron finish.
-func crateStrap(p vec2, base vec3, light, spec float) vec3 {
-	edge := min(p.x,1-p.x)
-	q := vec2((p.x-.5)*2,(min(p.y,1-p.y)-.105)*17)
-	d := dot(q,q)
-	rivet := 1-smoothstep(.29,.49,d)
-	socket := 1-smoothstep(.48,.86,d)
-	dome := clamp(.61-.56*q.x+.74*q.y,0,1)
-	steel := base*(.48+.58*light)*(.72+.20*p.x+.23*smoothstep(.04,.14,edge))
-	steel += base*(.31*(1-smoothstep(.015,.11,p.x))+.34*spec)
-	return mix(steel*(1-.52*socket),base*vec3(1.26,1.16,1.04)*(.47+dome*.93),rivet)
 }
 
 // Courses overlap. Slates have clipped lower corners, a chipped pale drip

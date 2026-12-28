@@ -58,13 +58,7 @@ func (b *trapBuilder) part(pivot worldModelPoint, pose func(float64) propTransfo
 }
 
 func (b *trapBuilder) foot(radius float64) {
-	// An elliptical contact shadow, in tile coordinates, under the mechanism.
-	b.quad(worldModelPoint{-radius, -radius, .002}, worldModelPoint{radius, -radius, .002}, worldModelPoint{radius, radius, .002}, worldModelPoint{-radius, radius, .002}, trapDark, worldShadow, .51)
-	for i := range b.triangles {
-		for j, p := range b.triangles[i].points {
-			b.triangles[i].uv[j] = [2]float64{p.x / radius, p.y / radius}
-		}
-	}
+	b.contactShadow(0, 0, radius, radius, .51)
 	b.base()
 }
 

@@ -409,11 +409,9 @@ const (
 	worldTorchFlame // the camp flame volume with a torch's teardrop profile
 	worldPaper      // lantern paper lit from inside
 	worldPlanks
-	worldCrateStrap
 	worldTimber
 	worldAshlar
 	worldSlate
-	worldCrateBrace
 	worldLoreStrip
 	worldLoreBurst
 	worldLoreWave
@@ -482,6 +480,11 @@ func worldSelfLit(mat int) bool {
 	return mat == worldEmber || mat >= worldLaser && mat <= worldHologram || mat == worldMonitor || worldLampCore(mat)
 }
 
+// selfLit is worldSelfLit for a face, whose finish may burn too.
+func (f *worldModelTriangle) selfLit() bool {
+	return worldSelfLit(f.material) || worldFitted(f.material) && f.fit.look == fitCoal
+}
+
 // worldVolume reports the materials drawn as a volume seen through their
 // faces (flames): they hide nothing inside them.
 func worldVolume(material int) bool {
@@ -542,7 +545,7 @@ func (b *worldModelBuilder) layerDepth(depth float64) float64 {
 // the model authors (surfaceQuad); every other material gets planar ones.
 func worldFaceUV(material int) bool {
 	switch material {
-	case worldPlanks, worldCrateStrap, worldTimber, worldSlate, worldWindow, worldCrateBrace, worldTempleStone, worldTempleJade, worldTempleGold, worldHull, worldLaser, worldScreen, worldHologram, worldFitting, worldFoliage, worldMonitor:
+	case worldPlanks, worldTimber, worldSlate, worldWindow, worldTempleStone, worldTempleJade, worldTempleGold, worldHull, worldLaser, worldScreen, worldHologram, worldFitting, worldFoliage, worldMonitor:
 		return true
 	}
 	return false
@@ -1644,12 +1647,12 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			b.appendAmongArms(&f, (points[0].x+points[k].x+points[k+1].x)/3)
 			continue
 		}
-		// Paint the floor wash before any upright geometry, including
-		// its own flames. Wall clipping uses true per-pixel depth.
-		if face.material == worldLoreStrip || face.material == worldLoreBurst || face.material == worldShadow {
-			f.depth = math.Inf(1)
-		} else if b.layered {
+		if b.layered {
 			f.depth, f.layered = b.bodyDepth(), true
+		} else if face.material == worldLoreStrip || face.material == worldLoreBurst || face.material == worldShadow {
+			// Paint the floor wash before any upright geometry, including
+			// its own flames. Wall clipping uses true per-pixel depth.
+			f.depth = math.Inf(1)
 		} else if worldLayered(face.material) {
 			f.depth, f.layered = b.layerDepth(f.depth), true
 		}

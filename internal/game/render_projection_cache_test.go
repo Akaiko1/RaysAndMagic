@@ -104,7 +104,9 @@ func TestPropProjectionRefreshesAtRest(t *testing.T) {
 	g.camera.Angle, g.camera.ViewDist = 0, 1024
 	ts := g.config.GetTileSize()
 	g.world.NPCs = nil
-	npc := spawnCrate(t, g, "pile_of_old_boxes", g.camera.X+2*ts, g.camera.Y)
+	// The one model sorted face by face, as scenery a monster may stand before.
+	npc := spawnCrate(t, g, "thieves_guild", g.camera.X+4*ts, g.camera.Y)
+	npc.RenderCategory = "scenery"
 	r := &Renderer{game: g}
 	collect := func(r *Renderer) *worldMeshRenderer {
 		m := collectPropFrame(r)
@@ -123,7 +125,7 @@ func TestPropProjectionRefreshesAtRest(t *testing.T) {
 			t.Fatalf("%s: cached draw differs from fresh projection", step)
 		}
 		// The front a same-tile monster is painted against comes with the
-		// cache: the pile's nearest face, nearer than its centre.
+		// cache: the model's nearest face, nearer than its centre.
 		if len(r.sceneryPropFronts) != 1 || !slices.Equal(r.sceneryPropFronts, fresh.sceneryPropFronts) {
 			t.Fatalf("%s: scenery fronts %v, fresh %v", step, r.sceneryPropFronts, fresh.sceneryPropFronts)
 		}
@@ -161,12 +163,14 @@ func TestPropProjectionWallVisibility(t *testing.T) {
 	g.camera.Angle, g.camera.ViewDist = 0, 1024
 	ts := g.config.GetTileSize()
 	for _, tc := range []struct {
-		key  string // a pile sorted face by face, or cargo painted as one body
+		key  string // a house sorted face by face, or a pile painted as one body
 		wide bool
-	}{{"pile_of_old_boxes", false}, {"pile_of_old_boxes", true}, {"ship_cargo_west", false}} {
+	}{{"thieves_guild", false}, {"thieves_guild", true}, {"pile_of_old_boxes", false}} {
 		wide := tc.wide
 		g.world.NPCs = nil
-		npc := spawnCrate(t, g, tc.key, g.camera.X+3*ts, g.camera.Y)
+		// Far enough that the roof stays in view, for a wall to hide it.
+		npc := spawnCrate(t, g, tc.key, g.camera.X+9*ts, g.camera.Y)
+		npc.RenderCategory = "scenery"
 		g.combatPreferences.WideView = wide
 		g.combatPreferences.PaniniDisabled = false
 		if wide && g.widePaniniProjection().distance == 0 {
@@ -310,8 +314,8 @@ func TestPropProjectionParallelOrder(t *testing.T) {
 	t.Cleanup(func() { activeWorldRaster = previous })
 	activeWorldRaster = &paniniRasterizer{}
 	activeWorldRaster.configure(ebiten.NewImage(g.worldWidth(), g.worldHeight()), g.widePaniniProjection())
-	npc := spawnCrate(t, g, "pile_of_old_boxes", g.camera.X+2*ts, g.camera.Y)
-	body := spawnCrate(t, g, "ship_cargo_west", npc.X, npc.Y)
+	npc := spawnCrate(t, g, "thieves_guild", g.camera.X+2*ts, g.camera.Y)
+	body := spawnCrate(t, g, "pile_of_old_boxes", npc.X, npc.Y)
 	poses := [2]propPose{g.propPose(npc), g.propPose(body)}
 	if poses[0].model.layered || !poses[1].model.layered || g.widePaniniProjection().distance == 0 {
 		t.Fatal("fixture needs a model of loose faces, one of a single body and Panini")

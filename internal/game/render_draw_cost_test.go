@@ -302,12 +302,13 @@ func TestPropModelFacesPaintFarToNear(t *testing.T) {
 		npc := spawnCrate(t, g, key, x, y)
 		npc.AppearsAfter = "" // here before its quest too
 		// Use moves parts and burns a flame down; a model with neither draws
-		// the same at every stage, so it is seen at rest only.
+		// the same at every stage, so it is seen at rest only. What is gathered
+		// is gone once used, and a cloud flies off in no strict order.
 		uses, model := []float64{0}, cachedPropModel(*npc.PropModel)
-		if len(model.parts) > 0 || len(model.flame) > 0 {
+		if (len(model.parts) > 0 || len(model.flame) > 0) && !npc.PropModel.Gathered() {
 			uses = append(uses, 1)
 		}
-		if len(model.parts) > 0 {
+		if len(model.parts) > 0 && !model.apart {
 			uses = append(uses, .3, .6, .9)
 		}
 		painted, wrong, lowered, farther, unexplained, apart := 0, 0, 0, 0, 0, 0

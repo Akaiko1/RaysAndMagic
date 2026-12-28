@@ -29,6 +29,8 @@ NPCs live in `assets/npcs.yaml` and are placed in maps. Read
 - `prop_model.shape` draws a solid model instead of the sprite while 3D props
   are on (`NPCPropShapes` in `internal/character/npc_prop_model.go` lists the
   shapes). The sprite is still required: it is what the game draws with them off.
+  `petals` is gathered up and gone, so it needs `hide_when_visited: true`; every
+  other shape stays where it stands and refuses it.
   `prop_model.yaw_degrees` turns the model on its own map; a map that
   `assets/open_world.yaml` places rotated turns it along. A door counts it from
   its doorway.

@@ -563,14 +563,25 @@ func worldPieceSide(normal worldModelPoint, offset float64, piece worldFacePiece
 	return 0
 }
 
-// worldFaceSplitter picks, among the joints, the sides of evenly spaced
-// pieces' boxes and their face planes, the one of lowest cost
-// (worldFaceCutCost); failing that, any face plane of any piece. A plane that
+// worldFaceSplitter picks the shade on the ground first; then, among the joints,
+// the sides of evenly spaced pieces' boxes and their face planes, the one of
+// lowest cost (worldFaceCutCost); failing that, any face plane of any piece. A plane that
 // leaves every piece whole on one side is no split. A box's side serves only
 // where it cuts nothing. joint is the place of the joint taken, or -1. It
 // reports false when no plane splits.
 func worldFaceSplitter(pieces []worldFaceBody, joints []worldPlane) (normal worldModelPoint, offset float64, joint int, ok bool) {
 	joint = -1
+	// The shade on the ground comes off whole: shared out among what stands on it,
+	// its two triangles would be drawn as hundreds.
+	for i := range pieces {
+		if p := &pieces[i].worldFacePiece[0]; p.face.material == worldShadow {
+			n := p.face.normal
+			d := worldPlaneDistance(n, 0, p.points[0])
+			if !slices.ContainsFunc(pieces, func(b worldFaceBody) bool { s := b.side(n, d); return s < 0 || s > 1 }) {
+				return n, d, -1, true
+			}
+		}
+	}
 	best := math.Inf(1)
 	try := func(n worldModelPoint, d float64, whole bool) bool {
 		cuts, front, back, in := 0, 0, 0, 0

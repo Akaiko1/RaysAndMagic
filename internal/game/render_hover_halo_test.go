@@ -332,8 +332,8 @@ func TestHoverKeepsProjectedSpriteInPlace(t *testing.T) {
 
 // Under Panini the hovered prop's faces are projected once a frame and drawn
 // from that buffer in runs (appendWorldFace); the runs must paint what the
-// faces' own path paints. The hovered pile's faces interleave with a second
-// pile's in paint order and overlap them on screen, so a run out of order
+// faces' own path paints. The hovered house's faces interleave with a second
+// house's in paint order and overlap them on screen, so a run out of order
 // changes pixels; one hovered face lies wholly off screen. A second frame
 // from another eye takes the projection afresh (hoverProp).
 func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
@@ -355,8 +355,8 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 	g.world.NPCs = nil
 	// One behind the other and offset sideways: their depths overlap, and so
 	// do their pictures.
-	spawnCrate(t, g, "pile_of_old_boxes", g.camera.X+1.75*ts, g.camera.Y+.22*ts)
-	hovered := spawnCrate(t, g, "pile_of_old_boxes", g.camera.X+2.15*ts, g.camera.Y-.22*ts)
+	spawnCrate(t, g, "thieves_guild", g.camera.X+3.75*ts, g.camera.Y+.5*ts)
+	hovered := spawnCrate(t, g, "thieves_guild", g.camera.X+4.25*ts, g.camera.Y-.5*ts)
 	r := &Renderer{game: g}
 	m := &r.worldMesh
 	// collect lays out a frame's prop faces, the first hovered face moved
@@ -367,7 +367,7 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 		m.hoverProp(modelOwner{npc: hovered})
 		first, last = m.hover.first, m.hover.last
 		if last <= first {
-			t.Fatal("the hovered pile drew no faces")
+			t.Fatal("the hovered house drew no faces")
 		}
 		for i := range m.faces[first].vertices {
 			m.faces[first].vertices[i].DstX -= float32(4 * w)
@@ -382,7 +382,7 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 		}
 	}
 	if switches < 3 {
-		t.Fatalf("the piles' faces switch only %d times in paint order", switches)
+		t.Fatalf("the houses' faces switch only %d times in paint order", switches)
 	}
 
 	runOnDrawFrame(func(*ebiten.Image) {
@@ -437,7 +437,7 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 			if !empty {
 				t.Errorf("frame %d: the off-screen face still projected to something", frame)
 			}
-			// Positive control: the hovered pile drawn after the other.
+			// Positive control: the hovered house drawn after the other.
 			var apart []int
 			for _, hoveredFirst := range []bool{false, true} {
 				for _, i := range m.order {
@@ -448,7 +448,7 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 			}
 			_, reordered := compare(own, draw(false, apart))
 			painted, differ := compare(own, queued)
-			t.Logf("frame %d: %d hovered faces of %d, %d pixels painted, %d differ; %d differ with the piles drawn apart", frame, last-first, len(m.faces), painted, differ, reordered)
+			t.Logf("frame %d: %d hovered faces of %d, %d pixels painted, %d differ; %d differ with the houses drawn apart", frame, last-first, len(m.faces), painted, differ, reordered)
 			if painted == 0 || reordered == 0 {
 				t.Errorf("frame %d: the fixture cannot show a run out of order (%d pixels painted, %d change)", frame, painted, reordered)
 			}

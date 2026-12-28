@@ -8,6 +8,9 @@ func RingAngle(k, n int) float64 {
 	return ArcAngle(0, 2*math.Pi, k, n)
 }
 
+// GoldenAngle, turned by at every step, spreads points evenly round a middle.
+const GoldenAngle = 2.39996
+
 // ArcAngle is the angle of corner k of an arc of n equal segments turning
 // span radians from start. A whole ring wraps its corners like RingAngle.
 func ArcAngle(start, span float64, k, n int) float64 {

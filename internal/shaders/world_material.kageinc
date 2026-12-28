@@ -26,42 +26,40 @@ const (
 	worldTorchFlame = 13
 	worldPaper = 14
 	worldPlanks = 15
-	worldCrateStrap = 16
-	worldTimber = 17
-	worldAshlar = 18
-	worldSlate = 19
-	worldCrateBrace = 20
-	worldLoreStrip = 21
-	worldLoreBurst = 22
-	worldLoreWave = 23
-	worldLamp = 24
-	worldFurnace = 25
-	worldReservoir = 26
-	worldCrystal = 27
-	worldCoil = 28
- worldGrass = 29
- worldVineLeaf = 30
- worldShale = 31
- worldDrift = 32
- worldRootShade = 33
- worldLavaSpike = 34
- worldForged = 35
- worldHoned = 36
- worldDial = 37
- worldCore = 38
- worldShadow = 39
- worldStream = 40
- worldTempleStone = 41
- worldTempleJade = 42
- worldTempleGold = 43
- worldTempleDial = 44
- worldHull = 45
- worldLaser = 46
- worldScreen = 47
- worldHologram = 48
- worldFitting = 49
- worldFoliage = 50
- worldMonitor = 51
+	worldTimber = 16
+	worldAshlar = 17
+	worldSlate = 18
+	worldLoreStrip = 19
+	worldLoreBurst = 20
+	worldLoreWave = 21
+	worldLamp = 22
+	worldFurnace = 23
+	worldReservoir = 24
+	worldCrystal = 25
+	worldCoil = 26
+ worldGrass = 27
+ worldVineLeaf = 28
+ worldShale = 29
+ worldDrift = 30
+ worldRootShade = 31
+ worldLavaSpike = 32
+ worldForged = 33
+ worldHoned = 34
+ worldDial = 35
+ worldCore = 36
+ worldShadow = 37
+ worldStream = 38
+ worldTempleStone = 39
+ worldTempleJade = 40
+ worldTempleGold = 41
+ worldTempleDial = 42
+ worldHull = 43
+ worldLaser = 44
+ worldScreen = 45
+ worldHologram = 46
+ worldFitting = 47
+ worldFoliage = 48
+ worldMonitor = 49
 
 	fireNoisePeriod = 8
 )
@@ -130,7 +128,8 @@ func campFlame(entry, eye vec3, heat, clock, scale, depth, wallDepth, wallTop, s
         profile = mix(profile,teardrop,torch)
         // Where even the noises still unread leave the sample outside, they
         // are not read.
-        gain := .35+h*1.3
+        // The camp fire's tongues end in points: near the top the noises let go.
+        gain := (.35+h*1.3)*(1.0-(1.0-torch)*.90*smoothstep(.50,1.0,h))
         if profile-radius+.5*(flameTongues+flameLicks)*gain < -flameFringe { continue }
         n := (campNoise(vec3(bent*13.0,h*4.2-clock*2.8))-.5)*flameTongues
         if profile-radius+(n+.5*flameLicks)*gain < -flameFringe { continue }
@@ -264,15 +263,9 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
 		return terrainEdge(mat, p, dx, dy, ink, edgeShade, seed)
 	}
 	// Opaque scenery bypasses the generic scratched-metal grain.
-	if mat >= worldPlanks && mat <= worldCrateBrace {
+	if mat >= worldPlanks && mat <= worldSlate {
 		if mat == worldPlanks || mat == worldTimber {
 			return vec4(sceneryWood(p, color.rgb, custom.x, mat == worldPlanks)*color.a, color.a)
-		}
-		if mat == worldCrateStrap {
-			return vec4(crateStrap(p, color.rgb, custom.x, custom.y)*color.a, color.a)
-		}
-		if mat == worldCrateBrace {
-			return vec4(crateBrace(p, color.rgb, custom.x)*color.a, color.a)
 		}
 		if mat == worldAshlar {
 			return vec4(guildStone(p, color.rgb, custom.x)*color.a, color.a)

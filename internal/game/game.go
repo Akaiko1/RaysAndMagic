@@ -1429,7 +1429,7 @@ func (g *MMGame) npcAbsent(npc *character.NPC) bool {
 	if g.activityNPCAbsent(npc) {
 		return true
 	}
-	if npc.HideWhenVisited && npc.Visited {
+	if npc.HideWhenVisited && npc.Visited && !g.propLeaving(npc) {
 		return true
 	}
 	if npc.AppearsAfter != "" && !g.questCompleted(npc.AppearsAfter) {

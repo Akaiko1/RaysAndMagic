@@ -1065,18 +1065,6 @@ tiles:
     letter: "A"
     biomes: ["sakura_garden"]
 
-  sakura_fallen_petals:
-    name: "Fallen Petals"
-    type: "nature"
-    solid: false
-    transparent: true
-    walkable: true
-    size_class: tiny_prop
-    sprite: "sakura_fallen_petals"
-    render_type: "standee"
-    letter: "P"
-    biomes: ["sakura_garden"]
-
   sakura_iris_reeds:
     name: "Iris and Reeds"
     type: "nature"

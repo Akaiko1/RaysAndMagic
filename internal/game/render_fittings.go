@@ -38,6 +38,13 @@ const (
 	fitGlass          // clear glass
 	fitCast           // cast metal with one bolt in its middle
 	fitMatte          // wax, paper, earth: nothing to chip or shine
+	fitPetal          // a cherry's petal, cut out of its face
+	fitPlank          // a sawn board, its grain along the longer side
+	fitBeam           // the same, nailed down at both ends
+	fitLog            // bark along the face, burnt toward its far end
+	fitSawn           // the end of a log
+	fitStone          // rough stone
+	fitCoal           // charred wood with its colour glowing in the cracks
 )
 
 // fitUnits is how many steps of a half size make a tile in a packed colour.
@@ -137,6 +144,15 @@ func (m mount) side(angle float64) mount {
 	var o worldModelPoint
 	out := o.along(m.u, co).along(m.v, si)
 	return mount{m.at, m.out.cross(out), m.out, out}
+}
+
+// onFlat is a mount on flat i of a part turned on this one with so many sides,
+// this share of the way along the course of its profile between two points.
+func (m mount) onFlat(from, to [2]float64, share float64, i, sides int) mount {
+	half := math.Pi / float64(sides)
+	in := math.Cos(half)
+	r, z := mathutil.Lerp(from[0], to[0], share)*in, mathutil.Lerp(from[1], to[1], share)
+	return m.side(math.Pi+mathutil.RingAngle(i, sides)+half).move(0, z, r).tip(math.Atan2((from[0]-to[0])*in, to[1]-from[1]))
 }
 
 // around calls build at n places on a circle of this radius about the mount,
@@ -242,6 +258,14 @@ func (b *worldModelBuilder) upClose(build func()) {
 	if b.coarse {
 		b.triangles = b.triangles[:from]
 	}
+}
+
+// alike builds the same in both: what other parts are laid out on.
+func (b *worldModelBuilder) alike(build func()) {
+	coarse := b.coarse
+	b.coarse = false
+	build()
+	b.coarse = coarse
 }
 
 // fullOr picks between the two builds.
@@ -467,16 +491,36 @@ func (b *worldModelBuilder) wedge(m mount, w, h, w1, h1, d float64, closed bool,
 }
 
 // castings are the corner irons of a box half by deep about the mount and high
-// over it: plates round each upright edge, foot and head, and over the top.
-func (b *worldModelBuilder) castings(m mount, half, deep, high, size, lift float64, col [3]int) {
+// over it: plates round each upright edge, foot and head, and over its top if it
+// is shut.
+func (b *worldModelBuilder) castings(m mount, half, deep, high, size, lift float64, shut bool, col [3]int) {
 	slope := .5 * lift
 	for _, sx := range [2]float64{-1, 1} {
 		for _, sy := range [2]float64{-1, 1} {
 			for _, z := range [2]float64{size / 2, high - size/2} {
-				b.pad(m.side(sy*math.Pi/2).move(-sy*sx*(half-(size-lift)/2), z, deep), size+lift, size, lift, slope, col, fitCast)
+				over := m.side(sy*math.Pi/2).move(-sy*sx*(half-(size-lift)/2), z, deep)
+				if b.coarse {
+					b.pad(over, size+lift, size, lift, slope, col, fitCast)
+				} else { // it stands over the edge, and there its back shows
+					b.wedge(over, size+lift, size, size+lift-2*slope, size-2*slope, lift, true, col, fitCast, fitSmooth)
+				}
 				b.pad(m.side((1-sx)*math.Pi/2).move(sx*sy*(deep-size/2), z, half), size, size, lift, slope, col, fitCast)
 			}
-			b.pad(m.move(sx*(half-(size-lift)/2), sy*(deep-(size-lift)/2), high), size+lift, size+lift, lift, slope, col, fitCast)
+			if shut {
+				b.pad(m.move(sx*(half-(size-lift)/2), sy*(deep-(size-lift)/2), high), size+lift, size+lift, lift, slope, col, fitCast)
+			}
+		}
+	}
+}
+
+// contactShadow is the shade on the ground round what stands about x, y, as far
+// as rx and ry.
+func (b *worldModelBuilder) contactShadow(x, y, rx, ry, alpha float64) {
+	from := len(b.triangles)
+	b.quad(worldModelPoint{x - rx, y - ry, 0}, worldModelPoint{x + rx, y - ry, 0}, worldModelPoint{x + rx, y + ry, 0}, worldModelPoint{x - rx, y + ry, 0}, trapDark, worldShadow, alpha)
+	for i := from; i < len(b.triangles); i++ {
+		for j, p := range b.triangles[i].points {
+			b.triangles[i].uv[j] = [2]float64{(p.x - x) / rx, (p.y - y) / ry}
 		}
 	}
 }

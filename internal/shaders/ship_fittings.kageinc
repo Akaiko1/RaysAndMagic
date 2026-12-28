@@ -26,6 +26,13 @@ const (
 	fitGlass = 18
 	fitCast = 19
 	fitMatte = 20
+	fitPetal = 21
+	fitPlank = 22
+	fitBeam = 23
+	fitLog = 24
+	fitSawn = 25
+	fitStone = 26
+	fitCoal = 27
 )
 
 // fitUnits is how many steps of a half size make a tile.
@@ -159,6 +166,38 @@ func fitSign(cell float, p, wide vec2) float {
 	return clamp(max(max(stem, head), max(arm, leg)), 0, 1)
 }
 
+// fitWood is a sawn board. Its growth rings, cut lengthwise, run along the longer
+// side and bow round a knot, if it has one; nailed puts a nail near each end.
+func fitWood(at, half vec2, base vec3, light, seed, nailed float, wide vec2) vec3 {
+	if half.y > half.x {
+		at, half, wide = at.yx, half.yx, wide.yx
+	}
+	e := half - abs(at)
+	w := max(wide.x, wide.y)
+	h := vec3(fxHash(vec2(seed, 2.7)), fxHash(vec2(seed, 5.1)), fxHash(vec2(seed, 8.3)))
+	knot := at - vec2((h.x-.5)*1.5*half.x, (h.y-.5)*1.1*half.y)
+	near := 1 / (1 + dot(knot*vec2(62, 150), knot*vec2(62, 150))) * step(.45, h.z)
+	t := (at.y-knot.y*near)/.0082 + 1.3*templeNoise(vec2(at.x*9+seed*3.7, seed), wide*9) + seed*.37
+	across := (wide.y + .10*wide.x) / .0082
+	tone := 1.06 - .24*combOf(t, .15, across) - .10*combOf(t+.33, .22, across)
+	tone += .26 * (fitGrain(at+seed*1.3, wide, vec2(13, 260)) - .5)
+	tone += .20 * (fitGrain(at+seed*2.1, wide, vec2(8, 21)) - .5)
+	tone *= 1 - .62*smoothstep(.45, .90, near)*templeFade(w*70)
+	tone *= 1 - .40*fallOf(e.y, .0024, wide.y) - .24*fallOf(e.x, .0050, wide.x)
+	// Rain has silvered it in patches.
+	grey := smoothstep(.48, .76, fitGrain(templeTurn(at)+seed*.7, templeReach(wide), vec2(17, 31)))
+	rgb := mix(base, vec3(.95, .97, 1.0)*dot(base, vec3(.36, .44, .20)), .42*grey)
+	rgb = fitLight(rgb, light) * tone * 1.10
+	if nailed > 0 {
+		b := vec2(e.x-.0130, at.y)
+		r := length(b)
+		rgb *= mix(vec3(1), vec3(.70, .52, .40), fallOf(max(0, r-.0036), .0045, w))
+		rgb *= 1 - .55*discOf(r, .0050, w)
+		rgb = mix(rgb, fitLight(vec3(.34, .33, .34), light)*1.25, discOf(r, .0036, w))
+	}
+	return rgb
+}
+
 func shipFitting(p vec2, packed vec4, light, shine float, across vec2) vec4 {
 	whole := floor(packed * .5)
 	own := packed - 2*whole - .5
@@ -275,6 +314,58 @@ func shipFitting(p vec2, packed vec4, light, shine float, across vec2) vec4 {
 		rib := fallOf(abs(p.x), .06, across.x) + .5*templeFade(across.y*4)*(1-smoothstep(.04, .14, abs(fract(y*5-abs(p.x)*.8)-.5)))
 		rgb = base * (.34 + .95*light) * (.80 + .40*fitGrain(at+seed, wide, vec2(60, 60))) * (1 + .55*rib)
 		a *= inside
+	} else if look == fitPetal {
+		// A cherry's petal, p.y from its foot at -1 to the notch in its tip: two
+		// lobes, deep at the foot, pale along the edge.
+		x, y := abs(p.x), .5+.5*p.y
+		side := .98 * pow(sin(1.5708*clamp(y/.62, 0, 1)), .8)
+		tip := min(.80+.20*sqrt(max(0, 1-(x-.45)*(x-.45)/.3025)), .85+.8*x)
+		reach := max(across.x+.5*across.y, .001)
+		inside := clamp((side-x)/reach+.5, 0, 1) * clamp(2*(tip-y)/reach+.5, 0, 1)
+		vein := combOf(p.x*2.6/(.30+.70*y), .10, across.x*2.6/(.30+.70*y)) * templeFade(across.x*3) * smoothstep(1, .3, y)
+		rim := smoothstep(.22, 0, min(side-x, 1.6*(tip-y)))
+		rgb = base * mix(vec3(.90, .68, .75), vec3(1.05), smoothstep(-.05, .75, y))
+		rgb *= mix(vec3(.72, .55, .63), vec3(1.24), light) * (1 - .08*vein) * (1 + .13*rim) * (.92 + .16*fitGrain(at+seed, wide, vec2(50, 24)))
+		a *= inside
+	} else if look == fitPlank {
+		rgb = fitWood(at, half, base, light, seed, 0, wide)
+	} else if look == fitBeam {
+		rgb = fitWood(at, half, base, light, seed, 1, wide)
+	} else if look == fitLog {
+		// Bark in long plates, black where the fire has been at it.
+		q := (at + seed) * vec2(105, 34)
+		q.y += 1.4 * templeNoise(at*vec2(48, 20)+seed, wide*48)
+		furrow := templeVein(q, wide*vec2(105, 34), .11)
+		grain := fitGrain(at+seed, wide, vec2(210, 44))
+		rgb = fitLight(base, light) * (.80 + .60*grain) * (1 - .62*furrow)
+		burnt := smoothstep(-.35, .70, p.y+.9*(fitGrain(at+seed*2, wide, vec2(58, 46))-.5))
+		rgb = mix(rgb, vec3(.050, .044, .042)*(.35+1.7*light)*(.6+.8*grain), burnt)
+	} else if look == fitSawn {
+		// Rings round the heart, a split from it, and the bark's rim.
+		r := length(at)
+		rgb = fitLight(base, light) * (1.10 - .30*combOf(r/.0034+.5*fitGrain(at+seed, wide, vec2(90, 90)), .20, w/.0034))
+		a := seed * 1.7
+		way := vec2(cos(a), sin(a))
+		rgb *= 1 - .65*bandOf(dot(at, vec2(-way.y, way.x)), -.0007, .0007, w)*bandOf(dot(at, way), 0, .8*half.x, w)
+		rgb *= 1 - .60*bandOf(r, .88*half.x, 9, w)
+	} else if look == fitStone {
+		q, reach := templeTurn(at)+seed*.31, templeReach(wide)
+		n := .5*fitGrain(at+seed, wide, vec2(26, 23)) + .3*fitGrain(q, reach, vec2(67, 73)) + .2*fitGrain(q+3, reach, vec2(170, 150))
+		crack := templeVein(q*vec2(21, 17), reach*21, .022)
+		speck := smoothstep(.66, .84, fitGrain(q+7, reach, vec2(230, 210)))
+		rgb = fitLight(base*mix(vec3(.96, .98, 1.06), vec3(1.08, 1.0, .88), clamp(2.4*(n-.3), 0, 1)), light)
+		rgb = rgb*(.52+1.0*n)*(1-.42*crack) + base*(.2+light)*speck*.30
+	} else if look == fitCoal {
+		// A black crust cracked into blocks, ash on top, and what glows under it.
+		q, reach := templeTurn(at)+seed*.23, templeReach(wide)
+		crack := templeVein(q*88, reach*88, .17)
+		deep := fitGrain(q+5, reach, vec2(31, 36))
+		grain := fitGrain(q, reach, vec2(140, 160))
+		breath := .80 + .20*sin(Time*1.6+seed*2.4+at.x*34)
+		heat := (1.0*crack + .85*smoothstep(.44, .80, deep)) * breath
+		rgb = vec3(.052, .046, .044) * (.35 + 1.6*light) * (.6 + .8*grain)
+		rgb += vec3(.36, .33, .31) * light * smoothstep(.56, .80, grain) * smoothstep(.62, .40, deep) * .8
+		rgb += base * heat * (vec3(1) + heat*vec3(.45, 1.9, 1.2))
 	} else if look == fitShell {
 		// A beetle's back: dark enamel that turns green to violet as it curves.
 		turn := clamp(light*1.25, 0, 1)

@@ -204,6 +204,12 @@ npcs:
     transparent: true
     size_class: tiny_prop
     hide_when_visited: true
+    prop_model:
+      shape: petals
+      body: [234, 138, 158]
+      trim: [255, 220, 228]
+      yaw_degrees: 0
+      use_seconds: 1.1
 
   thieves_guild:
     biomes: [forest, desert, highlands, dragon_cliffs, jungle, japanese_castle, sakura_garden]

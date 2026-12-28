@@ -425,9 +425,10 @@ func TestWardedPropModelMotesFrameItsFaces(t *testing.T) {
 		}
 		return n
 	}
-	// The two piles overlap in depth and on screen, so their faces interleave.
-	near := place("pile_of_old_boxes", 1.75, .22, config.WardSnow)
-	behind := place("pile_of_old_boxes", 2.15, -.22, config.WardEmbers)
+	// The house sorts face by face, the piles and the fire as one body each. The
+	// pile stands within the house's depths, so it paints between its faces.
+	near := place("thieves_guild", 4, .5, config.WardSnow)
+	behind := place("pile_of_old_boxes", 4.1, -.6, config.WardEmbers)
 	fire := place("campfire", 3, 1, config.WardGlimmer)
 	place("pile_of_old_boxes", 4, -1, config.WardSnow).Visited = true
 	place("pile_of_old_boxes", 5, 0, "")
@@ -442,7 +443,7 @@ func TestWardedPropModelMotesFrameItsFaces(t *testing.T) {
 	faces := func(npc *character.NPC) []worldMeshFace {
 		for _, p := range m.props {
 			if p.npc == npc {
-				return m.faces[p.first:p.last]
+				return p.faces
 			}
 		}
 		return nil
@@ -497,7 +498,7 @@ func TestWardedPropModelMotesFrameItsFaces(t *testing.T) {
 	snow := m.wards[slices.IndexFunc(m.wards, func(w propWard) bool { return w.effect == config.WardSnow })]
 	for k := snow.first; owner(k) != behind; k++ {
 		if k == snow.last {
-			t.Fatal("fixture: the piles' faces must interleave in paint order")
+			t.Fatal("fixture: the pile must paint between the house's faces")
 		}
 	}
 }

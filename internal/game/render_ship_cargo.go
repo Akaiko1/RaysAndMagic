@@ -52,7 +52,7 @@ func (b *worldModelBuilder) transitCase(m mount, half, deep, high float64, steel
 	b.block(m.move(0, 0, seam), 2*half-.024, 2*deep-.024, .012, .002, shadeRGB(steel, .25), fitSmooth)
 	b.block(m.move(0, 0, seam+.012), 2*half, 2*deep, high-seam-.012, .016, steel, fitPaint)
 	b.pad(m.move(0, 0, high), 2*half-.17, 2*deep-.11, .007, .004, steel, fitPaint)
-	b.castings(m, half, deep, high, .066, .012, dark)
+	b.castings(m, half, deep, high, .066, .012, true, dark)
 	rail := func(f mount, z, long float64) {
 		b.pad(f.move(0, z, 0), long-.145, .026, .010, .004, shadeRGB(steel, .84), fitSmooth)
 	}

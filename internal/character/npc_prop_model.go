@@ -30,7 +30,7 @@ const (
 
 // AlwaysSolid: the shape has no flat form, so it is drawn as its model
 // whatever the 3D props setting.
-func (p *NPCPropModel) AlwaysSolid() bool { return npcPropShapeOf(p.Shape).device }
+func (p *NPCPropModel) AlwaysSolid() bool { return npcPropShapeOf(p.Shape).use == propDevice }
 
 // Overhead: the prop hangs over the party's head. It is looked at and never
 // acted on, and whatever stands under it is drawn over it.
@@ -43,38 +43,51 @@ func (p *NPCPropModel) Screens() bool { return p.Shape == PropShapeMonitors }
 func (p *NPCPropModel) TakesSprite() bool { return !p.AlwaysSolid() || p.Screens() }
 
 // UsedUp: using the prop once changes it for good, over UseSeconds.
-func (p *NPCPropModel) UsedUp() bool { return !npcPropShapeOf(p.Shape).device }
+func (p *NPCPropModel) UsedUp() bool { return npcPropShapeOf(p.Shape).use != propDevice }
+
+// Gathered: using the prop takes it away, so its NPC hides once visited.
+func (p *NPCPropModel) Gathered() bool { return npcPropShapeOf(p.Shape).use == propGathered }
 
 // Yaw is how the model is turned about its vertical axis, in radians.
 func (p *NPCPropModel) Yaw() float64 { return p.YawDegrees * math.Pi / 180 }
 
+// propUse is what using a prop does to it.
+type propUse int
+
+const (
+	propOpened   propUse = iota // it stays as it was left: open boxes, a burnt-out fire
+	propGathered                // it is taken away
+	propDevice                  // nothing: a device is not spent, and it has no flat form
+)
+
 // npcPropShape is a procedural prop and the NPC type it is for.
 type npcPropShape struct {
 	shape, npcType string
-	device         bool // a device: using it does not spend it, and it has no flat form
+	use            propUse
 }
 
 // npcPropShapes: the first of a type is its usual one.
 var npcPropShapes = []npcPropShape{
-	{"crates", NPCTypeLootCrate, false},
-	{"campfire", NPCTypeLootCrate, false},
-	{"thieves_guild", NPCTypeThievesGuild, false},
-	{"stand", NPCTypeEncounter, true},
-	{propShapeWideStand, NPCTypeEncounter, true},
-	{propShapeReceiver, NPCTypeEncounter, true},
-	{PropShapeShip, NPCTypeEncounter, true},
-	{"power_switch", NPCTypeEncounter, true},
-	{"reactor", NPCTypeEncounter, true},
-	{"helm", NPCTypeEncounter, true},
-	{"bunk", NPCTypeEncounter, true},
-	{"war_table", NPCTypeEncounter, true},
-	{"cargo", NPCTypeEncounter, true},
-	{"drone_rack", NPCTypeEncounter, true},
-	{"pylon", NPCTypeEncounter, true},
-	{"capsule_armour", NPCTypeEncounter, true},
-	{"capsule_sapling", NPCTypeEncounter, true},
-	{PropShapeMonitors, NPCTypeEncounter, true},
-	{"laser_gate", NPCTypeDoor, true},
+	{"crates", NPCTypeLootCrate, propOpened},
+	{"campfire", NPCTypeLootCrate, propOpened},
+	{"petals", NPCTypeLootCrate, propGathered},
+	{"thieves_guild", NPCTypeThievesGuild, propOpened},
+	{"stand", NPCTypeEncounter, propDevice},
+	{propShapeWideStand, NPCTypeEncounter, propDevice},
+	{propShapeReceiver, NPCTypeEncounter, propDevice},
+	{PropShapeShip, NPCTypeEncounter, propDevice},
+	{"power_switch", NPCTypeEncounter, propDevice},
+	{"reactor", NPCTypeEncounter, propDevice},
+	{"helm", NPCTypeEncounter, propDevice},
+	{"bunk", NPCTypeEncounter, propDevice},
+	{"war_table", NPCTypeEncounter, propDevice},
+	{"cargo", NPCTypeEncounter, propDevice},
+	{"drone_rack", NPCTypeEncounter, propDevice},
+	{"pylon", NPCTypeEncounter, propDevice},
+	{"capsule_armour", NPCTypeEncounter, propDevice},
+	{"capsule_sapling", NPCTypeEncounter, propDevice},
+	{PropShapeMonitors, NPCTypeEncounter, propDevice},
+	{"laser_gate", NPCTypeDoor, propDevice},
 }
 
 func npcPropShapeOf(shape string) npcPropShape {
@@ -136,8 +149,11 @@ func validateNPCPropModel(key string, npc *NPCData) error {
 		return fmt.Errorf("NPC %q: unknown prop_model.shape %q", key, p.Shape)
 	}
 	category := npc.OnlyRenderCategory()
-	if npcPropShapeOf(p.Shape).npcType != npc.Type || npc.RenderCategory != category || npc.HideWhenVisited || npc.GridSpanTiles != 0 {
-		return fmt.Errorf("NPC %q: prop_model.shape %q needs type %q, render_category %q and an NPC visible in both visit states", key, p.Shape, npcPropShapeOf(p.Shape).npcType, category)
+	if npcPropShapeOf(p.Shape).npcType != npc.Type || npc.RenderCategory != category || npc.GridSpanTiles != 0 {
+		return fmt.Errorf("NPC %q: prop_model.shape %q needs type %q, render_category %q and no grid_span_tiles", key, p.Shape, npcPropShapeOf(p.Shape).npcType, category)
+	}
+	if npc.HideWhenVisited != p.Gathered() {
+		return fmt.Errorf("NPC %q: prop_model.shape %q needs hide_when_visited %t", key, p.Shape, p.Gathered())
 	}
 	if p.Overhead() && npc.actedOn() {
 		return fmt.Errorf("NPC %q: prop_model.shape %q hangs over the party's head, out of its reach: it takes no dialogue, trade, spells, training or fight", key, p.Shape)

@@ -9,12 +9,10 @@ import (
 )
 
 type propPart struct {
-	faces           []worldModelTriangle
-	pivot           worldModelPoint
-	yaw, size, side float64
-	falling         bool
-	// pose, when set, is the part's own motion through the model's use, in
-	// place of a crate's fall or a lid's slide (partTransform).
+	faces []worldModelTriangle
+	pivot worldModelPoint
+	// pose is the part's motion through the model's use. At scale zero the part
+	// has left the scene.
 	pose func(progress float64) propTransform
 	// aimed, when set, is a gun's part: its motion in the model's units, and
 	// whether it shows.
@@ -22,13 +20,13 @@ type propPart struct {
 	gone  bool // it leaves the scene once the model is used
 }
 type propModel struct {
-	charredWood bool     // wood transitions to charcoal when this model is spent
-	switches    bool     // its first socket shines until it is switched, its second after
-	trees       sync.Map // face trees (*propTreeSlot) by propTreeKey
-	base        []worldModelTriangle
-	flame       []worldModelTriangle
-	parts       []propPart
-	height      float64 // closed/resting authored silhouette, never animated bounds
+	hearth   bool     // a camp fire: it lights its own stones, and burns out as it is used
+	switches bool     // its first socket shines until it is switched, its second after
+	trees    sync.Map // face trees (*propTreeSlot) by propTreeKey
+	base     []worldModelTriangle
+	flame    []worldModelTriangle
+	parts    []propPart
+	height   float64 // closed/resting authored silhouette, never animated bounds
 	// reach bounds every pose horizontally: how far from the model's origin
 	// any point can get, in model units.
 	reach float64
@@ -36,8 +34,9 @@ type propModel struct {
 	// settled is the progress at which the parts come to rest in their spent
 	// pose; zero for parts that move as long as the model shows.
 	settled float64
-	// apart: an upright plane through the origin parts any two moving parts,
-	// their pivots level and equally far from it.
+	// apart: the moving parts paint whole, the far ones first. Either an upright
+	// plane through the origin parts any two, their pivots level and equally far
+	// from it, or they are a cloud of one stuff, where a slip does not show.
 	apart bool
 	// layered: the whole model draws on the supersampled layer (drawWorldLayer),
 	// painted as one body at its middle's depth. It is solid, so nothing but
@@ -63,14 +62,31 @@ const (
 	fireBoxHeight = fireBoxTop - fireBoxBase
 )
 
-// propCrateFall is how far a falling crate slides off its stack while a prop
-// opens, in model units.
-const propCrateFall = .82
+// eachPose visits the ways a part can stand: all through the use of its model,
+// or a gun's at rest, kicked and wrecked.
+func (p *propPart) eachPose(visit func(propTransform)) {
+	if p.aimed != nil {
+		for _, aim := range [...]gunAim{{}, {kick: 1}, {wreck: 1}, {kick: 1, wreck: 1}} {
+			move, _ := p.aimed(aim)
+			visit(move)
+		}
+		return
+	}
+	const steps = 64
+	for i := range steps + 1 {
+		if move := p.pose(float64(i) / steps); move.scale > 0 {
+			visit(move)
+		}
+	}
+}
 
 // facesExtent is how far from the model's origin fixed faces reach over the
-// ground, and how high.
+// ground, and how high. Those nobody sees do not count.
 func facesExtent(faces []worldModelTriangle) (reach, top float64) {
 	for _, f := range faces {
+		if f.buried {
+			continue
+		}
 		for _, p := range f.points {
 			reach, top = max(reach, math.Hypot(p.x, p.y)), max(top, p.z)
 		}
@@ -79,24 +95,28 @@ func facesExtent(faces []worldModelTriangle) (reach, top float64) {
 }
 
 // propModelReach measures a model's horizontal reach and its top. Fixed
-// geometry reaches as far as its points. A moving part turns about its pivot and slides at most
-// its own size or propCrateFall (eachPosedFace), so it stays within its
-// pivot's distance plus its radius about the pivot plus that slide.
+// geometry reaches as far as its points. A moving part turns about its pivot, so
+// it stays within its radius of wherever the pivot goes; the way between two of
+// the poses looked at is added.
 func propModelReach(m *propModel) (reach, top float64) {
 	for _, faces := range [][]worldModelTriangle{m.base, m.flame} {
 		r, z := facesExtent(faces)
 		reach, top = max(reach, r), max(top, z)
 	}
-	for _, part := range m.parts {
-		radius := 0.0
+	for i := range m.parts {
+		part, radius := &m.parts[i], 0.0
 		for _, f := range part.faces {
 			for _, p := range f.points {
-				dx, dy, dz := p.x-part.pivot.x, p.y-part.pivot.y, p.z-part.pivot.z
-				radius = max(radius, math.Sqrt(dx*dx+dy*dy+dz*dz))
+				radius = max(radius, pointGap(part.pivot, p))
 			}
 		}
-		slide := radius + max(part.size, propCrateFall)
-		reach, top = max(reach, math.Hypot(part.pivot.x, part.pivot.y)+slide), max(top, part.pivot.z+slide)
+		was := part.pivot
+		part.eachPose(func(move propTransform) {
+			at := move.point(part.pivot)
+			far := radius*move.scale + pointGap(was, at)
+			reach, top = max(reach, math.Hypot(at.x, at.y)+far), max(top, at.z+far)
+			was = at
+		})
 	}
 	return reach, top
 }
@@ -253,11 +273,11 @@ func (b *worldModelBuilder) prism(a, c worldModelPoint, radius float64, col [3]i
 }
 
 func buildPropModel(key propModelKey) *propModel {
-	b := &worldModelBuilder{}
-	m := &propModel{settled: 1}
 	switch key.shape {
 	case "thieves_guild":
 		return buildGuildModel(key)
+	case "petals":
+		return buildPetalsModel(key)
 	case "receiver":
 		return buildReceiverModel(key)
 	case "stand":
@@ -291,128 +311,16 @@ func buildPropModel(key propModelKey) *propModel {
 	case "capsule_sapling":
 		return buildCapsuleModel(key, capsuleSapling)
 	case "crates":
-		m.height = 1
-		for index, box := range [][5]float64{{-.28, 0, 0, .48, -.14}, {.26, .04, 0, .5, .12}, {-.11, .075, .50, .49, -.28}} {
-			x, y, z, size, yaw := box[0], box[1], box[2], box[3], box[4]
-			body := &worldModelBuilder{}
-			body.crateShell(x, y, z, size, key.body, key.trim)
-			lid := &worldModelBuilder{}
-			lid.propBox(x, y, z+size-.035, size*.5, size*.43, .035, 0, key.body, worldPlanks)
-			for _, side := range []float64{-1, 1} {
-				lid.propBox(x+side*size*.40, y, z+size, size*.04, size*.43, .026, 0, key.trim, worldCrateStrap)
-			}
-			if index == 2 {
-				faces := append(body.triangles, lid.triangles...)
-				rotatePropGeometry(faces, x, y, yaw)
-				m.parts = append(m.parts, propPart{faces: faces, pivot: worldModelPoint{x, y, z + size*.5}, yaw: yaw, size: size, falling: true})
-			} else {
-				rotatePropGeometry(body.triangles, x, y, yaw)
-				m.base = append(m.base, body.triangles...)
-				rotatePropGeometry(lid.triangles, x, y, yaw)
-				side := -1.0
-				if index == 1 {
-					side = 1
-				}
-				m.parts = append(m.parts, propPart{faces: lid.triangles, pivot: worldModelPoint{x, y, z + size - .0175}, yaw: yaw, size: size, side: side})
-			}
-		}
+		return buildCratesModel(key)
 	case "campfire":
-		m.charredWood = true
-		m.height = 1
-		b.disc(0, 0, .43, .003, .018, [3]int{39, 34, 29}, worldStone)
-		for i := 0; i < 13; i++ {
-			a := mathutil.RingAngle(i, 13)
-			r := .41 + .018*math.Sin(float64(i)*2.7)
-			b.propRock(r*math.Cos(a), r*math.Sin(a), .085+.015*math.Sin(float64(i)), .11+.02*math.Cos(a*3), float64(i), key.trim)
-		}
-		b.disc(0, 0, .27, .024, .016, [3]int{210, 53, 12}, worldEmber)
-		for i := 0; i < 5; i++ {
-			a := .24 + mathutil.RingAngle(i, 5)
-			co, si := math.Cos(a), math.Sin(a)
-			z := .09 + float64(i%2)*.08
-			b.cylinder(worldModelPoint{-.29 * co, -.29 * si, z}, worldModelPoint{.29 * co, .29 * si, z + .035}, .070, key.body, worldWood, 10)
-			b.cylinder(worldModelPoint{-.295 * co, -.295 * si, z}, worldModelPoint{-.303 * co, -.303 * si, z}, .064, [3]int{165, 102, 43}, worldWood, 10)
-		}
-		m.base = b.triangles
-		f := &worldModelBuilder{}
-		f.fireBox(0, 1, worldFlame)
-		m.flame = f.triangles
+		return buildCampfireModel(key)
 	}
-	return m
+	return nil
 }
 
 // fireBox is the box a flame of this scale is drawn through, its ground at base.
 func (b *worldModelBuilder) fireBox(base, scale float64, mat int) {
 	b.propBox(0, 0, base+fireBoxBase*scale, fireBoxHalf*scale, fireBoxHalf*scale, fireBoxHeight*scale, 0, [3]int{}, mat)
-}
-
-func (b *worldModelBuilder) crateShell(x, y, z, size float64, wood, trim [3]int) {
-	b.propBox(x, y, z, size*.5, size*.43, .027, 0, [3]int{45, 29, 17}, worldTimber)
-	b.crateWalls(x, y, z, size, wood)
-	for _, side := range []float64{-1, 1} {
-		b.crateBrace(worldModelPoint{x + side*size*.50, y - size*.33, z + .07}, worldModelPoint{x + side*size*.50, y + size*.33, z + size - .08}, side, 0, size, wood)
-		for _, zz := range []float64{z + .025, z + size - .07} {
-			b.propBox(x+side*size*.51, y, zz, size*.024, size*.43, size*.10, 0, wood, worldTimber)
-		}
-		for _, zz := range []float64{z + .025, z + size - .07} {
-			b.propBox(x, y+side*size*.443, zz, size*.52, size*.024, size*.10, 0, wood, worldTimber)
-		}
-		for _, xx := range []float64{x - size*.42, x + size*.42} {
-			b.propBox(xx, y+side*size*.456, z, size*.054, size*.016, size, 0, trim, worldCrateStrap)
-		}
-		b.crateBrace(worldModelPoint{x - size*.36, y + side*size*.43, z + .07}, worldModelPoint{x + size*.36, y + side*size*.43, z + size - .08}, 0, side, size, wood)
-	}
-}
-
-// A shallow hewn brace meets the outer planks along its back. Its two
-// exposed planes meet at a low ridge; both cut ends remain visible.
-func (b *worldModelBuilder) crateBrace(start, end worldModelPoint, nx, ny, size float64, wood [3]int) {
-	dx, dy, dz := end.x-start.x, end.y-start.y, end.z-start.z
-	scale := .052 * size / math.Sqrt(dx*dx+dy*dy+dz*dz)
-	// Across the brace, perpendicular to both its length and the wall normal.
-	w := worldModelPoint{dx, dy, dz}.cross(worldModelPoint{nx, ny, 0})
-	wx, wy, wz := w.x*scale, w.y*scale, w.z*scale
-	section := func(p worldModelPoint) [3]worldModelPoint {
-		return [3]worldModelPoint{
-			{p.x - wx, p.y - wy, p.z - wz},
-			{p.x + nx*size*.045, p.y + ny*size*.045, p.z},
-			{p.x + wx, p.y + wy, p.z + wz},
-		}
-	}
-	a, c := section(start), section(end)
-	for j := 0; j < 2; j++ {
-		lo, hi := float64(j)*.5, float64(j+1)*.5
-		b.surfaceQuad([4]worldModelPoint{a[j], a[j+1], c[j+1], c[j]}, [4][2]float64{{lo, 0}, {hi, 0}, {hi, 1}, {lo, 1}}, wood, worldCrateBrace)
-	}
-	b.triangle(a[2], a[1], a[0], wood, worldWood, 1)
-	b.triangle(c[0], c[1], c[2], wood, worldWood, 1)
-}
-
-// Four joined walls share a top rim. The solid floor supplies the underside;
-// the open box still has all four inner faces when its lid comes off.
-func (b *worldModelBuilder) crateWalls(x, y, z, size float64, wood [3]int) {
-	ring := func(rx, ry, h float64) [4]worldModelPoint {
-		return [4]worldModelPoint{{x - rx*size, y - ry*size, h}, {x + rx*size, y - ry*size, h}, {x + rx*size, y + ry*size, h}, {x - rx*size, y + ry*size, h}}
-	}
-	out, top := ring(.5, .43, z), ring(.5, .43, z+size)
-	in, rim := ring(.46, .386, z), ring(.46, .386, z+size)
-	for i := range out {
-		k := (i + 1) % 4
-		uv := cratePanelUV(x, y, z, i)
-		b.surfaceQuad([4]worldModelPoint{out[i], out[k], top[k], top[i]}, uv, wood, worldPlanks)
-		b.surfaceQuad([4]worldModelPoint{in[k], in[i], rim[i], rim[k]}, uv, wood, worldPlanks)
-		b.surfaceQuad([4]worldModelPoint{top[i], top[k], rim[k], rim[i]}, unitFaceUV, wood, worldTimber)
-	}
-}
-
-// Separate UV bands select a fixed knot pattern per panel.
-func cratePanelUV(x, y, z float64, side int) [4][2]float64 {
-	uv := unitFaceUV
-	band := 2 * math.Mod(math.Abs(math.Round(11*x+17*y+7*z))+float64(side), 7)
-	for i := range uv {
-		uv[i][1] += band
-	}
-	return uv
 }
 
 var unitFaceUV = [4][2]float64{{0, 0}, {1, 0}, {1, 1}, {0, 1}}
@@ -446,26 +354,14 @@ func (b *worldModelBuilder) propBox(x, y, z, rx, ry, h, angle float64, col [3]in
 			b.quad(points[0], points[1], points[2], points[3], col, mat, 1)
 			continue
 		}
-		width, height, thickness := 2*rx, 2*ry, h
+		width, height, uv := 2*rx, 2*ry, unitFaceUV
 		switch side {
 		case 2, 4:
-			height, thickness = h, 2*ry
+			height = h
 		case 3, 5:
-			width, height, thickness = 2*ry, h, 2*rx
+			width, height = 2*ry, h
 		}
-		faceMat, uv := mat, unitFaceUV
-		if thickness > min(width, height) {
-			switch mat {
-			case worldCrateStrap:
-				b.quad(points[0], points[1], points[2], points[3], col, worldIron, 1)
-				continue
-			case worldPlanks:
-				faceMat = worldTimber
-			}
-		}
-		if faceMat == worldPlanks {
-			uv = cratePanelUV(x, y, z, side)
-		} else if faceMat == worldHull {
+		if mat == worldHull {
 			// Whole plates, so that a seam runs round every face.
 			plates := func(size float64) float64 { return max(1, math.Round(size/shipPlate)) }
 			for i, p := range uv {
@@ -476,7 +372,7 @@ func (b *worldModelBuilder) propBox(x, y, z, rx, ry, h, angle float64, col [3]in
 				uv[i] = [2]float64{p[1], p[0]}
 			}
 		}
-		b.surfaceQuad(points, uv, col, faceMat)
+		b.surfaceQuad(points, uv, col, mat)
 	}
 }
 

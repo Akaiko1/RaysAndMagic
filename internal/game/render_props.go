@@ -145,6 +145,12 @@ func (g *MMGame) propUseProgress(npc *character.NPC) float64 {
 	return mathutil.SmoothStep(p)
 }
 
+// propLeaving reports a gathered prop still on its way off. A loaded game never
+// shows one: only the use itself starts its motion.
+func (g *MMGame) propLeaving(npc *character.NPC) bool {
+	return npc.PropUseStarted > 0 && g.usesPropModel(npc) && g.propUseProgress(npc) < 1
+}
+
 // One posed triangle stream serves both drawing and ray picking. A still
 // pose takes its faces from a cached tree; a moving one is posed afresh.
 func (pose propPose) eachFace(visit func(worldModelTriangle)) {
@@ -184,8 +190,8 @@ func (pose propPose) eachMovingFaceBackToFront(eye worldModelPoint, waves []worl
 	}
 	for _, part := range pose.placedParts(eye, s) {
 		move := part.move
-		// The part's tree holds it scaled, unturned, unmoved.
-		move.scale = 1
+		// The part's tree holds it at the pose's scale, unturned, unmoved.
+		move.scale /= pose.scale
 		tree := pose.faceTree(pose.model.partTree(part.index))
 		if pose.model.apart {
 			tree.eachBackToFront(move.toLocal(eye), func(f *worldModelTriangle) {
@@ -461,58 +467,14 @@ func (pose propPose) partTransform(part *propPart) (propTransform, bool) {
 		t.shift = worldModelPoint{t.shift.x * pose.scale, t.shift.y * pose.scale, t.shift.z * pose.scale}
 		return t, shows
 	}
-	if part.pose != nil {
-		if part.gone && pose.progress > 0 {
-			return propTransform{}, false
-		}
-		t := part.pose(pose.progress)
-		turned := propTransform{turn: propTurn(pose.co, pose.si), scale: pose.scale}
-		return t.then(turned), true
+	if part.gone && pose.progress > 0 {
+		return propTransform{}, false
 	}
-	angle, dx, dy, dz := 0.0, 0.0, 0.0, 0.0
-	if part.falling {
-		if pose.progress >= .9 {
-			return propTransform{}, false
-		}
-		t := math.Min(1, pose.progress/.82)
-		fall := mathutil.SmoothStep((t - .25) / .75)
-		angle = fall * .78
-		dy = -propCrateFall * mathutil.SmoothStep(t/.65)
-		// Slide across the short local Y axis, then tumble around X.
-		// Both lower lids move during the same opening interval.
-		floorCenter := part.size*(.5*math.Abs(math.Cos(angle))+.43*math.Abs(math.Sin(angle))) + .018
-		dz = -math.Min(part.pivot.z-floorCenter, .95*fall*fall)
-	} else {
-		t := pose.progress
-		slide := mathutil.SmoothStep(t / .35)
-		lean := mathutil.SmoothStep((t - .35) / .65)
-		angle = part.side * lean * math.Pi / 3
-		dx = part.side * (part.size*.5*slide + part.size*.5*math.Cos(angle)*lean)
-		finalZ := part.size*.5*math.Abs(math.Sin(angle)) + .027
-		dz = (finalZ - part.pivot.z) * lean
+	t := part.pose(pose.progress)
+	if t.scale == 0 {
+		return propTransform{}, false
 	}
-	co, si := math.Cos(part.yaw), math.Sin(part.yaw)
-	ca, sa := math.Cos(angle), math.Sin(angle)
-	// Into the part's own axes, tumble, slide, and back; then the pose's turn.
-	turn := func(p worldModelPoint) worldModelPoint {
-		p.x, p.y = p.x*co+p.y*si, -p.x*si+p.y*co
-		if part.falling {
-			p.y, p.z = p.y*ca-p.z*sa, p.y*sa+p.z*ca
-		} else {
-			p.x, p.z = p.x*ca+p.z*sa, -p.x*sa+p.z*ca
-		}
-		p.x, p.y = p.x*co-p.y*si, p.x*si+p.y*co
-		return propTransform{turn: propTurn(pose.co, pose.si), scale: 1}.vector(p)
-	}
-	columns := [3]worldModelPoint{turn(worldModelPoint{1, 0, 0}), turn(worldModelPoint{0, 1, 0}), turn(worldModelPoint{0, 0, 1})}
-	move := propTransform{scale: pose.scale}
-	move.turn = turnColumns(columns)
-	// The pivot stays where it was, carried by the slide.
-	slide := worldModelPoint{dx*co - dy*si, dx*si + dy*co, dz}
-	rest := move.vector(part.pivot)
-	carried := propTransform{turn: propTurn(pose.co, pose.si), scale: 1}.vector(worldModelPoint{part.pivot.x + slide.x, part.pivot.y + slide.y, part.pivot.z + slide.z})
-	move.shift = worldModelPoint{(carried.x - rest.x) * pose.scale, (carried.y - rest.y) * pose.scale, (carried.z - rest.z) * pose.scale}
-	return move, true
+	return t.then(propTransform{turn: propTurn(pose.co, pose.si), scale: pose.scale}), true
 }
 
 // modelOutsideView is where a model standing at x, y lies in camera space
@@ -975,10 +937,8 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *wo
 			b.projectTriangle(&f)
 			return
 		}
-		if pose.model.charredWood && f.material == worldWood {
-			for i := range f.rgb {
-				f.rgb[i] = int(float64(f.rgb[i])*(1-pose.progress) + 32*pose.progress)
-			}
+		if pose.model.hearth {
+			pose.burnt(&f)
 		}
 		if f.socket > 0 && pose.filled>>(f.socket-1)&1 == 0 {
 			f.rgb = shadeRGB(f.rgb, float64(f.dark))
@@ -986,20 +946,12 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *wo
 		if scorch < 1 {
 			f.rgb = shadeRGB(f.rgb, scorch)
 		}
-		if f.material == worldEmber {
-			if pose.progress >= 1 {
-				f.material = worldStone
-				f.rgb = [3]int{55, 49, 43}
-			} else {
-				f.alpha = 1
-				for i := range f.rgb {
-					f.rgb[i] = int(float64(f.rgb[i]) * (1 - pose.progress))
-				}
-			}
-		}
-		if !worldSelfLit(f.material) {
+		if !f.selfLit() {
 			for i, k := range light {
 				f.rgb[i] = max(0, min(255, int(float64(f.rgb[i])*k)))
+			}
+			if pose.model.hearth {
+				pose.fireGlow(&f)
 			}
 		}
 		b.projectTriangle(&f)
@@ -1060,7 +1012,11 @@ func (m *modelRay) passes(reach float64) bool {
 	return math.Abs(m.origin.x*m.dir.y-m.origin.y*m.dir.x) <= reach*math.Hypot(m.dir.x, m.dir.y)
 }
 
+// meet tries a face. The shade under a model is no part of it to point at.
 func (m *modelRay) meet(f worldModelTriangle) {
+	if f.material == worldShadow {
+		return
+	}
 	if t, ok := worldTriangleRay(m.origin, m.dir, f.points); ok && t < m.nearest {
 		m.nearest = t
 	}

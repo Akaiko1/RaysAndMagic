@@ -9,6 +9,7 @@ prop_shapes:
   thieves_guild: atlas_npc_thieves_guild
   campfire: atlas_campfire
   crates: atlas_crates
+  petals: atlas_npc_sakura_collectible_leaves
   receiver: atlas_shrine
   stand: atlas_shrine
   wide_stand: atlas_shrine
