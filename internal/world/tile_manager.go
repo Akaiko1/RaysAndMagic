@@ -95,6 +95,9 @@ func (tm *TileManager) validateTileConfiguration() error {
 		if !config.IsTileRenderType(data.RenderType) {
 			return fmt.Errorf("tile %q has missing or unknown render_type %q (valid: %s)", key, data.RenderType, strings.Join(config.TileRenderTypes(), "|"))
 		}
+		if data.WaterCrossing && !data.CanWaterCrossing() {
+			return fmt.Errorf("tile %q: water_crossing requires walkable, non-solid floor or water terrain without an abyss span", key)
+		}
 		if !config.IsTileProceduralEffect(data.ProceduralEffect) {
 			return fmt.Errorf("tile %q has unknown procedural_effect %q", key, data.ProceduralEffect)
 		}

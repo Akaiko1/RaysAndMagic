@@ -49,14 +49,18 @@ func endingWall(h *RaycastHit) bool {
 	return h.HasWallGridLine && !h.IsTransparent && h.Course == fullWall && texturedWall(h.TileType)
 }
 
-func texturedWall(tile world.TileType3D) bool {
+// solidWall is a wall nothing is seen through, texturedWall one with a picture.
+func solidWall(tile world.TileType3D) bool {
 	tm := world.GlobalTileManager
-	return tile != world.TileEmpty && tm != nil && !tm.IsTransparent(tile) &&
-		tm.GetRenderType(tile) == config.TileRenderWall && tm.GetSprite(tile) != ""
+	return tile != world.TileEmpty && tm != nil && !tm.IsTransparent(tile) && tm.GetRenderType(tile) == config.TileRenderWall
+}
+
+func texturedWall(tile world.TileType3D) bool {
+	return solidWall(tile) && world.GlobalTileManager.GetSprite(tile) != ""
 }
 
 // addWallEnds records the edge between ray columns b-1 and b, whose centres
-// show different faces or none.
+// show different faces or none. Open sea is behind any wall, also one in line.
 func (r *Renderer) addWallEnds(screen *ebiten.Image, results []rendering.RaycastResult, b int) {
 	left, right := nearestWall(results, b-1), nearestWall(results, b)
 	if left == nil && right == nil {
@@ -72,7 +76,7 @@ func (r *Renderer) addWallEnds(screen *ebiten.Image, results []rendering.Raycast
 		}
 	}
 	hit, behind, step := left, right, 1
-	if left == nil || right != nil && right.Distance < left.Distance {
+	if left == nil || right != nil && (left.Course == seaHorizon || right.Course != seaHorizon && right.Distance < left.Distance) {
 		hit, behind, step = right, left, -1
 	}
 	if !endingWall(hit) {
@@ -85,7 +89,7 @@ func (r *Renderer) addWallEnds(screen *ebiten.Image, results []rendering.Raycast
 	end := wallEnd{step: step, column: b + (step-1)/2}
 	whole := end.column - step
 	end.hit = r.endFace(results, hit, last, whole, step, column-.5*float64(step))
-	if behind != nil && behind.Distance < end.hit.Distance {
+	if behind.hides(&end) {
 		return
 	}
 	r.aimEnd(&end)
@@ -128,6 +132,11 @@ func (r *Renderer) endFace(results []rendering.RaycastResult, hit *RaycastHit, l
 	return last
 }
 
+// hides reports whether a ray column's nearest wall stands before the end.
+func (h *RaycastHit) hides(e *wallEnd) bool {
+	return h != nil && h.Course != seaHorizon && h.Distance < e.hit.Distance
+}
+
 // clearReach is where the end's way ends: where it is gone, or before that at
 // the first column that shows a nearer wall. At the picture's sides Panini packs
 // several columns into the final pixel of the ramp. A join blends into the face
@@ -139,7 +148,7 @@ func (e *wallEnd) clearReach(results []rendering.RaycastResult, other *RaycastHi
 			return e.gone
 		}
 		past := nearestWall(results, i)
-		if other != nil && !onOnePlane(past, other) || other == nil && past != nil && past.Distance < e.hit.Distance {
+		if other != nil && !onOnePlane(past, other) || other == nil && past.hides(e) {
 			return side
 		}
 	}
@@ -174,9 +183,10 @@ func (r *Renderer) aimEnd(end *wallEnd) {
 
 // followWall goes along the wall from its hit in the last whole column, step
 // columns at a time, round each corner whose next face looks at the party, to the
-// last corner in sight. All of that lies between the rays on both sides of b, or
-// one of them had found it. It returns the face that ends there and the corner's
-// ray column. False: something nearer or the view distance cuts the wall off.
+// last corner in sight. All of that lies between the rays on both
+// sides of b, or one of them had found it. It returns the face that ends there and
+// the corner's ray column. False: something nearer or the view distance cuts the
+// wall off.
 func (r *Renderer) followWall(hit *RaycastHit, step, b int) (last RaycastHit, column float64, ok bool) {
 	last = *hit
 	camX, camY := r.game.cameraTiles()
@@ -204,18 +214,20 @@ func (r *Renderer) followWall(hit *RaycastHit, step, b int) (last RaycastHit, co
 		if !ok || math.Abs(column-float64(b)) > .5+1e-6 {
 			return last, 0, false
 		}
-		next, front := r.faceWay(tile, axis, grid, along)
-		if texturedWall(front) {
-			return last, 0, false // a nearer wall begins at this corner
+		next, goes, nearer := r.faceWay(tile, axis, grid, along)
+		if nearer {
+			return last, 0, false // it begins at this corner
 		}
-		if texturedWall(next) {
+		if goes {
 			if r.drawnWallHeight(next) != height {
 				return last, 0, false
 			}
 			tile[other] += along
 			continue
 		}
-		if (camera[other]-at)*float64(along) <= 0 {
+		side := tile
+		side[other] += along
+		if (camera[other]-at)*float64(along) <= 0 || r.water.opens(side[0], side[1], tile[0], tile[1]) {
 			last.TileX, last.TileY, last.TileType = tile[0], tile[1], r.game.GetCurrentWorld().GetTileAtGrid(tile[0], tile[1])
 			last.WallSide, last.WallGridLine = axis, grid
 			return last, column, true

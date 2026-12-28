@@ -749,7 +749,7 @@ func (wm *WorldManager) buildOpenWorld() error {
 	merged.StartX, merged.StartY = -1, -1
 	merged.Tiles = make([][]TileType3D, totalH)
 	merged.entityFloors = make(map[[2]int]entityFloor)
-	merged.waterBodies = make([]uint8, totalW*totalH)
+	merged.waterBodies = make([]*config.MapWaterBody, totalW*totalH)
 	regionGrid := make([][]int16, totalH)
 	for y := 0; y < totalH; y++ {
 		merged.Tiles[y] = make([]TileType3D, totalW)
@@ -982,8 +982,8 @@ type owPlacedMap struct {
 	data     *MapData
 	off      config.OpenWorldPlacement
 	defTile  TileType3D
-	stitched map[[2]int]struct{} // local cells the removals rewrote
-	water    []uint8             // resolveWaterBodies, map-local
+	stitched map[[2]int]struct{}    // local cells the removals rewrote
+	water    []*config.MapWaterBody // resolveWaterBodies, map-local
 }
 
 // owEdgeIsVertical reports whether an edge runs along the map's east/west

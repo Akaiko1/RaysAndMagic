@@ -2053,7 +2053,8 @@ type TileData struct {
 	// FlyOver explicitly marks transparent, non-walkable floor terrain such as
 	// water or a chasm as open airspace for flying monsters and party pickup
 	// reach with terrain passage. It does not apply to walls, doors, or opaque terrain.
-	FlyOver bool `yaml:"fly_over,omitempty"`
+	FlyOver       bool `yaml:"fly_over,omitempty"`
+	WaterCrossing bool `yaml:"water_crossing,omitempty"`
 	// WallHeightMultiplier affects vertical textured-wall rendering only.
 	// HeightMultiplier remains only to reject legacy billboard authoring.
 	WallHeightMultiplier float64 `yaml:"wall_height_multiplier,omitempty"`
@@ -2230,6 +2231,13 @@ func IsTileProceduralEffect(effect string) bool {
 	return effect == "" || effect == TileEffectFireflySwarm
 }
 
+// CanWaterCrossing is shared by the tile loader and the editor. A crossing
+// changes the surface of already walkable terrain, never its collision.
+func (td TileData) CanWaterCrossing() bool {
+	return (td.Type == "water" || td.Type == "floor") && td.Walkable && !td.Solid &&
+		td.RenderType == TileRenderFloor && !td.SpansAbyss && len(td.Abyss) == 0
+}
+
 // HasExplicitFloor reports whether a tile authors the ground beneath itself.
 // A zero FloorColor is the existing config sentinel for an unset colour.
 func (td *TileData) HasExplicitFloor() bool {
@@ -2333,6 +2341,7 @@ type MapCanopyShadeConfig struct {
 type BiomeConfig struct {
 	CampScene             string              `yaml:"camp_scene,omitempty"`
 	ElementalAttackSchool string              `yaml:"elemental_attack_school"`
+	FlowMaterial          string              `yaml:"flow_material,omitempty"`
 	FloorTextureGroups    map[string][]string `yaml:"floor_texture_groups,omitempty"`
 	// Unlisted groups keep hard edges. Cliff profiles name the drop side.
 	FloorTransitions map[string]FloorTransition `yaml:"floor_transitions,omitempty"`

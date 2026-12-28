@@ -1,0 +1,81 @@
+// B encodes the open coast normal and signed run from the shore at the
+// center of this cell. Extend the same plane past the original wall.
+func seaFloor(q,cell vec2,code float) vec3 {
+	dir:=mod(floor(vec2(code,code/3.)),3.)-1.
+	scale:=.205/max(1.,length(dir))
+	run:=floor(code/9.)+dot(q-cell-.5,dir)
+	return vec3(dir*scale,.32+scale*run)
+}
+
+// Intersect the underwater ray p - axis*z with a finite vertical cylinder.
+// Its two roots clip the height interval. The upper endpoint is the first
+// hit from above. The top disk and the cylindrical side have different light.
+func lampDrum(hit vec3,p,axis vec2,along,invLen2,miss2,radius,base,top,part float) vec3 {
+	r2:=radius*radius
+	if miss2>r2 {return hit}
+	halfSpan:=sqrt(max(0.,(r2-miss2)*invLen2))
+	z:=min(top,along+halfSpan)
+	if z<max(base,along-halfSpan) || z<=hit.x {return hit}
+	shade:=1.
+	if z<top {
+		normal:=(p-axis*z)/radius
+		shade=.48+.36*dot(normal,vec2(-.6,-.8))
+	}
+	return vec3(z,shade,part)
+}
+
+// In Lamps in the Sea the lights form streets, with a pool of light on
+// each step. Work in tile units. The lamp center is fixed in the stone,
+// while its cap is closer to the viewer than the foot of the pedestal.
+func seabedLight(bottom,travel,grade vec2,foot,fine float,stone vec3) vec4 {
+	u:=vec2(.8,-.6)
+	v:=vec2(-u.y,u.x)
+	axis:=vec2(dot(travel,u),dot(travel,v))
+	p:=fract(vec2(dot(bottom,u),dot(bottom,v))+.5)-.5
+	r:=length(p)
+	if r>.48 {return vec4(0)}
+	// Move from the ray's bed intersection to the base elevation at
+	// this particular lamp. Each step is level even on the slope.
+	p-=axis*dot(p,vec2(dot(grade,u),dot(grade,v)))
+	invLen2:=1./max(.00001,dot(axis,axis))
+	along:=dot(p,axis)*invLen2
+	miss:=p-axis*along
+	miss2:=dot(miss,miss)
+	light:=vec3(.025,.93,.86)
+	spill:=max(0.,1.-r*2.6)
+	halo:=max(0.,1.-length(p-axis*clamp(along,.105,.222))*5.6)
+	body:=light*(.65*spill*spill)*mix(vec3(.56),stone,fine)
+	opacity:=0.
+	if miss2<.0169 && foot<.135 {
+		hit:=vec3(-1.)
+		hit=lampDrum(hit,p,axis,along,invLen2,miss2,.126,-.027,.034,1.)
+		hit=lampDrum(hit,p,axis,along,invLen2,miss2,.084,.034,.061,1.)
+		hit=lampDrum(hit,p,axis,along,invLen2,miss2,.051,.061,.087,2.)
+		hit=lampDrum(hit,p,axis,along,invLen2,miss2,.037,.087,.221,3.)
+		hit=lampDrum(hit,p,axis,along,invLen2,miss2,.056,.221,.239,2.)
+		hit=lampDrum(hit,p,axis,along,invLen2,miss2,.038,.239,.261,2.)
+		hit=lampDrum(hit,p,axis,along,invLen2,miss2,.014,.261,.279,2.)
+		if hit.z>0. {
+			local:=p-axis*hit.x
+			color:=vec3(.027,.082,.104)*(.30+hit.y)
+			if hit.z==1. {
+				color+=light*(.07+.31*hit.y)*max(0.,1.-length(local)*7.6)
+			} else if hit.z==3. {
+				// Four iron uprights around the luminous glass.
+				rib:=1.-smoothstep(.002,.006+min(.012,foot)*.35,min(abs(local.x),abs(local.y)))
+				color=vec3(.53,1.65,1.53)*(.86+.25*hit.y)*(1.-.89*rib*fine)
+			} else {
+				if hit.y==1. {
+					color+=light*.095*smoothstep(.026,.054,length(local))
+				}
+				color+=light*.24*(1.-smoothstep(.0,.013,min(abs(hit.x-.221),abs(hit.x-.087))))
+			}
+			opacity=1.-smoothstep(.025,.135,foot)
+			body=mix(body,color,opacity)
+		}
+	}
+	// Resolve a distant lantern to its diffuse bloom before the ribs
+	// become subpixel. The light remains behind foam and reflections.
+	body+=light*halo*halo*(.44+.49*smoothstep(.018,.113,foot))*(1.-.67*opacity)
+	return vec4(body,opacity)
+}

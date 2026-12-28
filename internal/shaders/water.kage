@@ -1,0 +1,422 @@
+//kage:unit pixels
+package main
+
+//include water_motion.kageinc
+//include floor_lighting.kageinc
+
+func bed(q,patch vec2) vec3 {
+	size:=imageSrc3Size()*.5
+	p:=fract(.5*q)*size-.5
+	o:=imageSrc0Origin()+patch*size+.5
+	a:=o+mod(floor(p),size)
+	b:=o+mod(floor(p)+1.,size)
+	f:=fract(p)
+	return mix(mix(imageSrc3UnsafeAt(a),imageSrc3UnsafeAt(vec2(b.x,a.y)),f.x),
+		mix(imageSrc3UnsafeAt(vec2(a.x,b.y)),imageSrc3UnsafeAt(b),f.x),f.y).rgb
+}
+
+// Advect two samples half a cycle apart. Each wraps at zero weight.
+// Bend the fine ripples across the current, with no tile-local rotation
+// or extra taps. Far enough away only the broad swell can be resolved.
+func current(q,flow vec2, speed,scale,fine float) vec3 {
+	phase:=fract(WaterPhase*(8./6.2831853))
+	delta:=flow*speed
+	a:=(q-delta*(phase-.5))*scale
+	b:=(q-delta*(fract(phase+.5)-.5))*scale+vec2(1.7,5.)
+	blend:=abs(2.*phase-1.)
+	p:=mix(veilNoise(a*.55),veilNoise(b*.55),blend)-.5
+	s:=vec2(0)
+	if fine>0. {
+		offset:=.22*p+.13*vec2(-flow.y,flow.x)*p.y
+		s=(mix(veilNoise(a*1.43+offset),veilNoise(b*1.43+offset),blend)-.5)*(.79*fine)
+	}
+	return vec3(p.y+s.x*.57,p.x+s.y*.62,s.y+p.y*.42)
+}
+
+//include seabed_lamps.kageinc
+//include pond.kageinc
+
+// bankedWater finds the water that goes on under the land at p, in a cell
+// without any: the cell that water belongs to, what it holds (dry when none is
+// within reach), the signed distance to the bank and the bank's normal.
+func bankedWater(p,cell vec2, reach float) (vec2,vec3,float,vec2) {
+	f:=p-cell
+	d:=min(f,1.-f)
+	stepDir:=step(vec2(.5),f)*2.-1.
+	x,y:=cell+vec2(stepDir.x,0),cell+vec2(0,stepDir.y)
+	cx,cy:=waterCell(x),waterCell(y)
+	wetX,wetY:=wetCell(cx.r),wetCell(cy.r)
+	if wetX && wetY && max(d.x,d.y)<floorBankRound {
+		// The land's own corner turns on its arc.
+		if d.y<d.x {return y,cy,-bankInside(d),bankNormal(d)}
+		return x,cx,-bankInside(d),bankNormal(d)
+	}
+	// The water's corner turns on the arc it has in its own cell.
+	if wetX && d.x<=reach && (!wetY || d.x<=d.y) {
+		if !wetY && d.y<floorBankRound && bankTurns(x,stepDir*vec2(-1.,1.)) {
+			d.x=-d.x
+			return x,cx,bankInside(d),bankNormal(d)
+		}
+		return x,cx,-d.x,vec2(1.,0.)
+	}
+	if wetY && d.y<=reach {
+		if !wetX && d.x<floorBankRound && bankTurns(y,stepDir*vec2(1.,-1.)) {
+			d.y=-d.y
+			return y,cy,bankInside(d),bankNormal(d)
+		}
+		return y,cy,-d.y,vec2(0.,1.)
+	}
+	corner:=waterCell(cell+stepDir)
+	if max(d.x,d.y)>reach || !wetCell(corner.r) {return cell,vec3(0),0.,vec2(0)}
+	if bankTurns(cell+stepDir,-stepDir) {return cell+stepDir,corner,bankInside(-d),bankNormal(-d)}
+	return cell+stepDir,corner,-length(d),d/max(length(d),.001)
+}
+
+// The surface lies under the floor, which leaves it open up to the line of the
+// bank (floorIsOpen). That line belongs to the floor alone: wherever one of its
+// taps can weigh a cell of water, the surface is there to be seen. The sea's
+// extension past its walls has a plane and is drawn over the floor.
+func Fragment(dst vec4,src vec2,plane,anchor vec4) vec4 {
+	if TileSize<=0. {return vec4(0)}
+	pixel:=paniniSourcePoint(dst.xy-imageDstOrigin())
+	p,depth,s,x,y:=floorPosition(pixel)
+	q:=vec2(x,y)/TileSize
+	eye:=CamPos/TileSize
+	delta:=q-eye
+	dx,dy:=dfdx(q),dfdy(q)
+	foot:=max(length(dx),length(dy))
+	half:=.5*(abs(dx)+abs(dy))
+	tapStep:=1.
+	if WorldPanini.x>0. {tapStep=dfdy(pixel.y)}
+	// Only the sea-facing columns carry a plane. Crossing it continues
+	// the optical surface about seven tiles, then falls into horizon haze.
+	past,offshore:=plane.x+plane.y>.5,false
+	kind:=float(waterBeyond)
+	material:=float(FlowWoodland)
+	cell:=floor(q)
+	c:=vec3(0)
+	lamps:=plane.x+plane.y>1.5
+	if past {
+		axis:=min(plane.xy,vec2(1.))
+		offset:=plane.z-dot(axis,eye)
+		forward:=dot(axis,delta)*sign(offset)
+		offshore=forward>abs(offset)
+		// The floor resumes at the plane: cover its last pixel too.
+		if forward+floorBandShore+foot<=abs(offset) {discard()}
+		if offshore {
+			cell=floor(anchor.xy+.5)
+			c.b=floor(anchor.z+.5)
+		}
+	}
+	f:=fract(q)
+	ashore,line,shore:=false,0.,vec2(0)
+	if !offshore {
+		if depth>ViewDist {discard()}
+		c=waterCell(cell)
+		if past {
+			if !wetCell(c.r) || frozenAt(cell) {discard()}
+		} else if !wetCell(c.r) {
+			// Follow the floor's taps, the middle one first, out to the widest
+			// band it fades a cell over.
+			view:=floorRay(s)
+			for i:=0;i<3;i++ {
+				if i==1 {q=floorTapPoint(0.,floorTaps,p,tapStep,view)}
+				if i==2 {q=floorTapPoint(2.,floorTaps,p,tapStep,view)}
+				cell=floor(q)
+				c=waterCell(cell)
+				if wetCell(c.r) {break}
+				reach:=min(floorBandDepth,floorBandNarrow+floorBandWobble+.5*foot)
+				if floorFlagOn(floorFlagsAt(cell),floorWaterGroupEdge) {reach=floorBandDepth}
+				f=q-cell
+				f=min(f,1.-f)
+				if i==0 && min(f.x,f.y)>max(reach,floorBankRound)+foot {discard()}
+				cell,c,line,shore=bankedWater(q,cell,reach)
+				if wetCell(c.r) {
+					ashore=true
+					break
+				}
+			}
+			if !wetCell(c.r) {discard()}
+			delta=q-eye
+			f=clamp(q-cell,vec2(0.),vec2(1.))
+		}
+		material=floor(c.r/float(waterMaterialStride))
+		kind=c.r-material*float(waterMaterialStride)
+		lamps=c.g>254.5
+	}
+	sea:=kind==waterSea || kind==waterDeep || kind==waterBeyond
+	lake:=kind==waterLake || kind==waterDeepLake || kind==waterSteppingStone
+	pool:=kind==waterPool || kind==waterDeepPool || kind==waterShallows
+	deck:=planksIn(kind)
+	river:=kind==waterRiver || kind==waterDeepRiver
+	still:=lake || pool || kind==waterSpring || deck
+	ford:=fordIn(kind)
+	bank,normal:=1.,vec2(0)
+	flow:=vec2(0)
+	deep:=1.
+	wind,drift:=0.,0.
+	if lake {wind=1.}
+	if !sea && !still {drift=1.}
+	if kind!=waterBeyond {
+		// Distance to the nearest pair of sides, rounded where two banks
+		// meet. An opaque sea boundary counts as open water, never as surf.
+		stepDir:=step(vec2(.5),f)*2.-1.
+		xn,yn:=neighbor(cell+vec2(stepDir.x,0)),neighbor(cell+vec2(0,stepDir.y))
+		d:=min(f,1.-f)
+		diag:=neighbor(cell+stepDir)
+		// At a convex point the bank continues into the next tile even
+		// along the unbroken side. Measure against the same arc there.
+		if xn.r==waterDry && yn.r==waterDry && diag.r==waterDry {
+			bank,normal=min(d.x,d.y),step(d,d.yx)
+			if max(d.x,d.y)<floorBankRound && bankTurns(cell,stepDir) {
+				bank,normal=bankInside(d),bankNormal(d)
+			}
+		} else {
+			if xn.r==waterDry {bank,normal=-bankInside(vec2(-d.x,d.y)),bankNormal(vec2(-d.x,d.y))}
+			if yn.r==waterDry {
+				along:=-bankInside(vec2(d.x,-d.y))
+				if along<bank {bank,normal=along,bankNormal(vec2(d.x,-d.y))}
+			}
+			if diag.r==waterDry {
+				if xn.r==waterDry {bank,normal=d.x,vec2(1.,0.)} else if yn.r==waterDry {bank,normal=d.y,vec2(0.,1.)} else {bank,normal=-bankInside(-d),bankNormal(-d)}
+			}
+		}
+		if ashore {bank,normal=line,shore}
+		// The mean over the wet part of the pixel, not one point of it: far
+		// off, the shallows are thinner than a row and would come and go.
+		bank=max(0.,max(bank,.5*(bank+dot(half,normal))))
+		if sea || lake || pool || river || kind==waterStream || kind==waterSpring {
+			weight:=.5*smoothstep(vec2(.0),vec2(.5),abs(f-.5))
+			codes:=vec4(kind,xn.r,yn.r,diag.r)
+			shades:=step(vec4(float(waterDeep)),codes)
+			if !sea {
+				codes=mod(codes,vec4(float(waterMaterialStride)))
+				shades=vec4(inlandDepth(kind),inlandDepth(codes.y),inlandDepth(codes.z),inlandDepth(codes.w))
+				if (lake && kind!=waterSteppingStone) || kind==waterStream || kind==waterSpring {
+					inlet:=inletShares(codes,shades,q-cell-.5)
+					if inlet.x>0. {
+						wind,drift=inlet.x,inlet.y
+						shades=vec4(inlet.z)
+					}
+				}
+				if xn.r==waterDry {shades.y=shades.x}
+				if yn.r==waterDry {shades.z=shades.x}
+				if diag.r==waterDry {shades.w=shades.x}
+			}
+			deep=mix(mix(shades.x,shades.y,weight.x),mix(shades.z,shades.w,weight.x),weight.y)
+		}
+		if drift>0. {
+			vx,vy,vxy:=xn,yn,diag
+			if stepDir.x<0. {vx=neighbor(cell+vec2(1,0))}
+			if stepDir.y<0. {vy=neighbor(cell+vec2(0,1))}
+			if stepDir.x+stepDir.y<1. {vxy=neighbor(cell+vec2(1))}
+			flow=(mix(mix(c.gb,vx.gb,f.x),mix(vy.gb,vxy.gb,f.x),f.y)-128.)/127.
+			if dot(flow,flow)<.01 {flow=vec2(1.,0.)}
+		}
+	}
+	dist:=length(delta)
+	ray:=delta/max(dist,.01)
+	fine:=1.-smoothstep(.008,.056,foot)
+	if material==FlowSeafloor && pool {
+		rgb:=abyssPool(q,ray,bank,fine,foot)
+		return vec4(shadeReflectiveGround(rgb,q,q*TileSize,dist*TileSize,vec3(0)),1.)
+	}
+	haze:=smoothstep(4.,13.,dist)
+	wave:=vec3(0)
+	patch:=vec2(0)
+	edge:=1.-smoothstep(.025,.24,bank)
+	froth:=.34+.42*edge
+	waterDepth:=.24+.19*smoothstep(.02,.47,bank)
+	dye:=vec3(.025,.44,.43)
+	sky:=vec3(.45,.79,.89)
+	stone:=vec3(.52,.50,.37)
+	grade,travel:=vec2(0),vec2(0)
+	if sea {
+		wave=swell(q,fine)
+		bedPlane:=seaFloor(q,cell,c.b)
+		grade=bedPlane.xy
+		// Refract through the surface, then solve for the intersection
+		// with the sloping bottom. Travel is horizontal run per unit drop.
+		travel=delta/sqrt(.78*dist*dist+1.78*plane.w*plane.w)+wave.xy*(.031*fine+.006)
+		waterDepth=max(.15,bedPlane.z)/(1.-dot(grade,travel))
+		dye=mix(vec3(.018,.51,.58),vec3(.008,.093,.22),smoothstep(.28,1.87,waterDepth+.16*deep))
+	} else {
+		if river {waterDepth=.36+deep*.47+(.27+.88*deep)*smoothstep(.02,.47,bank)}
+		speed,scale:=1.04,.87
+		sky=vec3(.47,.83,.76)
+		if material==FlowAlpine {
+			froth=.63+.39*edge
+			patch=vec2(1.,0.)
+			speed,scale=1.52,1.18
+			dye=vec3(.035,.41,.58)
+			sky=vec3(.65,.88,1.)
+			stone=vec3(.42,.44,.42)
+			waterDepth*=.75
+		} else if material==FlowBasalt {
+			froth=.98+.41*edge
+			patch=vec2(0.,1.)
+			speed,scale=1.85,1.23
+			dye=vec3(.09,.24,.39)
+			sky=mix(vec3(.55,.70,.85),vec3(.95,.58,.32),.57*Sun*smoothstep(1.,6.,dist))
+			stone=vec3(.22,.21,.20)
+		} else if material==FlowRainforest {
+			froth=.15+.46*edge
+			speed,scale=.81,.62
+			dye=mix(vec3(.24,.37,.16),vec3(.015,.235,.198),smoothstep(.02,.34,bank))
+			sky=vec3(.42,.65,.37)
+			stone=vec3(.32,.27,.13)
+		} else if material==FlowMasonry {
+			froth=.54+.46*edge
+			patch=vec2(1.)
+			speed,scale=1.59,.97
+			dye=vec3(.032,.158,.238)
+			sky=vec3(.19,.54,.71)
+			stone=vec3(.14,.13,.119)
+			waterDepth*=.71
+		}
+		if drift>0. && foot<.27 {
+			if river || ford {speed*=.78}
+			wave=current(q,flow,speed,scale,fine)*drift
+		}
+		if still || wind>0. {
+			// Sheltered pools, wind on open lakes and the color of
+			// the bed all use the local biome, even in a stitched map.
+			channelDepth,channelDye,channelSky:=waterDepth,dye,sky
+			if wind>0. {
+				waterDepth=.17+.60*deep*deep+smoothstep(.015,.63,bank)*(.15+deep*(.36+.71*deep))
+				wave+=lakeWaves(q,fine)*wind
+				// Isolated shallows use the still palette at their own depth.
+				waterDepth=mix(channelDepth,waterDepth,wind+drift)
+			} else {
+				if pool {
+					waterDepth=.14+.54*deep*deep+smoothstep(.02,.46,bank)*(.12+deep*(.38+.33*deep))
+					wave=poolRipples(q,fine)
+				} else {deep=0.}
+			}
+			if material==FlowWoodland {
+				dye=mix(vec3(.07,.48,.46),vec3(.026,.19,.34),smoothstep(.22,1.2,waterDepth))
+				sky=vec3(.42,.73,.91)
+			} else if material==FlowAlpine {
+				dye=mix(vec3(.09,.54,.63),vec3(.025,.17,.40),smoothstep(.28,1.56,waterDepth))
+			} else if material==FlowBasalt {
+				waterDepth*=1.23
+				dye=vec3(.024,.064,.114)
+				sky=mix(vec3(.23,.35,.55),vec3(.86,.45,.22),.48*Sun)
+			} else if material==FlowOasis {
+				waterDepth*=.81
+				dye=vec3(.014,.52,.60)
+				stone=vec3(.84,.69,.41)
+				sky=vec3(.48,.86,.995)
+			} else if material==FlowBlossom {
+				patch=vec2(1.,0.)
+				stone=vec3(.27,.38,.33)
+				waterDepth+=.74*deep
+				dye=mix(vec3(.045,.36,.36),vec3(.045,.14,.29),deep)
+				sky=vec3(.96,.59,.78)
+			}
+			if drift>0. {
+				waterDepth=mix(waterDepth,channelDepth,drift)
+				dye=mix(dye,channelDye,drift)
+				sky=mix(sky,channelSky,drift)
+			}
+		}
+	}
+	if wind>0. || pool || river {
+		tint:=smoothstep(.48,.98,deep)
+		dye*=mix(vec3(1.),vec3(.60,.58,.81),tint)
+		sky*=1.-.24*tint
+	}
+	wave*=1.-smoothstep(.065,.27,foot)
+	n:=wave.xy
+	// Attenuate red first through the water column. Moving normals refract
+	// the bottom but do not carry it downstream with the current.
+	path:=waterDepth
+	bottom:=q+n*(.037+.033*waterDepth)
+	if sea {
+		path*=sqrt(1.+dot(travel,travel))
+		bottom=q+travel*waterDepth
+	}
+	trans:=exp(-path*vec3(2.3,1.12,1.04))*(1.-smoothstep(1.9,5.7,dist))
+	if dist<5.7 && fine>0. {
+		rock:=bed(bottom,patch)
+		if material==FlowRainforest {rock*=vec3(.69,.68,.39)}
+		if material==FlowOasis {rock=mix(rock,vec3(.91,.73,.39),.36)}
+		if material==FlowBlossom {rock*=vec3(.45,.63,.65)}
+		stone=mix(stone,rock,fine)
+		caustic:=1.-smoothstep(.0,.14,abs(wave.z-.09))
+		stone*=.96+.36*caustic*fine
+	}
+	rgb:=mix(dye,stone*vec3(.96,1.20,1.04),trans)
+	pond:=pool && material==FlowBlossom
+	if pond && kind==waterPool {
+		rgb=pondKoi(rgb,f,n,cell,foot)
+	}
+	// Sky reflected by grazing crests, broken streaks and bright facets.
+	tilt:=dot(ray,n)
+	glass:=smoothstep(-.19,.46,tilt+.13*wave.z)
+
+	rgb*=1.+tilt*.31+wave.z*.18
+	rgb=mix(rgb,sky,(.05+.41*glass)*(.46+.54*smoothstep(.2,4.,dist)))
+	spec:=smoothstep(.36,.66,tilt+wave.z*.42)*fine
+
+	glint:=vec3(0)
+	foam:=0.
+	if sea {
+		rgb+=vec3(.75,.90,.91)*spec
+		front:=bank-.10-.053*sin(11.*WaterPhase+wave.z*4.+q.x+q.y)-.073*wave.z
+		// A moving lip with torn, trailing foam on the taller swells.
+		lip:=smoothstep(.33,.58,wave.z+.26*n.y)*(.43+.57*fine)
+		foam=max(lip,smoothstep(.35,.62,wave.z+.42*tilt)*fine*.84)
+		foam=max(foam,(1.-smoothstep(.008,.06,abs(front)))*(.63+.63*wave.z))
+	} else {
+		if wind>0. {
+			// Short broken highlights along the wind-facing crests.
+			gleam:=smoothstep(.17,.48,abs(tilt)+.19*wave.z)*smoothstep(.01,.39,wave.z)
+			rgb+=vec3(.48,.59,.65)*gleam*(.13+.87*fine)*wind
+			fringe:=bank-.08-.058*sin(10.*WaterPhase+wave.z*3.+q.x-q.y)
+			foam=(1.-smoothstep(.01,.095+foot,abs(fringe)))*smoothstep(-.22,.36,wave.z)*.49*wind
+		} else if pond {
+			rgb=petals(rgb,q,fine,foot)
+			if kind!=waterDeepPool {rgb=lilies(rgb,f,cell,kind==waterShallows,foot)}
+		}
+	}
+	if drift>0. {
+		// Thin filaments trace the crests, fragmenting into white water
+		// beside the bank and over the shallow lips of exposed rock.
+		crest:=wave.z+.28*tilt
+		line:=(1.-smoothstep(.005,.056+foot,abs(crest-.118)))*fine
+		broken:=smoothstep(-.12,.23,dot(n,flow)+wave.z*.41)
+		streamFoam:=line*broken
+		if material==FlowBasalt {
+			streamFoam+=smoothstep(.14,.42,crest)*(.40+.46*edge)*fine
+		}
+		foam+=streamFoam*froth*drift
+		rgb+=vec3(.83,.95,.98)*(.38*spec*broken+.11*line*broken)*drift
+		if material==FlowMasonry {
+			// Ripples split the reflected lamplight along the channel.
+			// Keep the highlights under the same lights as the floor.
+			glint=vec3(1.6,.85,.21)*smoothstep(.07,.45,tilt-.61*wave.z)*fine*drift
+		}
+	}
+	rgb=mix(rgb,vec3(.82,.98,1.),clamp(foam,0.,1.))
+	// A narrow contact shadow where the abutments meet the water.
+	if deck || ford || kind==waterSteppingStone {rgb*=.58}
+	rgb=shadeReflectiveGround(rgb,q,q*TileSize,dist*TileSize,glint)
+	if sea {
+		// Perspective haze depends on radial distance, so two sea faces
+		// meeting at a corner cannot leave a crease at the skyline.
+		day:=Sun
+		light:=mix(vec3(.13,.23,.43),vec3(1.),day)
+		horizon:=mix(vec3(.053,.22,.40),vec3(.26,.58,.73),smoothstep(8.,30.,dist))
+		rgb=mix(rgb*mix(light,vec3(1.),.28),horizon*light,haze)
+		if lamps && dist<12. && deep>.16 {
+			// The sea floor stays still. Light passes through the same
+			// moving water as the stone bed, below reflected sky and foam.
+			lamp:=seabedLight(bottom,travel,grade,foot,fine,stone)
+			through:=smoothstep(.16,.92,deep)*(1.-smoothstep(6.,12.,dist))
+			through*=(1.-.86*foam)*(1.-.53*glass)*(1.-.72*day)*exp(-.64*max(.0,path-.9))
+			rgb=rgb*(1.-lamp.a*through)+lamp.rgb*through
+		}
+	}
+	return vec4(rgb,1.)
+}

@@ -77,10 +77,6 @@ const flameTongues = 0.22
 const flameLicks = 0.055
 const flameFringe = 0.015
 
-// How far behind the wall's drawn face a fragment still shows, in world units,
-// as render_world_mesh.go has it.
-const worldWallDepthSlack = 0.07
-
 var Time float
 var Viewport vec3
 var CameraForward vec3

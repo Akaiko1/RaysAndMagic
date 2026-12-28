@@ -1,0 +1,379 @@
+//kage:unit pixels
+package main
+
+//include water_cells.kageinc
+//include floor_lighting.kageinc
+//include water_deck_materials.kageinc
+//include wall_column.kageinc
+
+var WorldLayer vec3
+var DeckSideWidth float // from the tile's edge to the innermost fitting of a side
+
+// A ray from the camera to the water plane crosses a short stack of
+// rectangular solids. Keep its first face, encoded as t, axis and part.
+// The inverse and sign are shared by the deck, stringers and supports.
+func deckBox(hit vec3, org, inv vec3, lo, hi vec3, part float) vec3 {
+	a := (lo - org) * inv
+	b := (hi - org) * inv
+	entry, exit := min(a, b), max(a, b)
+	t := max(entry.x, max(entry.y, entry.z))
+	if t > 0. && t < hit.x && t <= min(exit.x, min(exit.y, exit.z)) {
+		face := 0.
+		if t == entry.x {
+			face = 1.
+		} else if t == entry.y {
+			face = 2.
+		}
+		return vec3(t, face, part)
+	}
+	return hit
+}
+
+// A turned pile, clipped to the first circular arc. All four courses
+// use the same axis and chord, even at a grazing angle.
+func pileBand(hit vec3, org, inv vec3, t, miss, invSpeed, radius, lo, hi, part float) vec3 {
+	if miss > radius {
+		return hit
+	}
+	half := sqrt(max(0., radius*radius-miss*miss)) * invSpeed
+	top := (hi - org.z) * inv.z
+	enter := max(t-half, top)
+	if enter > 0. && enter < hit.x && enter <= min(t+half, (lo-org.z)*inv.z) {
+		return vec3(enter, step(top+.000001, enter), part)
+	}
+	return hit
+}
+
+func deckPost(hit vec3, o, dir, inv vec3, x, cap float) vec3 {
+	from := vec2(x, .079) - o.xy
+	speed := 1. / max(.00001, length(dir.xy))
+	unit := dir.xy * speed
+	miss := abs(dot(from, vec2(unit.y, -unit.x)))
+	if miss > .077 {
+		return hit
+	}
+	t := dot(from, unit) * speed
+	h := pileBand(hit, o, inv, t, miss, speed, .061, .092, cap-.064, 3.)
+	h = pileBand(h, o, inv, t, miss, speed, .075, .0, .092, 4.)
+	h = pileBand(h, o, inv, t, miss, speed, .077, cap-.064, cap-.026, 5.)
+	return pileBand(h, o, inv, t, miss, speed, .063, cap-.026, cap, 6.)
+}
+
+// A round rope between two piles. Two short sloping lengths meet
+// below the collars. The last section ends on its own outer post.
+func deckLine(hit vec3, o, d vec3, x0, x1, z0, z1 float) vec3 {
+	slope := (z1 - z0) / (x1 - x0)
+	v := vec2(d.y, d.z-slope*d.x)
+	delta := vec2(.079-o.y, z0+(o.x-x0)*slope-o.z)
+	il := 1. / max(.000001, dot(v, v))
+	mid := dot(delta, v) * il
+	shift := delta - v*mid
+	span := .014*.014 - dot(shift, shift)
+	if span < 0. {
+		return hit
+	}
+	t := mid - sqrt(span*il)
+	x := o.x + t*d.x
+	if t <= 0. || t >= hit.x || x < x0 || x > x1 {
+		return hit
+	}
+	return vec3(t, clamp((t*v.y-delta.y)/.014, -1., 1.), 10.)
+}
+
+// Leave the center open along the seam of a double-width deck.
+func deckSide(hit vec3, org, dir, inv vec3, side, cap float, wood, last, first, wet bool) vec3 {
+	o := org
+	v := inv
+	d := dir
+	if side > 0. {
+		o.y = 1. - o.y
+		v.y = -v.y
+		d.y = -d.y
+	}
+	if !wood {
+		h := deckBox(hit, o, v, vec3(.0, .03, .0), vec3(1., .153, .103), 2.)
+		h = deckBox(h, o, v, vec3(.0, .021, .083), vec3(1., .162, .094), 7.)
+		h = deckBox(h, o, v, vec3(.0, .043, .103), vec3(1., .142, .113), 8.)
+		// Dressed keystones project from the side of each course.
+		return deckBox(h, o, v, vec3(.399, .006, .005), vec3(.601, DeckSideWidth, .135), 9.)
+	}
+	h := deckBox(hit, o, v, vec3(.0, .027, .0), vec3(1., .115, .081), 2.)
+	h = deckBox(h, o, v, vec3(.0, .019, .081), vec3(1., .124, .101), 7.)
+	h = deckPost(h, o, d, v, .096, cap)
+	if last {
+		h = deckPost(h, o, d, v, .904, cap)
+	}
+	// The right tile owns a shared post. Terminate the line at the
+	// boundary at precisely the height expected by that post's tile.
+	high := cap - .048
+	drop := .038
+	if wet {
+		drop = .010
+	}
+	end := 1.
+	endZ := high - .192*drop
+	if last {
+		end = .904
+		endZ = high
+	}
+	if !first {
+		h = deckLine(h, o, d, 0., .096, high-.192*drop, high)
+	}
+	h = deckLine(h, o, d, .096, .5, high, high-drop)
+	h = deckLine(h, o, d, .5, end, high-drop, endZ)
+	return h
+}
+
+// deckKind is the kind of water, or of the deck over it, in a cell.
+func deckKind(cell vec2) float {
+	return mod(neighbor(cell).r, float(waterMaterialStride))
+}
+func northSouth(kind float) bool {
+	return kind == waterPlanksNS || kind == waterFordNS
+}
+
+// deckBed is how high the boards of a bridge or the stones of a ford lie, and how
+// far from a side they begin.
+func deckBed(wood bool) vec2 {
+	if wood {
+		return vec2(.069, .058)
+	}
+	return vec2(.065, .042)
+}
+
+// bedCovers reports that a sight line from the eye to the floor at q runs into
+// another tile than own at t of its way: the tile has boards or stones there, as
+// high as the line at least.
+func bedCovers(eye, q vec2, eyeHeight, t float, own vec2) bool {
+	at := mix(eye, q, t)
+	cell := floor(at)
+	low := eyeHeight*(1.-t) - .00001 // boards lie higher than stones
+	if low > deckBed(true).x || cell == own || frozenAt(cell) {
+		return false
+	}
+	k := deckKind(cell)
+	wood := planksIn(k)
+	if !wood && !fordIn(k) {
+		return false
+	}
+	across := vec2(0., 1.)
+	if northSouth(k) {
+		across = across.yx
+	}
+	bed := deckBed(wood)
+	if low > bed.x {
+		return false
+	}
+	from := dot(at-cell, across)
+	return min(from, 1.-from) >= bed.y || wood && deckKind(cell+across*sign(from-.5)) == k
+}
+
+// A deck is drawn in two parts. The bed of planks or stones lies on the floor:
+// shape.w is zero. Its raised sides stand among the actors, one side a draw,
+// and stop at walls: image 0 is then the wall depth, shape.w its scale, and src
+// the view depths it is drawn between. shape.x is the eye's height, y the part's,
+// z the sides the deck has (1 left, 2 right).
+func Fragment(dst vec4, src vec2, shape vec4, data vec4) vec4 {
+	if TileSize <= 0. {
+		return vec4(0)
+	}
+	pixel := paniniSourcePoint(WorldLayer.xy + (dst.xy-imageDstOrigin())*WorldLayer.z)
+	_, depth, _, x, y := floorPosition(pixel)
+	q := vec2(x, y) / TileSize
+	dx, dy := dfdx(q), dfdy(q)
+	cell := floor(data.xy + .5)
+	k := floor(data.z + .5)
+	wet := floor(data.w+.5) == FlowMasonry
+	ns := northSouth(k)
+	wood := planksIn(k)
+	broken := k == waterSteppingStone
+	eye := CamPos / TileSize
+	cap := shape.y
+	raised := shape.w > 0.
+	sides := floor(shape.z + .5)
+	left, right := mod(sides, 2.) > .5, sides > 1.5
+	org := vec3(eye-cell, shape.x)
+	dir := vec3(q-eye, -shape.x)
+	side := vec2(0., 1.)
+	along := cell.x
+	if ns || broken {
+		org, dir = org.yxz, dir.yxz
+		side = side.yx
+		dx, dy = dx.yx, dy.yx
+		along = cell.y
+	}
+	if frozenAt(cell) {
+		discard()
+	}
+	// Under the highest cap, only the part of a ray inside this tile
+	// can meet its solids. Reject empty space before testing fittings.
+	inv := (step(vec3(0), dir)*2. - 1.) / max(abs(dir), vec3(.000001))
+	entry := -org.xy * inv.xy
+	exit := (1. - org.xy) * inv.xy
+	lo := min(entry, exit)
+	hi := max(entry, exit)
+	if max(lo.x, max(lo.y, 1.-cap/shape.x)) > min(1., min(hi.x, hi.y)) {
+		discard()
+	}
+	hit := vec3(2., 0., 0.)
+	last := false
+	bed := deckBed(wood)
+	if broken {
+		hit = deckBox(hit, org, inv, vec3(.099, .076, 0.), vec3(.93, .91, .058), 1.)
+		hit = deckBox(hit, org, inv, vec3(.042, .196, 0.), vec3(.19, .81, .062), 1.)
+		hit = deckBox(hit, org, inv, vec3(.16, .063, .0), vec3(.82, .165, cap), 8.)
+		hit = deckBox(hit, org, inv, vec3(.09, .84, .0), vec3(.66, .948, .092), 8.)
+	} else {
+		if wood {
+			nearEdge, farEdge := 0., 1.
+			if left {
+				nearEdge = bed.y
+			}
+			if right {
+				farEdge = 1. - bed.y
+			}
+			hit = deckBox(hit, org, inv, vec3(0., nearEdge, .023), vec3(1., farEdge, bed.x), 1.)
+			last = deckKind(cell+side.yx) != k
+		} else {
+			hit = deckBox(hit, org, inv, vec3(.0, bed.y, .0), vec3(1., 1.-bed.y, bed.x), 1.)
+		}
+		if raised {
+			first := wood && deckKind(cell-side.yx) != k
+			if left {
+				hit = deckSide(hit, org, dir, inv, -1., cap, wood, last, first, wet)
+			} else {
+				hit = deckSide(hit, org, dir, inv, 1., cap, wood, last, first, wet)
+			}
+		}
+	}
+	if hit.x > 1. || depth*hit.x > ViewDist {
+		discard()
+	}
+	if raised {
+		stretch := src - imageSrc0Origin()
+		if hit.z == 1. || depth*hit.x < stretch.x || depth*hit.x >= stretch.y {
+			discard() // the bed hides what lies under it
+		}
+		// So does the bed of a nearer tile: the line comes down on it, or runs in
+		// it where it enters this tile.
+		if over := 1. - bed.x/shape.x; over < hit.x && bedCovers(eye, q, shape.x, over, cell) {
+			discard()
+		}
+		if enter := max(lo.x, lo.y) - .0001; enter > 0. && bedCovers(eye, q, shape.x, enter, cell) {
+			discard()
+		}
+		wall, top := wallColumn(pixel.x, shape.w, ScreenSize.y)
+		if depth*hit.x > wall+worldWallDepthSlack && pixel.y >= top {
+			discard()
+		}
+	}
+	p := org + dir*hit.x
+	at := mix(eye, q, hit.x)
+	uv := vec2(along+p.x, p.y)
+	// Project the ray differentials onto the actual face. A vertical
+	// fitting can resolve far more detail than the water beneath it.
+	wide := (abs(dx) + abs(dy)) * hit.x
+	if hit.z == 10. || (wood && hit.z >= 3. && hit.z <= 6. && hit.y > 0.) {
+		// Use screen length for directions tangent to round surfaces.
+		wide = vec2((length(dx) + length(dy)) * hit.x / max(1., length(dir.xy)))
+	} else if hit.y > 0. {
+		if hit.y == 1. {
+			dir = dir.yxz
+			dx = dx.yx
+			dy = dy.yx
+			inv = inv.yxz
+		}
+		wide = (abs(vec2(dx.x, 0.)-dir.xz*dx.y*inv.y) + abs(vec2(dy.x, 0.)-dir.xz*dy.y*inv.y)) * hit.x
+	}
+	wide = clamp(wide, vec2(.0001), vec2(.38))
+	w := max(wide.x, wide.y)
+	edge := min(p.y, 1.-p.y)
+	shine := clamp(.34-abs(dot(normalize(at-eye), vec2(.41, .21))), .0, .32)
+	rgb := vec3(0.)
+	if wood {
+		post := vec2(p.x-.096, edge-.079)
+		if last && p.x > .5 {
+			post.x = p.x - .904
+		}
+		if hit.z == 10. {
+			rgb = deckRope(uv.x, hit.y, wide.x, wet)
+		} else if hit.z >= 3. && hit.z <= 6. {
+			rgb = deckPile(vec3(post, p.z), hit.z, cap, shine, w, wet)
+		} else if hit.z == 7. {
+			if hit.y == 0. {
+				rgb = deckRail(vec2(uv.x, (edge-.0695)*.77), wide, wet, shine)
+			} else {
+				rgb = vec3(.75, .51, .232) * (.64 + .56*smoothstep(.083, .099, p.z))
+				if wet {
+					rgb *= vec3(.76, 1.06, 1.82)
+				}
+			}
+		} else if hit.y == 0. {
+			localEdge := edge
+			if (p.y < .5 && !left) || (p.y >= .5 && !right) {
+				localEdge = 1.
+			}
+			plank := at
+			if ns {
+				plank = at.yx
+			}
+			rgb = deckBoard(plank, wide, localEdge, length(vec2(post.x, localEdge-.079)), wet)
+			if localEdge == 1. && edge < .052 {
+				rgb = deckRail(vec2(uv.x, edge*.81), wide, wet, .07) * .86
+			}
+		} else {
+			face := vec2(uv.x, p.z)
+			if hit.y == 1. {
+				face.x = p.y
+			}
+			rgb = deckOak(face.yx, wide.yx, 12., wet)
+			rgb *= .42 + .52*smoothstep(.0, .085, p.z)
+			if hit.y == 1. {
+				rgb *= .79
+			}
+			if hit.z == 2. {
+				x := abs(fract(face.x*4.)-.5) * .25
+				rgb *= 1. - .63*bandOf(x, .091, .121, wide.x)
+				rgb = deckStud(rgb, vec2(x-.105, p.z-.056), .011, w)
+			}
+		}
+		if wet {
+			rgb *= 1.39
+		}
+		// Damp timber and the bottom ferrule meet the water in shadow.
+		rgb *= .42 + .58*smoothstep(.0, .056, p.z)
+	} else {
+		if hit.z == 9. {
+			local := vec2(p.x-.5, edge-.089)
+			if hit.y != 0. {
+				local.y = p.z - .07
+			}
+			if hit.y == 1. {
+				local.x = edge - .09
+			}
+			rgb = templeJade(vec2(local.x*5.+.5, local.y*5.6+.5), vec3(.155, .43, .27), .94, wide*5.)
+			diamond := abs(local.x) + abs(local.y)
+			rgb = mix(rgb, vec3(.91, .661, .245), bandOf(diamond, .035, .054, w))
+			rgb = deckStud(rgb, local, .016, w)
+			rgb *= .61 + .39*smoothstep(.001, .013, min(.101-abs(local.x), .082-abs(local.y)))
+		} else if hit.y == 0. {
+			if hit.z == 1. {
+				rgb = deckStone(uv, wide, false, false)
+				rgb *= .55 + .45*smoothstep(.15, .198, edge)
+			} else {
+				rgb = deckStone(vec2(uv.x, clamp((edge-.043)*10., 0., 1.)), wide*vec2(1., 10.), true, false)
+			}
+		} else {
+			u := uv.x
+			if hit.y == 1. {
+				u = p.y
+			}
+			rgb = deckStone(vec2(u, p.z*9.), wide*vec2(1., 9.), hit.z != 1., true)
+			if hit.z == 7. {
+				rgb = vec3(.84, .641, .271)
+			}
+			rgb *= .44 + .59*smoothstep(.0, .084, p.z)
+		}
+	}
+	return vec4(shadeGround(rgb, at, at*TileSize, length(at-eye)*TileSize), 1.)
+}

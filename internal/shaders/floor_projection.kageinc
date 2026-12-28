@@ -23,6 +23,22 @@ func floorPosition(samplePx vec2) (float, float, float, float, float) {
 	return p, rowDist, s, floorX, floorY
 }
 
+// How many taps a pixel of the floor takes along its vertical footprint.
+const floorTaps = 3.0
+
+// floorRay is the ray of a screen column, s from -1 at the left edge to 1.
+func floorRay(s float) vec2 {
+	return vec2(DirCos,DirSin)+vec2(PlaneCos,PlaneSin)*s
+}
+
+// floorTapPoint is tap number tap of count along the pixel's vertical
+// footprint, in tiles.
+func floorTapPoint(tap,count,p,tapStep float, ray vec2) vec2 {
+	offset := (tap+0.5)/count-0.5
+	tapDist := RowDistFactor/(p+offset*tapStep)
+	return (CamPos+tapDist*ray)/TileSize
+}
+
 // Stable value noise in tile coordinates. It never uses time or screen pixels.
 func floorHash(p vec2) float {
 	v := fract(vec3(p.x, p.y, p.x) * 0.1031)

@@ -26,6 +26,7 @@ shared_floor_transitions:
 # Profiles: hard, natural, water. Holes are not floor textures: see
 # abysses.yaml. Surf on lakes and seas comes from each map's water_bodies, not
 # from a profile.
+# flow_material sets the bed and reflections of inland water in this biome.
 # Rules, compatibility, shoreline behavior: docs/floor-transitions.md
 # weather lists the events an open-sky biome rolls (rain, fog), each phase on
 # its own; absent means clear skies. Chance, length and fade are global
@@ -112,6 +113,7 @@ biomes:
       pressure: "hard"
 
   forest:
+    flow_material: woodland
     weather: [rain, fog]
     floor_transitions:
       default: natural
@@ -146,6 +148,7 @@ biomes:
         - "highlands_stream_1"
 
   desert:
+    flow_material: oasis
     weather: [fog]
     floor_transitions:
       default: natural
@@ -163,6 +166,7 @@ biomes:
         - "beach_sand_1"
 
   water:
+    flow_material: seafloor
     floor_transitions:
       default: natural
     camp_scene: camp_water
@@ -299,8 +303,10 @@ biomes:
         - "lich_nexus_floor_3"
 
   culverts:
+    flow_material: masonry
     floor_transitions:
       default: hard
+      culverts_bridge: hard
     elemental_attack_school: body
     floor_texture_groups:
       default:
@@ -308,6 +314,8 @@ biomes:
         - "culverts_floor_1"
         - "culverts_floor_2"
         - "culverts_floor_3"
+      culverts_bridge:
+        - "dragon_cliffs_bridge_1"
 
   # Each castle floor is its OWN single-texture group so the map can paint floors
   # deliberately by tile letter (cobble courtyard / wood halls / tatami rooms /
@@ -342,6 +350,7 @@ biomes:
   # subregions by letter (moss garden / blossom earth / granite paving / koi
   # shallows), plus the four transition accents (digits 1-4 in tiles.yaml).
   sakura_garden:
+    flow_material: blossom
     weather: [rain, fog]
     floor_transitions:
       default: hard
@@ -431,6 +440,7 @@ biomes:
         - "nomad_city_floor_2"
 
   highlands:
+    flow_material: alpine
     weather: [rain, fog]
     floor_transitions:
       default: natural
@@ -448,6 +458,7 @@ biomes:
         - "highlands_stream_1"
 
   dragon_cliffs:
+    flow_material: basalt
     weather: [rain, fog]
     floor_transitions:
       default: natural
@@ -476,10 +487,11 @@ biomes:
         - "dragon_cliffs_bridge_1"
 
   # Amazon-style jungle: dense leaf-litter floor (own art), the river reuses the
-  # universal water tiles for its impassable channel/oxbow, walkable fords reuse
-  # the forest_stream texture, and the renderer auto-selects "beach" for the
+  # universal water tiles for its impassable channel/oxbow, walkable fords use
+  # causeway stones, and the renderer auto-selects "beach" for the
   # sandy banks bordering water.
   jungle:
+    flow_material: rainforest
     weather: [rain, fog]
     floor_transitions:
       default: natural
@@ -514,6 +526,7 @@ biomes:
 # in tiles.yaml: water, deep water, streams, fords, koi) in the .map file gets
 # exactly one entry, named by any of its cells (map-local [x, y]):
 #   - {at: [x, y], kind: lake}
+# original_surface: true keeps the original floor art for this body.
 # kind: river, lake, sea, pool (a puddle or small pond), stream. Waves break
 # on the bank of a lake or sea only. A body may mix tiles; its kind covers
 # every cell. An unlisted body, an entry off water or two entries on one body
@@ -778,7 +791,9 @@ maps:
       start_density: 2
       full_density: 8
     water_bodies:
-      - {at: [42, 1], kind: sea}      # the north-east shore
+      - at: [42, 1]                    # the north-east shore
+        kind: sea
+        seabed_lamps_until: water_purge # the rows seen from Seabright pier
       - {at: [20, 21], kind: lake}    # the lake with the islet
       - {at: [1, 11], kind: stream}   # the north brook, cut by trees
       - {at: [9, 11], kind: stream}
@@ -1098,7 +1113,7 @@ maps:
     default_floor_color: [86, 110, 74]  # Muted highland grass
     water_bodies:
       - {at: [36, 20], kind: lake}    # the tarn
-      - {at: [12, 4], kind: stream}   # the west brook and its pool
+      - {at: [12, 19], kind: lake}    # Kirn lake between two stretches of stream
       - {at: [17, 22], kind: stream}  # the stepping brook into the tarn
       - {at: [19, 22], kind: stream}
       - {at: [21, 23], kind: stream}
@@ -1106,7 +1121,7 @@ maps:
       - {at: [25, 24], kind: stream}
       - {at: [27, 24], kind: stream}
       - {at: [29, 25], kind: stream}
-      - {at: [31, 25], kind: stream}
+      - {at: [31, 25], kind: pool}
       - {at: [36, 32], kind: stream}  # the south brook
       - {at: [31, 37], kind: stream}
       - {at: [29, 38], kind: stream}

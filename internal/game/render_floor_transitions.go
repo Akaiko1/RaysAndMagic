@@ -11,8 +11,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// Index-map B packs profile (bits 0-2), water group edge (3), surf (4), frozen
-// water (5), boundary (6), and shoreline proximity (7); alpha stays opaque.
+// Index-map B packs profile (bits 0-1), open water (2), water group edge (3),
+// surf (4), frozen water (5), boundary (6), and shoreline proximity (7); alpha
+// stays opaque.
 // Textures keep world-aligned UVs.
 // Byte contract shared with the Kage floor shader, which names every value
 // below (TestShaderConstantsMatchGo). Zero is deliberately hard:
@@ -26,7 +27,11 @@ const (
 
 // The profile is B modulo this; the flags sit above it
 // (TestFloorProfilesFitUnderTheFlags).
-const floorProfileModulus byte = 8
+const floorProfileModulus byte = 4
+
+// floorOpenWater marks water with a surface of its own (waterSurface): the floor
+// leaves it open and shows that surface, unless ice covers the cell.
+const floorOpenWater byte = 4
 
 // floorShoreReach is how far, in tiles, the shore map measures the distance to
 // water and to the bank; farther reads as this. floor_material.kageinc
@@ -44,7 +49,7 @@ const (
 const floorBlendBoundary byte = 64
 const floorFrozenWater byte = 32
 
-// floorWaterGroupEdge marks a water cell with a tile corner where two water
+// floorWaterGroupEdge marks a cell, land too, with a tile corner where two water
 // groups meet (shallow and deep, a stream and a lake): the shader blends them
 // in one gradient from tile centre to tile centre there. Variants of one group
 // keep the narrow band. The shore map's B marks those corners.
@@ -136,9 +141,16 @@ func (r *Renderer) prepareFloorMaps(w, h int) (colors, indices, shore *image.RGB
 			}
 			m := r.resolvedFloorMaterial(x, y, tile)
 			m.color = c
+			open := r.water.wet(x, y)
+			if open && m.profile == floorBlendNatural {
+				m.profile = floorBlendWater // a surface meets the ground along a waterline
+			}
 			m.surf = m.profile == floorBlendWater && r.game.world.WaterBodyKind(x, y).Surf()
 			materials[cell] = m
 			indices.Pix[cell*4], indices.Pix[cell*4+1], indices.Pix[cell*4+2], indices.Pix[cell*4+3] = byte(m.atlas), byte(m.shore), m.profile, 255
+			if open {
+				indices.Pix[cell*4+2] |= floorOpenWater
+			}
 		}
 	}
 	// One sample per tile VERTEX, not center, keeps the shoreline field
@@ -203,7 +215,7 @@ func (r *Renderer) prepareFloorMaps(w, h int) (colors, indices, shore *image.RGB
 			if m.surf && (shore.RGBAAt(x, y).G < 255 || shore.RGBAAt(x+1, y).G < 255 || shore.RGBAAt(x, y+1).G < 255 || shore.RGBAAt(x+1, y+1).G < 255) {
 				indices.Pix[i+2] |= floorSurfWater
 			}
-			if m.profile == floorBlendWater && (shore.RGBAAt(x, y).B != 0 || shore.RGBAAt(x+1, y).B != 0 || shore.RGBAAt(x, y+1).B != 0 || shore.RGBAAt(x+1, y+1).B != 0) {
+			if shore.RGBAAt(x, y).B != 0 || shore.RGBAAt(x+1, y).B != 0 || shore.RGBAAt(x, y+1).B != 0 || shore.RGBAAt(x+1, y+1).B != 0 {
 				indices.Pix[i+2] |= floorWaterGroupEdge
 			}
 			if near && (m.profile == floorBlendNatural || (m.profile == floorBlendWater && boundary)) {
@@ -218,6 +230,7 @@ func (r *Renderer) prepareFloorMaps(w, h int) (colors, indices, shore *image.RGB
 
 func (r *Renderer) buildFloorColorMap(w, h int) {
 	r.buildAbysses(w, h)
+	r.water.build(r.game.world, w, h, r.floorBiomeKeyAt)
 	if w <= 0 || h <= 0 {
 		for _, img := range []*ebiten.Image{r.floorColorMap, r.floorTextureIndexMap, r.floorShoreMap} {
 			if img != nil {

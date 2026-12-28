@@ -5,12 +5,12 @@ package main
 //include floor_material.kageinc
 
 // FXC fails with X3511 when it tries to unroll a loop around this body.
-func floorFiltered(q0,q1,q2 vec2,lod vec3,taps vec4,fine vec4,mask,noise vec2) vec3 {
-	rgb := floorTap(q1,q0,q2,lod,taps,fine,mask,noise)
-	if taps != vec4(0) && fine.z<=floorFineReads { return rgb }
+func floorFiltered(q0,q1,q2 vec2,lod vec3,taps vec4,fine vec4,mask,noise vec2) vec4 {
+	ground := floorTap(q1,q0,q2,lod,taps,fine,mask,noise)
+	if taps != vec4(0) && fine.z<=floorFineReads { return ground }
 	point, row := q0, fine
 	if taps != vec4(0) { point, row = q1, floorRowTurned(fine) }
-	rgb += floorTap(point,q0,q2,lod,taps,row,mask,noise)
-	if taps != vec4(0) { return rgb/2.0 }
-	return (rgb+floorTap(q2,q0,q2,lod,taps,fine,mask,noise))/floorTaps
+	ground += floorTap(point,q0,q2,lod,taps,row,mask,noise)
+	if taps != vec4(0) { return ground/2.0 }
+	return (ground+floorTap(q2,q0,q2,lod,taps,fine,mask,noise))/floorTaps
 }

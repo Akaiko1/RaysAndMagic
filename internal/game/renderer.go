@@ -88,6 +88,7 @@ type Renderer struct {
 	// floorShoreMap stores distance to water at tile vertices. floorTexAtlas is a horizontal
 	// strip of all configured floor material variants.
 	floorColorMap           *ebiten.Image
+	water                   waterSurface
 	floorTextureIndexMap    *ebiten.Image
 	floorTextureIndexPixels []byte // Retained for event-driven ice material updates.
 	frozenFloorTiles        [][2]int
@@ -1479,6 +1480,8 @@ const (
 	fullWall wallCourse = iota
 	lowerCourse
 	upperCourse
+	seaHorizon // closes the ray at the real wall, painted by the water pass
+	seaEdge    // the same where the ray goes on to a wall beside the open sea
 )
 
 // RaycastHit contains the result of a DDA raycast operation.
@@ -1498,7 +1501,7 @@ type RaycastHit struct {
 // occludes reports whether the hit writes its depth over its columns
 // (writeWallColumns).
 func (h *RaycastHit) occludes() bool {
-	return !h.IsTransparent && h.Course != upperCourse
+	return !h.IsTransparent && h.Course != upperCourse && h.Course != seaEdge
 }
 
 // wallRaySurfaceHitAtGridLine is the single wall-plane intersection used by
@@ -1605,7 +1608,7 @@ func (r *Renderer) castRayWithPrecomputedDirectionInto(rayIndex int, result *ren
 // ray directions. The hits parameter is a pre-allocated slice to append into;
 // pass nil to allocate fresh (cold path only).
 func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirectionY float64, hits []RaycastHit) MultiRaycastHit {
-	seekUpper := false
+	seekUpper, overSea := false, false
 	tileSize := r.game.config.GetTileSize()
 	camX, camY := r.game.cameraTiles()
 	currentTileX := TileIndex(r.game.camera.X, tileSize)
@@ -1658,6 +1661,7 @@ func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirecti
 
 	for steps := 0; steps < maxSteps; steps++ {
 		// Choose which direction to step
+		fromX, fromY := currentTileX, currentTileY
 		if distanceToNextGridLineX < distanceToNextGridLineY {
 			distanceToNextGridLineX += deltaDistanceX
 			currentTileX += stepDirectionX
@@ -1670,6 +1674,18 @@ func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirecti
 
 		// Check what tile we've stepped into
 		tileType := currentWorld.GetTileAtGrid(currentTileX, currentTileY)
+
+		if overSea {
+			if r.water.opens(fromX, fromY, currentTileX, currentTileY) {
+				if currentWorld.InVoid(currentTileX, currentTileY) {
+					break
+				}
+				continue
+			}
+			if !solidWall(tileType) {
+				break // land behind a wall that gave way
+			}
+		}
 
 		// If we hit an empty tile, we can just continue
 		if tileType == world.TileEmpty {
@@ -1735,6 +1751,10 @@ func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirecti
 				continue
 			}
 			course = upperCourse
+		} else if overSea {
+			hits[len(hits)-1].Course = seaEdge // the wall beside the opening shows its side
+		} else if r.water.opens(fromX, fromY, currentTileX, currentTileY) {
+			course, overSea = seaHorizon, true
 		}
 		hits = append(hits, RaycastHit{
 			TileX: currentTileX, TileY: currentTileY,
@@ -1743,8 +1763,11 @@ func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirecti
 			WallGridLine: wallGridLine, HasWallGridLine: true,
 			IsTransparent: isTransparent, Course: course,
 		})
+		if course == seaHorizon && !currentWorld.InVoid(currentTileX, currentTileY) {
+			continue
+		}
 		if !isTransparent && course != lowerCourse {
-			return MultiRaycastHit{Hits: hits}
+			break
 		}
 	}
 
@@ -1762,16 +1785,18 @@ type treeHitData struct {
 // writeWallColumns records an opaque wall hit across its screen columns into
 // BOTH the depth buffer and the wall-top buffer (screen-Y of the wall's top), so
 // a tall sprite (tree standee) behind this wall clips at the wall's top edge and
-// still renders the canopy that rises above it. This is the single place an
-// opaque wall's occlusion is recorded - keeping both writes together prevents
-// the buffers from drifting out of sync.
+// still renders the canopy that rises above it. Both wall and horizon use writeDepthColumns
+// to keep the buffers in sync.
 func (r *Renderer) writeWallColumns(screenX, width int, distance float64, tileType world.TileType3D) {
-	// Indoor walls always occlude fully, with a panorama or a ceiling.
 	wallTop := 0.
 	if r.game.dayNightOutdoor {
 		height, bottom := r.game.renderHelper.CalculateWallDimensionsWithHeightF(distance, world.GetTileHeight(tileType))
 		wallTop = bottom - height
 	}
+	r.writeDepthColumns(screenX, width, distance, wallTop)
+}
+
+func (r *Renderer) writeDepthColumns(screenX, width int, distance, wallTop float64) {
 	for dx := 0; dx < width; dx++ {
 		x := screenX + dx
 		if x >= 0 && x < len(r.game.depthBuffer) {
@@ -1784,10 +1809,23 @@ func (r *Renderer) writeWallColumns(screenX, width int, distance float64, tileTy
 // writeWallDepths records the walls of the frame's rays before anything is
 // drawn. The ray pass adds no depth of its own.
 func (r *Renderer) writeWallDepths(results []rendering.RaycastResult) {
+	r.water.syncLamps(r.game)
+	r.water.ocean = r.water.ocean[:0]
 	rayWidth := r.game.config.Graphics.ColumnsPerRay()
 	for i := range results {
+		hits := results[i].TileType.(*MultiRaycastHit).Hits
+		for h := range hits {
+			if hits[h].Course == seaHorizon || hits[h].Course == seaEdge {
+				r.water.extend(i*rayWidth, rayWidth, &hits[h])
+			}
+		}
 		if hit := nearestWall(results, i); hit != nil {
-			r.writeWallColumns(i*rayWidth, rayWidth, hit.Distance, hit.TileType)
+			if hit.Course == seaHorizon {
+				// Hide everything beyond the sea boundary, even above the former wall.
+				r.writeDepthColumns(i*rayWidth, rayWidth, hit.Distance, 0)
+			} else {
+				r.writeWallColumns(i*rayWidth, rayWidth, hit.Distance, hit.TileType)
+			}
 		}
 	}
 }
@@ -1850,7 +1888,7 @@ func (r *Renderer) renderRaycastHitStack(screen *ebiten.Image, screenX, width in
 	// Render all hits from back to front for proper transparency.
 	for i := len(hits) - 1; i >= 0; i-- {
 		hit := &hits[i]
-		if hit.Course == upperCourse {
+		if hit.Course == upperCourse || hit.Course == seaHorizon || hit.Course == seaEdge {
 			continue
 		}
 
@@ -1944,6 +1982,9 @@ func (r *Renderer) floorUniformMap() map[string]any {
 			"Lights":        r.floorLightsBuf[:],
 			"HeatCount":     make([]float32, 1),
 			"SurfClock":     make([]float32, 1),
+			"WaterPhase":    make([]float32, 1),
+			"DeckSideWidth": []float32{deckSideWidth},
+			"Sun":           make([]float32, 1),
 			"Rain":          make([]float32, 2),
 			"Heat":          r.floorHeatBuf[:],
 		}
@@ -2075,13 +2116,20 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	op.Images[1] = texAtlas
 	op.Images[2] = r.floorTextureIndexMap
 	op.Images[3] = r.floorShoreMap
-	if open, openIndices, ok := r.treeCover.openFloor(vertices); ok {
-		worldDrawFloorShader(screen, open, openIndices, shaderProgram(portableFloor), op)
-	} else {
-		worldDrawFloorShader(screen, vertices[:], quadIndices, shaderProgram(portableFloor), op)
-	}
-	// Fields and marks lie on the whole floor and place this quad themselves.
 	view := floorViewport{float64(screenWidth), float64(bottom), horizon, rowFactor, worldProjectionOf(screen)}
+	visible, openIndices, covered := r.treeCover.openFloor(vertices)
+	if !covered {
+		visible = vertices[:]
+	}
+	water := r.waterPass()
+	r.drawWater(screen, view, visible, water)
+	if covered {
+		worldDrawFloorShader(screen, visible, openIndices, shaderProgram(portableFloor), op)
+	} else {
+		worldDrawFloorShader(screen, visible, quadIndices, shaderProgram(portableFloor), op)
+	}
+	r.drawOverWater(screen, view, visible, water)
+	// Fields and marks lie on the whole floor and place this quad themselves.
 	r.drawAbysses(screen, view, vertices[:], quadIndices, lightCount, heatCount)
 	r.drawGroundFields(screen, view, vertices[:], quadIndices)
 	r.drawTelegraphFloor(screen, view, vertices[:], quadIndices)
@@ -2810,6 +2858,7 @@ const (
 	SpriteTypeMist
 	SpriteTypeDoorLintel
 	SpriteTypeWallEnd
+	SpriteTypeDeckSide
 	SpriteTypeFloatingShape
 )
 
@@ -3570,6 +3619,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeWallEnd, depthPerp: r.wallEnds[i].hit.Distance, tileX: i})
 	}
 
+	sprites = r.collectDeckSides(sprites)
+
 	// 6. Collect wall torches so their glow depth-sorts against billboards
 	// and standees (the effects pass only tests the WALL depth buffer, which
 	// let it shine through trees and tokens). The torch itself is a world mesh.
@@ -3639,12 +3690,17 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	// A loading preflight can unwind this pass before its last flush.
 	defer r.crossBatch.reset()
 	for i, s := range sprites {
-		if s.spriteType == SpriteTypeWallEnd && r.wallEndHidden(&r.wallEnds[s.tileX], i+1) {
+		if s.spriteType == SpriteTypeWallEnd && r.wallEndHidden(&r.wallEnds[s.tileX], i+1) ||
+			s.spriteType == SpriteTypeDeckSide && r.deckSideHidden(&r.water.sides[s.tileX], i+1) {
 			continue // before it parts a run of trees
+		}
+		if s.spriteType != SpriteTypeDeckSide {
+			r.flushDeckSides(screen)
 		}
 		if s.spriteType == SpriteTypeTree && s.treeArmOnly {
 			r.crossBatch.target = screen
-		} else if s.spriteType == SpriteTypeWallEnd && !r.crossBatch.crosses(r.wallEnds[s.tileX].columns(r.game.config.Graphics.ColumnsPerRay())) {
+		} else if s.spriteType == SpriteTypeWallEnd && !r.crossBatch.crosses(r.wallEnds[s.tileX].columns(r.game.config.Graphics.ColumnsPerRay())) ||
+			s.spriteType == SpriteTypeDeckSide && !r.crossBatch.crosses(r.water.sideColumns(&r.water.sides[s.tileX])) {
 			// It may paint before the arms that wait beside it.
 		} else if r.crossBatch.target != nil {
 			r.flushCrossSheet()
@@ -3665,6 +3721,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			r.treeCover.place = uint16(i + 1)
 			r.drawDoorLintel(screen, s.npc)
 			r.treeCover.place = 0
+		case SpriteTypeDeckSide:
+			r.appendDeckSide(&r.water.sides[s.tileX])
 		case SpriteTypeWallEnd:
 			r.drawWallEnd(screen, &r.wallEnds[s.tileX])
 			r.flushMipmappedWallBatch(screen)
@@ -3722,6 +3780,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 	}
 	r.flushCrossSheet()
+	r.flushDeckSides(screen)
 	r.drawWorldFacesBefore(screen, spritePaintKey{paint: math.Inf(-1)})
 	r.flushAuraCurtains(screen)
 }

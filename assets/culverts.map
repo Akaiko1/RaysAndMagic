@@ -1,5 +1,5 @@
 # Seabright Culverts (biome: culverts) - 50x50, four quarters on a canal cross
-# Symbols: . floor  + start  W canal water (impassable)
+# Symbols: . floor  1 plank bridge  + start  W canal water (impassable)
 #   walls, ONE STONE PER QUARTER so you always know where you are:
 #   % old brick (NW)   = slate (NE)   # mossgrown (SW)   B masonry (SE)
 #   P = fern patch (walkable)   F = glow-flies (walkable)
@@ -38,8 +38,8 @@
 %%.%.....%..........%%r.WW..=....................%
 %%.%.r...%..........%%..WW..=.===================%
 %%....@..%..........%%..WW..=..................@.%  >[npc:culvert_valve_1], [npc:barrel_blue]
-%%.%...r.%..........%@......=..v.v.....F.v..tt...%  >[npc:barrel_blue]
-%%.%.@...%....%%.%%.%%......=....................%  >[npc:chest_wooden]
+%%.%...r.%..........%@..11..=..v.v.....F.v..tt...%  >[npc:barrel_blue]
+%%.%.@...%....%%.%%.%%..11..=....................%  >[npc:chest_wooden]
 %%..%%.%%...@%.....%%%..WW..====================.%  >[npc:barrel_red]
 %...........%..vv..@%%..WW..=....................%  >[npc:chest_wooden]
 %...................%%..WW..=....t..v..F....v....%
@@ -51,8 +51,8 @@
 %%%%%.%%%%%%%%%%.%%%%%..WW..=====================%
 %.......r..........r....WW....r..................%
 %.......................WW.......................%
-%WWWWWWWWWW..WWWWWWWWWWWWWWWWWWWWWWWW..WWWWWWWWWW%
-%WWWWWWWWWW..WWWWWWWWWWWWWWWWWWWWWWWW..WWWWWWWWWW%
+%WWWWWWWWWW11WWWWWWWWWWWWWWWWWWWWWWWW11WWWWWWWWWW%
+%WWWWWWWWWW11WWWWWWWWWWWWWWWWWWWWWWWW11WWWWWWWWWW%
 %.......................WW..............r........%
 %..............r........WW.......................%
 %#####.#########.#####..WW..BBBBB.BBBBBBBBBBBBBBB%
@@ -64,8 +64,8 @@
 %..P......#......P..##..WW..B......B......B......%
 %.........#..ttt....##r.WW..BBB.BBBBBBB.BBBBBBBBB%
 %.........#.P.......##..WW..B..v..@B.....@B.....@%  >[npc:barrel_blue], [npc:barrel_red], [npc:barrel_green]
-%...................##......B...t..B..v...B......%
-%...................#@.............B..t.......v..%  >[npc:barrel_red]
+%...................##..11..B...t..B..v...B......%
+%...................#@..11.........B..t.......v..%  >[npc:barrel_red]
 %.......P...@#......##..WW..B.............B...v..%  >[npc:barrel_blue]
 %............#......##..WW..B......B......B......%
 %....rt.............##..WW..B......B......B......%

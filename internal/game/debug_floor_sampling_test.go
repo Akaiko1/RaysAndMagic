@@ -297,7 +297,7 @@ func TestDebugSim_FloorBackendParity(t *testing.T) {
 			}
 			atlas, _, _, _ := prepareFloorAtlas([]floorTexture{{pixels: cpu.Pix, width: 32, height: 32}})
 			index := image.NewRGBA(cpu.Bounds())
-			flags := [...]byte{floorBlendNatural, floorBlendNatural | floorBlendShore, floorBlendWater | floorBlendShore,
+			flags := [...]byte{floorBlendNatural, floorBlendNatural | floorBlendShore, floorBlendWater | floorBlendShore | floorOpenWater,
 				floorBlendWater | floorBlendShore | floorSurfWater, floorBlendWater | floorFrozenWater,
 				floorBlendChasm, floorBlendHard, floorBlendWater | floorWaterGroupEdge, floorBlendWater | floorWaterGroupEdge}
 			shore := image.NewRGBA(image.Rect(0, 0, 33, 33))

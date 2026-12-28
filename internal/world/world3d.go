@@ -87,7 +87,7 @@ type World3D struct {
 	Tiles              [][]TileType3D
 	floors             FloorResolution
 	entityFloors       map[[2]int]entityFloor
-	waterBodies        []uint8 // per cell, index+1 into config.WaterBodyKinds (resolveWaterBodies)
+	waterBodies        []*config.MapWaterBody // per-cell reference to the authored entry
 	Monsters           []*monster.Monster3D
 	InitialMonsterKeys map[string]struct{} // Fixed monster kinds present when the map was created.
 	spawnHomeMap       string              // HomeMap of the authored spawns (respawns reuse it)
@@ -103,7 +103,7 @@ type World3D struct {
 	// backdrop). Set per-biome at load (BiomeConfig.OutOfBoundsTile); defaults
 	// to "oob_cliff".
 	OutOfBoundsKey string
-	// flyBoundary marks tiles Fly may never cross even though they are not on
+	// flyBoundary (InVoid) marks tiles Fly may never cross even though they are not on
 	// the world's outer ring. The unified world sets it to its void filler so
 	// the party cannot fly out of a region except through a carved passage.
 	flyBoundary func(tileX, tileY int) bool
@@ -361,10 +361,13 @@ func (w *World3D) IsTileBlockingForTerrainPassage(tileX, tileY int) bool {
 	if tileX <= 0 || tileY <= 0 || tileX >= w.Width-1 || tileY >= w.Height-1 {
 		return true
 	}
-	if w.flyBoundary != nil && w.flyBoundary(tileX, tileY) {
-		return true
-	}
-	return false
+	return w.InVoid(tileX, tileY)
+}
+
+// InVoid reports a place no map covers: off the grid, or the filler between the
+// maps of the unified world.
+func (w *World3D) InVoid(tileX, tileY int) bool {
+	return !w.InBounds(tileX, tileY) || w.flyBoundary != nil && w.flyBoundary(tileX, tileY)
 }
 
 // IsTileBlockingTerrainAt exposes the raw terrain rule (no Fly override) for

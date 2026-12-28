@@ -16,10 +16,15 @@ type groundSpan struct {
 // cross the entire screen with neither end in view. Retain the near portion
 // for the edge painter even if the floor itself is below the screen.
 func (r *Renderer) groundSpan(rect [4]int, pad, ts, limit float64) (groundSpan, bool) {
+	return r.groundAreaSpan([4]float64{float64(rect[0]) - pad, float64(rect[1]) - pad, float64(rect[2]+1) + pad, float64(rect[3]+1) + pad}, ts, limit)
+}
+
+// groundAreaSpan is groundSpan of any rectangle, its two corners in tiles.
+func (r *Renderer) groundAreaSpan(area [4]float64, ts, limit float64) (groundSpan, bool) {
 	s := groundSpan{left: 1, right: -1, near: limit}
 	var left, right bool
-	for _, x := range [2]float64{float64(rect[0]) - pad, float64(rect[2]+1) + pad} {
-		for _, y := range [2]float64{float64(rect[1]) - pad, float64(rect[3]+1) + pad} {
+	for _, x := range [2]float64{area[0], area[2]} {
+		for _, y := range [2]float64{area[1], area[3]} {
 			u, z, ok := r.game.renderHelper.cameraSpaceXY(x*ts, y*ts)
 			if !ok {
 				return groundSpan{}, false

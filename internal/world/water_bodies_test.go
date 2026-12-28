@@ -1,6 +1,7 @@
 package world
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,6 +38,17 @@ func TestResolveWaterBodies(t *testing.T) {
 			w.Tiles = append(w.Tiles, line)
 		}
 		return w
+	}
+	fixture := newWorld()
+	draft := &MapData{Width: fixture.Width, Height: fixture.Height, Tiles: fixture.Tiles}
+	if got := draft.WaterBodyLabels(); !slices.Equal(got, []int{
+		0, 1, 1, 0, 0, 2,
+		0, 1, 1, 0, 0, 0,
+		0, 0, 0, 1, 0, 0,
+		0, 0, 0, 0, 0, 0,
+		3, 3, 0, 0, 0, 0,
+	}) {
+		t.Fatalf("draft water labels: %v", got)
 	}
 	lake := config.MapWaterBody{At: [2]int{1, 0}, Kind: config.WaterBodyLake}
 	brook := config.MapWaterBody{At: [2]int{5, 0}, Kind: config.WaterBodyStream}
@@ -89,5 +101,34 @@ func TestResolveWaterBodies(t *testing.T) {
 	}
 	if got := w.WaterBodyKind(0, 3); got != "" {
 		t.Errorf("water the map did not place kind = %q, want none", got)
+	}
+}
+
+func TestWaterSeabedLampsFollowOnlyTheAuthoredSea(t *testing.T) {
+	tm := installTestTileManager(t)
+	water, _ := tm.GetTileTypeFromKey("water")
+	w := &World3D{Width: 4, Height: 1, Tiles: [][]TileType3D{{water, water, TileEmpty, water}}}
+	entries := []config.MapWaterBody{{At: [2]int{0, 0}, Kind: config.WaterBodySea, SeabedLampsUntil: "purge"}, {At: [2]int{3, 0}, Kind: config.WaterBodySea}}
+	if err := w.ResolveWaterBodies("harbor", entries); err != nil {
+		t.Fatal(err)
+	}
+	if w.WaterBody(1, 0) != &entries[0] || w.WaterBodyKind(1, 0) != config.WaterBodySea || w.WaterBody(2, 0) != nil || w.WaterBody(3, 0) != &entries[1] || w.WaterBody(-1, 0) != nil {
+		t.Fatal("lamps escaped the sea or changed its kind")
+	}
+	w.Tiles[0][1] = TileEmpty
+	if w.WaterBody(1, 0) != nil {
+		t.Fatal("a drained tile retained its lamp")
+	}
+	entries[0].Kind = config.WaterBodyLake
+	if err := w.ResolveWaterBodies("harbor", entries); err == nil || !strings.Contains(err.Error(), "seabed_lamps") {
+		t.Fatalf("lake lamps: %v", err)
+	}
+}
+
+func TestWaterRejectsUnknownFlowMaterial(t *testing.T) {
+	wm := NewWorldManager(&config.Config{})
+	err := wm.ParseMapConfigs("test.yaml", []byte("biomes:\n  marsh:\n    flow_material: rippls\n"))
+	if err == nil || !strings.Contains(err.Error(), "flow_material") || !strings.Contains(err.Error(), "rippls") {
+		t.Fatalf("expected invalid biome material, got %v", err)
 	}
 }

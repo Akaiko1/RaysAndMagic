@@ -1,0 +1,102 @@
+//include water_cells.kageinc
+
+func swell(q vec2, fine float) vec3 {
+	// Long oblique crests, a cross swell and short wind ripples. Phase
+	// multipliers and texture travel in 24 seconds are whole periods.
+	t:=WaterPhase
+	a:=veilNoise(q*vec2(.43,1.12)+vec2(-1.,-3.)*(t/6.2831853))-.5
+	b:=vec2(0)
+	if fine>0. {
+		b=(veilNoise(q*vec2(1.6,3.8)+vec2(2.,-5.)*(t/6.2831853)+a.y*.14)-.5)*fine
+	}
+	p:=vec3(dot(q,vec2(2.3,7.1)),dot(q,vec2(-6.3,11.9)),dot(q,vec2(10.3,24.)))
+	w:=sin(p-vec3(13.,16.,22.)*t+vec3(a.x*2.3,a.y*3.,b.y*2.8))
+	return vec3(.09*w.x-.17*w.y+.32*a.y+.29*b.x,.28*w.x+.19*w.y+.10*w.z*fine+.64*a.y+.66*b.y,b.y+.5*a.x+.22*w.x)
+}
+
+var Sun float
+
+// Short intersecting wave trains on a lake. Wind ripples ride on the
+// longer waves. The wind and all phases wrap with the 24 second clock.
+func lakeWaves(q vec2, fine float) vec3 {
+	t:=WaterPhase
+	wind:=veilNoise(q*vec2(.43,.85)-vec2(1.,3.)*(t/6.2831853))-.5
+	gust:=vec2(0)
+	if fine>0. {
+		gust=(veilNoise(q*vec2(1.2,1.9)+vec2(2.,-4.)*(t/6.2831853))-.5)*fine
+	}
+	a:=dot(q,vec2(5.1,14.3))+3.9*wind.x+2.8*gust.y
+	b:=dot(q,vec2(-12.,6.7))+4.*wind.y+2.2*gust.x
+	w:=sin(vec3(a,b,a*2.17-.6*b)-vec3(18.,14.,26.)*t)
+	w.z*=fine
+	return vec3(.10*w.x-.16*w.y+.09*w.z+.21*wind.y,
+		.22*w.x+.06*w.y+.12*w.z+.36*wind.x,.16*w.x+.11*w.y+.1*w.z+.14*wind.y+.52*gust.x)
+}
+
+// Ripples in a sheltered basin oscillate in place. No downstream travel.
+func poolRipples(q vec2, fine float) vec3 {
+	n:=veilNoise(q*.49)-.5
+	phase:=WaterPhase
+	w:=sin(vec3(q.x*15.+n.y*6.,q.y*18.+n.x*6.,(q.x-q.y)*26.+n.y*5.)+vec3(1.3,-.75,1.)*sin(phase*4.))
+	return vec3(.074*w.x+.055*n.x,.089*w.y+.046*w.z*fine+.06*n.y,.095*w.z*fine+.04*w.y)
+}
+
+// Individual blossoms on the surface, well inside their cells. Petals
+// rock in place above the pebbles rather than refracting with them.
+func petals(rgb vec3, q vec2, fine, foot float) vec3 {
+	p:=q*2.75
+	seed:=floorHash(floor(p))
+	if seed>.57 && fine>0. {
+		a:=6.283*seed
+		dir:=vec2(cos(a),sin(a))
+		u:=fract(p)-.5-dir*.21-vec2(.035,.028)*sin(a+WaterPhase*3.)
+		v:=vec2(dot(u,dir),dot(u,vec2(-dir.y,dir.x)))
+		d:=length(v*vec2(.72,1.23))
+		tint:=mix(vec3(1.,.46,.62),vec3(1.,.93,.89),smoothstep(-.05,.05,v.x))
+		rgb=mix(rgb,tint,(1.-smoothstep(.039,.062+foot,d))*fine)
+	}
+	return rgb
+}
+
+// Where the floor rounds off an island, the wet arc extends into the
+// nominally dry cell. Only natural banks in a fully blended patch round.
+func roundedBankCell(tile vec2, profile float) bool {
+	flags:=floorFlagsAt(tile)
+	return mod(flags,floorProfileModulus)==profile && floorFlagOn(flags,floorBlendBoundary)
+}
+
+// bankTurns reports whether the floor turns the bank of the wet cell on an arc
+// at its corner towards dir: there is only land around that corner.
+func bankTurns(cell,dir vec2) bool {
+	return roundedBankCell(cell,floorBlendWater) &&
+		roundedBankCell(cell+vec2(dir.x,0),floorBlendNatural) &&
+		roundedBankCell(cell+vec2(0,dir.y),floorBlendNatural) &&
+		roundedBankCell(cell+dir,floorBlendNatural)
+}
+
+// The same wind or current crosses both water depths. Interpolate the
+// optical column, ignoring land at the other corners of the patch.
+func inlandDepth(k float) float {
+	if k==waterDeepLake || k==waterDeepPool || k==waterDeepRiver {return 1.}
+	if k==waterLake || k==waterPool || k==waterRiver {return .5}
+	return 0.
+}
+
+// Shares of lake, flowing stream and isolated shallows at a tile center.
+// A lone stream can pick up a little wind at the lip, never a current.
+func inletSample(k float) vec3 {
+	if k==waterStream {return vec3(0,1,0)}
+	if k==waterSpring {return vec3(0,0,1)}
+	if k==waterLake || k==waterDeepLake {return vec3(1,0,0)}
+	return vec3(0)
+}
+
+// Both sides of an inlet use the same four centers. Ignore land instead
+// of substituting the current tile, which would split the mouth at a bank.
+func inletShares(k, depths vec4, offset vec2) vec3 {
+	t:=smoothstep(vec2(0),vec2(1),abs(offset))
+	w:=vec4(1.-t.x,t.x,1.-t.x,t.x)*vec4(1.-t.y,1.-t.y,t.y,t.y)
+	s:=inletSample(k.x)*w.x+inletSample(k.y)*w.y+inletSample(k.z)*w.z+inletSample(k.w)*w.w
+	if s.x<=0. || s.y+s.z<=0. {return vec3(0)}
+	return vec3(s.xy,dot(depths,w))/(s.x+s.y+s.z)
+}

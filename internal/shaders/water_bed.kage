@@ -1,0 +1,109 @@
+//kage:unit pixels
+package main
+
+// A periodic two-tile patch, baked once. The surrounding eight cells let
+// stones and the longer tips of plants cross the edges of the patch.
+//include floor_projection.kageinc
+
+// The masonry repeats on alternating courses. Only the worn upper faces
+// catch light through the water; the recesses hold silt and moss.
+func channelBed(q vec2, grain float) vec3 {
+	p := q*vec2(6.,12.)
+	p.x += .5*mod(floor(p.y),2.)
+	seed := floorHash(floor(p))
+	d := abs(fract(p)-.5)
+	edge := min(.5-d.x,(.5-d.y)*.5)-.021*grain
+	moss := smoothstep(.56,.85,seed+.11*grain)
+	slab := mix(vec3(.32,.28,.24),vec3(.24,.34,.19),moss)*(.74+.43*seed)
+	slab *= .80+.20*grain+.24*(1.-smoothstep(.035,.08,edge))
+	return mix(vec3(.052,.067,.058),slab,smoothstep(.004,.033,edge))
+}
+
+// Both gravel and basalt have smaller pebbles between the larger stones.
+// Facets and the dark edge on the lee side are baked with the relief.
+func stoneBed(q vec2, grain float, basalt bool) vec3 {
+	rock := vec3(.23,.24,.19)*(.66+.44*grain)
+	for layer:=0;layer<2;layer++ {
+		count:=34.
+		if layer==1 {count=16.; if basalt {count=8.}}
+		p:=q*count
+		for i:=0;i<9;i++ {
+			cell:=floor(p)+vec2(float(i%3),float(i/3))-1.
+			h:=mod(cell,vec2(count))
+			n:=floorHash(h)
+			v:=p-cell-.22-.56*vec2(floorHash(h+13.),floorHash(h+31.))
+			rot:=n*6.283
+			axis:=vec2(cos(rot),sin(rot))
+			d:=vec2(dot(v,axis),dot(v,vec2(-axis.y,axis.x)))
+			d/=(.24+.43*fract(n*19.))*vec2(1.,.64+.37*fract(n*7.))
+			r:=length(d)+.026*sin(4.*d.x+3.*d.y)
+			tint:=fract(n*13.)
+			stone:=mix(vec3(.34,.36,.37),vec3(.86,.76,.56),tint)
+			light:=.44+.59*sqrt(max(0.,1.-r*r))-.53*(v.x+v.y)
+			if basalt {
+				a:=abs(d)
+				r=max(max(a.x,a.y),.78*a.x+.66*a.y+.09*d.x)
+				stone=mix(vec3(.13,.15,.19),vec3(.49,.43,.37),tint)
+				light=.89-.48*(v.x+v.y)+(.38-1.6*(v.x+v.y))*smoothstep(.64,.91,r)
+				light*=1.-.48*smoothstep(.86,1.,r)
+			}
+			rock*=.42+.58*smoothstep(.86,1.36,r)
+			rock=mix(rock,stone*light*(.89+.21*grain),1.-smoothstep(.91,1.025,r))
+		}
+	}
+	return rock
+}
+
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	uv := (dst.xy-imageDstOrigin())*2./imageDstSize()
+	q := fract(uv)
+	grain := floorHash(floor(q*(.5*imageDstSize())))
+	if uv.x>=1. && uv.y>=1. {return vec4(channelBed(q,grain),1.)}
+	if uv.x>=1. || uv.y>=1. {return vec4(stoneBed(q,grain,uv.y>=1.),1.)}
+	p := q*14.
+	sand := .85+.15*grain+.15*sin(q.y*62.83185+sin(q.x*31.41593))
+	rock := vec3(.76,.64,.44)*sand
+	for i:=0;i<9;i++ {
+		cell := floor(p)+vec2(float(i%3),float(i/3))-1.
+		h := mod(cell,vec2(14.))
+		n := floorHash(h)
+		pos := p-cell-.2-.6*vec2(floorHash(h+11.),floorHash(h+29.))
+		angle := 6.283*n
+		dir := vec2(cos(angle),sin(angle))
+		d := vec2(dot(pos,dir),dot(pos,vec2(-dir.y,dir.x)))
+		d /= (.14+.42*floorHash(h+8.))*vec2(1.,.53+.38*fract(n*17.))
+		rad := dot(d,d)+.13*sin(4.*d.x)*d.y
+		rock *= 1.-.50*(1.-smoothstep(.8,1.9,rad))
+		if rad < 1.12 {
+			stone := mix(vec3(.29,.27,.22),vec3(.90,.84,.69),fract(n*13.))
+			stone = mix(stone,vec3(.38,.50,.51),.7*smoothstep(.55,.8,n))
+			diff := .48+.59*sqrt(max(0.,1.-rad))-.58*(pos.x+pos.y)
+			stone *= diff*(.94+.12*grain)
+			stone += vec3(.24,.24,.19)*(1.-smoothstep(.01,.23,abs(rad-.69)))*max(0.,-3.*(pos.x+pos.y))
+			rock = mix(rock,stone,1.-smoothstep(.85,1.12,rad))
+		}
+	}
+	// Curved ribbons of pondweed, in small rooted fans.
+	p=q*5.
+	for i:=0;i<9;i++ {
+		c := floor(p)+vec2(float(i%3),float(i/3))-1.
+		h := mod(c,vec2(5.))
+		n := floorHash(h+17.)
+		d := p-c-vec2(.25+.5*floorHash(h+9.),.45+.3*floorHash(h))
+		if n>.49 && abs(d.x)<.57 && d.y<.1 && d.y>-.78 {
+			rock*=.68+.32*smoothstep(.05,.39,length(d))
+			for j:=0;j<5;j++ {
+				a:=(float(j)-2.)*.49+1.3*(n-.68)
+				f:=vec2(sin(a),-cos(a))
+				u:=dot(d,f)/(.31+.46*fract(n*float(j+1)*5.))
+				if u>0. && u<1. {
+					v:=dot(d,vec2(-f.y,f.x))+.055*sin(u*6.+a)*u
+					w:=.052*sin(u*3.14159)+.005
+					leaf:=mix(vec3(.075,.19,.065),vec3(.60,.78,.16),u*.68+.26*smoothstep(-.01,.01,v))
+					rock=mix(rock,leaf,1.-smoothstep(w-.011,w+.011,abs(v)))
+				}
+			}
+		}
+	}
+	return vec4(rock,1.)
+}

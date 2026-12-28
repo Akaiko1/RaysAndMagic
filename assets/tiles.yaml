@@ -549,6 +549,22 @@ tiles:
     letter: "."
     biomes: ["culverts"]
 
+  culverts_bridge:
+    name: "Culverts Plank Bridge"
+    type: "floor"
+    water_crossing: true
+    solid: false
+    transparent: true
+    walkable: true
+    sprite: ""
+    render_type: "floor"
+    exclude_as_under_floor: true
+    floor_color: [76, 62, 47]
+    floor_near_color: [109, 91, 67]
+    floor_texture_group: "culverts_bridge"
+    letter: "1"
+    biomes: ["culverts"]
+
   culverts_wall:
     name: "Culverts Wall"
     type: "wall"
@@ -1312,6 +1328,7 @@ tiles:
 
   jungle_ford:
     name: "River Ford"
+    water_crossing: true
     type: "water"
     solid: false
     transparent: true
@@ -2223,6 +2240,7 @@ tiles:
   # Quest-spawned bridge planks (applied via quests.yaml on_complete_tiles -
   # never placed by map letter, hence no letter).
   quest_bridge:
+    water_crossing: true
     name: "Wooden Bridge"
     type: "floor"
     solid: false

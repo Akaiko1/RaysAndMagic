@@ -1,0 +1,69 @@
+//include panini.kageinc
+//include floor_projection.kageinc
+//include veil_noise.kageinc
+//include floor_water.kageinc
+
+var WaterPhase float
+
+// Images: shared packed noise, padded water map, live floor flags, baked bed.
+func waterCell(cell vec2) vec3 {
+	return floor(imageSrc1At(imageSrc0Origin()+cell+1.5).rgb*255.+.5)
+}
+// Only after waterCell has identified a real wet cell. The one-cell
+// guard ring includes every neighbor, even on the edge of a map.
+func neighbor(cell vec2) vec3 {
+	return floor(imageSrc1UnsafeAt(imageSrc0Origin()+cell+1.5).rgb*255.+.5)
+}
+func floorFlagsAt(tile vec2) float {
+	return floor(imageSrc2At(imageSrc0Origin()+tile+.5).b*255.+.5)
+}
+func frozenAt(cell vec2) bool {
+	return floorFlagOn(floor(imageSrc2UnsafeAt(imageSrc0Origin()+cell+.5).b*255.+.5),floorFrozenWater)
+}
+
+const (
+	waterDry = 0
+	waterStream = 1
+	waterRiver = 2
+	waterSea = 3
+	waterDeep = 4
+	waterBeyond = 5
+	waterFord = 6
+	waterFordNS = 7
+	waterLake = 8
+	waterPool = 9
+	waterSpring = 10
+	waterSteppingStone = 11
+	waterDeepRiver = 12
+	waterDeepLake = 13
+	waterDeepPool = 14
+	waterShallows = 15
+	waterPlanks = 16
+	waterPlanksNS = 17
+)
+
+const waterMaterialStride = 32
+
+// wetCell reports whether a cell holds water, not land or a wall of the sea.
+func wetCell(kind float) bool {
+	return kind != waterDry && kind != waterBeyond
+}
+
+func planksIn(kind float) bool {
+	return kind == waterPlanks || kind == waterPlanksNS
+}
+func fordIn(kind float) bool {
+	return kind == waterFord || kind == waterFordNS
+}
+
+const (
+	FlowWoodland = 0
+	FlowAlpine = 1
+	FlowBasalt = 2
+	FlowRainforest = 3
+	FlowMasonry = 4
+	FlowOasis = 5
+	FlowBlossom = 6
+	FlowSeafloor = 7
+)
+

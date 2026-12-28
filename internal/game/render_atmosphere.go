@@ -292,7 +292,8 @@ func (r *Renderer) warmAtmosphere(dst *ebiten.Image) {
 	a.settings = [4]float32{}
 	op := r.atmosphereOptions(0)
 	v := [3]ebiten.Vertex{{}, {DstX: 1}, {DstY: 1}}
-	for _, name := range []string{"rain.kage", "weather.kage", "sunshaft.kage", "ceiling.kage", "abyss.kage"} {
+	r.water.prepareBed()
+	for _, name := range []string{"water.kage", "water_deck.kage", "rain.kage", "weather.kage", "sunshaft.kage", "ceiling.kage", "abyss.kage"} {
 		worldDrawFloorShader(dst, v[:], weaponTriangleIndices, shaderProgram(name), &op)
 	}
 	a.warmed = true

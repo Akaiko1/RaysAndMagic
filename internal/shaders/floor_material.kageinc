@@ -19,29 +19,11 @@
 //	Images[2] = floorTextureIndexMap (R = base index + 1, G = shore index + 1, B = profile/flags)
 //	Images[3] = floorShoreMap (vertex distances / floorShoreReach: R to water, G to the bank)
 
-// Index-map B by name: the floorBlend* profiles, the profile modulus and the
-// flag bits in render_floor_transitions.go; TestShaderConstantsMatchGo keeps
-// the values equal.
-const (
-	floorBlendHard = 0
-	floorBlendNatural = 1
-	floorBlendWater = 2
-	floorBlendChasm = 3
-	floorProfileModulus = 8
-	floorWaterGroupEdge = 8
-	floorSurfWater = 16
-	floorFrozenWater = 32
-	floorBlendBoundary = 64
-	floorBlendShore = 128
-)
+//include floor_water.kageinc
 
-// Boundary bands, in tiles from the shared tile edge to each side.
-const floorBandNatural = 0.24 // grass, sand, soil against each other
-const floorBandNarrow = 0.09 // beside a chasm; variants of one water, ice against water
-const floorBandShore = 0.02 // the waterline: about one texel
-const floorBandDepth = 0.5 // two water groups (shallow and deep): one gradient from tile centre to tile centre
-const floorBankRound = 0.22 // radius of the arc a bank turns a tile corner on
-const floorBandWobble = 0.025 // how far noise moves a land boundary; water edges stay straight
+// The band of grass, sand and soil against each other; the others are in
+// floor_water.kageinc.
+const floorBandNatural = 0.24
 
 // Surf on lakes and seas (map water_bodies), in tiles. How fast crests travel is set in
 // render_floor_transitions.go.
@@ -56,7 +38,7 @@ const floorSurfRunScale = 1.3 // the frequency of the noise that breaks a crest 
 const floorSurfLine = 0.07 // width of a crest line, in spacings
 const floorSurfFoam = 0.75 // strength of a crest at the bank
 
-// A pixel takes this many taps along its vertical footprint. Each resolves its
+// A pixel takes floorTaps taps along its vertical footprint. Each resolves its
 // own materials and reads their textures up to floorFineTaps times around its
 // third of the footprint: a distant pixel spans many texels in depth but few
 // across, and a mip wide enough for its depth would blur the ground across the
@@ -68,7 +50,6 @@ const floorSurfFoam = 0.75 // strength of a crest at the bank
 // wait for the longest one, so a longer row takes a second pass
 // (floorRowTurned). Between the two fade lengths, in texels of depth a pixel
 // covers, a tap goes back to one read: a tile is a row or two high there.
-const floorTaps = 3.0
 const floorFineTaps = 4.0
 const floorFineReads = 4.0
 const floorFineOverlap = 1.67
@@ -87,21 +68,33 @@ const floorSingleTapSpan = 1.0
 
 //include floor_projection.kageinc
 var WorldSize vec2
-var ViewDist float
-var MinBrightness float
-var Ambient float
-var ViewerAmbient float
 var TexCount float
 var TexTileSize vec2
 var MaxMip float
 var SurfClock float
-var Rain vec2
 
-//include ground_light.kageinc
+//include floor_lighting.kageinc
 
 // floorHasFlag reads one flag bit of a cell's raw profile byte.
 func floorHasFlag(m vec4, bit float) bool {
-	return mod(floor(m.a/bit),2.0)>0.5
+	return floorFlagOn(m.a,bit)
+}
+
+// floorIsOpen reports whether a cell's water has a pass of its own (water.kage),
+// drawn before the floor: the floor leaves the cell out and shows that surface.
+// The line between land and water is then the floor's alone. Ice covers it.
+func floorIsOpen(m vec4) bool {
+	return floorHasFlag(m,floorOpenWater) && !floorHasFlag(m,floorFrozenWater)
+}
+
+// floorOpenCell is an open cell among the four a tap at q weighs, else other.
+func floorOpenCell(q,other vec2) vec2 {
+	first := floor(q-vec2(0.5))
+	for i:=0;i<4;i++ {
+		cell := first+floorPatchOffset(i)
+		if floorIsOpen(floorMaterialAt(cell)) { return cell }
+	}
+	return other
 }
 
 // floorLayerMatch is 1 per layer (base, shore) where m's texture continues
@@ -341,11 +334,6 @@ func floorSurfCrest(q,span vec2, across,footprint float) float {
 	return max(line,fleck*0.7)*run*mix(0.25,floorSurfFoam,near)*detail
 }
 
-// floorSurfOver lays foam over ground, whose alpha is its share of surf water.
-func floorSurfOver(ground vec4, crest float) vec3 {
-	return mix(ground.rgb,mix(ground.rgb,vec3(0.90,0.95,0.96),crest),ground.a)
-}
-
 // floorFrost is the light ice adds at q: world-fixed frost and branching
 // seams. No screen-space sliding or extra layer above actors; the normal floor
 // depth and lighting still apply.
@@ -521,14 +509,15 @@ func floorChasmBank(q,owner,mask vec2) vec4 {
 	return vec4(bank,mix(face*(1.0-interior),0.9,lip),interior*(1.0-lip))
 }
 
-// floorSurface is the ground at q; alpha carries its share of surf water.
+// floorSurface is the ground at q, premultiplied by its share of the pixel, and
+// the share of surf water: what is missing from alpha is open water.
 // Every kind of ground only weighs the cells it shows: a tile alone, a chasm
 // and its nearest bank, or the 2x2 patch around the closest tile corner. One
 // loop then reads them, so a program holds one copy of the texture reads per
 // tap: the DirectX compiler's time grows with every copy.
-func floorSurface(q vec2,lod vec3,taps vec4,fine vec4,mask,noise vec2) vec4 {
+func floorSurface(q vec2,lod vec3,taps vec4,fine vec4,mask,noise vec2) (vec4,float) {
 	owner := floor(q)
-	if owner.x<0 || owner.y<0 || owner.x>=WorldSize.x || owner.y>=WorldSize.y { return vec4(vec3(30.0/255.0),0.0) }
+	if owner.x<0 || owner.y<0 || owner.x>=WorldSize.x || owner.y>=WorldSize.y { return vec4(vec3(30.0/255.0),1.0), 0.0 }
 	own := floorMaterialAt(owner)
 	// Elements are written only at constant indices: FXC cannot address one
 	// written at a loop index (TestShadersKeepArraysAddressable).
@@ -593,13 +582,15 @@ func floorSurface(q vec2,lod vec3,taps vec4,fine vec4,mask,noise vec2) vec4 {
 		}
 		if own.a>=floorBlendShore && banked { beach = floorBeach(q,row,grain) }
 	}
-	var rgb vec3
+	var ground vec4
 	surf := 0.0
 	for i:=0;i<4;i++ {
 		if i>=count { break }
 		weight := dot(weights,floorCellBit(i))
 		if weight<=0 { continue }
 		cell := cells[i]
+		// The lip of a chasm is painted over whatever lies in its hole.
+		if floorIsOpen(cell) && own.b!=floorBlendChasm { continue }
 		tile, tiled := first, vec2(0)
 		var nx,ny,nd vec4
 		if count==4 {
@@ -618,11 +609,12 @@ func floorSurface(q vec2,lod vec3,taps vec4,fine vec4,mask,noise vec2) vec4 {
 			nx, ny, nd = floorTileNeighbours(q,tile,cell,lod,fine)
 			tiled = floorCellTiling(cell,nx,ny)
 		}
-		rgb += floorCellSample(q,tile,tiled,cell,lod,taps,fine,beach,nx,ny,nd)*weight
+		ground += vec4(floorCellSample(q,tile,tiled,cell,lod,taps,fine,beach,nx,ny,nd),1.0)*weight
 		surf += floorSurfShare(cell)*weight
 	}
-	if own.b==floorBlendChasm { surf = 0.0 }
-	return vec4(rgb,surf)
+	// A chasm's lip is darkened by weights that do not add up to one.
+	if own.b==floorBlendChasm { ground.a, surf = 1.0, 0.0 }
+	return ground, surf
 }
 
 // floorPatchShares are the shares of the four cells around the closest tile
@@ -705,8 +697,7 @@ func floorBandShares(at,width vec2) vec4 {
 // offset from that tile corner. Positive inside.
 func floorCornerInside(p vec2, i int) float {
 	side := floorPatchOffset(i)*2.0-vec2(1.0)
-	a := vec2(floorBankRound)-p*side
-	return floorBankRound-length(max(a,vec2(0)))-min(max(a.x,a.y),0.0)
+	return bankInside(p*side)
 }
 
 // floorBankWeights are the shares of four cells around a tile corner that land
@@ -753,27 +744,18 @@ func floorBankWeights(fraction vec2,land vec4,waterWidth,mask,noise vec2) vec4 {
 	return landShares*(dry/max(landTotal,0.0001))+waterShares*((1.0-dry)/max(waterTotal,0.0001))
 }
 
-// floorTapPoint is tap number tap of count along the pixel's vertical
-// footprint, in tiles.
-func floorTapPoint(tap,count,p,tapStep float, ray vec2) vec2 {
-	offset := (tap+0.5)/count-0.5
-	tapDist := RowDistFactor/(p+offset*tapStep)
-	return (CamPos+tapDist*ray)/TileSize
-}
-
 // floorTap is the floor at q with surf laid over it. Surf is cut on the texel
 // grid, so a tap standing for all three still reads its crests at qa and qb.
-func floorTap(q,qa,qb vec2,lod vec3,taps vec4,fine vec4,mask,noise vec2) vec3 {
-	ground := floorSurface(q,lod,taps,fine,mask,noise)
-	surf := ground.a
+func floorTap(q,qa,qb vec2,lod vec3,taps vec4,fine vec4,mask,noise vec2) vec4 {
+	ground, surf := floorSurface(q,lod,taps,fine,mask,noise)
 	if surf>0 {
 		footprint := min(mask.x,mask.y)
 		span, across := (qb-qa)*0.5, lod.z/TexTileSize.x
 		crest := floorSurfCrest(q,span,across,footprint)
 		if taps != vec4(0) { crest = (floorSurfCrest(qa,span,across,footprint)+crest+floorSurfCrest(qb,span,across,footprint))/floorTaps }
-		return floorSurfOver(ground,crest)
+		ground.rgb = mix(ground.rgb,vec3(0.90,0.95,0.96)*ground.a,crest*surf)
 	}
-	return ground.rgb
+	return ground
 }
 
 func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
@@ -787,7 +769,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 
 	// Three taps along the pixel's vertical footprint; each resolves its own
 	// materials, so a distant screen pixel integrates across tile boundaries.
-	ray := vec2(DirCos,DirSin)+vec2(PlaneCos,PlaneSin)*s
+	ray := floorRay(s)
 	texelScale := TexTileSize/TileSize
 	horizontal := vec2(PlaneCos,PlaneSin)*(rowDist*2.0/ScreenSize.x)*texelScale
 	vertical := ray*(rowDist*rowDist/RowDistFactor)*texelScale
@@ -822,14 +804,22 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 	// Material boundaries use the actual tap spacing, without the overlap.
 	mask := vec2(max(across,tapSpacing))
 	q := vec2(floorX,floorY)/TileSize
-	var noise vec2
 	own := floorMaterialAt(floor(q))
-	if own.a>=floorBlendBoundary { // boundary or shore bit
-		noise = vec2(floorNoise(q*1.5),floorNoise(q*1.5+vec2(17,41)))*2.0-1.0
-	}
 	q0 := floorTapPoint(0,floorTaps,p,tapStep,ray)
 	q1 := floorTapPoint(1,floorTaps,p,tapStep,ray)
 	q2 := floorTapPoint(2,floorTaps,p,tapStep,ray)
+	corner := floor(q-vec2(0.5))
+	// The water surface ends at the view distance; no tap may look past it.
+	ends := RowDistFactor>ViewDist*(p-tapStep/floorTaps)
+	if floorIsOpen(own) && !ends && floor(q0-vec2(0.5))==corner && floor(q2-vec2(0.5))==corner &&
+		floorIsOpen(floorMaterialAt(corner)) && floorIsOpen(floorMaterialAt(corner+vec2(1,0))) &&
+		floorIsOpen(floorMaterialAt(corner+vec2(0,1))) && floorIsOpen(floorMaterialAt(corner+vec2(1,1))) {
+		return vec4(0) // no ground in any of the cells the taps weigh
+	}
+	var noise vec2
+	if own.a>=floorBlendBoundary { // boundary or shore bit
+		noise = vec2(floorNoise(q*1.5),floorNoise(q*1.5+vec2(17,41)))*2.0-1.0
+	}
 	// Combine only when both axes magnify. The mip threshold includes
 	// overlap, so testing it here can merge a footprint longer than a
 	// source row and change the result at oblique angles.
@@ -853,32 +843,20 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 		}
 	}
 	mask /= max(TexTileSize.x,1.0)
-	rgb := floorFiltered(q0,q1,q2,lod,taps,fine,mask,noise)
+	ground := floorFiltered(q0,q1,q2,lod,taps,fine,mask,noise)
+	share := ground.a
+	if ends && share<1.0 { // the colour of the water goes on
+		at := floorOpenCell(q2,floorOpenCell(q1,floorOpenCell(q0,floor(q))))
+		at = clamp(at,vec2(0),WorldSize-vec2(1))
+		ground.rgb += imageSrc0UnsafeAt(imageSrc0Origin()+at+vec2(0.5)).rgb*(1.0-share)
+		share = 1.0
+	}
+	if share<=0.0 { return vec4(0) }
 
 	dx := floorX - CamPos.x
 	dy := floorY - CamPos.y
 	dist := sqrt(dx*dx + dy*dy)
-	// Map ambient level: dark maps stay dark until point lights lift them.
-	localAmbient := Ambient
-	if ViewerAmbient > 0.0 && ViewerAmbient < localAmbient {
-		localAmbient = ViewerAmbient
-	}
-	// Rain reaches the floor before walls, actors, decals or the HUD. The
-	// impact centers stay fixed in world space while the rings expand.
-	if Rain.y > 0. && dist < 4.*TileSize {
-		cells := q * 4.
-		seed := floorHash(floor(cells))
-		strength := smoothstep(.66, .86, seed)
-		if strength > 0. {
-			phase := fract(seed*19. + Rain.x*1.86)
-			ring := length(fract(cells) - .5)
-			splash := (1. - phase) * (1. - smoothstep(.014, .067, abs(ring-.37*phase)))
-			splash *= strength * (1. - smoothstep(2., 4., dist/TileSize))
-			rgb += vec3(.19, .23, .26) * splash * Rain.y
-		}
-	}
-	brightness := groundLight(vec2(floorX, floorY), dist/ViewDist, MinBrightness, localAmbient)
-	return vec4(min(rgb*brightness+groundHeat(vec2(floorX, floorY)), vec3(1.0)), 1.0)
+	return vec4(shadeGround(ground.rgb/share,q,vec2(floorX,floorY),dist),1.)*share
 }
 
 //include panini.kageinc

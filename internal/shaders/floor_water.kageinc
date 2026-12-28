@@ -1,0 +1,40 @@
+// Index-map B by name: the floorBlend* profiles, the profile modulus and the
+// flag bits in render_floor_transitions.go; TestShaderConstantsMatchGo keeps
+// the values equal.
+const (
+	floorBlendHard = 0
+	floorBlendNatural = 1
+	floorBlendWater = 2
+	floorBlendChasm = 3
+	floorProfileModulus = 4
+	floorOpenWater = 4
+	floorWaterGroupEdge = 8
+	floorSurfWater = 16
+	floorBlendBoundary = 64
+	floorBlendShore = 128
+)
+
+const floorFrozenWater = 32
+// Boundary bands, in tiles from the shared tile edge to each side.
+const floorBandShore = 0.02 // the waterline: about one texel
+const floorBandNarrow = 0.09 // beside a chasm; variants of one water, ice against water
+const floorBandDepth = 0.5 // two water groups (shallow and deep): one gradient from tile centre to tile centre
+const floorBandWobble = 0.025 // how far noise moves a land boundary; water edges stay straight
+const floorBankRound = 0.22 // radius of the arc a bank turns a tile corner on
+
+func floorFlagOn(flags,bit float) bool {
+	return mod(floor(flags/bit),2.0)>0.5
+}
+
+// Signed distance into a quadrant with a rounded tip, in tiles.
+func bankInside(p vec2) float {
+	a := vec2(floorBankRound)-p
+	return floorBankRound-length(max(a,vec2(0)))-min(max(a.x,a.y),0.0)
+}
+
+// The direction bankInside grows in.
+func bankNormal(p vec2) vec2 {
+	a := vec2(floorBankRound)-p
+	if max(a.x,a.y)>0. { return normalize(max(a,vec2(0))) }
+	return step(a.yx,a)
+}

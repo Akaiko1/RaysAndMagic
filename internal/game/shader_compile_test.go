@@ -98,7 +98,8 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"impact_material.kage":    {"kind": {"impactCloudHot"}, "marker": {"impactCloudHot"}},
 		"actor_spell.kage":        {"style": {"actorSpellMindWeb"}},
 		"collection_slot.kage":    {"Mode": {"collectionModeNiche"}},
-		portableFloor:             {"b": {"floorBlendHard"}, "a": {"floorWaterGroupEdge", "floorSurfWater", "floorFrozenWater", "floorBlendBoundary", "floorBlendShore"}},
+		"water.kage":              {"kind": {"waterDry"}, "material": {"FlowWoodland"}},
+		portableFloor:             {"b": {"floorBlendHard"}, "a": {"floorOpenWater", "floorWaterGroupEdge", "floorSurfWater", "floorFrozenWater", "floorBlendBoundary", "floorBlendShore"}},
 		"standee_trilinear.kage":  {"surface": {"standeeLayerNearSticker"}},
 		"standee_sheet.kage":      {"surface": {"standeeLayerNearSticker"}},
 		"cast_object.kage":        {"mat": {"castMatPlain"}},
@@ -255,7 +256,7 @@ func goIntConsts(t *testing.T) (map[string]int, map[string][]string) {
 	// Authored abyss, ground and warning materials are shared with content
 	// validation, the standee layer limit with the config, the elements with
 	// the NPC props; the telegraph reach comes from the monster package.
-	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "abyss.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go"), filepath.Join("..", "config", "standee_layers.go"), filepath.Join("..", "character", "npc_element.go")}, files...)
+	files = append([]string{filepath.Join("..", "monster", "telegraphed_attack.go"), filepath.Join("..", "config", "abyss.go"), filepath.Join("..", "config", "water_bodies.go"), filepath.Join("..", "config", "ground_visual.go"), filepath.Join("..", "config", "scenery.go"), filepath.Join("..", "config", "standee_layers.go"), filepath.Join("..", "character", "npc_element.go")}, files...)
 	values, blocks := map[string]int{}, map[string][]string{}
 	fset := token.NewFileSet()
 	for _, file := range files {

@@ -1,0 +1,149 @@
+// Moon Pond. Each koi follows a curved path below the surface inside
+// one ordinary-water cell. Its tail trails the turn. Nothing is spawned.
+func pondKoi(rgb vec3, f, n, cell vec2, foot float) vec3 {
+	if foot>.048 {return rgb}
+	seed:=floorHash(cell)
+	t:=WaterPhase
+	turn:=2.
+	if seed>.72 {turn=-3.}
+	a:=6.283*seed+turn*t+.13*sin(t*6.+seed)
+	radial:=vec2(cos(a),sin(a))
+	dir:=vec2(-radial.y,radial.x)*sign(turn)
+	p:=f-.5+.015*n
+	u:=vec2(dot(p,dir),dot(p,radial)-.265)
+	if abs(u.x)>.25 || abs(u.y)>.21 {return rgb}
+	x:=u.x
+	trail:=1.-smoothstep(-.21,.015,x)
+	y:=u.y+1.36*x*x+.038*trail*sin(19.*t+seed*67.+x*32.)
+	// Taper from the forehead to the narrow base of the forked tail.
+	w:=.050+.14*x
+	body:=(length(vec2((x-.016)/.148,y/w))-1.)*w
+	fin:=length(vec2((x-.034+abs(y)*.51)*1.95,abs(y)-.052))-.029
+	tail:=max(max(x+.11,-x-.176-.62*abs(y)),abs(y)-.014+.35*(x+.116))
+	silhouette:=min(body,min(fin,tail))
+	aa:=max(.002,foot*.57)
+	shadow:=1.-smoothstep(.0,.04+aa,silhouette)
+	rgb*=1.-.32*shadow
+	if silhouette>aa {return rgb}
+	// Red and white, gold, tricolor, and pearl with a red crown.
+	gold:=vec3(1.,.61,.055)
+	ivory:=vec3(1.,.975,.87)
+	red:=vec3(1.,.18,.018)
+	ink:=vec3(.09,.064,.085)
+	crown:=length(vec2(x-.106,y+.006))-.036
+	flank:=min(length(vec2(x-.002,y-.015))-.04,length(vec2(x+.079,y+.018))-.024)
+	tint:=mix(ivory,red,1.-smoothstep(-aa,aa,min(crown,flank)))
+	fins:=vec3(1.,.68,.36)
+	// Adjacent koi have different coats, even on a short shore.
+	pattern:=mod(cell.x-cell.y,4.)*.25
+	if pattern<.25 {
+		tint=mix(gold,vec3(1.,.94,.55),1.-smoothstep(.0,.036,abs(y)))
+		fins=vec3(1.,.42,.04)
+	} else if pattern<.5 {
+		spot:=min(length(vec2(x-.054,y+.014))-.024,length(vec2(x+.063,y-.009))-.021)
+		tint=mix(tint,ink,1.-smoothstep(-aa,aa,spot))
+		fins=ivory*.79
+	} else if pattern<.75 {
+		tint=mix(ivory,red,1.-smoothstep(-aa,aa,crown))
+		fins=ivory*.94
+	}
+	tint=mix(fins,tint,1.-smoothstep(-aa,aa,body))
+	tint*=.71+.37*smoothstep(.0,.035,-body)
+	eye:=length(vec2(x-.116,abs(y)-.036))
+	tint*=.18+.82*smoothstep(.004,.01+aa,eye)
+	return mix(rgb,tint,(1.-smoothstep(-aa,aa,silhouette))*(1.-smoothstep(.013,.048,foot))*.93)
+}
+
+// A leaf is a shallow cup with a slit, a light rim and radial veins.
+func pad(rgb vec3, p vec2, r, foot float) vec3 {
+	p/=r
+	d:=length(p)
+	aa:=max(.018,.62*foot/r)
+	if d>1.3 {return rgb}
+	rgb*=.52+.48*smoothstep(.87,1.27,length(p-vec2(.08,.13)))
+	cut:=.24*p.x-abs(p.y)
+	leaf:=max(d-1.,cut)
+	a:=atan2(p.y,p.x+.00001)
+	light:=.44+.24*(p.x-p.y)+.22*d+.07*cos(a*11.)*smoothstep(.18,.68,d)
+	color:=mix(vec3(.045,.245,.125),vec3(.63,.79,.19),light)
+	color+=vec3(.23,.24,.10)*smoothstep(.85,1.,d)
+	return mix(rgb,color,1.-smoothstep(-aa,aa,leaf))
+}
+
+func lilyCluster(rgb vec3, f vec2, seed, foot float) vec3 {
+	size:=.81+.31*fract(seed*11.)
+	a:=seed*35.+.047*sin(3.*WaterPhase+seed*14.)
+	dir:=vec2(cos(a),sin(a))
+	p:=(f-.5-dir*(.094+.009*sin(4.*WaterPhase+a)))/size
+	foot/=size
+	u:=vec2(dot(p,dir),dot(p,vec2(-dir.y,dir.x)))
+	color:=pad(rgb,u+vec2(.19,.055),.145,foot)
+	if fract(seed*7.)>.34 {color=pad(color,vec2(-u.y,u.x)+vec2(.16,-.012),.10,foot)}
+	color=pad(color,-u+vec2(.072,-.056),.155,foot)
+	if seed>.49 {
+		v:=(u+vec2(.038,.011))*(.94+.40*fract(seed*21.))
+		dist:=length(v)
+		if dist<.14 {
+			angle:=atan2(v.y,v.x+.00001)+.25*sin(a)
+			outer:=dist-.096-.021*cos(8.*angle)
+			inner:=dist-.069+.016*cos(8.*angle)
+			aa:=.004+foot*.53
+			color*=.58+.42*smoothstep(.09,.14,dist)
+			rose:=mix(vec3(.94,.18,.43),vec3(1.,.81,.89),smoothstep(.042,.105,dist))
+			color=mix(color,rose,1.-smoothstep(-aa,aa,outer))
+			heart:=mix(vec3(.85,.29,.45),vec3(1.,.96,.92),smoothstep(.018,.072,dist))
+			color=mix(color,heart,1.-smoothstep(-aa,aa,inner))
+			color=mix(color,vec3(1.,.68,.15),1.-smoothstep(.018,.028+aa,dist))
+		}
+	}
+	return color
+}
+
+// Several overlapping pads per patch. In the swimming band groups
+// grow around the edges, leaving space for fish to pass underneath.
+func lilies(rgb vec3, f, cell vec2, shallow bool, foot float) vec3 {
+	if foot>.092 {return rgb}
+	p:=min(f*2.,vec2(1.9999))
+	seed:=floorHash(cell*2.+floor(p))
+	if !shallow && seed<.64 {return rgb}
+	if !shallow {seed=fract(seed*7.4)}
+	color:=lilyCluster(rgb,fract(p),seed,foot*1.55)
+	// The larger cluster breaks the spacing of the satellite leaves.
+	if shallow {
+		color=lilyCluster(color,f,floorHash(cell+31.),foot)
+	}
+	return mix(rgb,color,1.-smoothstep(.048,.092,foot))
+}
+
+// A submerged basin: thin turquoise curtains spill over a dark shelf.
+// The slow refraction and drifting points of light share a 24 s period.
+func abyssPool(q, ray vec2, bank, fine, foot float) vec3 {
+	t:=WaterPhase/6.2831853
+	n:=veilNoise(q*.14+vec2(t,-t))-.5
+	v:=veilNoise(q*.33+n*.1-vec2(t,2.*t))-.5
+	// The shelf rock is stationary. Only the light moves over it.
+	shelf:=veilNoise(q*.39)-.5
+	lip:=bank+.25*shelf.x+.16*shelf.y
+	depth:=smoothstep(.08,.54,lip)
+	color:=mix(vec3(.018,.16,.21),vec3(.009,.033,.117),depth)
+	rock:=vec3(.165,.169,.185)
+	if fine>0. && lip<.56 {
+		rock=mix(rock,bed(q*.74+.012*v,vec2(0.,1.)),fine)
+	}
+	color=mix(rock*vec3(.53,1.04,1.35),color,smoothstep(.061,.29,lip))
+	ledge:=1.-smoothstep(.01,.137,abs(lip-.18-.053*n.y))
+	color+=vec3(.07,.65,.56)*ledge*smoothstep(-.31,.41,v.y+.5*shelf.x+.6*n.x)
+	// A second, lower layer slips behind the rim as the eye moves.
+	mist:=veilNoise((q+.32*ray)*.47+vec2(0.,t)+.14*v)-.5
+	caustic:=1.-smoothstep(.0,.094+foot,abs(mist.x+.25*v.x-.21))
+	color+=vec3(.02,.26,.36)*depth*(.45+.55*fine)*(caustic*.47+.33+mist.y)
+	if fine>0. {
+		u:=(q+.16*ray)*3.7
+		seed:=floorHash(floor(u))
+		p:=fract(u)-.5+.25*sin(vec2(4.,3.)*WaterPhase+seed*vec2(53.,75.))
+		d:=length(p)
+		glow:=(1.-smoothstep(.01,.21,d))*.39+1.-smoothstep(.012,.048+foot,d)
+		color+=vec3(.33,.96,.98)*glow*fine*smoothstep(.42,.89,seed)*(.65+.35*sin(WaterPhase*5.+24.*seed))
+	}
+	return color
+}

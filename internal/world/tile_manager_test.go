@@ -626,3 +626,20 @@ func TestTileFieldContractValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestWaterCrossingValidation(t *testing.T) {
+	tm := NewTileManager(testTileSizeClasses())
+	for _, tile := range []*config.TileData{
+		{Type: "marker", Walkable: true, RenderType: config.TileRenderFloor},
+		{Type: "floor", Walkable: true, RenderType: config.TileRenderFloor, SpansAbyss: true},
+		{Type: "water", RenderType: config.TileRenderFloor},
+		{Type: "water", Walkable: true, Solid: true, RenderType: config.TileRenderFloor},
+		{Type: "water", Walkable: true, RenderType: config.TileRenderWall},
+	} {
+		tile.WaterCrossing = true
+		tm.tileData = map[string]*config.TileData{"bad": tile}
+		if err := tm.validateTileConfiguration(); err == nil || !strings.Contains(err.Error(), "water_crossing") {
+			t.Errorf("%+v: %v", tile, err)
+		}
+	}
+}

@@ -131,6 +131,9 @@ func (wm *WorldManager) ParseMapConfigs(filename string, data []byte) error {
 		if err := biome.ValidateFloorTransitions(); err != nil {
 			return fmt.Errorf("biome %q: %w", name, err)
 		}
+		if _, ok := biome.FlowMaterialID(); !ok {
+			return fmt.Errorf("%s: biome %q: unknown flow_material %q", filename, name, biome.FlowMaterial)
+		}
 		if err := biome.ValidateWeather(); err != nil {
 			return fmt.Errorf("%s: biome %q: %w", filename, name, err)
 		}

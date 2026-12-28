@@ -747,7 +747,7 @@ func (r *Renderer) collectWorldModels() {
 	r.collectSolarFlares()
 	r.collectTerrainEdges()
 	r.collectStalactites()
-	if len(m.faces) > 0 || r.atmosphere.weather.kind == config.WeatherCodeFog || r.atmosphere.hasLight() {
+	if len(m.faces) > 0 || len(r.water.sides) > 0 || r.atmosphere.weather.kind == config.WeatherCodeFog || r.atmosphere.hasLight() {
 		r.prepareWorldMaterial()
 	}
 	m.sortFaces()
@@ -840,6 +840,7 @@ func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, sprite spritePaintKey
 	}
 	r.flushCrossSheet()
 	r.flushAuraCurtains(dst)
+	r.flushDeckSides(dst)
 	for m.nextFace < len(m.order) && m.faces[m.order[m.nextFace]].paintsBefore(sprite) {
 		if len(m.vertices) > 60000 {
 			r.flushWorldFaces(dst)
@@ -1505,7 +1506,7 @@ func (b *worldModelBuilder) triangle(a, c, d worldModelPoint, rgb [3]int, materi
 }
 
 // worldWallDepthSlack is how far behind the wall's drawn face, in world units,
-// a mesh fragment still shows; world_material.kageinc repeats it.
+// a mesh fragment still shows; wall_column.kageinc repeats it.
 const worldWallDepthSlack = .07
 
 const (

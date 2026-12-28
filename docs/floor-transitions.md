@@ -123,7 +123,7 @@ the top of [floor_material.kageinc](../internal/shaders/floor_material.kageinc)
 | Variants of one water group; ice against open water | Narrow cross-fade; a variant keeps its own art inside its tile and ice keeps a crisp edge. |
 | Ground beside a hole | Narrow cross-fade up to the broken lip. |
 
-### Surf
+### Bodies of water
 
 Every body of water on a map is classified in `assets/map_configs.yaml` under
 the map's `water_bodies`: one entry per 8-connected body of `type: water`
@@ -135,15 +135,79 @@ may mix tiles; its kind covers all of them. The boot fails on an unlisted
 body, an entry off water, two entries on one body or an unknown kind, and the
 message lists each unlisted body by its first cell.
 
-Crests `floorSurfSpacing` apart move one spacing every
+On the base floor, crests `floorSurfSpacing` apart move one spacing every
 `floorSurfPeriodSeconds` on the world clock, each a crisp line with flecks of
 foam behind it, broken into runs, cut on the texture's pixel grid. Far off a
 pixel is deeper than a crest and takes the crest's share of it, or the line
 would flicker. Surf covers water a rounded corner places inside a land tile.
-Nothing outlines the bank. Frozen water has no surf. Off the map counts as a
-bank: a wall is drawn there in both world modes. Water an NPC's or monster's
+Frozen water has no surf. Water an NPC's or monster's
 `ground_tile` stamps is part of the map and needs its entry like any other;
 water a terrain change places after load belongs to no body and stays calm.
+
+Set `original_surface: true` on a water body to keep its original floor
+art and shore effects, including at sea walls. This disables procedural
+waves, bottom details, lamps and fords on that body. It leaves separate
+floor decks, collision and the authored water kind unchanged.
+
+The water surface is drawn first and the floor over it. The floor leaves the
+tiles of that water open and alone draws the line of the bank, so near and far
+the line is filtered like any other edge of the ground. Such water meets natural
+ground along the waterline also when its group is `natural`. Ice closes a tile
+until it thaws. Planks and the sea past a wall are drawn over the floor. Lakes have
+short wind waves. Pools have small ripples in place.
+The depth follows the tile, from walkable shallows through ordinary water
+to deep water. A stream meeting an ordinary or deep water tile keeps
+its current up to the boundary. Those open water tiles form a calm pool
+inside a stream. A shallow brook touching a lake keeps its own surface.
+
+Set `water_crossing: true` on the crossing tile in `assets/tiles.yaml`.
+It must be walkable, non-solid and rendered as floor. On water terrain,
+it gives a stone in a lake or a paved causeway in a river. On floor terrain,
+use a distinct tile for the whole deck. Planks run across the water found on
+opposite sides of the span, with iron fittings in masonry channels. Decks
+have raised edges. Adjacent wooden sections share their posts and the
+outer rope, leaving the middle clear. The stone crossings have carved
+curbs and the broken lake section retains its low profile. Other floors
+keep their own texture. A quest can place or remove a deck without
+reclassifying the lake. A bridge over a chasm uses `spans_abyss` instead.
+
+Currents follow connected streams and rivers, including bends and fords.
+A stream of one tile stays still even when it touches open water. Diagonal neighbors count as connected.
+These visual differences leave the authored water kind and walkability intact.
+
+Set `flow_material` on the biome in `assets/map_configs.yaml` to choose the
+inland water palette, bed and motion. The renderer follows the biome of
+each tile across stitched maps. A channel can cross a boundary without
+losing its direction. Seas have their own surface.
+
+| Material | Appearance |
+| --- | --- |
+| `woodland` (default) | Clear turquoise, sand, rounded stones and pondweed |
+| `alpine` | Cold shallows over pale river gravel |
+| `basalt` | White water over dark, angular rock |
+| `rainforest` | Deep jade with slow swirls and silty shallows |
+| `masonry` | Dark channels with submerged stonework and broken reflections |
+| `oasis` | Turquoise lakes and pools above pale sand |
+| `blossom` | Pond lilies in the shallows, decorative koi in ordinary water, open deep water |
+| `seafloor` | Submerged pools with a rocky shelf and drifting lights |
+
+On a sea, a wall face bordering the water shows open ocean up to the horizon.
+The wall still blocks movement and sight. The land side keeps its wall art.
+The sea floor slopes away from shore towards the open faces of that body.
+The same slope continues beyond the wall. Surface ripples refract the view of
+the stones and lamps, and deeper water absorbs more light.
+Set `seabed_lamps_until: water_purge` on a sea to show the rows of Alien lamps described
+by the Harbour Watch. They stand on stepped bases on the bottom and shine through the
+surface, strongest at night. They go dark when the named quest is completed.
+The setting affects only that connected sea. Leave the quest unset on seas
+without lamps. Only a non-repeatable quest can switch the lights off.
+
+```yaml
+water_bodies:
+  - at: [42, 1]
+    kind: sea
+    seabed_lamps_until: water_purge
+```
 
 Noise is anchored in world coordinates, with reduced detail at distance.
 Texture interiors retain their source art; compatible boundaries mix
@@ -156,6 +220,8 @@ The implementation is split between:
 - [Profile names and validation](../internal/config/floor_transitions.go).
 - [Inheritance and load validation](../internal/world/world_manager.go), `LoadMapConfigs`.
 - [Resolved materials and shore maps](../internal/game/render_floor_transitions.go).
+- [Current, sea boundaries and sea floor lighting](../internal/game/render_water.go).
+- [Water surface and refraction](../internal/shaders/water.kage).
 - [Variant selection](../internal/game/renderer.go), `stableFloorTextureIndex`.
 - [Blending](../internal/shaders/floor_material.kageinc), shared by `floor.kage` and `floor_loop.kage`; [program per backend](../internal/game/shader_sources.go), `floorProgramName`.
 

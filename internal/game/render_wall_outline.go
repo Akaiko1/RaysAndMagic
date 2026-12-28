@@ -138,19 +138,31 @@ func (h *RaycastHit) inverseDepth(camX, camY, rayX, rayY float64) float64 {
 	return rayY / (h.WallGridLine - camY)
 }
 
-// faceWay is the way along a hit's face, step tiles on: the next tile, and the
-// one before it on the party's side.
-func (r *Renderer) faceWay(tile [2]int, axis int, grid float64, step int) (next, front world.TileType3D) {
+// faceWay is the way along a hit's face, step tiles on: the next tile, whether
+// the wall goes on there, and whether a nearer wall begins before it. Neither
+// where open sea shows in its place.
+func (r *Renderer) faceWay(tile [2]int, axis int, grid float64, step int) (next world.TileType3D, goes, nearer bool) {
 	place := r.game.GetCurrentWorld()
+	camX, camY := r.game.cameraTiles()
+	front := tile
+	if grid > [2]float64{camX, camY}[axis] {
+		front[axis]--
+	} else {
+		front[axis]++
+	}
+	before := front
+	before[1-axis] += step
 	tile[1-axis] += step
 	next = place.GetTileAtGrid(tile[0], tile[1])
-	camX, camY := r.game.cameraTiles()
-	if grid > [2]float64{camX, camY}[axis] {
-		tile[axis]--
-	} else {
-		tile[axis]++
+	if solidWall(place.GetTileAtGrid(before[0], before[1])) {
+		if !r.water.opens(front[0], front[1], before[0], before[1]) {
+			return next, false, true
+		}
+		if place.InVoid(before[0], before[1]) {
+			return next, false, false
+		}
 	}
-	return next, place.GetTileAtGrid(tile[0], tile[1])
+	return next, texturedWall(next) && !r.water.opens(before[0], before[1], tile[0], tile[1]), false
 }
 
 // faceReach is how far a hit's face comes on the way along its plane to a grid
@@ -165,7 +177,7 @@ func (r *Renderer) faceReach(h *RaycastHit, to float64) float64 {
 		if to > edge {
 			edge, step = edge+1, 1
 		}
-		if next, front := r.faceWay(tile, h.WallSide, h.WallGridLine, step); !texturedWall(next) || texturedWall(front) {
+		if _, goes, _ := r.faceWay(tile, h.WallSide, h.WallGridLine, step); !goes {
 			return edge
 		}
 		tile[along] += step
@@ -275,6 +287,9 @@ func (r *Renderer) placeWalls(screen *ebiten.Image, results []rendering.RaycastR
 		if onOnePlane(left, right) {
 			depth := r.wallSideDepth(left, right, b-1, 1)
 			r.wallSides[b-1][1], r.wallSides[b][0] = depth, depth
+			if (left.Course == seaHorizon) != (right.Course == seaHorizon) {
+				r.addWallEnds(screen, results, b) // the wall stops where the sea opens
+			}
 		} else {
 			if left != nil {
 				r.wallSides[b-1][1] = r.wallSideDepth(left, right, b-1, 1)

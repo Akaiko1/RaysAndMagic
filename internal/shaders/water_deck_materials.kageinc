@@ -1,0 +1,206 @@
+// The same filtered limestone, gilt bronze, worn metal and recessed
+// fittings as the Solstice receiver and the warship's cargo.
+//include weapon_noise.kageinc
+//include temple_materials.kageinc
+var Time float // Required by the shared fittings library. Deck hardware is static.
+//include ship_fittings.kageinc
+
+// Lengthwise fibres, split ends and a dark eye where the cut meets a knot.
+// Coordinates and pixel widths are in tiles, with X across the boards.
+func deckOak(p, wide vec2, count float, wet bool) vec3 {
+	board := floor(p.x * count)
+	seed := fxHash(vec2(board, 5.31))
+	x := fract(p.x*count) - .5
+	along := p.y + seed*3.
+	w := wide * vec2(count, 1)
+	knot := vec2(x+.45*(seed-.5), (fract(along)-.5)*3.6)
+	r2 := dot(knot, knot)
+	cut := x + .10*knot.x/(.065+r2) + seed*2.
+	cut += .12 * (templeNoise(vec2(cut*1.6, along*4.), w*vec2(1.6, 4.)) - .5)
+	figure := vec2(cut, along)
+	broad := fitGrain(figure, w, vec2(3.5, 4.))
+	fibre := fitGrain(figure, w, vec2(24., 8.))
+	late := combOf(cut*4.4+fibre*.44, .103, w.x*5.)
+	value := .74 + .37*seed + .38*(broad-.5) + .36*(fibre-.5)
+	value += .34 * (fitGrain(figure, w, vec2(6., 13.)) - .5)
+	value += .17 * (fitGrain(figure, w, vec2(31., 38.)) - .5)
+	value -= (.22*late + .34*(1.-smoothstep(.005, .034, r2))) * templeFade(w.x)
+	// End splits taper as they leave the ironwork.
+	end := .5 - abs(fract(p.y)-.5)
+	crack := abs(x + .49*(seed-.5) + .072*(broad-.5) + .018*(fibre-.5))
+	value *= 1. - .59*(1.-templeSeam(crack, .003, .015, w.x))*(1.-smoothstep(.08, .39*seed+.13, end))
+	d := .5 - abs(x)
+	value *= .34 + .66*templeSeam(d, .013, .072, w.x)
+	value += .32*bandOf(x, -.46, -.405, w.x) - .22*bandOf(x, .414, .484, w.x)
+	oak := mix(vec3(.50, .257, .117), vec3(.85, .53, .265), broad)
+	if wet {
+		oak = mix(vec3(.43, .278, .165), vec3(.98, .748, .444), broad)
+		damp := templeNoise(templeTurn(p*7.), templeReach(wide)*7.)
+		oak = mix(oak, vec3(.196, .33, .216), smoothstep(.60, .83, damp+.24*(1.-smoothstep(.06, .26, end)))*.56)
+		value += .26 * bandOf(x, -.39, -.355, w.x)
+	}
+	return oak * value
+}
+
+// A bright head, the socket under it and the thin shadow on the low side.
+func deckStud(rgb vec3, p vec2, r, w float) vec3 {
+	d := length(p)
+	dome := clamp(.57-dot(p, vec2(.48, .71))/max(r, w), 0., 1.)
+	mount := rgb * (1. - .82*discOf(length(p-vec2(0., .004)), r*1.57, w))
+	return mix(mount, vec3(.95, .645, .265)*(.32+1.28*dome), discOf(d, r, w))
+}
+
+func deckBoard(p, wide vec2, edge, postDist float, wet bool) vec3 {
+	count := 6.
+	if wet {
+		count = 8.
+	}
+	rgb := deckOak(p, wide, count, wet)
+	rgb *= .50 + .50*templeSeam(edge, .083, .151, wide.y)
+	rgb *= 1. - .23*bandOf(edge, .155, .190, wide.y+.026)
+	rgb *= .55 + .45*templeSeam(postDist, .081, .16, max(wide.x, wide.y))
+	if edge < .21 {
+		x := (fract(p.x*count) - .5) / count
+		rgb = deckStud(rgb, vec2(x, edge-.135), .010, max(wide.x, wide.y))
+	}
+	return rgb
+}
+
+// Hand-fitted bronze shoes in the forest, iron straps and rust at the
+// damp cut ends underground. The beam's lip is rolled on both faces.
+func deckRail(p, wide vec2, wet bool, shine float) vec3 {
+	p.x *= 4.
+	cell := floor(p.x)
+	at := vec2((fract(p.x)-.5)*.25, p.y)
+	steel := vec3(.32, .234, .151)
+	if wet {
+		steel = vec3(.39, .48, .50)
+	}
+	rgb := fitPlate(at, vec2(.125, .042), steel, .81, shine, fxHash(vec2(cell, .42)), .71, 0., wide)
+	inset := abs(at.y)
+	rgb *= 1. - .51*bandOf(inset, .021, .025, wide.y)
+	rgb += vec3(.55, .39, .18) * bandOf(inset, .026, .031, wide.y)
+	return deckStud(rgb, vec2(abs(at.x)-.091, at.y), .012, max(wide.x, wide.y))
+}
+
+// A continuous braid around the outside of the span. The raised strand
+// catches light on its upper lip. At a distance only the twist's mean remains.
+func deckRope(x, h, w float, wet bool) vec3 {
+	twist := x*32. + .31*h
+	wind := abs(fract(twist) - .5)
+	ridge := templeFade(32. * w)
+	value := .86 + .32*h + ridge*(.27*cos(twist*6.2831853)-.34*smoothstep(.32, .49, wind))
+	if wet {
+		return vec3(.53, .59, .58) * value
+	}
+	return vec3(.83, .545, .264) * value
+}
+
+// The circular piles have a shoe at the waterline, two bindings below
+// the collar, a turned rim and a crowned cap. p.z is height from water.
+func deckPile(p vec3, part, cap, shine, w float, wet bool) vec3 {
+	n := p.xy / max(.0001, length(p.xy))
+	turn := atan2(n.y, n.x+.00001)/6.2831853 + .5
+	h := p.z
+	light := .64 - .33*dot(n, vec2(.65, .76))
+	if part == 3. {
+		oak := deckOak(vec2(turn*.42, h), vec2(w), 12., wet) * (.39 + light)
+		oak *= .51 + .49*smoothstep(.02, .122, h)
+		if h > .133 && h < cap-.058 {
+			bind := bandOf(h, .137, .174, w)
+			oak = mix(oak, deckRope(h*2.+turn*.045, light-.55, w, wet), bind)
+		}
+		return oak
+	}
+	gilt := vec3(.78, .46, .15)
+	if wet {
+		gilt = vec3(.35, .46, .49)
+	}
+	t := h
+	if part == 4. {
+		t = h / .095
+	}
+	if part == 5. {
+		t = (h - cap + .064) / .038
+	}
+	if part == 6. {
+		t = (h - cap + .026) / .026
+	}
+	facing := clamp(1.-abs(dot(n, vec2(.84, -.54))), 0., 1.)
+	sheen := facing * facing
+	sheen *= sheen * sheen
+	metal := fitMetal(vec2(turn*.46, h), gilt, light, .28*sheen+shine*.18, .65, vec2(w))
+	if part == 6. {
+		r := length(p.xy)
+		metal = templeGold(vec2(turn*12., r*16.), vec3(.87, .54, .18), .89, .12, vec2(w*24., w*16.))
+		metal *= 1. - .7*bandOf(r, .033, .039, w)
+		metal = deckStud(metal, p.xy, .019, w)
+		metal *= .62 + .48*smoothstep(.0, .011, .063-r)
+		if wet {
+			metal *= vec3(.64, .90, 1.46)
+		}
+	} else {
+		metal *= .48 + .60*smoothstep(.015, .19, t)
+		metal += vec3(.69, .51, .25) * bandOf(t, .76, .91, w*15.)
+		metal = deckStud(metal, vec2((fract(turn*8.)-.5)*.061, (t-.45)*.053), .008, w)
+	}
+	return metal
+}
+
+// The causeway follows the mossy limestone and cut step motif on the
+// Lost City's walls. The worn key is sunk into the lip, not painted on top.
+func deckStone(p, wide vec2, curb, side bool) vec3 {
+	base := vec3(.65, .58, .38)
+	if curb {
+		base = vec3(.824, .695, .403)
+	}
+	if side {
+		base *= vec3(.85, .87, .79)
+	}
+	scale := vec2(2., 4.)
+	if curb {
+		scale = vec2(3., 1.)
+	}
+	if side {
+		scale.y = 1.
+	}
+	uv := p * scale
+	if !curb && !side {
+		uv.x += .5 * mod(floor(uv.y), 2.)
+	}
+	brick := templeStone(uv, base, .88, wide*scale)
+	f := fract(uv)
+	n := templeNoise(templeTurn(p)*19.+12., templeReach(wide)*19.)
+	split := templeVein(templeTurn(p)*5.+n*.19, templeReach(wide)*5., .023)
+	brick *= 1. - .47*split*smoothstep(.43, .52, n)
+	if !curb && !side {
+		// Worn relief carved into the paving at the center of each bay.
+		local := abs(fract(p) - .5)
+		r := local.x + local.y
+		band := bandOf(r, .13, .185, wide.x+wide.y)
+		ink := mix(vec3(.13, .18, .088), vec3(.254, .27, .122), n)
+		brick = mix(brick, ink, band*.84)
+		brick *= 1. + .5*bandOf(r, .187, .198, wide.x+wide.y)
+		brick *= .65 + .35*templeSeam(abs(r-.11), .003, .012, wide.x+wide.y)
+	}
+	if curb {
+		// A shallow stepped frieze between a pair of raised lips.
+		y := p.y
+		if side {
+			y = 1. - y
+		}
+		band := bandOf(y, .17, .83, wide.y*scale.y)
+		plain := vec3(.125, .266, .176) * (.67 + .54*n)
+		gold := vec3(.90, .67, .27) * (.80 + .36*n)
+		q := vec2(p.x*24., y*10.-2.)
+		key := templeKey(floor(q))
+		key = mix(.42, key, templeFade(max(wide.x*24., wide.y*scale.y*10.)))
+		trim := mix(plain, gold, key)
+		trim *= .59 + .46*smoothstep(.16, .33, y)
+		brick = mix(brick, trim, band*.93*templeSeam(min(f.x, 1.-f.x), .019, .062, wide.x*scale.x))
+		brick += gold * .4 * bandOf(y, .84, .89, wide.y*scale.y)
+	}
+	damp := min(min(f.y, 1.-f.y), min(f.x, 1.-f.x))
+	growth := smoothstep(.64, .82, n+.19*(1.-smoothstep(.0, .15, damp)))
+	return templeMoss(brick, .63*growth, n)
+}

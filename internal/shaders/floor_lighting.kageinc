@@ -1,0 +1,36 @@
+var ViewDist float
+var MinBrightness float
+var Ambient float
+var ViewerAmbient float
+var Rain vec2
+//include ground_light.kageinc
+
+func shadeGround(rgb vec3, q, pos vec2, dist float) vec3 {
+	return shadeReflectiveGround(rgb,q,pos,dist,vec3(0))
+}
+
+// Reuse the existing light pass for reflections. Ambient light alone
+// cannot produce a lamp glint, even next to a bright patch of foam.
+func shadeReflectiveGround(rgb vec3, q, pos vec2, dist float, glint vec3) vec3 {
+	// Map ambient level: dark maps stay dark until point lights lift them.
+	localAmbient := Ambient
+	if ViewerAmbient > 0.0 && ViewerAmbient < localAmbient {
+		localAmbient = ViewerAmbient
+	}
+	// Rain reaches the floor before walls, actors, decals or the HUD. The
+	// impact centers stay fixed in world space while the rings expand.
+	if Rain.y > 0. && dist < 4.*TileSize {
+		cells := q * 4.
+		seed := floorHash(floor(cells))
+		strength := smoothstep(.66, .86, seed)
+		if strength > 0. {
+			phase := fract(seed*19. + Rain.x*1.86)
+			ring := length(fract(cells) - .5)
+			splash := (1. - phase) * (1. - smoothstep(.014, .067, abs(ring-.37*phase)))
+			splash *= strength * (1. - smoothstep(2., 4., dist/TileSize))
+			rgb += vec3(.19, .23, .26) * splash * Rain.y
+		}
+	}
+	brightness := groundLight(pos, dist/ViewDist, MinBrightness, localAmbient)
+	return min(rgb*brightness+groundHeat(pos)+glint*max(0.,brightness-localAmbient), vec3(1.0))
+}

@@ -67,7 +67,7 @@ func TestFloorProfilesFitUnderTheFlags(t *testing.T) {
 			t.Errorf("profile %s = %d does not fit under %d", profile, values[profile], floorProfileModulus)
 		}
 	}
-	for _, flag := range []byte{floorWaterGroupEdge, floorSurfWater, floorFrozenWater, floorBlendBoundary, floorBlendShore} {
+	for _, flag := range []byte{floorOpenWater, floorWaterGroupEdge, floorSurfWater, floorFrozenWater, floorBlendBoundary, floorBlendShore} {
 		if flag%floorProfileModulus != 0 {
 			t.Errorf("flag %d is not a multiple of %d", flag, floorProfileModulus)
 		}
@@ -186,7 +186,7 @@ func TestTerrainAuthoredProfilesEncode(t *testing.T) {
 // lake's middle beyond reach, nor the land beside it. Rows: both surf kinds
 // and one calm kind (the shader reads only Surf()). The same lake pins the
 // water-group edge: a cell gets the bit when shallow and deep water meet at
-// one of its corners, never inside one group or on land.
+// one of its corners, never inside one group or on land away from both.
 func TestTerrainSurfFollowsTheWaterBodyKind(t *testing.T) {
 	surfs := map[config.WaterBodyKind]bool{config.WaterBodyLake: true, config.WaterBodySea: true}
 	var kinds []config.WaterBodyKind
