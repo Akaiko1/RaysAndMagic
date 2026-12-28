@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"math/rand"
@@ -230,53 +231,92 @@ func (g *MMGame) addTreasureChestsFromRewards(rewards *monster.EncounterRewards)
 	}
 }
 
-// ValidateRewardChestIDs fails when two reward chests share an ID. Every chest
-// lives in one game-wide list keyed by ID (addGroundContainer keeps the first),
-// so the second would never appear. An empty ID opts out of the key.
-func ValidateRewardChestIDs(npcs map[string]*character.NPCData, maps map[string]*config.MapConfig) error {
+// ValidateRewardChests fails on a reward chest the party would never get: one
+// that shares its ID, holds nothing or something unknown, or appears where
+// nobody can stand. Every chest lives in one game-wide list keyed by ID
+// (addGroundContainer keeps the first), so the second would never appear; an
+// empty ID opts out of the key. It reads the world as loaded: a cell a switch
+// or a quest opens later counts as closed.
+func ValidateRewardChests(npcs map[string]*character.NPCData, wm *world.WorldManager) error {
 	owners := map[string]string{}
-	return forEachRewardChestID(npcs, maps, func(id, owner string) error {
-		if prev, dup := owners[id]; dup {
-			return fmt.Errorf("reward chest ID %q is used by both %s and %s; give each chest its own ID", id, prev, owner)
+	placed := placedNPCMaps(wm)
+	return forEachRewardChest(npcs, wm.MapConfigs, func(npc, home string, c *monster.TreasureChestReward) error {
+		owner := fmt.Sprintf("NPC %q", npc)
+		if npc == "" {
+			owner = fmt.Sprintf("map %q clear reward", home)
 		}
-		owners[id] = owner
+		if prev, dup := owners[c.ID]; dup && c.ID != "" {
+			return fmt.Errorf("reward chest ID %q is used by both %s and %s; give each chest its own ID", c.ID, prev, owner)
+		}
+		owners[c.ID] = owner
+		if err := validateRewardChestContents(c); err != nil {
+			return fmt.Errorf("%s: reward chest %q %w", owner, c.ID, err)
+		}
+		// Without a map of its own the chest appears where the fight is.
+		on := []string{cmp.Or(c.Map, home)}
+		if on[0] == "" {
+			on = sortedMapKeys(placed[npc])
+		}
+		for _, key := range on {
+			if wm.MapConfigs[key] == nil {
+				return fmt.Errorf("%s: reward chest %q names unknown map %q", owner, c.ID, key)
+			}
+			if !groundContainerTileIsValid(key, c.TileX, c.TileY) {
+				return fmt.Errorf("%s: reward chest %q appears at (%d, %d) on map %q, which is blocked or off the map", owner, c.ID, c.TileX, c.TileY, key)
+			}
+		}
 		return nil
 	})
+}
+
+func validateRewardChestContents(c *monster.TreasureChestReward) error {
+	if c.Gold < 0 || c.RandomWeaponCount < 0 {
+		return fmt.Errorf("cannot hold a negative amount")
+	}
+	if c.Gold == 0 && c.RandomWeaponCount == 0 && c.LootTable == "" && len(c.Items) == 0 && len(c.Weapons) == 0 {
+		return fmt.Errorf("is empty and would never appear; give it gold, items, weapons or a loot table")
+	}
+	if _, ok := config.GetWeightedLootTable(c.LootTable); !ok && c.LootTable != "" {
+		return fmt.Errorf("rolls unknown loot table %q", c.LootTable)
+	}
+	for typ, keys := range map[string][]string{"item": c.Items, "weapon": c.Weapons} {
+		for _, key := range keys {
+			if err := config.ValidateLootReference("contents", typ, key); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // RewardChestIDs lists the reward chest IDs these catalogs author.
 func RewardChestIDs(npcs map[string]*character.NPCData, maps map[string]*config.MapConfig) map[string]bool {
 	used := map[string]bool{}
-	_ = forEachRewardChestID(npcs, maps, func(id, _ string) error {
-		used[id] = true
+	_ = forEachRewardChest(npcs, maps, func(_, _ string, c *monster.TreasureChestReward) error {
+		if c.ID != "" {
+			used[c.ID] = true
+		}
 		return nil
 	})
 	return used
 }
 
-// forEachRewardChestID visits every non-empty reward chest ID: NPC fight
-// rewards and map clear rewards, singular and list fields alike.
-func forEachRewardChestID(npcs map[string]*character.NPCData, maps map[string]*config.MapConfig, fn func(id, owner string) error) error {
-	visit := func(id, owner string) error {
-		if id == "" {
-			return nil
-		}
-		return fn(id, owner)
-	}
+// forEachRewardChest visits every reward chest, singular and list fields alike:
+// NPC fight rewards by their NPC, and map clear rewards by their map, home.
+func forEachRewardChest(npcs map[string]*character.NPCData, maps map[string]*config.MapConfig, fn func(npc, home string, c *monster.TreasureChestReward) error) error {
 	for _, key := range sortedMapKeys(npcs) {
 		n := npcs[key]
 		if n == nil || n.Encounter == nil || n.Encounter.Rewards == nil {
 			continue
 		}
 		r := n.Encounter.Rewards
-		owner := fmt.Sprintf("NPC %q", key)
 		if r.TreasureChest != nil {
-			if err := visit(r.TreasureChest.ID, owner); err != nil {
+			if err := fn(key, "", r.TreasureChest); err != nil {
 				return err
 			}
 		}
-		for _, c := range r.TreasureChests {
-			if err := visit(c.ID, owner); err != nil {
+		for i := range r.TreasureChests {
+			if err := fn(key, "", &r.TreasureChests[i]); err != nil {
 				return err
 			}
 		}
@@ -287,21 +327,19 @@ func forEachRewardChestID(npcs map[string]*character.NPCData, maps map[string]*c
 			continue
 		}
 		encounters := m.ClearEncounters
-		if m.ClearEncounter != nil {
-			encounters = append([]config.MapClearEncounterConfig{*m.ClearEncounter}, encounters...)
+		if e := m.WholeMapClear(); e != nil {
+			encounters = []config.MapClearEncounterConfig{*e}
 		}
-		owner := fmt.Sprintf("map %q clear reward", key)
 		for _, e := range encounters {
 			if e.Rewards == nil {
 				continue
 			}
-			if e.Rewards.TreasureChest != nil {
-				if err := visit(e.Rewards.TreasureChest.ID, owner); err != nil {
-					return err
-				}
+			chests := e.Rewards.TreasureChests
+			if c := e.Rewards.TreasureChest; c != nil {
+				chests = append([]config.MapTreasureChestRewardConfig{*c}, chests...)
 			}
-			for _, c := range e.Rewards.TreasureChests {
-				if err := visit(c.ID, owner); err != nil {
+			for _, c := range chests {
+				if err := fn("", key, (*monster.TreasureChestReward)(&c)); err != nil {
 					return err
 				}
 			}
@@ -792,13 +830,14 @@ func currentMapKey() string {
 // is blocking or out of bounds - both cases would leave the container
 // unreachable. Used for fail-fast YAML validation at spawn time.
 func groundContainerTileIsValid(mapKey string, tileX, tileY int) bool {
-	if world.GlobalWorldManager == nil {
+	wm := world.GlobalWorldManager
+	if wm == nil {
 		return true
 	}
-	w := world.GlobalWorldManager.WorldByKey(mapKey)
+	w := wm.WorldByKey(mapKey)
 	if w == nil {
 		return true
 	}
 	tx, ty := projectTileToCurrentWorld(mapKey, tileX, tileY)
-	return !w.IsTileBlocking(tx, ty)
+	return wm.LocalInBounds(mapKey, tileX, tileY) && !w.IsTileBlocking(tx, ty)
 }

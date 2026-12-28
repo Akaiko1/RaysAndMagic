@@ -992,7 +992,7 @@ func itemTooltipIconName(item items.Item) string {
 			return d.Icon
 		}
 	case items.ItemThrowable:
-		return "icon_item_" + item.Flask
+		return config.ItemIconPrefix + item.Flask
 	case items.ItemWeapon:
 		if _, key, ok := config.WeaponDefOf(item); ok {
 			return "icon_weapon_" + key
@@ -1008,7 +1008,7 @@ func itemTooltipIconName(item items.Item) string {
 	}
 	_, key, ok := config.ItemDefOf(item)
 	if ok && key != "" {
-		return "icon_item_" + key
+		return config.ItemIconPrefix + key
 	}
 	return ""
 }
@@ -1017,7 +1017,7 @@ func spellTooltipIconName(spellID spells.SpellID) string {
 	if spellID == "" {
 		return ""
 	}
-	return "icon_spell_" + string(spellID)
+	return config.SpellIconPrefix + string(spellID)
 }
 
 var (

@@ -88,7 +88,7 @@ func ValidateStartingSupplies(cfg *Config) error {
 		keys        []string
 	}{{"starting_weapons", "weapon", cfg.Characters.StartingWeapons}, {"starting_items", "item", cfg.Characters.StartingItems}} {
 		for _, key := range bag.keys {
-			if err := validateLootCatalogReference("config.yaml: characters."+bag.field, bag.kind, key); err != nil {
+			if err := ValidateLootReference("config.yaml: characters."+bag.field, bag.kind, key); err != nil {
 				return err
 			}
 		}

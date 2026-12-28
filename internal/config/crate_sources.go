@@ -23,9 +23,7 @@ func validateDirectCrateSource(where string, s CrateRollSource) error {
 	}
 	if direct {
 		d, ok := GetItemDefinition(s.ItemKey)
-		// Authored caches may contain gathered ingredients. Crafted-only output
-		// remains recipe-owned, and ordinary catalog rolls keep their exclusions.
-		if !ok || d.CraftedOnly || d.Type == "quest" {
+		if !ok || !d.FitsCrateItem() {
 			return fmt.Errorf("%s: invalid cache item %q", where, s.ItemKey)
 		}
 		if s.QuantityMin < 0 || s.QuantityMax < 0 || (s.QuantityMin > 0 || s.QuantityMax > 0) && s.QuantityMax < max(1, s.QuantityMin) {
@@ -39,6 +37,21 @@ func validateDirectCrateSource(where string, s CrateRollSource) error {
 	return nil
 }
 
+// FitsCrateItem reports whether an item source may give the item. Authored
+// caches may contain gathered ingredients. Crafted-only output remains
+// recipe-owned, and ordinary catalog rolls keep their exclusions.
+func (d *ItemDefinitionConfig) FitsCrateItem() bool {
+	return !d.CraftedOnly && d.Type != "quest"
+}
+
+// CrateEquipmentSlot is the slot whose pool holds the item, "" for none.
+func (d *ItemDefinitionConfig) CrateEquipmentSlot() string {
+	if d.CraftedOnly || d.Type != "armor" && d.Type != "accessory" {
+		return ""
+	}
+	return d.EquipSlot
+}
+
 // CrateEquipmentSlotKeys is the shared validation/runtime slot and rarity pool.
 // Explicit slot rewards include named and boss equipment; ordinary catalog
 // rolls preserve their separate exclusions. Sorted keys make seeded rolls stable.
@@ -46,7 +59,7 @@ func CrateEquipmentSlotKeys(slot string, tiers RarityRange) []string {
 	var keys []string
 	if GlobalItems != nil {
 		for key, d := range GlobalItems.Items {
-			if d != nil && (d.Type == "armor" || d.Type == "accessory") && d.EquipSlot == slot && !d.CraftedOnly && tiers.Contains(RarityTier(d.Rarity)) {
+			if d != nil && slot != "" && d.CrateEquipmentSlot() == slot && tiers.Contains(RarityTier(d.Rarity)) {
 				keys = append(keys, key)
 			}
 		}

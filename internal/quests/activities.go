@@ -157,10 +157,32 @@ func (d *ActivityDefinition) TokenPhase(token string) string {
 	}
 	return ""
 }
-func validateActivity(id string, d *QuestDefinition, cfg *QuestConfig) error {
-	if d.Type == QuestTypeEncounter && (d.NextQuest != "" || len(d.OnAcceptSpawns) > 0) {
-		return fmt.Errorf("quest %q: encounter auto-rewards do not support chain chapters", id)
+
+// RequiredCount returns the quota dictated by the authored targets, if any.
+// Plain interactions and kill quests have independent counts.
+func (d *QuestDefinition) RequiredCount() (int, bool) {
+	if d.Type == QuestTypeCollect {
+		return len(d.TargetItems), true
 	}
+	if a := d.Activity; a != nil {
+		if len(a.Objectives) > 0 {
+			return a.countObjectives(func(string) bool { return true }), true
+		}
+		if len(a.Sequence) > 0 {
+			return 1, true
+		}
+		if len(a.Forage) > 0 {
+			n := 0
+			for _, group := range a.Forage {
+				n += group.Count
+			}
+			return n, true
+		}
+	}
+	return 0, false
+}
+
+func validateActivity(id string, d *QuestDefinition, cfg *QuestConfig) error {
 	if d.MinPartyLevel < 0 {
 		return fmt.Errorf("quest %q: negative minimum level", id)
 	}
@@ -236,8 +258,9 @@ func validateActivity(id string, d *QuestDefinition, cfg *QuestConfig) error {
 	if (len(a.Sequence) == 0) == (len(a.Forage) == 0) {
 		return fmt.Errorf("quest %q: activity needs exactly one of sequence or forage", id)
 	}
+	quota, _ := d.RequiredCount()
 	if len(a.Sequence) > 0 {
-		if d.TargetCount != 1 || a.WrongMessage == "" {
+		if d.TargetCount != quota || a.WrongMessage == "" {
 			return fmt.Errorf("quest %q: sequence needs target_count 1 and wrong_message", id)
 		}
 		for _, token := range a.Sequence {
@@ -246,7 +269,6 @@ func validateActivity(id string, d *QuestDefinition, cfg *QuestConfig) error {
 			}
 		}
 	}
-	count := 0
 	tokens := map[string]bool{}
 	phases := map[string]bool{}
 	for _, group := range a.Forage {
@@ -254,7 +276,6 @@ func validateActivity(id string, d *QuestDefinition, cfg *QuestConfig) error {
 			return fmt.Errorf("quest %q: invalid forage group", id)
 		}
 		phases[group.Phase] = true
-		count += group.Count
 		for _, token := range group.Tokens {
 			if token == "" || tokens[token] {
 				return fmt.Errorf("quest %q: empty or duplicate forage token %q", id, token)
@@ -270,7 +291,7 @@ func validateActivity(id string, d *QuestDefinition, cfg *QuestConfig) error {
 			tokens[token] = true
 		}
 	}
-	if len(a.Forage) > 0 && (count != d.TargetCount || a.DormantMessage == "") {
+	if len(a.Forage) > 0 && (quota != d.TargetCount || a.DormantMessage == "") {
 		return fmt.Errorf("quest %q: forage quotas must match target_count and need dormant_message", id)
 	}
 	return nil

@@ -226,9 +226,15 @@ func validateContentIconImage(path string) error {
 	return nil
 }
 
+// A spell's and an item's icon is its key after one of these.
+const (
+	SpellIconPrefix = "icon_spell_"
+	ItemIconPrefix  = "icon_item_"
+)
+
 // SpellIconSchool uses the primary school even for spells shared across books.
 func SpellIconSchool(icon string) (string, bool) {
-	id, ok := strings.CutPrefix(icon, "icon_spell_")
+	id, ok := strings.CutPrefix(icon, SpellIconPrefix)
 	if !ok {
 		return "", false
 	}
@@ -274,8 +280,8 @@ func ItemIconFrame(icon, origin string) (string, color.RGBA, bool) {
 			return "", color.RGBA{}, false
 		}
 		rarity = d.Rarity
-	case strings.HasPrefix(icon, "icon_item_"):
-		d, ok := GetItemDefinition(strings.TrimPrefix(icon, "icon_item_"))
+	case strings.HasPrefix(icon, ItemIconPrefix):
+		d, ok := GetItemDefinition(strings.TrimPrefix(icon, ItemIconPrefix))
 		if !ok {
 			return "", color.RGBA{}, false
 		}

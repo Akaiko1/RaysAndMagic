@@ -648,15 +648,16 @@ func placedNPCKeys(wm *world.WorldManager) map[string]bool {
 	return placed
 }
 
-// placedNPCMaps is placedNPCKeys with the source maps each key stands on.
-func placedNPCMaps(wm *world.WorldManager) map[string]map[string]bool {
+// placedNPCMaps is placedNPCKeys with the source maps each key stands on and how
+// many stand there.
+func placedNPCMaps(wm *world.WorldManager) map[string]map[string]int {
 	if wm == nil || len(wm.FailedMaps) > 0 {
 		// A map that failed to load takes its NPCs with it (LoadAllMaps only
 		// warns and continues). Judging placement off a partial world turns one
 		// broken map into an unbootable game, and blames the content for it.
 		return nil
 	}
-	placed := make(map[string]map[string]bool)
+	placed := make(map[string]map[string]int)
 	loadedWorld := false
 	wm.EachWorld(func(mapKey string, w *world.World3D) {
 		if w == nil {
@@ -674,9 +675,9 @@ func placedNPCMaps(wm *world.WorldManager) map[string]map[string]bool {
 				}
 			}
 			if placed[npc.Key] == nil {
-				placed[npc.Key] = map[string]bool{}
+				placed[npc.Key] = map[string]int{}
 			}
-			placed[npc.Key][on] = true
+			placed[npc.Key][on]++
 		}
 	})
 	if !loadedWorld {
@@ -752,7 +753,7 @@ type questWays struct {
 // questWaysOf collects them from the catalogs. An optional objective never holds
 // a quest up, while every plain prop is taken for needed, a surplus one too. An
 // NPC that stands nowhere offers nothing; nil placed judges no placement.
-func questWaysOf(qm *quests.QuestManager, catalog map[string]*character.NPCData, placed map[string]map[string]bool) questWays {
+func questWaysOf(qm *quests.QuestManager, catalog map[string]*character.NPCData, placed map[string]map[string]int) questWays {
 	ways := questWays{parts: map[string][]questRow{}, doors: map[string][]questRow{}}
 	// A way to credit every errand that counts this tag. An activity counts its own
 	// objectives instead.
@@ -1323,7 +1324,7 @@ func placedBossesWake(wm *world.WorldManager, reach questReach) error {
 
 // travelRowError is why a row that takes the party to another map can never do
 // it: no such map, or a schedule that is not kept where its NPC stands.
-func travelRowError(wm *world.WorldManager, stands map[string]bool, c *character.NPCDialogueChoice) error {
+func travelRowError(wm *world.WorldManager, stands map[string]int, c *character.NPCDialogueChoice) error {
 	mc := wm.MapConfigs[c.Map]
 	switch {
 	case c.Action != "enter_map" && c.Action != "enter_schedule":
@@ -1332,7 +1333,7 @@ func travelRowError(wm *world.WorldManager, stands map[string]bool, c *character
 	case c.Action == "enter_map":
 	case mc.Adventure == nil || mc.Adventure.Schedule == nil:
 		return fmt.Errorf("enter_schedule row names map %q, which has no adventure schedule", c.Map)
-	case len(stands) > 0 && !(len(stands) == 1 && stands[c.Map]):
+	case len(stands) > 0 && !(len(stands) == 1 && stands[c.Map] > 0):
 		return fmt.Errorf("enter_schedule row names map %q, and a schedule opens only from its own map: place the NPC there alone, not on %v", c.Map, sortedMapKeys(stands))
 	}
 	return nil
@@ -1353,7 +1354,18 @@ func validateQuestGatesElsewhere(qm *quests.QuestManager) error {
 	}
 	if wm := world.GlobalWorldManager; wm != nil {
 		for _, key := range sortedMapKeys(wm.MapConfigs) {
-			if mc := wm.MapConfigs[key]; mc != nil && mc.Adventure != nil && mc.Adventure.Schedule != nil {
+			mc := wm.MapConfigs[key]
+			if mc == nil {
+				continue
+			}
+			for i, body := range mc.WaterBodies {
+				if id := body.SeabedLampsUntil; id != "" {
+					if err := questGateError(qm, id); err != nil {
+						return mapConfigError(key, fmt.Errorf("water_bodies[%d] seabed_lamps_until: %w", i, err))
+					}
+				}
+			}
+			if mc.Adventure != nil && mc.Adventure.Schedule != nil {
 				if err := questGateError(qm, mc.Adventure.Schedule.RequiresQuest); err != nil {
 					return mapConfigError(key, fmt.Errorf("adventure schedule requires_quest: %w", err))
 				}

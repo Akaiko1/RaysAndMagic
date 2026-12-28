@@ -249,6 +249,9 @@ func TestRareChestCatalogAndEncounterGuards(t *testing.T) {
 						t.Fatal(err)
 					}
 					err := character.LoadNPCConfig(p)
+					if err == nil {
+						err = ValidateRewardChests(character.NPCConfigInstance.NPCs, &world.WorldManager{})
+					}
 					if tc.refused != "" {
 						if err == nil || !strings.Contains(err.Error(), tc.refused) {
 							t.Fatalf("missing encounter guard: %v", err)

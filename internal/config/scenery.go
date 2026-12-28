@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -132,28 +133,24 @@ const (
 	CeilingDeckhead
 )
 
-func (c *CeilingConfig) Material() int {
-	switch c.Style {
-	case "rose_window":
-		return CeilingGlass
-	case "timber":
-		return CeilingTimber
-	case "gearworks":
-		return CeilingGears
-	case "broken_dome":
-		return CeilingDome
-	case "lava_vault":
-		return CeilingLava
-	case "tidal_glass":
-		return CeilingTide
-	case "geode":
-		return CeilingGeode
-	case "wind_wells":
-		return CeilingVent
-	case "deckhead":
-		return CeilingDeckhead
-	}
-	return 0
+var ceilingMaterials = map[string]int{
+	"rose_window": CeilingGlass,
+	"timber":      CeilingTimber,
+	"gearworks":   CeilingGears,
+	"broken_dome": CeilingDome,
+	"lava_vault":  CeilingLava,
+	"tidal_glass": CeilingTide,
+	"geode":       CeilingGeode,
+	"wind_wells":  CeilingVent,
+	"deckhead":    CeilingDeckhead,
+}
+
+func CeilingStyles() []string { return slices.Sorted(maps.Keys(ceilingMaterials)) }
+
+func (c *CeilingConfig) Material() int { return ceilingMaterials[c.Style] }
+
+func (c *CeilingConfig) SupportsLight() bool {
+	return c.Material() == CeilingDome || c.Material() == CeilingGlass
 }
 
 func (c *CeilingConfig) Validate(width, height int) error {
@@ -163,7 +160,7 @@ func (c *CeilingConfig) Validate(width, height int) error {
 	if c.Material() == 0 {
 		return fmt.Errorf("unknown ceiling.style %q", c.Style)
 	}
-	if c.Light != nil && c.Material() != CeilingDome && c.Material() != CeilingGlass {
+	if c.Light != nil && !c.SupportsLight() {
 		return fmt.Errorf("ceiling.light requires rose_window or broken_dome")
 	}
 	if len(c.Stalactites) != 0 && c.Material() != CeilingLava {

@@ -942,20 +942,6 @@ func validateNPCItemSources(c *NPCConfig) error {
 		if npc == nil {
 			continue
 		}
-		if npc.Encounter != nil && npc.Encounter.Rewards != nil {
-			r := npc.Encounter.Rewards
-			chests := append([]monster.TreasureChestReward(nil), r.TreasureChests...)
-			if r.TreasureChest != nil {
-				chests = append(chests, *r.TreasureChest)
-			}
-			for _, chest := range chests {
-				for _, itemKey := range slices.Concat(chest.Items, chest.Weapons) {
-					if err := config.ValidateOrdinaryItemGrant(itemKey); err != nil {
-						return fmt.Errorf("NPC %q encounter chest: %w", key, err)
-					}
-				}
-			}
-		}
 		// Wares resolve against the item and weapon catalogs, which the boot
 		// loads first; an NPC-only load (a map test) has nothing to check them by.
 		for _, entry := range npc.Inventory {

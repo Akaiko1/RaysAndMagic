@@ -324,7 +324,7 @@ func (g *MMGame) recordProfileItemTrade(key, name string, units int) {
 		return
 	}
 	g.playerProfile.Data.Add("items_traded", int64(units))
-	g.playerProfile.Data.Rank("items_traded", key, name, "icon_item_"+key, int64(units))
+	g.playerProfile.Data.Rank("items_traded", key, name, config.ItemIconPrefix+key, int64(units))
 }
 
 func (g *MMGame) recordProfileTravel(origin, destination string) {

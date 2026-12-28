@@ -98,7 +98,7 @@ func main() {
 	if err := game.LoadCampTalk(game.CampTalkDir, cfg, quests.GlobalQuestManager, world.GlobalWorldManager); err != nil {
 		log.Fatalf("Failed to load camp talk: %v", err)
 	}
-	audioManager, err := sound.LoadGlobal("assets/audio.yaml", storage.AppSavePath("audio_settings.json"))
+	audioManager, err := sound.LoadGlobal(sound.CatalogPath, storage.AppSavePath("audio_settings.json"))
 	if err != nil {
 		if sound.IsCatalogContractError(err) {
 			log.Fatalf("Invalid audio catalog: %v", err)

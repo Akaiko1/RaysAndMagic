@@ -101,20 +101,20 @@ func TestValidateNPCCommerce(t *testing.T) {
 
 // Reward chests share one world-wide list keyed by ID: a reused ID hides the
 // second chest, whichever field or file authors it.
-func TestValidateRewardChestIDs(t *testing.T) {
+func TestValidateRewardChests(t *testing.T) {
 	fight := func(single string, list ...string) *character.NPCData {
 		r := &monsterPkg.EncounterRewards{}
 		if single != "" {
-			r.TreasureChest = &monsterPkg.TreasureChestReward{ID: single}
+			r.TreasureChest = &monsterPkg.TreasureChestReward{ID: single, Gold: 1}
 		}
 		for _, id := range list {
-			r.TreasureChests = append(r.TreasureChests, monsterPkg.TreasureChestReward{ID: id})
+			r.TreasureChests = append(r.TreasureChests, monsterPkg.TreasureChestReward{ID: id, Gold: 1})
 		}
 		return &character.NPCData{Type: character.NPCTypeEncounter, Encounter: &character.NPCEncounter{Rewards: r}}
 	}
 	cleared := func(id string) *config.MapConfig {
 		return &config.MapConfig{ClearEncounter: &config.MapClearEncounterConfig{Rewards: &config.MapEncounterRewardsConfig{
-			TreasureChest: &config.MapTreasureChestRewardConfig{ID: id},
+			TreasureChest: &config.MapTreasureChestRewardConfig{ID: id, Gold: 1},
 		}}}
 	}
 	for _, tc := range []struct {
@@ -130,7 +130,7 @@ func TestValidateRewardChestIDs(t *testing.T) {
 		{"fight and map clear reward", map[string]*character.NPCData{"a": fight("", "x")}, map[string]*config.MapConfig{"m": cleared("x")}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := ValidateRewardChestIDs(tc.npcs, tc.maps); (err == nil) != tc.ok {
+			if err := ValidateRewardChests(tc.npcs, &world.WorldManager{MapConfigs: tc.maps}); (err == nil) != tc.ok {
 				t.Fatalf("valid=%v, want %v: %v", err == nil, tc.ok, err)
 			}
 		})

@@ -107,28 +107,38 @@ func IsCatalogContractError(err error) bool {
 	return errors.As(err, &contractErr)
 }
 
-// LoadCatalog parses, validates, and pre-decodes every short sound effect.
-// Pre-decoding keeps gameplay playback free of disk IO and decoder work.
-func LoadCatalog(path string) (_ *Catalog, err error) {
-	defer func() {
-		if err != nil && !IsCatalogContractError(err) {
-			err = &CatalogContractError{err: err}
-		}
-	}()
+// CatalogPath is the shipped catalog, from the game's folder.
+const CatalogPath = "assets/audio.yaml"
 
+// ReadCatalog parses and validates a catalog without opening its sounds.
+func ReadCatalog(path string) (*Catalog, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("open sound catalog: %w", err)
 	}
-
 	var catalog Catalog
 	if err := strictyaml.Decode(raw, &catalog); err != nil {
-		return nil, &CatalogContractError{err: fmt.Errorf("decode sound catalog: %w", err)}
+		return nil, fmt.Errorf("decode sound catalog: %w", err)
 	}
 	if err := validateCatalog(&catalog); err != nil {
-		return nil, &CatalogContractError{err: err}
+		return nil, err
 	}
+	return &catalog, nil
+}
 
+// LoadCatalog is ReadCatalog with every short sound effect pre-decoded.
+// Pre-decoding keeps gameplay playback free of disk IO and decoder work.
+func LoadCatalog(path string) (catalog *Catalog, err error) {
+	defer func() {
+		if err != nil && !IsCatalogContractError(err) {
+			catalog, err = nil, &CatalogContractError{err: err}
+		}
+	}()
+
+	catalog, err = ReadCatalog(path)
+	if err != nil {
+		return nil, err
+	}
 	baseDir := filepath.Dir(path)
 	catalog.samples, err = decodeCatalogSoundsF32(baseDir, catalog.SampleRate, catalog.Sounds)
 	if err != nil {
@@ -170,7 +180,7 @@ func LoadCatalog(path string) (_ *Catalog, err error) {
 		}
 		catalog.musicAssets[key] = musicAsset{data: raw, duration: duration, loop: loop}
 	}
-	return &catalog, nil
+	return catalog, nil
 }
 
 // pcmDuration is the length of interleaved stereo float32 PCM.
@@ -906,9 +916,14 @@ func (m *Manager) ValidateSoundKeys(keys []string) error {
 	if m.closed {
 		return fmt.Errorf("sound manager is closed")
 	}
+	return m.catalog.ValidateSoundKeys(keys)
+}
+
+// ValidateSoundKeys fails on a key the catalog defines no sound for.
+func (c *Catalog) ValidateSoundKeys(keys []string) error {
 	missing := make([]string, 0)
 	for _, key := range keys {
-		if _, ok := m.catalog.Sounds[key]; !ok {
+		if _, ok := c.Sounds[key]; !ok {
 			missing = append(missing, key)
 		}
 	}

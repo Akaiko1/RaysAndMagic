@@ -104,6 +104,11 @@ func (wm *WorldManager) ParseMapConfigs(filename string, data []byte) error {
 				return fmt.Errorf("%s: map %q: ceiling requires sky_texture", filename, key)
 			}
 		}
+		if c := mapConfig.CanopyShade; c != nil {
+			if err := c.Validate(); err != nil {
+				return fmt.Errorf("%s: map %q: %w", filename, key, err)
+			}
+		}
 		// Make a copy to avoid pointer issues
 		configCopy := mapConfig
 		wm.MapConfigs[key] = &configCopy
@@ -422,10 +427,11 @@ func (wm *WorldManager) attachMapClearEncounter(world *World3D, mapKey string, m
 
 	// Single map-wide encounter: every monster shares it; reward fires when
 	// the last one dies.
-	if mapConfig.ClearEncounter == nil || mapConfig.ClearEncounter.Rewards == nil {
+	whole := mapConfig.WholeMapClear()
+	if whole == nil || whole.Rewards == nil {
 		return
 	}
-	rewards := buildEncounterRewards(mapConfig.ClearEncounter, mapKey)
+	rewards := buildEncounterRewards(whole, mapKey)
 	for _, mon := range world.Monsters {
 		mon.IsEncounterMonster = true
 		mon.EncounterRewards = rewards
@@ -460,7 +466,7 @@ func ValidateClearEncounters(mc *config.MapConfig, placed map[string]int) error 
 		}
 		return nil
 	}
-	if ec := mc.ClearEncounter; ec != nil && ec.Rewards != nil {
+	if ec := mc.WholeMapClear(); ec != nil && ec.Rewards != nil {
 		for _, n := range placed {
 			if n > 0 {
 				return nil

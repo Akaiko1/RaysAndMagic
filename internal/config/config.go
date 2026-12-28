@@ -1349,6 +1349,11 @@ var wallFixtureStyles = []string{
 	WallTorchStyleReservoir, WallTorchStylePress, WallTorchStyleCoil,
 }
 
+// WallTorchStyles lists the authored choices, excluding the implicit default.
+func WallTorchStyles() []string {
+	return append([]string{WallTorchStyleTorch, WallTorchStylePaperLantern}, wallFixtureStyles...)
+}
+
 // WallTorchModel is the light the map hangs at its corners.
 func (m MapConfig) WallTorchModel() string {
 	if m.WallTorchStyle == "" {
@@ -1367,7 +1372,7 @@ func (c MapConfigs) ValidateWallTorches() error {
 		if !m.WallTorches {
 			return fmt.Errorf("map %q: wall_torch_style %q needs wall_torches: true", name, m.WallTorchStyle)
 		}
-		if m.WallTorchStyle != WallTorchStyleTorch && m.WallTorchStyle != WallTorchStylePaperLantern && !slices.Contains(wallFixtureStyles, m.WallTorchStyle) {
+		if !slices.Contains(WallTorchStyles(), m.WallTorchStyle) {
 			return fmt.Errorf("map %q: unknown wall_torch_style %q", name, m.WallTorchStyle)
 		}
 	}
@@ -2294,10 +2299,11 @@ type MapConfig struct {
 	// ClearEncounter: a single map-wide encounter - ALL monsters on the map
 	// share it and the reward fires when the last one dies.
 	ClearEncounter *MapClearEncounterConfig `yaml:"clear_encounter,omitempty"`
-	// ClearEncounters: multiple independent encounters on one map. Each
-	// monster is assigned to the encounter whose treasure-chest tile is
-	// nearest, so spatially-clustered groups (e.g. bandits per oasis) each
-	// trigger their own reward. Takes precedence over ClearEncounter.
+	// ClearEncounters: multiple independent encounters on one map. In the order
+	// written, each takes the monsters it asks for nearest to its first treasure
+	// chest (the map's corner without one) out of those still free, so
+	// spatially-clustered groups (e.g. bandits per oasis) each trigger their
+	// own reward. Takes precedence over ClearEncounter (WholeMapClear).
 	ClearEncounters []MapClearEncounterConfig `yaml:"clear_encounters,omitempty"`
 	// Duel stages this map's champion duels (arena): where the party is placed
 	// and where the challenged champion spawns when a start_arena_duel dialogue
@@ -2307,6 +2313,15 @@ type MapConfig struct {
 	// water) in the .map file, one entry per body; the boot fails on an
 	// unlisted body. Lakes and seas get surf on their banks.
 	WaterBodies []MapWaterBody `yaml:"water_bodies,omitempty"`
+}
+
+// WholeMapClear is the reward for the last kill on the map, nil where groups
+// (ClearEncounters) replace it.
+func (m *MapConfig) WholeMapClear() *MapClearEncounterConfig {
+	if len(m.ClearEncounters) > 0 {
+		return nil
+	}
+	return m.ClearEncounter
 }
 
 // RebuildsRoster reports a map whose monsters are all put back as the map file has
@@ -2332,6 +2347,54 @@ type MapCanopyShadeConfig struct {
 	RadiusTiles  float64 `yaml:"radius_tiles,omitempty"`
 	StartDensity int     `yaml:"start_density,omitempty"`
 	FullDensity  int     `yaml:"full_density,omitempty"`
+}
+
+// Effective is the shade as drawn: what the author left out has its default.
+func (c MapCanopyShadeConfig) Effective() MapCanopyShadeConfig {
+	if c.RadiusTiles <= 0 {
+		c.RadiusTiles = 3
+	}
+	if c.StartDensity <= 0 {
+		c.StartDensity = 2
+	}
+	if c.FullDensity <= 0 {
+		c.FullDensity = 8
+	}
+	return c
+}
+
+// Validate fails on a shade that could not darken step by step.
+func (c MapCanopyShadeConfig) Validate() error {
+	e := c.Effective()
+	if c.MinAmbient <= 0 || c.MinAmbient >= 1 {
+		return fmt.Errorf("canopy shade: minimum light must be between 0 and 1")
+	}
+	if c.RadiusTiles < 0 || c.StartDensity < 0 || c.FullDensity < 0 {
+		return fmt.Errorf("canopy shade: radius and densities cannot be negative")
+	}
+	if e.StartDensity >= e.FullDensity {
+		return fmt.Errorf("canopy shade: full density %d must be above start density %d", e.FullDensity, e.StartDensity)
+	}
+	return nil
+}
+
+// FlowMaterialNames lists the accepted biome choices, including the empty
+// selection for the renderer's default.
+func FlowMaterialNames() []string { return slices.Sorted(maps.Keys(flowMaterials)) }
+
+// EffectiveFlowMaterial names the actual surface even when the author
+// selected the default. Resolve that alias through the renderer's table.
+func (b BiomeConfig) EffectiveFlowMaterial() string {
+	if b.FlowMaterial != "" {
+		return b.FlowMaterial
+	}
+	id, _ := b.FlowMaterialID()
+	for name, value := range flowMaterials {
+		if name != "" && value == id {
+			return name
+		}
+	}
+	return ""
 }
 
 // BiomeConfig holds the data-driven appearance shared by every map of a
@@ -4819,7 +4882,7 @@ func LoadLootTables(filename string) (*LootTablesConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	loots, err := parseLootTables(data)
+	loots, err := ParseLootTables(data)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
@@ -4827,7 +4890,8 @@ func LoadLootTables(filename string) (*LootTablesConfig, error) {
 	return loots, nil
 }
 
-func parseLootTables(data []byte) (*LootTablesConfig, error) {
+// ParseLootTables validates and resolves a candidate catalog without publishing it.
+func ParseLootTables(data []byte) (*LootTablesConfig, error) {
 	// Strict: a field this file no longer reads fails the load, never drops silently.
 	var loots LootTablesConfig
 	if err := strictyaml.Decode(data, &loots); err != nil {
@@ -4886,10 +4950,12 @@ func validateLootEntry(scope string, index int, e LootEntry) error {
 	if e.Type == "harvest" {
 		return ValidateMonsterHarvestGrant(e.Key)
 	}
-	return validateLootCatalogReference(fmt.Sprintf("%s[%d]", scope, index), e.Type, e.Key)
+	return ValidateLootReference(fmt.Sprintf("%s[%d]", scope, index), e.Type, e.Key)
 }
 
-func validateLootCatalogReference(scope, entryType, key string) error {
+// ValidateLootReference checks a weapon, item or set that authored loot names:
+// it exists and may be handed out.
+func ValidateLootReference(scope, entryType, key string) error {
 	switch entryType {
 	case "weapon":
 		if GlobalWeapons == nil {
@@ -4974,7 +5040,7 @@ func validateWeightedLootTables(lt *LootTablesConfig) error {
 			return fmt.Errorf("loot_table %q: no entries", name)
 		}
 		for _, key := range t.Items {
-			if err := validateLootCatalogReference(fmt.Sprintf("loot_table %q fixed item", name), "item", key); err != nil {
+			if err := ValidateLootReference(fmt.Sprintf("loot_table %q fixed item", name), "item", key); err != nil {
 				return err
 			}
 		}
@@ -4983,7 +5049,7 @@ func validateWeightedLootTables(lt *LootTablesConfig) error {
 				return fmt.Errorf("loot_table %q: packs require positive rolls, items and positive quantities", name)
 			}
 			for _, key := range p.Items {
-				if err := validateLootCatalogReference(fmt.Sprintf("loot_table %q pack", name), "item", key); err != nil {
+				if err := ValidateLootReference(fmt.Sprintf("loot_table %q pack", name), "item", key); err != nil {
 					return err
 				}
 				def, _ := GetItemDefinition(key)
@@ -5001,7 +5067,7 @@ func validateWeightedLootTables(lt *LootTablesConfig) error {
 				return fmt.Errorf("%s: name either a key or a rarity", where)
 			}
 			if e.Key != "" {
-				if err := validateLootCatalogReference(where, e.Type, e.Key); err != nil {
+				if err := ValidateLootReference(where, e.Type, e.Key); err != nil {
 					return err
 				}
 				continue
@@ -5094,6 +5160,9 @@ func validateCrates(lt *LootTablesConfig) error {
 // catalogItemTypes is the closed set a catalog source draws from: an item
 // type, "weapon" for weapons only, or "any" for every item type and weapons.
 var catalogItemTypes = map[string]bool{"armor": true, "accessory": true, "consumable": true, "trinket": true, "device": true, "weapon": true, "any": true}
+
+// CatalogItemTypes is the selection shared by crate and weighted pool rolls.
+func CatalogItemTypes() []string { return slices.Sorted(maps.Keys(catalogItemTypes)) }
 
 func validateCrateRollSource(tables map[string]*WeightedLootTable, crate string, idx int, src CrateRollSource) error {
 	where := fmt.Sprintf("crate %q roll_sources[%d]", crate, idx)

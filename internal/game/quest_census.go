@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"ugataima/internal/character"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
 	"ugataima/internal/world"
@@ -86,6 +87,46 @@ func huntsMonsterKey(def *quests.QuestDefinition, key string) bool {
 	}
 	md, err := monster.MonsterConfig.GetMonsterByKey(key)
 	return err == nil && def.MatchesTarget(md.Name)
+}
+
+// validateSummonedHunts fails on an encounter_only hunt whose placed NPCs
+// summon no quarry, so that it is over as it is taken, or fewer than its fixed
+// quota asks for. One NPC summons once.
+func validateSummonedHunts(qm *quests.QuestManager) error {
+	placed := placedNPCMaps(world.GlobalWorldManager)
+	if qm == nil || placed == nil || character.NPCConfigInstance == nil {
+		return nil
+	}
+	summoners := func(id string, def *quests.QuestDefinition) (n int) {
+		for key, on := range placed {
+			npc := character.NPCConfigInstance.NPCs[key]
+			if npc == nil || !slices.ContainsFunc(npc.Summons, func(s *character.NPCSummon) bool {
+				return s != nil && s.QuestID == id && huntsMonsterKey(def, s.Monster)
+			}) {
+				continue
+			}
+			for mapKey, count := range on {
+				if def.TargetMap == "" || def.TargetMap == mapKey {
+					n += count
+				}
+			}
+		}
+		return n
+	}
+	for _, id := range sortedMapKeys(qm.Definitions()) {
+		def := qm.Definitions()[id]
+		if !def.EncounterOnly {
+			continue
+		}
+		need := 1
+		if def.FixedQuota {
+			need = def.TargetCount
+		}
+		if n := summoners(id, def); n < need {
+			return fmt.Errorf("quest %q counts only monsters summoned for it (encounter_only) and needs %d, but the NPCs on its map can summon %d: give their summons this quest_id, place more of them, or drop encounter_only", id, need, n)
+		}
+	}
+	return nil
 }
 
 // eachUnfiredQuarry visits, by its key, every quest spawn still to come that

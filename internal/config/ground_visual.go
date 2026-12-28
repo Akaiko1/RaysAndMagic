@@ -186,6 +186,18 @@ var groundStyles = map[string]int{
 	"basalt":        GroundBasalt,
 }
 
+// GroundStyles lists the authored materials that can draw this type of zone.
+func GroundStyles(kind EffectKind) []string {
+	var names []string
+	for name := range groundStyles {
+		if (&GroundVisual{Style: name}).FitsKind(kind) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 func (v *GroundVisual) Material() int {
 	if v == nil {
 		return 0

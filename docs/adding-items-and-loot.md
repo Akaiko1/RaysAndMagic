@@ -200,7 +200,9 @@ adding that reward to the general catalog roll.
 
 A crate can grant a party blessing with `buff:` containing `name`, `status_icon`,
 positive `duration_seconds`, and `hp_regen_pct` and/or `mana_regen_pct` (0..100,
-at least one positive). Its icon must resolve to a shipped status sprite. The
+at least one positive). Its icon must resolve to a shipped picture:
+a status badge, or the icon of a technique, spell or item, by its key; any other
+sprite by its file name without `.png`, which the map editor does not list. The
 shared combat clock and regeneration cadence apply in RT and TB; loading derives
 power and duration limits from current YAML. Give the prop its unused/used art
 and editor/map availability; placement is a separate authoring decision.

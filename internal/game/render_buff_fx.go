@@ -208,15 +208,8 @@ func (g *MMGame) validateBuffFxSprites() {
 	if _, err := os.Stat(filepath.Join("assets", "sprites")); err != nil {
 		return
 	}
-	if config.GlobalLoots != nil {
-		for key, crate := range config.GlobalLoots.Crates {
-			if crate.Buff != nil {
-				icon, _ := g.resolveStatusIconSprite(crate.Buff.StatusIcon)
-				if !g.sprites.HasSprite(icon) {
-					panic(fmt.Sprintf("crate %q: status_icon %q not found under assets/sprites", key, crate.Buff.StatusIcon))
-				}
-			}
-		}
+	if err := validateCrateIcons(g.sprites.HasSprite); err != nil {
+		panic(err)
 	}
 	for key, def := range config.GlobalSpells.Spells {
 		if def.Graphics != nil && def.Graphics.CastOverlayWeapon != "" {

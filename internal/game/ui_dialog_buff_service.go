@@ -5,6 +5,7 @@ import (
 	uitext "ugataima/assets/text"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/spells"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -76,7 +77,7 @@ func (g *MMGame) buffIconName(buff string) string {
 	if g.sprites == nil {
 		return ""
 	}
-	if icon := "icon_spell_" + buff; g.sprites.HasSprite(icon) {
+	if icon := config.SpellIconPrefix + buff; g.sprites.HasSprite(icon) {
 		return icon
 	}
 	if icon, _ := g.resolveStatusIconSprite(buff); icon != "" && g.sprites.HasSprite(icon) {

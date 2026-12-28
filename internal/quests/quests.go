@@ -297,11 +297,13 @@ func validateQuestConfig(config *QuestConfig) error {
 			return fmt.Errorf("quest %q: fixed_quota requires a non-exterminate kill quest", id)
 		}
 		switch def.Type {
-		case QuestTypeKill, QuestTypeEncounter, QuestTypeInteract:
+		case QuestTypeKill, QuestTypeInteract:
 		case QuestTypeCollect:
 			if err := def.validateCollect(); err != nil {
 				return fmt.Errorf("quest %q: %w", id, err)
 			}
+		case QuestTypeEncounter:
+			return fmt.Errorf("quest %q: type %s belongs to the fights of NPCs, which make their quest as they start; use type %s", id, def.Type, QuestTypeKill)
 		default:
 			return fmt.Errorf("quest %q has unknown type %q", id, def.Type)
 		}
@@ -324,13 +326,11 @@ func validateQuestConfig(config *QuestConfig) error {
 		if len(def.TargetItems) > 0 && def.Type != QuestTypeCollect {
 			return fmt.Errorf("quest %q: target_items requires type %s", id, QuestTypeCollect)
 		}
-		if def.Type != QuestTypeEncounter {
-			if len(seenTargets) == 0 && len(def.TargetItems) == 0 {
-				return fmt.Errorf("quest %q has no target", id)
-			}
-			if def.TargetCount <= 0 {
-				return fmt.Errorf("quest %q target_count must be positive", id)
-			}
+		if len(seenTargets) == 0 && len(def.TargetItems) == 0 {
+			return fmt.Errorf("quest %q has no target", id)
+		}
+		if def.TargetCount <= 0 {
+			return fmt.Errorf("quest %q target_count must be positive", id)
 		}
 		def.TargetMap = strings.TrimSpace(def.TargetMap)
 		if def.Exterminate && (def.Type != QuestTypeKill || def.TargetMap == "") {
@@ -455,10 +455,11 @@ func (d *QuestDefinition) placeMarker(config *QuestConfig) error {
 // validateCollect checks the shape of a collect quest. The game counts what the
 // party has gathered by itself, so a repeat would complete at once.
 func (d *QuestDefinition) validateCollect() error {
+	quota, _ := d.RequiredCount()
 	switch {
 	case len(d.TargetItems) == 0:
 		return fmt.Errorf("a collect quest needs target_items")
-	case d.TargetCount != len(d.TargetItems):
+	case d.TargetCount != quota:
 		return fmt.Errorf("target_count %d must be the number of target_items (%d)", d.TargetCount, len(d.TargetItems))
 	case d.TargetMonster != "" || len(d.TargetMonsters) > 0:
 		return fmt.Errorf("a collect quest takes no target_monster or target_monsters")

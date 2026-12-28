@@ -91,7 +91,10 @@ unique chest IDs. Dynamically scheduled wildlife is a separate population.
 
 Rewards can contain gold/experience, completion text, and `treasure_chest` or
 `treasure_chests`. Chests use local `tile_x`/`tile_y`, item/weapon keys, or a
-named `loot_table`; see [items and loot](adding-items-and-loot.md).
+named `loot_table`; see [items and loot](adding-items-and-loot.md). The game
+refuses to start when a reward chest repeats an ID, is empty, holds an unknown
+or crafted-only item, or stands on a blocked or missing tile. A tile that a
+switch or a quest opens later counts as blocked.
 
 `respawn_days > 0` refreshes the authored monster roster on arrival after the
 configured calendar interval. Arena maps use `duel` staging geometry. Neither

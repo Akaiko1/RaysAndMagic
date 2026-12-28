@@ -53,8 +53,8 @@ func (g *MMGame) arrivalTileError(mapKey string, tile [2]int) error {
 
 // validateCampaignPlacements runs the boot's content checks that need every
 // map loaded, as placed: ecology anchors, duel grounds, authored arrival
-// tiles, the portals' buffs and the interact quests' props. The editor runs them
-// on the world a save leaves.
+// tiles, the portals' buffs, the summoned hunts and the interact quests' props.
+// The editor runs them on the world a save leaves.
 func (g *MMGame) validateCampaignPlacements() error {
 	if err := ValidateEcologyContent(g.config, g.questManager); err != nil {
 		return err
@@ -66,6 +66,9 @@ func (g *MMGame) validateCampaignPlacements() error {
 		return err
 	}
 	if err := g.validatePortalBuffMaps(); err != nil {
+		return err
+	}
+	if err := validateSummonedHunts(g.questManager); err != nil {
 		return err
 	}
 	// Every interact quest must be finishable: its tag credited by something,

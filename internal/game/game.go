@@ -1148,15 +1148,20 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	if err := validateAutocastTriggers(); err != nil {
 		panic(err)
 	}
-	if character.NPCConfigInstance != nil && world.GlobalWorldManager != nil {
-		if err := ValidateRewardChestIDs(character.NPCConfigInstance.NPCs, world.GlobalWorldManager.MapConfigs); err != nil {
-			panic(err)
-		}
-	}
 	// Runs HERE, with its siblings, so every campaign boot path is covered,
 	// including headless simulations. A preview holds a partial world: editor
 	// arenas deliberately contain no campaign quest props.
 	if !preview {
+		if character.NPCConfigInstance != nil && world.GlobalWorldManager != nil {
+			if err := ValidateRewardChests(character.NPCConfigInstance.NPCs, world.GlobalWorldManager); err != nil {
+				panic(err)
+			}
+		}
+		if loadedAtlasPath != "" && world.GlobalWorldManager != nil {
+			if err := game.atlasStyle.validateLocations(world.GlobalWorldManager); err != nil {
+				panic(err)
+			}
+		}
 		if err := game.validateCampaignPlacements(); err != nil {
 			panic(err)
 		}

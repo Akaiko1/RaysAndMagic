@@ -7,12 +7,6 @@ import (
 	"ugataima/internal/world"
 )
 
-const (
-	defaultCanopyShadeRadiusTiles  = 3.0
-	defaultCanopyShadeStartDensity = 2
-	defaultCanopyShadeFullDensity  = 8
-)
-
 func (r *Renderer) clearCanopyShadeCache() {
 	r.canopyShadeFactors = nil
 	r.canopyShadeW = 0
@@ -25,9 +19,6 @@ func (r *Renderer) clearCanopyShadeCache() {
 func canopyShadeFactorForDensity(density int, minAmbient float64, startDensity, fullDensity int) float64 {
 	if minAmbient <= 0 || minAmbient >= 1 {
 		return 1
-	}
-	if fullDensity <= startDensity {
-		fullDensity = startDensity + 1
 	}
 	if density <= startDensity {
 		return 1
@@ -64,14 +55,11 @@ func (r *Renderer) buildCanopyShadeCache() {
 				if mc == nil || mc.CanopyShade == nil {
 					continue
 				}
-				minAmbient, radiusTiles, startDensity, fullDensity := canopyShadeParams(mc.CanopyShade)
 				b := region.TileBounds()
-				r.applyCanopyShadeFactors(w, factors, minAmbient, radiusTiles, startDensity, fullDensity,
-					b.Min.X, b.Min.Y, b.Max.X, b.Max.Y)
+				r.applyCanopyShadeFactors(w, factors, mc.CanopyShade.Effective(), b.Min.X, b.Min.Y, b.Max.X, b.Max.Y)
 			}
 		} else if mc := wm.GetCurrentMapConfig(); mc != nil && mc.CanopyShade != nil {
-			minAmbient, radiusTiles, startDensity, fullDensity := canopyShadeParams(mc.CanopyShade)
-			r.applyCanopyShadeFactors(w, factors, minAmbient, radiusTiles, startDensity, fullDensity, 0, 0, width, height)
+			r.applyCanopyShadeFactors(w, factors, mc.CanopyShade.Effective(), 0, 0, width, height)
 		}
 	}
 
@@ -81,27 +69,11 @@ func (r *Renderer) buildCanopyShadeCache() {
 	r.canopyViewerReady = false
 }
 
-func canopyShadeParams(shadeCfg *config.MapCanopyShadeConfig) (minAmbient, radiusTiles float64, startDensity, fullDensity int) {
-	minAmbient = shadeCfg.MinAmbient
-	radiusTiles = shadeCfg.RadiusTiles
-	if radiusTiles <= 0 {
-		radiusTiles = defaultCanopyShadeRadiusTiles
-	}
-	startDensity = shadeCfg.StartDensity
-	if startDensity <= 0 {
-		startDensity = defaultCanopyShadeStartDensity
-	}
-	fullDensity = shadeCfg.FullDensity
-	if fullDensity <= 0 {
-		fullDensity = defaultCanopyShadeFullDensity
-	}
-	return
-}
-
 // applyCanopyShadeFactors fills factors inside the [x0,x1)x[y0,y1) tile rect
 // (a region on the unified world, the whole map otherwise). Tree density
 // still counts neighbours beyond the rect so seams shade smoothly.
-func (r *Renderer) applyCanopyShadeFactors(w *world.World3D, factors []float64, minAmbient, radiusTiles float64, startDensity, fullDensity, x0, y0, x1, y1 int) {
+func (r *Renderer) applyCanopyShadeFactors(w *world.World3D, factors []float64, shade config.MapCanopyShadeConfig, x0, y0, x1, y1 int) {
+	minAmbient, radiusTiles := shade.MinAmbient, shade.RadiusTiles
 	if minAmbient <= 0 || minAmbient >= 1 || radiusTiles <= 0 {
 		return
 	}
@@ -136,7 +108,7 @@ func (r *Renderer) applyCanopyShadeFactors(w *world.World3D, factors []float64, 
 					}
 				}
 			}
-			factors[y*width+x] = canopyShadeFactorForDensity(density, minAmbient, startDensity, fullDensity)
+			factors[y*width+x] = canopyShadeFactorForDensity(density, minAmbient, shade.StartDensity, shade.FullDensity)
 		}
 	}
 }

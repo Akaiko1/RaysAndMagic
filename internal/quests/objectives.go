@@ -61,7 +61,7 @@ func (a *ActivityDefinition) CanFinish(token string) bool {
 
 func validateObjectives(id string, d *QuestDefinition) error {
 	a := d.Activity
-	quota := a.countObjectives(func(string) bool { return true })
+	quota, _ := d.RequiredCount()
 	if d.Type != QuestTypeInteract || len(a.Sequence) > 0 || len(a.Forage) > 0 || d.IsStartingQuest || d.TargetCount != quota {
 		return fmt.Errorf("quest %q: objectives require an offered interact quest with matching quota", id)
 	}

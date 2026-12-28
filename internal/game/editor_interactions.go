@@ -3,7 +3,9 @@ package game
 import (
 	"fmt"
 	"maps"
+	"os"
 	"slices"
+	"strings"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
@@ -252,6 +254,9 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 		return fmt.Errorf("map %s does not load: %w", key, wm.MapLoadError(key))
 	}
 	if hasSprite != nil {
+		if err := validateCrateIcons(hasSprite); err != nil {
+			return err
+		}
 		if err := validateCampaignIllustrations(wm.MapConfigs, cfg.Display.Fonts, hasSprite); err != nil {
 			return err
 		}
@@ -262,7 +267,7 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 			return err
 		}
 	}
-	if err := ValidateRewardChestIDs(catalog, wm.MapConfigs); err != nil {
+	if err := ValidateRewardChests(catalog, wm); err != nil {
 		return err
 	}
 	g := &MMGame{config: cfg, questManager: qm}
@@ -273,6 +278,36 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 		return fmt.Errorf("%s: %w", StoryEventsFile, err)
 	}
 	return g.validateCampaignPlacements()
+}
+
+// EditorSkies includes panoramas that have not yet been assigned to a map.
+// A pair of phase sprites represents a single choice.
+func EditorSkies() []string {
+	files, _ := os.ReadDir("assets/sprites/sky")
+	names := map[string]bool{}
+	for _, file := range files {
+		name, ok := strings.CutSuffix(file.Name(), ".png")
+		if file.IsDir() || !ok {
+			continue
+		}
+		for _, night := range []bool{true, false} {
+			if base, found := strings.CutSuffix(name, skyVariantName("", night)); found {
+				name = base
+				break
+			}
+		}
+		names[name] = true
+	}
+	return slices.Sorted(maps.Keys(names))
+}
+
+// ValidateEditorSky checks a newly selected panorama. The map-only boot
+// path can otherwise run without sky files, which are not sprite assets.
+func ValidateEditorSky(key string, m *config.MapConfig) error {
+	if m.SkyTexture != "" && !skyHasDayNightVariants(m.SkyTexture) && !skyTextureExists(m.SkyTexture) {
+		return fmt.Errorf("map %q: unknown sky %q", key, m.SkyTexture)
+	}
+	return validateCeilingPanoramas(map[string]*config.MapConfig{key: m})
 }
 
 // EditorVisit evaluates a draft against the game's existing conditions. Its
