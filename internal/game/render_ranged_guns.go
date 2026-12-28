@@ -157,16 +157,35 @@ func buildInazumaHeldModel() []modelFace {
 	return m.faces
 }
 
-func buildAlienHeldModel() []modelFace {
+func buildAlienHeldModel() []modelFace { return alienBlasterBody(false) }
+
+func alienBlasterBody(advanced bool) []modelFace {
 	m := weaponMeshBuilder{}
-	shell, edge, cyan := [3]int{61, 66, 88}, [3]int{114, 126, 151}, [3]int{33, 218, 249}
+	shell, edge, light := [3]int{61, 66, 88}, [3]int{114, 126, 151}, [3]int{33, 218, 249}
+	rib := [3]int{24, 113, 159}
+	if advanced {
+		shell, edge, light, rib = [3]int{57, 62, 78}, [3]int{218, 127, 63}, [3]int{255, 20, 26}, [3]int{149, 63, 37}
+		for _, y := range []float64{-.38, -.31, .40, .47, .85} {
+			rangedGunLathe(&m, [][2]float64{{y - .024, .147}, {y - .016, .168}, {y + .016, .168}, {y + .024, .147}}, .03, edge, meshMetal)
+		}
+		for _, side := range []float64{-1, 1} {
+			for _, z := range []float64{-.14, .215} {
+				m.box([3]float64{side * .185, .02, z}, [3]float64{.012, .56, .012}, .006, light, meshGlow)
+			}
+			for j := 0; j < 5; j++ {
+				y := .525 + .067*float64(j)
+				m.box([3]float64{side * .087, y, .225}, [3]float64{.047, .015, .023}, .009, edge, meshMetal)
+			}
+		}
+		m.box([3]float64{0, -.58, .295}, [3]float64{.056, .12, .045}, .016, light, meshGlow)
+	}
 	rangedGunLathe(&m, [][2]float64{{-.67, .141}, {-.30, .141}}, .03, shell, meshMetal)
 	rangedBarrel(&m, .39, 1.00, .141, .03, shell)
 	// Exposed cylindrical power core inside four open rails.
-	rangedGunLathe(&m, [][2]float64{{-.29, .126}, {.38, .126}}, .03, cyan, meshGlow)
+	rangedGunLathe(&m, [][2]float64{{-.29, .126}, {.38, .126}}, .03, light, meshGlow)
 	for j := 0; j < 5; j++ {
 		y := -.25 + float64(j)*.14
-		rangedGunLathe(&m, [][2]float64{{y, .133}, {y + .015, .133}}, .03, [3]int{24, 113, 159}, meshMetal)
+		rangedGunLathe(&m, [][2]float64{{y, .133}, {y + .015, .133}}, .03, rib, meshMetal)
 	}
 	for _, side := range []float64{-1, 1} {
 		for _, z := range []float64{-.11, .18} {
@@ -177,16 +196,16 @@ func buildAlienHeldModel() []modelFace {
 		for _, v := range [][2]float64{{-.60, .20}, {.71, .17}} {
 			y, l := v[0], v[1]
 			rangedSidePlate(&m, [][2]float64{{y - l, -.10}, {y - l, .17}, {y + l*.6, .17}, {y + l, .07}, {y + l, -.085}}, side*.156, .054, .18, shell, meshMetal)
-			m.box([3]float64{side * .214, y, .047}, [3]float64{.010, l * .54, .030}, .008, cyan, meshGlow)
+			m.box([3]float64{side * .214, y, .047}, [3]float64{.010, l * .54, .030}, .008, light, meshGlow)
 			rangedGunScrew(&m, [3]float64{side * .215, y - l*.7, .12}, .012, edge)
 		}
 		for _, z := range []float64{.18, .31} {
 			m.box([3]float64{side * .105, -.64, z}, [3]float64{.065, .17, .039}, .022, shell, meshMetal)
-			m.box([3]float64{side * .108, -.49, z}, [3]float64{.032, .018, .018}, .009, cyan, meshGlow)
+			m.box([3]float64{side * .108, -.49, z}, [3]float64{.032, .018, .018}, .009, light, meshGlow)
 		}
 	}
 	rangedGunLathe(&m, [][2]float64{{.95, .156}, {1.04, .151}, {1.06, .11}}, .03, edge, meshMetal)
-	rangedGunLathe(&m, [][2]float64{{1.061, .10}, {1.062, .10}}, .03, cyan, meshGlow)
+	rangedGunLathe(&m, [][2]float64{{1.061, .10}, {1.062, .10}}, .03, light, meshGlow)
 	rangedSidePlate(&m, [][2]float64{{-.69, -.09}, {-.44, -.11}, {-.37, -.56}, {-.55, -.64}, {-.75, -.54}, {-.60, -.27}}, 0, .083, .16, shell, meshMetal)
 	for _, side := range []float64{-1, 1} {
 		for j := 0; j < 5; j++ {
@@ -301,23 +320,7 @@ func buildSuppressorHeldModel() []modelFace {
 			m.box([3]float64{side * .104, .69 + float64(j)*.12, .056}, [3]float64{.006, .031, .029}, .008, [3]int{15, 18, 18}, meshGrip)
 		}
 	}
-	// Concentric steel drum; the visible ammunition forms one side belt.
-	m.rod([3]float64{-.21, -.14, -.29}, [3]float64{.21, -.14, -.29}, .31, .31, steel, meshMetal)
-	for _, side := range []float64{-1, 1} {
-		for _, r := range []float64{.29, .25, .19, .08} {
-			part := weaponMeshBuilder{}
-			part.ring([3]float64{-.14, -.29, side * .225}, r, .012, edge)
-			m.appendMapped(part.faces, func(p [3]float64) [3]float64 { return [3]float64{p[2], p[0], p[1]} })
-		}
-	}
-	for j := 0; j < 13; j++ {
-		a := -1.3 + float64(j)*.205
-		y, z := -.14+.32*math.Cos(a), -.29+.32*math.Sin(a)
-		m.rod([3]float64{-.25, y, z}, [3]float64{.25, y, z}, .032, .032, brass, meshMetal)
-		for _, side := range []float64{-1, 1} {
-			m.rod([3]float64{side * .25, y, z}, [3]float64{side * .28, y, z}, .032, .018, [3]int{219, 187, 111}, meshMetal)
-		}
-	}
+	rangedAmmoDrum(&m, steel, edge, brass)
 	// Skeleton shoulder stock and the short grip behind the drum.
 	for _, z := range []float64{.13, -.12} {
 		m.rod([3]float64{0, -.64, z}, [3]float64{0, -1.13, z}, .032, .032, steel, meshMetal)
@@ -391,4 +394,61 @@ func buildLonglanceHeldModel() []modelFace {
 	rangedGunLathe(&m, [][2]float64{{.281, .053}, {.285, .053}}, .31, cyan, meshGlow)
 	m.rod([3]float64{0, -.18, .31}, [3]float64{0, -.18, .40}, .029, .029, steel, meshMetal)
 	return m.faces
+}
+
+func rangedAmmoDrum(m *weaponMeshBuilder, steel, edge, brass [3]int) {
+	// Concentric steel drum; the visible ammunition forms one side belt.
+	m.rod([3]float64{-.21, -.14, -.29}, [3]float64{.21, -.14, -.29}, .31, .31, steel, meshMetal)
+	for _, side := range []float64{-1, 1} {
+		for _, r := range []float64{.29, .25, .19, .08} {
+			part := weaponMeshBuilder{}
+			part.ring([3]float64{-.14, -.29, side * .225}, r, .012, edge)
+			m.appendMapped(part.faces, func(p [3]float64) [3]float64 { return [3]float64{p[2], p[0], p[1]} })
+		}
+	}
+	for j := 0; j < 13; j++ {
+		a := -1.3 + float64(j)*.205
+		y, z := -.14+.32*math.Cos(a), -.29+.32*math.Sin(a)
+		m.rod([3]float64{-.25, y, z}, [3]float64{.25, y, z}, .032, .032, brass, meshMetal)
+		for _, side := range []float64{-1, 1} {
+			m.rod([3]float64{side * .25, y, z}, [3]float64{side * .28, y, z}, .032, .018, [3]int{219, 187, 111}, meshMetal)
+		}
+	}
+
+}
+
+// The receiver stays put while the six bores turn around the firing axis.
+func buildMinigunHeldModel() [][]modelFace {
+	var m, rotor weaponMeshBuilder
+	steel, edge, brass := [3]int{52, 62, 74}, [3]int{136, 157, 170}, [3]int{215, 154, 64}
+	m.box([3]float64{0, -.35, 0}, [3]float64{.235, .40, .208}, .039, steel, meshMetal)
+	rangedAmmoDrum(&m, steel, edge, brass)
+	rangedSidePlate(&m, [][2]float64{{-.78, -.10}, {-.53, -.15}, {-.69, -.54}, {-.89, -.50}}, 0, .078, .16, meshDark, meshGrip)
+	m.curve([3]float64{0, -.46, -.12}, [3]float64{0, -.42, -.40}, [3]float64{0, -.68, -.35}, .018, brass, meshMetal)
+	m.box([3]float64{0, -.43, .29}, [3]float64{.14, .19, .10}, .026, steel, meshMetal)
+	m.box([3]float64{0, -.626, .295}, [3]float64{.096, .011, .055}, .008, [3]int{35, 230, 255}, meshGlow)
+	for _, side := range []float64{-1, 1} {
+		m.rod([3]float64{side * .143, -.37, .31}, [3]float64{side * .155, -.36, .49}, .024, .013, brass, meshMetal)
+		m.box([3]float64{side * .24, -.39, .042}, [3]float64{.018, .27, .102}, .015, edge, meshMetal)
+		for i := 0; i < 6; i++ {
+			y := -.55 + .07*float64(i)
+			m.box([3]float64{side * .26, y, .04}, [3]float64{.006, .017, .062}, .005, meshDark, meshGrip)
+		}
+		for _, y := range []float64{-.70, -.07} {
+			rangedGunScrew(&m, [3]float64{side * .25, y, .12}, .024, brass)
+		}
+	}
+	rangedGunLathe(&m, [][2]float64{{-.12, .265}, {-.08, .289}, {.09, .289}, {.13, .263}}, 0, steel, meshMetal)
+	var bore weaponMeshBuilder
+	rangedBarrel(&bore, .085, 1.21, .075, 0, edge)
+	rangedGunLathe(&bore, [][2]float64{{1.09, .078}, {1.15, .084}, {1.18, .074}}, 0, steel, meshMetal)
+	for i := 0; i < 6; i++ {
+		sn, cs := math.Sincos(mathutil.RingAngle(i, 6))
+		rotor.appendMapped(bore.faces, func(p [3]float64) [3]float64 { return [3]float64{p[0] + .177*cs, p[1], p[2] + .177*sn} })
+	}
+	for _, y := range []float64{.20, .92} {
+		rangedGunLathe(&rotor, [][2]float64{{y - .035, .249}, {y, .28}, {y + .09, .28}, {y + .12, .25}}, 0, brass, meshMetal)
+		rangedGunLathe(&rotor, [][2]float64{{y + .025, .283}, {y + .06, .283}}, 0, steel, meshMetal)
+	}
+	return [][]modelFace{m.faces, rotor.faces}
 }

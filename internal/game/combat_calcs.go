@@ -96,6 +96,10 @@ func (cs *CombatSystem) spellDamageParts(def spells.SpellDefinition, caster *cha
 // modifiers. Runtime spell forms and their tooltips share this final step. It
 // returns the flat bonus and what the school's buff then added.
 func (cs *CombatSystem) spellPartsWithOutgoingBuff(parts damagecalc.Parts, damageType string) (damagecalc.Parts, int, int) {
+	return cs.spellPartsForBearer(parts, damageType, nil)
+}
+
+func (cs *CombatSystem) spellPartsForBearer(parts damagecalc.Parts, damageType string, preview *character.MMCharacter) (damagecalc.Parts, int, int) {
 	if cs == nil || cs.game == nil {
 		return parts, 0, 0
 	}
@@ -103,7 +107,7 @@ func (cs *CombatSystem) spellPartsWithOutgoingBuff(parts damagecalc.Parts, damag
 	bonus := buffed - parts.Normal
 	parts.Normal = buffed
 	flat := parts.Total()
-	parts = cs.game.elementalDamageBuff(parts, damageType)
+	parts = relicPower(preview, damageType, cs.game.elementalDamageBuff(parts, damageType))
 	return parts, bonus, parts.Total() - flat
 }
 

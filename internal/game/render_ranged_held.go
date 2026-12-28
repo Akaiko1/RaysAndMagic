@@ -48,33 +48,37 @@ type rangedHeldAsset struct {
 // weapons.yaml (held_model) and must match the weapon's category; projectile
 // styles stay independent. The asset key also keys its compiled rest model.
 var rangedHeldAssets = map[string]rangedHeldAsset{
-	"oak_staff":             {heldStaff, .155, .94, onePart(buildOakHeldModel), nil, false},
-	"hunting_bow":           {heldBow, .192, 0, onePart(buildBowHeldModel), bowLimbs(1.67, [3]float64{1.67, -.16, 0}, [3]int{199, 172, 112}), false},
-	"duskneedle":            {heldBow, .192, 0, onePart(buildDuskHeldModel), bowLimbs(1.77, [3]float64{1.77, -.06, 0}, [3]int{130, 125, 135}), false},
-	"arena_shortbow":        {heldBow, .175, 0, onePart(buildArenaHeldModel), bowLimbs(1.56, [3]float64{1.48, -.18, 0}, [3]int{180, 136, 49}), false},
-	"solstice_sun_crucible": {heldStaff, .155, .99, onePart(buildSunHeldModel), nil, true},
-	"archmage_staff":        {heldStaff, .155, 1.1, onePart(buildArchmageHeldModel), nil, false},
-	"solstice_flowstaff":    {heldStaff, .155, 1.04, onePart(buildFlowHeldModel), nil, false},
-	"battle_staff":          {heldStaff, .155, 1.35, onePart(buildBattleHeldModel), nil, false},
-	"lanista_scepter":       {heldStaff, .155, 1.0, onePart(buildLanistaHeldModel), nil, false},
-	"verdant_eye_scepter":   {heldStaff, .155, 1.03, onePart(buildEyeHeldModel), nil, false},
-	"escapement_staff":      {heldStaff, .155, 1.05, onePart(buildEscapementHeldModel), nil, false},
-	"book_of_darkness":      {heldBook, .185, 0, buildBookHeldModel, nil, false},
-	"long_bow":              {heldBow, .192, 0, onePart(buildLongBowHeldModel), bowLimbs(1.89, [3]float64{1.86, -.10, 0}, [3]int{157, 128, 78}), false},
-	"elven_bow":             {heldBow, .192, 0, onePart(buildElvenBowHeldModel), bowLimbs(1.62, [3]float64{1.59, -.21, 0}, [3]int{202, 162, 58}), false},
-	"bow_of_hellfire":       {heldBow, .192, 0, onePart(buildHellfireHeldModel), bowLimbs(1.82, [3]float64{1.72, -.15, 0}, [3]int{238, 58, 9}), false},
-	"wyrmspine_bow":         {heldBow, .192, 0, onePart(buildWyrmHeldModel), bowLimbs(1.82, [3]float64{1.70, .015, 0}, [3]int{174, 139, 64}), false},
-	"compound_bow":          {heldBow, .192, 0, onePart(buildCompoundHeldModel), bowLimbs(1.62, [3]float64{1.49, -.07, 0}, [3]int{133, 151, 157}), false},
-	"arbalest":              {heldCrossbow, .22, 0, onePart(func() []modelFace { return buildCrossbowHeldModel(false) }), crossbowLimbs([3]int{190, 151, 61}), false},
-	"nest_arbalest":         {heldCrossbow, .22, 0, onePart(func() []modelFace { return buildCrossbowHeldModel(true) }), crossbowLimbs([3]int{190, 151, 61}), false},
-	"blowgun":               {heldBlowgun, .20, 0, onePart(buildBlowgunHeldModel), nil, false},
-	"surveyors_rifle":       {heldGun, .20, 0, onePart(func() []modelFace { return buildMatchlockHeldModel(0) }), nil, false},
-	"tanegashima":           {heldGun, .20, 0, onePart(func() []modelFace { return buildMatchlockHeldModel(1) }), nil, false},
-	"inazuma_matchlock":     {heldGun, .20, 0, onePart(func() []modelFace { return buildMatchlockHeldModel(2) }), nil, false},
-	"alien_blaster":         {heldGun, .23, 0, onePart(buildAlienHeldModel), nil, false},
-	"clockwork_pistol":      {heldGun, .23, 0, onePart(buildClockPistolHeldModel), nil, false},
-	"suppressor_gun":        {heldGun, .21, 0, onePart(buildSuppressorHeldModel), nil, false},
-	"longlance_rifle":       {heldGun, .20, 0, onePart(buildLonglanceHeldModel), nil, false},
+	"oak_staff":              {heldStaff, .155, .94, onePart(buildOakHeldModel), nil, false},
+	"hunting_bow":            {heldBow, .192, 0, onePart(buildBowHeldModel), bowLimbs(1.67, [3]float64{1.67, -.16, 0}, [3]int{199, 172, 112}), false},
+	"duskneedle":             {heldBow, .192, 0, onePart(buildDuskHeldModel), bowLimbs(1.77, [3]float64{1.77, -.06, 0}, [3]int{130, 125, 135}), false},
+	"arena_shortbow":         {heldBow, .175, 0, onePart(buildArenaHeldModel), bowLimbs(1.56, [3]float64{1.48, -.18, 0}, [3]int{180, 136, 49}), false},
+	"solstice_sun_crucible":  {heldStaff, .155, .99, onePart(buildSunHeldModel), nil, true},
+	"archmage_staff":         {heldStaff, .155, 1.1, onePart(buildArchmageHeldModel), nil, false},
+	"solstice_flowstaff":     {heldStaff, .155, 1.04, onePart(buildFlowHeldModel), nil, false},
+	"battle_staff":           {heldStaff, .155, 1.35, onePart(buildBattleHeldModel), nil, false},
+	"lanista_scepter":        {heldStaff, .155, 1.0, onePart(buildLanistaHeldModel), nil, false},
+	"verdant_eye_scepter":    {heldStaff, .155, 1.03, onePart(buildEyeHeldModel), nil, false},
+	"escapement_staff":       {heldStaff, .155, 1.05, onePart(buildEscapementHeldModel), nil, false},
+	"book_of_darkness":       {heldBook, .185, 0, buildBookHeldModel, nil, false},
+	"long_bow":               {heldBow, .192, 0, onePart(buildLongBowHeldModel), bowLimbs(1.89, [3]float64{1.86, -.10, 0}, [3]int{157, 128, 78}), false},
+	"nightbriar":             {heldBow, .192, 0, onePart(func() []modelFace { return buildBranchBow(true) }), bowLimbs(1.74, [3]float64{1.74, -.12, 0}, [3]int{198, 36, 59}), false},
+	"sunbough":               {heldBow, .192, 0, onePart(func() []modelFace { return buildBranchBow(false) }), bowLimbs(1.74, [3]float64{1.74, -.12, 0}, [3]int{254, 211, 98}), false},
+	"elven_bow":              {heldBow, .192, 0, onePart(buildElvenBowHeldModel), bowLimbs(1.62, [3]float64{1.59, -.21, 0}, [3]int{202, 162, 58}), false},
+	"bow_of_hellfire":        {heldBow, .192, 0, onePart(buildHellfireHeldModel), bowLimbs(1.82, [3]float64{1.72, -.15, 0}, [3]int{238, 58, 9}), false},
+	"wyrmspine_bow":          {heldBow, .192, 0, onePart(buildWyrmHeldModel), bowLimbs(1.82, [3]float64{1.70, .015, 0}, [3]int{174, 139, 64}), false},
+	"compound_bow":           {heldBow, .192, 0, onePart(buildCompoundHeldModel), bowLimbs(1.62, [3]float64{1.49, -.07, 0}, [3]int{133, 151, 157}), false},
+	"arbalest":               {heldCrossbow, .22, 0, onePart(func() []modelFace { return buildCrossbowHeldModel(false) }), crossbowLimbs([3]int{190, 151, 61}), false},
+	"nest_arbalest":          {heldCrossbow, .22, 0, onePart(func() []modelFace { return buildCrossbowHeldModel(true) }), crossbowLimbs([3]int{190, 151, 61}), false},
+	"blowgun":                {heldBlowgun, .20, 0, onePart(buildBlowgunHeldModel), nil, false},
+	"surveyors_rifle":        {heldGun, .20, 0, onePart(func() []modelFace { return buildMatchlockHeldModel(0) }), nil, false},
+	"tanegashima":            {heldGun, .20, 0, onePart(func() []modelFace { return buildMatchlockHeldModel(1) }), nil, false},
+	"inazuma_matchlock":      {heldGun, .20, 0, onePart(func() []modelFace { return buildMatchlockHeldModel(2) }), nil, false},
+	"minigun":                {heldGun, .21, 0, buildMinigunHeldModel, nil, false},
+	"advanced_alien_blaster": {heldGun, .23, 0, onePart(func() []modelFace { return alienBlasterBody(true) }), nil, false},
+	"alien_blaster":          {heldGun, .23, 0, onePart(buildAlienHeldModel), nil, false},
+	"clockwork_pistol":       {heldGun, .23, 0, onePart(buildClockPistolHeldModel), nil, false},
+	"suppressor_gun":         {heldGun, .21, 0, onePart(buildSuppressorHeldModel), nil, false},
+	"longlance_rifle":        {heldGun, .20, 0, onePart(buildLonglanceHeldModel), nil, false},
 }
 
 // rangedHeldCategories are the weapon categories whose ranged weapons must
@@ -92,6 +96,7 @@ type rangedHeldAnimation struct {
 	hand          int // 0 main hand, 1 off hand
 	model         string
 	age, duration int
+	turn, cadence int // a random volley's round and the ticks between rounds
 	angle         float64
 	glow          [3]int
 	charged       bool
@@ -110,7 +115,7 @@ func (fx rangedHeldAnimation) aim() float64 { return fx.angle - fx.sourceAngle }
 // cooldown are captured after a successful shot, never read from later
 // equipment or selection. It neither delays nor moves the gameplay projectile,
 // and a run without a renderer records nothing.
-func (cs *CombatSystem) presentRangedShot(hero *character.MMCharacter, def *config.WeaponDefinitionConfig, slot items.EquipSlot, launch projectileLaunch, charged bool) {
+func (cs *CombatSystem) presentRangedShot(hero *character.MMCharacter, def *config.WeaponDefinitionConfig, slot items.EquipSlot, launch projectileLaunch, charged bool, round *burstRound) {
 	g := cs.game
 	if hero == nil || def == nil || def.Graphics == nil || g.gameLoop == nil || g.gameLoop.renderer == nil {
 		return
@@ -126,6 +131,9 @@ func (cs *CombatSystem) presentRangedShot(hero *character.MMCharacter, def *conf
 	timing := g.config.Graphics.RangedHeld
 	cooldown := cs.weaponCooldownBreakdown(hero, def).TotalFrames
 	fx := rangedHeldAnimation{hero: hero, hand: hand, model: def.Graphics.HeldModel, duration: max(1, min(g.framesForSeconds(timing.MaxDurationSeconds), int(timing.CooldownFraction*float64(cooldown)))), angle: launch.angle, glow: def.Graphics.Color, charged: charged, sourceAngle: g.camera.Angle}
+	if round != nil {
+		fx.turn, fx.cadence = round.turn, round.cadence
+	}
 	if asset.kind == heldBow {
 		fx.release = g.gameLoop.renderer.rangedReleaseRay(launch)
 	}
@@ -170,6 +178,10 @@ func (r *Renderer) drawRangedHeld(dst *ebiten.Image) {
 	w, h := float64(r.game.worldWidth()), float64(r.game.worldHeight())
 	for _, fx := range r.game.rangedHeld {
 		a := rangedHeldAssets[fx.model]
+		kick := 1.0
+		if fx.cadence > 0 {
+			kick = min(1, float64(fx.age)/float64(fx.cadence))
+		}
 		p := float64(fx.age) / float64(fx.duration)
 		retreat := mathutil.SmoothStep((p - .38) / .62)
 		fade := 1 - mathutil.SmoothStep((p-.75)/.25)
@@ -194,6 +206,10 @@ func (r *Renderer) drawRangedHeld(dst *ebiten.Image) {
 			// +Y is the bore/rail; +X is horizontal, +Z is vertical. Unlike a bow,
 			// the prod lies across the stock, never upright beside it.
 			recoil := math.Sin(math.Min(1, p/.24)*math.Pi) * .10
+			if fx.cadence > 0 {
+				pose = math.Pi / 3 * (float64(fx.turn) + kick) // the barrels turn one place a round
+				recoil = .12 * math.Sin(math.Pi*kick)
+			}
 			if a.kind == heldBlowgun {
 				recoil *= .20
 			}

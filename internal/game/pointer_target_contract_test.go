@@ -368,7 +368,7 @@ func TestProjectileInputParity(t *testing.T) {
 							fp.idle()
 							distance := reach
 							if scene == "out of range" {
-								distance += 2
+								distance += 2.5 // half a tile past the widest blast here
 							}
 							if scene == "near" {
 								distance = 2

@@ -308,8 +308,7 @@ func (z *PersistentDamageZone) coversMonster(mx, my, tile float64) bool {
 	if z.isWallCell() {
 		return TileIndex(mx, tile) == TileIndex(z.X, tile) && TileIndex(my, tile) == TileIndex(z.Y, tile)
 	}
-	dx, dy := z.X-mx, z.Y-my
-	return dx*dx+dy*dy <= z.Radius*z.Radius // squared: runs cells x monsters every frame
+	return withinArea(z.X-mx, z.Y-my, z.Radius)
 }
 
 // zoneCoveredMonsters maps each of monsters to every supplied cell covering it.

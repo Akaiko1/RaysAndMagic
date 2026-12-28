@@ -24,6 +24,17 @@ type areaReach struct {
 	tiles [][2]int
 }
 
+// areaEdge is the slack, in pixels, that keeps a foe standing exactly on an
+// area's edge inside it: a shot's position is a sum of rounded steps.
+const areaEdge = 1e-6
+
+// withinArea reports whether an offset lies inside a radius, both in pixels.
+// Squared: a lasting field asks for every monster every frame.
+func withinArea(dx, dy, radius float64) bool {
+	r := radius + areaEdge
+	return dx*dx+dy*dy <= r*r
+}
+
 // pointBlast is an explosion at a point, radius in tiles.
 func (cs *CombatSystem) pointBlast(x, y, radiusTiles float64) areaReach {
 	return areaReach{x: x, y: y, radius: radiusTiles * float64(cs.game.config.GetTileSize())}
@@ -47,10 +58,10 @@ func (cs *CombatSystem) reaches(a areaReach, x, y float64) bool {
 		return slices.Contains(a.tiles, [2]int{TileIndex(x, ts), TileIndex(y, ts)})
 	}
 	dx, dy := x-a.x, y-a.y
-	inside := dx*dx+dy*dy <= a.radius*a.radius
+	inside := withinArea(dx, dy, a.radius)
 	if a.length > 0 {
 		along, across := dx*a.dx+dy*a.dy, math.Abs(-dx*a.dy+dy*a.dx)
-		inside = along >= 0 && along <= a.length && across <= a.halfWidth
+		inside = along >= -areaEdge && along <= a.length+areaEdge && across <= a.halfWidth+areaEdge
 	}
 	return inside && (a.throughWalls || cs.attackLineClear(a.x, a.y, x, y))
 }

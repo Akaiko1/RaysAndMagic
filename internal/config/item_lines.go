@@ -91,6 +91,9 @@ func (d *ItemDefinitionConfig) ItemMechanicLines() []string {
 	if d.DeferDamagePct > 0 {
 		lines = append(lines, uitext.Text("item.defer_damage", d.DeferDamagePct, DurationText(d.DeferDamageRounds*CombatRoundSeconds)))
 	}
+	if d.TravelRelic != nil {
+		lines = append(lines, d.TravelRelic.Lines()...)
+	}
 	if d.HitCapHPPct > 0 {
 		lines = append(lines, uitext.Text("item.hit_cap", d.HitCapHPPct))
 	}

@@ -125,7 +125,9 @@ Water Breathing of `depths_beam`) on a party that arrives by this end. It has no
 running time and ends when the party leaves the map, whichever way it leaves; the
 party's own cast of the same spell waits and keeps its time. An end without
 the field gives nothing. A buff whose spell is `outdoor_only` (Fly) is refused at
-load on a map without a day/night sky. A portal that opens with a quest is laid
+load on a map without a day/night sky. `water_breathing` belongs to the map
+`water`: a portal there gives it or nothing, and one on any other map cannot
+give it. A portal that opens with a quest is laid
 by the quest's [`on_complete_tiles`](docs/adding-quests.md).
 
 `auto_activate: false` makes an end that only receives. `random_destination:

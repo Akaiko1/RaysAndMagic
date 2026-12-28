@@ -570,7 +570,7 @@ func drawImageScaled(dst, src *ebiten.Image, x, y, w, h int) {
 }
 
 func (ui *UISystem) drawInterfaceIcon(screen *ebiten.Image, name string, x, y, w, h int) {
-	drawContentIcon(screen, ui.game.sprites.ContentIcon(name), layoutRect{x, y, w, h}, nil)
+	drawContentIcon(screen, ui.contentIcon(name), layoutRect{x, y, w, h}, nil)
 }
 
 func drawContentIcon(screen *ebiten.Image, icon graphics.IconLayers, box layoutRect, style *ebiten.DrawImageOptions) {
@@ -780,14 +780,14 @@ func flipTooltipY(y, bgHeight, screenH int) int {
 // maxRight bounds word-wrapping: lines wrap to fit between x and maxRight. Callers
 // pass the screen width for a lone tooltip, or a tighter column edge so two
 // side-by-side cards (item + its comparison) each wrap within their own column.
-func drawTooltip(screen *ebiten.Image, lines []string, colors []color.Color, titlePlate, titleText color.Color, iconName string, x, y, maxRight int, sprites *graphics.SpriteManager) {
-	drawCardTooltip(screen, character.PlainCardRows(lines), colors, titlePlate, titleText, iconName, x, y, maxRight, sprites)
+func (ui *UISystem) drawTooltip(screen *ebiten.Image, lines []string, colors []color.Color, titlePlate, titleText color.Color, iconName string, x, y, maxRight int) {
+	ui.drawCardTooltip(screen, character.PlainCardRows(lines), colors, titlePlate, titleText, iconName, x, y, maxRight)
 }
 
-func drawCardTooltip(screen *ebiten.Image, rows character.CardRows, colors []color.Color, titlePlate, titleText color.Color, iconName string, x, y, maxRight int, sprites *graphics.SpriteManager) {
-	hasIcon := iconName != "" && sprites != nil
+func (ui *UISystem) drawCardTooltip(screen *ebiten.Image, rows character.CardRows, colors []color.Color, titlePlate, titleText color.Color, iconName string, x, y, maxRight int) {
+	hasIcon := iconName != "" && ui.game.sprites != nil
 	layout := drawnCardTooltip(rows, hasIcon, maxRight-x, uiBounds(screen).Dy())
-	drawTooltipLayout(screen, rows, colors, titlePlate, titleText, iconName, x, max(0, y), layout, sprites)
+	ui.drawTooltipLayout(screen, rows, colors, titlePlate, titleText, iconName, x, max(0, y), layout)
 }
 
 // metalPlateBase returns the nameplate's base color: a darkened metal of the

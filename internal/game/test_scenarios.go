@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -33,6 +34,9 @@ type TestScenario struct {
 	Items      []string         `yaml:"items"`
 	Weapons    []string         `yaml:"weapons"`
 	Quests     []string         `yaml:"quests"`
+	// AllEquipment replaces the party kits and supplies with one of each
+	// player weapon and wearable in the shared bag.
+	AllEquipment bool `yaml:"all_equipment"`
 	// CompletedQuests are done before the start: their map changes stand, and no
 	// quest calls what a completed hunt was for.
 	CompletedQuests []string `yaml:"completed_quests"`
@@ -102,6 +106,9 @@ func LoadTestScenarios(path string) (map[string]TestScenario, error) {
 		if s.AutoStats && (s.SpeedTarget > 0 || s.EnduranceTarget > 0) {
 			return nil, fmt.Errorf("scenario %q: auto_stats replaces speed_target and endurance_target", key)
 		}
+		if s.AllEquipment && (len(s.Party) == 0 || !s.AutoStats || len(s.Items)+len(s.Weapons)+len(s.Cards) > 0) {
+			return nil, fmt.Errorf("scenario %q: all_equipment requires an auto_stats party and replaces items, weapons and cards", key)
+		}
 		// A random party is built from bench builds: they own the roster and stats.
 		if s.RandomParty < 0 || s.RandomParty > partySize || s.RandomParty > 0 && (len(s.Party) > 0 || s.BenchParty != "" || s.Level == 0 || s.SpeedTarget > 0 || s.EnduranceTarget > 0 || s.AutoStats) {
 			return nil, fmt.Errorf("scenario %q: random_party is 1-%d heroes at a level, without party, bench_party or stat targets", key, partySize)
@@ -130,6 +137,9 @@ func LoadTestScenarios(path string) (map[string]TestScenario, error) {
 		for _, m := range s.Party {
 			if _, ok := character.ClassFromKey(m.Class); !ok || m.Name == "" {
 				return nil, fmt.Errorf("scenario %q: invalid member %q", key, m.Class)
+			}
+			if s.AllEquipment && (len(m.Equipment) > 0 || m.Action != "" || len(m.Quick) > 0) {
+				return nil, fmt.Errorf("scenario %q: all_equipment starts %s with empty slots", key, m.Name)
 			}
 			for school, tier := range m.Schools {
 				if _, ok := character.MasteryFromKey(tier); !ok || !slices.Contains(character.AllMagicSchools, character.MagicSchoolID(school)) {
@@ -166,6 +176,39 @@ func (g *MMGame) ApplyTestScenario(path, key string) error {
 	}
 	return g.applyTestScenario(s, bench)
 }
+
+// stockEquipment uses the loaded catalogs, including unique and no_loot
+// gear. Keep related weapons and wearables adjacent in the shared bag.
+func (s *TestScenario) stockEquipment() error {
+	if config.GlobalWeapons == nil || config.GlobalItems == nil {
+		return fmt.Errorf("scenario: all_equipment needs both equipment catalogs")
+	}
+	weapons, goods := config.GlobalWeapons.Weapons, config.GlobalItems.Items
+	for key := range weapons {
+		if config.ValidateOrdinaryItemGrant(key) == nil {
+			s.Weapons = append(s.Weapons, key)
+		}
+	}
+	for key, def := range goods {
+		if def.Wearable() {
+			s.Items = append(s.Items, key)
+		}
+	}
+	slices.SortFunc(s.Weapons, func(a, b string) int {
+		return cmp.Or(
+			cmp.Compare(weapons[a].Category, weapons[b].Category),
+			cmp.Compare(weapons[a].Name, weapons[b].Name), cmp.Compare(a, b),
+		)
+	})
+	slices.SortFunc(s.Items, func(a, b string) int {
+		return cmp.Or(
+			cmp.Compare(goods[a].EquipSlot, goods[b].EquipSlot),
+			cmp.Compare(goods[a].Name, goods[b].Name), cmp.Compare(a, b),
+		)
+	})
+	return nil
+}
+
 func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 	// Resolve references before changing the live party or world.
 	wm := world.GlobalWorldManager
@@ -197,6 +240,11 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 	for _, id := range s.StorySeen {
 		if storyEvent(id) == nil {
 			return fmt.Errorf("scenario: unknown story event %q", id)
+		}
+	}
+	if s.AllEquipment {
+		if err := s.stockEquipment(); err != nil {
+			return err
 		}
 	}
 	var loot []items.Item
@@ -295,6 +343,19 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 		if err := g.applyBenchPartyState(benchParty, s.Level); err != nil {
 			return err
 		}
+	}
+	if s.AllEquipment {
+		// Remove starting supplies and class kits before granting the catalog.
+		for _, bag := range g.party.CarriedBags() {
+			for i := len(bag.Items()) - 1; i >= 0; i-- {
+				bag.Remove(i)
+			}
+		}
+		for _, m := range g.party.Members {
+			clear(m.Equipment)
+			clear(m.QuickSlots[:])
+		}
+		g.resetCardCollection()
 	}
 	if err := g.slotCards(s.Cards); err != nil {
 		return fmt.Errorf("scenario: %w", err)

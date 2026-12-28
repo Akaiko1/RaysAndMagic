@@ -2937,12 +2937,32 @@ items:
     value: 3600
     no_loot: true
 
+  tide_heart:
+    name: "Tide Heart"
+    type: accessory
+    description: "A drop of the jungle sea, round and cold. A wave breaks inside it when you take a step."
+    equip_slot: offhand
+    travel_relic: {school: water, damage_pct: 20, step_hp_pct: 1}
+    rarity: unique
+    value: 12000
+    no_loot: true
+
+  sky_heart:
+    name: "Sky Heart"
+    type: accessory
+    description: "Eight clear faces turn in a little whirlwind. Even below decks it smells of rain."
+    equip_slot: offhand
+    travel_relic: {school: air, damage_pct: 20, step_hp_pct: 2}
+    rarity: unique
+    value: 12000
+    no_loot: true
+
   feather_of_the_weigher:
     name: "Feather of the Weigher"
     type: "accessory"
     description: "A feather of pale gold light that will not sit level in the hand"
     flavor: "No single blow may weigh more than it allows."
-    equip_slot: "amulet"
+    equip_slot: "offhand"
     hit_cap_hp_pct: 35   # the excess is shared by the rest of the party
     resistances:
       light: 25

@@ -30,7 +30,7 @@ func (cs *CombatSystem) CheckProjectileMonsterCollisions() {
 	var projectiles []projectileInfo
 
 	for i := range cs.game.arrows {
-		if cs.game.arrows[i].Active && cs.game.arrows[i].LifeTime > 0 && cs.game.arrows[i].Owner != ProjectileOwnerMonster {
+		if cs.game.arrows[i].released() && cs.game.arrows[i].Owner != ProjectileOwnerMonster {
 			snapshot := cs.game.arrows[i]
 			projectiles = append(projectiles, projectileInfo{snapshot.ID, &snapshot, snapshot.Owner, i})
 		}
@@ -59,10 +59,13 @@ func (cs *CombatSystem) CheckProjectileMonsterCollisions() {
 		projectileX, projectileY := cs.getProjectilePosition(proj.data)
 
 		for _, monster := range cs.game.world.Monsters {
+			if ar, ok := proj.data.(*Arrow); ok && ar.Burst != nil && !takesRound(monster, ar.Launch.target) {
+				continue
+			}
 			if ar, ok := proj.data.(*Arrow); ok && slices.Contains(ar.Signature.LegHits, monster.ID) {
 				continue
 			}
-			if ar, ok := proj.data.(*Arrow); ok && ar.Backwash != nil && ar.Backwash.Target != monster {
+			if ar, ok := proj.data.(*Arrow); ok && ar.Guided != nil && ar.Guided.Target != monster {
 				continue
 			}
 			if !monster.IsAlive() {
@@ -149,7 +152,7 @@ func (cs *CombatSystem) landShots() {
 	g := cs.game
 	for i := range g.arrows {
 		a := &g.arrows[i]
-		if !a.Active || a.LifeTime <= 0 {
+		if !a.released() {
 			continue
 		}
 		a.Launch.reachAimPoint(cs, a.ID, a.X, a.Y, a.VelX, a.VelY)
@@ -447,8 +450,8 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 			return
 		}
 	}
-	if shot, ok := projectile.(*Arrow); ok && shot.Backwash != nil {
-		cs.resolveBackwashCharge(shot, monster)
+	if shot, ok := projectile.(*Arrow); ok && shot.Guided != nil {
+		cs.resolveGuidedCharge(shot, monster)
 		return
 	}
 	var damage int
@@ -707,6 +710,7 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 	})
 	cs.game.collisionSystem.UnregisterEntity(entityID)
 
+	cs.tryHitBurst(monster, landed, shot)
 	if executed {
 		if aoeRadiusTiles > 0 {
 			cs.applyAoeSplash(monster, attack, aoeRadiusTiles)

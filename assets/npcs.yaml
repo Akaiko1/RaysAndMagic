@@ -3738,7 +3738,7 @@ npcs:
     night_only: true
     dialogue:
       greeting: "Stay there, please. The spiders have already had a good enough look. I came for a bath, and now I cannot reach my clothes. Would you clear the bank?"
-      active_message: "Clear the Forest Spiders here by the lake, then come back. I can wait in the water a little longer."
+      active_message: "Clear the spiders here by the lake, then come back. I can wait in the water a little longer."
       completed_message: "At last! Turn around while I get my things. There is gold and a potion in my bundle for you."
       visited_message: "Much better. I should like to finish my bath now."
       choice_prompt: "Ilsa watches the reeds."
@@ -3746,11 +3746,11 @@ npcs:
         lake_spiders:
           confirmation_art: quest_offer_lake_spiders
           confirmation_quote: "\"I'd be grateful for my boots. Just give them a good shake first.\""
-          confirmation_body: "Kill {target_count} Forest Spiders at the lake, then return to Ilsa. More come each night."
+          confirmation_body: "Kill {target_count} spiders of any kind in the forest, then return to Ilsa at the lake. More come each night."
       choices:
         - text: "Tell us about the spiders."
           action: "info"
-          response: "Big pale Forest Spiders. They come down from the trees every night, and they won't cross the open water. Clear the bank and I'll pay you. If they come back another night, so will the offer."
+          response: "Little ones in my boots, pale ones up the trees, and one as big as a pony. They all count. Clear the bank and I'll pay you. If they come back another night, so will the offer."
           choices:
             - text: "We will clear the bank."
               action: "give_quest"

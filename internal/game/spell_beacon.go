@@ -36,14 +36,16 @@ func (g *MMGame) currentBeacon() (character.SpellBeacon, bool) {
 	return b, err == nil
 }
 
-// beaconRequest resolves the saved local pose without mutating worlds or paying.
+// beaconRequest resolves the saved local pose without moving the party or paying.
+// The world it names learns what will carry the party there: it may still hold
+// what the last visit left.
 // A beacon never enters a fresh chamber: only its still-valid generation.
 func (g *MMGame) beaconRequest(b character.SpellBeacon) (mapTransition, error) {
 	bad := func() (mapTransition, error) {
 		return mapTransition{}, fmt.Errorf("%s", uitext.Text("advanced.beacon_unavailable"))
 	}
 	wm := world.GlobalWorldManager
-	if wm == nil || b.MapKey == "" || g.adventureArenaBounds().Enabled || (b.MapKey == underwaterMapKey && !g.waterBreathingActive) {
+	if wm == nil || b.MapKey == "" || g.adventureArenaBounds().Enabled {
 		return bad()
 	}
 	for _, value := range []float64{b.X, b.Y, b.Angle} {
@@ -53,6 +55,9 @@ func (g *MMGame) beaconRequest(b character.SpellBeacon) (mapTransition, error) {
 	}
 	w := g.worldByKey(b.MapKey)
 	if w == nil {
+		return bad()
+	}
+	if p := g.publishPassage(w, b.MapKey); b.MapKey == underwaterMapKey && !p.breathe {
 		return bad()
 	}
 	if policy := g.adventureConfig(b.MapKey); policy != nil && policy.OpeningOwned {

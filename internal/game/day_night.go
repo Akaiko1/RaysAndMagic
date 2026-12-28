@@ -216,9 +216,7 @@ func (g *MMGame) refreshCelestialProvidence() {
 	available := make([]spells.SpellID, 0, len(pool))
 	for _, key := range pool {
 		candidate := spells.SpellID(key)
-		_, statActive := g.statBuffByID(string(candidate))
-		_, combatActive := g.combatBuffByID(string(candidate))
-		if !statActive && !combatActive {
+		if !g.partySpellActive(key) {
 			available = append(available, candidate)
 		}
 	}
@@ -230,11 +228,7 @@ func (g *MMGame) refreshCelestialProvidence() {
 	if err != nil {
 		return
 	}
-	caster := &character.MMCharacter{
-		MagicSchools: map[character.MagicSchoolID]*character.MagicSkill{
-			character.MagicSchoolID(def.School): {Mastery: character.MasteryMaster},
-		},
-	}
+	caster := partyBuffCaster(def.School, character.MasteryMaster)
 	frames := g.celestialProvidenceFramesLeft()
 	g.combat.grantSpellPartyBuff(spellID, def, caster, frames, celestialProvidenceSourceID)
 	g.celestialBuffSpellID = string(spellID)
@@ -385,7 +379,9 @@ func (g *MMGame) inDarkness() bool {
 // the sky the cast gate demands, and a lingering Fly indoors lets the party
 // phase into walls it can then be trapped in when the buff expires.
 func (g *MMGame) dropFlyWithoutOpenSky() {
-	if !g.flyActive || g.currentMapHasOpenSky() {
+	// A transfer publishes passage before the destination panorama loads.
+	g.dayNightOutdoor = g.currentMapHasOpenSky()
+	if !g.flyActive || g.dayNightOutdoor {
 		return
 	}
 	g.flyActive = false
@@ -638,10 +634,7 @@ func (g *MMGame) spawnPackMember(w *world.World3D, tag string, member config.Pac
 		pos := slots[len(slots)-1]
 		slots = slots[:len(slots)-1]
 		x, y := TileCenterFromTile(pos[0], pos[1], float64(g.config.GetTileSize()))
-		key := member.Monster
-		if r := member.Replacement; r != nil && g.partyLevelUnlocked(r.MinPartyLevel) && rand.Float64() < r.Chance {
-			key = r.Monster
-		}
+		key := member.RollMonster(g.unlockedPartyLevel(), rand.Float64)
 		m := monster.NewMonster3DFromConfig(x, y, key, g.config)
 		m.PackKey = tag
 		m.QuestProgressIgnored = !member.QuestProgress

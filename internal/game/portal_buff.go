@@ -29,8 +29,11 @@ func (g *MMGame) validatePortalBuffs(tiles map[string]*config.TileData) error {
 }
 
 // validatePortalBuffMaps refuses a portal end whose map cannot hold its buff:
-// the spell needs the open sky and the map has none (skyRefuses). It reads the
-// portals that stand on the maps and those a completed quest lays.
+// the spell needs the open sky and the map has none (skyRefuses), or one of the
+// two is the depths and the other is not. Breath held on land would let the
+// party onto deep water it cannot dive into, and another buff taken in the
+// depths would drop the breath it came with. It reads the portals that stand on
+// the maps and those a completed quest lays.
 func (g *MMGame) validatePortalBuffMaps() error {
 	wm := world.GlobalWorldManager
 	if wm == nil || world.GlobalTileManager == nil {
@@ -41,9 +44,13 @@ func (g *MMGame) validatePortalBuffMaps() error {
 		if !tile.IsTeleporter() || tile.Properties == nil || tile.Properties.PortalBuff == "" {
 			return nil
 		}
-		def, err := spells.GetSpellDefinitionByID(spells.SpellID(tile.Properties.PortalBuff))
+		id := tile.Properties.PortalBuff
+		if (id == underwaterBuffID) != (mapKey == underwaterMapKey) {
+			return fmt.Errorf("special_tiles.yaml: portal %q brings the party to map %q with portal_buff: %s; on map %q a portal gives %s or nothing, and no other map takes that buff", tileKey, mapKey, id, underwaterMapKey, underwaterBuffID)
+		}
+		def, err := spells.GetSpellDefinitionByID(spells.SpellID(id))
 		if err != nil || !skyRefuses(def, mapKey) {
-			return nil // an unknown buff is validatePortalBuffs' error
+			return nil // validatePortalBuffs reports an unknown buff
 		}
 		return fmt.Errorf("special_tiles.yaml: portal %q brings the party to map %q with portal_buff: %s, which needs the open sky, and that map has none; use another buff or lay the portal on an outdoor map", tileKey, mapKey, def.ID)
 	}
@@ -77,7 +84,8 @@ func (g *MMGame) portalHolds(id spells.SpellID) bool {
 }
 
 // holdPortalBuff puts the buff of the portal the party came through on it, for
-// as long as it stays on that map. A portal without one changes nothing.
+// as long as it stays on that map. A portal without one changes nothing. What
+// the buffs carry the party over is published by the frame or by the arrival.
 func (g *MMGame) holdPortalBuff(id, mapKey string) {
 	buff, ok := g.timedBuffByID(spells.SpellID(id))
 	if !ok {
@@ -92,7 +100,6 @@ func (g *MMGame) holdPortalBuff(id, mapKey string) {
 		buff.onActivate()
 	}
 	g.showTimedBuff(buff)
-	g.syncWorldPassage()
 	g.AddCombatMessage(uitext.Text("combat.portal_buff_holds", buffSourceName(string(buff.id))))
 }
 

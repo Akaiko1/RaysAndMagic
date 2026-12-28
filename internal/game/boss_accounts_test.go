@@ -13,6 +13,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 	"ugataima/internal/status"
@@ -1251,7 +1252,7 @@ func TestLeavePartyClosesEveryFightField(t *testing.T) {
 // the wearer's max HP; the rest lands split evenly on the other living heroes
 // (the remainder on the first in party order). With nobody else standing the
 // wearer takes the whole hit; damage with no attacker is never shared. The
-// Ledger then defers its share of what the wearer kept.
+// Ledger replaces the Feather in the off hand and defers its own share.
 func TestFeatherSharesTheExcess(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -1268,7 +1269,7 @@ func TestFeatherSharesTheExcess(t *testing.T) {
 		{name: "a hero down", hit: 100, dead: []int{2}, source: true, keeps: 70, others: []int{15, 0, 15}},
 		{name: "nobody to share", hit: 100, dead: []int{1, 2, 3}, source: true, keeps: 100, others: []int{0, 0, 0}},
 		{name: "no attacker", hit: 100, keeps: 100, others: []int{0, 0, 0}},
-		{name: "ledger after the cap", hit: 100, source: true, ledger: true, keeps: 49, others: []int{10, 10, 10}},
+		{name: "ledger replaces feather", hit: 100, source: true, ledger: true, keeps: 70, others: []int{0, 0, 0}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cs := newTestCombatSystemWithConfig(t)
@@ -1281,7 +1282,10 @@ func TestFeatherSharesTheExcess(t *testing.T) {
 			wearer := g.party.Members[0]
 			wear(wearer, "feather_of_the_weigher")
 			if tc.ledger {
-				wear(wearer, "debtors_ledger")
+				old, replaced, ok := wearer.EquipItem(items.CreateItemFromYAML("debtors_ledger"))
+				if !ok || !replaced || old.Key != "feather_of_the_weigher" {
+					t.Fatal("the ledger must replace the feather")
+				}
 			}
 			for _, i := range tc.dead {
 				g.party.Members[i].HitPoints = 0
@@ -1293,6 +1297,9 @@ func TestFeatherSharesTheExcess(t *testing.T) {
 			}
 			if got := cs.resolveHeroHitDamage(source, wearer, tc.hit, true); got != tc.keeps {
 				t.Fatalf("the wearer keeps %d, want %d", got, tc.keeps)
+			}
+			if debts := wearer.Clockwork.Debts; tc.ledger && (len(debts) != 1 || debts[0].Amount != 30) {
+				t.Fatalf("ledger did not defer its share: %+v", debts)
 			}
 			for i, want := range tc.others {
 				slot := i + 1

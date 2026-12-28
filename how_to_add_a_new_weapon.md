@@ -68,7 +68,7 @@ weapons:
 - `category`: used for class restrictions and mastery.
 - `range`: in tiles; `> 3` is ranged.
 - `melee`: required for melee weapons.
-- `physics`: required for ranged weapons. `hitbox` is `standard` (0.5 tile) or `wide` (1.0 tile, large shots; speed is `speed_tiles` alone); sizes live in `config.yaml` `world.projectile_hitboxes`. A raw `collision_size_tiles` is rejected at load.
+- `physics`: required for ranged weapons. `hitbox` is `standard` (0.5 tile) or `wide` (1.0 tile, large shots); sizes live in `config.yaml` `world.projectile_hitboxes`. A raw `collision_size_tiles` is rejected at load. `speed_tiles` is tiles a second and `range_tiles` equals `range`; for bows and blasters Ballistics adds speed and, from Master on, range. A shot reaches its range in a whole number of ticks, so it may fly a little slower than written. No shot moves farther in one tick than the smallest body is wide, 0.375 tile (45 tiles a second at 120 ticks), or it could pass a target: a faster `speed_tiles` is refused, and a skill bonus stops there.
 - `graphics`: required for visuals (slash or projectile).
 
 ## Optional fields

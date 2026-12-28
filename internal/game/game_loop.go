@@ -162,6 +162,7 @@ func (gl *GameLoop) Update() error {
 
 // updateExploration handles the main exploration gameplay loop
 func (gl *GameLoop) updateExploration() {
+	gl.game.refreshPassage() // before the first move after any change
 	// In turn-based, snap selectedChar to a living member if the current one
 	// died from delayed sources (in-flight projectiles, poison ticks). Has
 	// to run before HandleInput so Space/F on a corpse advances selection
@@ -594,7 +595,9 @@ func (gl *GameLoop) updateProjectiles() {
 		gl.game.combat.aimReturningBlade(&gl.game.arrows[i])
 	}
 
-	// Check for projectile-monster collisions BEFORE movement to prevent tunneling
+	// A shot is looked at where it stands, then moved, and once more at the end of
+	// its range. No step is longer than the smallest body is wide
+	// (config.MaxShotSpeedTiles).
 	gl.game.combat.CheckProjectilePlayerCollisions()
 	gl.game.combat.CheckProjectileMonsterCollisions()
 	gl.game.combat.landShots()
@@ -606,6 +609,11 @@ func (gl *GameLoop) updateProjectiles() {
 		entities.UpdateProjectiles(allProjectiles, airspace.AttackLineClear)
 	}
 
+	// The next release follows this tick's impacts and movement, so a
+	// queued round gets its full flight and cannot hit on an earlier tick.
+	for i := range gl.game.arrows {
+		gl.game.combat.advanceBurstRound(&gl.game.arrows[i])
+	}
 	gl.game.combat.turnSpentBlades()
 	// Remove inactive projectiles
 	gl.game.RemoveInactiveEntities()
@@ -832,8 +840,6 @@ func (gl *GameLoop) updateSpecialEffects() {
 	// Armed traps: ambient swirl VFX (both modes) + RT trigger sweep.
 	gl.updateTraps()
 
-	gl.game.syncWorldPassage()
-
 	// Bind_undead charm timers are per-monster, not a party buff.
 	gl.updateControlledMonsters()
 }
@@ -898,11 +904,6 @@ func (g *MMGame) buildTimedBuffs() []timedBuff {
 			id:     "walk_on_water",
 			active: &g.walkOnWaterActive,
 			clock:  &g.walkOnWaterClock,
-			onExpire: func() {
-				// Lapsing mid-lake strands the party on a blocking water tile;
-				// wade ashore unless another effect still handles the water.
-				g.settleAfterWalkOnWater()
-			},
 		},
 		{
 			id:     "fly",

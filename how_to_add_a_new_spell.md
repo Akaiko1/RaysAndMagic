@@ -115,7 +115,7 @@ not spell-lifetime multipliers.
   the bolt strikes nobody; it opens a rain over `aoe_radius_tiles`, and each star hits everyone
   on its tile as it lands. `random_share` (0 to 1) is how much of a star's moment is chance
   instead of distance from the burst; a landed star glows for `aftermath_seconds`. Excludes riders and mortars (`internal/game/combat_starfall.go`)
-- `physics` (`speed_tiles`, `range_tiles`, `hitbox`), `graphics`. `hitbox` is `standard` (0.5 tile: bolts, arrows) or `wide` (1.0 tile: large shots such as fireball; speed is `speed_tiles` alone); area damage comes from `aoe_radius_tiles`, not the hitbox. A raw `collision_size_tiles` is rejected at load.
+- `physics` (`speed_tiles`, `range_tiles`, `hitbox`), `graphics`. `hitbox` is `standard` (0.5 tile: bolts, arrows) or `wide` (1.0 tile: large shots such as fireball); area damage comes from `aoe_radius_tiles`, not the hitbox. A raw `collision_size_tiles` is rejected at load. `speed_tiles` follows [the rule for weapons](how_to_add_a_new_weapon.md#important-fields); a mortar flies `mortar_range_tiles` instead of `range_tiles`.
 
 ## Supported utility fields
 

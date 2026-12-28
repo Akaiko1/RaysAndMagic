@@ -24,6 +24,20 @@ type weaponProjectileFxStyle struct {
 // Most signatures overlay the normal arrow or orb. A volume replaces that base
 // when the projectile itself is a physical weapon with its own silhouette.
 var weaponProjectileFxStyles = map[string]weaponProjectileFxStyle{
+	"crimson_bolt": {
+		side: func(r *Renderer, dst *ebiten.Image, x, y, size, dx, dy, alpha float64, id int) {
+			for i, c := range [][3]int{{220, 4, 8}, {255, 18, 14}, {255, 177, 123}} {
+				reach := size * (2.8 - .57*float64(i))
+				r.weaponFxSegment(dst, x, y, x-dx*reach, y-dy*reach, max(1, math.Ldexp(size*.74, -i)), c, (.4+.28*float64(i))*alpha, additiveGlowBlend)
+			}
+		},
+		headOn: func(r *Renderer, dst *ebiten.Image, x, y, size, alpha float64, id int) {
+			r.weaponFxHalo(dst, x, y, .77*size, .77*size, max(1, size*.19), 0, [3]int{255, 12, 8}, .9*alpha)
+			r.weaponFxAccent(dst, x, y, size*.49, [3]int{255, 130, 85}, alpha, additiveGlowBlend)
+		},
+	},
+	"nightbriar":              branchArrowFX([3]int{225, 36, 72}, [3]int{132, 83, 245}),
+	"sunbough":                branchArrowFX([3]int{255, 205, 56}, [3]int{106, 236, 68}),
 	"solstice_sun_crucible":   {side: (*Renderer).drawSunCrucibleCorona, headOn: (*Renderer).drawSunCrucibleCoronaHeadOn},
 	"solstice_returning_gale": {volume: (*Renderer).drawReturningGaleProjectile},
 	"duskneedle":              {side: (*Renderer).drawWeaponProjectileFxDuskneedle, headOn: (*Renderer).drawWeaponProjectileFxDuskneedleHeadOn, incoming: (*Renderer).drawWeaponProjectileFxDuskneedleIncoming},
@@ -387,4 +401,21 @@ func (r *Renderer) drawWeaponProjectileFxArenaLanista(screen *ebiten.Image, cx, 
 			size*(0.18-0.03*t), gold, (0.3-0.06*t)*alpha, additiveGlowBlend)
 	}
 	_ = id
+}
+
+// The shaft stays visible between two short, leaf-shaped vanes of light.
+func branchArrowFX(stem, leaf [3]int) weaponProjectileFxStyle {
+	return weaponProjectileFxStyle{
+		side: func(r *Renderer, dst *ebiten.Image, x, y, size, dx, dy, alpha float64, id int) {
+			px, py := projectilePerpendicular(dx, dy)
+			for _, s := range []float64{-1, 1} {
+				r.weaponFxSegment(dst, x, y, x+(-dx*.72+s*px*.22)*size, y+(-dy*.72+s*py*.22)*size, math.Max(1, .105*size), leaf, .75*alpha, additiveGlowBlend)
+			}
+			r.weaponFxSegment(dst, x, y, x-dx*size, y-dy*size, math.Max(1, .11*size), stem, alpha, additiveGlowBlend)
+		},
+		headOn: func(r *Renderer, dst *ebiten.Image, x, y, size, alpha float64, id int) {
+			r.weaponFxAccent(dst, x, y, size*.76, leaf, .53*alpha, additiveGlowBlend)
+			r.weaponFxAccent(dst, x, y, size*.38, stem, alpha, additiveGlowBlend)
+		},
+	}
 }

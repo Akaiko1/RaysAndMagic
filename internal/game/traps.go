@@ -422,7 +422,7 @@ func (cs *CombatSystem) applyTrapDamage(m *monsterPkg.Monster3D, owner *characte
 	}
 	// Weapon/attack-only target modifiers do not apply; this preserves the
 	// pre-refactor trap formula. Trap control stays undodgeable.
-	packet, _ := cs.trapDamagePacket(dmg, element)
+	packet, _ := cs.trapDamagePacket(dmg, element, nil)
 	cs.reportIndirectHit(m, cs.applyMonsterDamagePacket(m, packet, monsterDamageOptions{Author: owner}), sourceName, normalizeDamageTypeStr(element))
 	cs.finishIndirectKill(m)
 }
@@ -431,8 +431,8 @@ func (cs *CombatSystem) applyTrapDamage(m *monsterPkg.Monster3D, owner *characte
 // card names: the shared party packet builder, so physical conversion stays
 // one hit and soak is paid once, then the party's per-school buffs, with what
 // they added by school.
-func (cs *CombatSystem) trapDamagePacket(dmg int, element string) (monsterDamagePacket, []character.DamageShare) {
-	return cs.elementalBuffGain(cs.newPartyMonsterDamagePacket(dmg, 0, element, 0, true), nil)
+func (cs *CombatSystem) trapDamagePacket(dmg int, element string, preview *character.MMCharacter) (monsterDamagePacket, []character.DamageShare) {
+	return cs.elementalBuffGain(cs.newPartyMonsterDamagePacket(dmg, 0, element, 0, true), nil, preview)
 }
 
 // reportIndirectHit shows a trap/zone hit exactly like a weapon hit minus the

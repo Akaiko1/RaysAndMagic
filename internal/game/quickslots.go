@@ -208,7 +208,7 @@ func (ui *UISystem) drawQuickSlotCard(screen *ebiten.Image) {
 	layout := layoutCardTooltip(lines, icon != "", maxW, screenH)
 	r := positionTooltipBox(c.x, c.y, layout.w, layout.h, screenW, screenH)
 	r.y = cardYClearOf(r.y, layout.h, c.bar, screenH)
-	drawCardTooltip(screen, lines, colors, plate, title, icon, r.x, r.y, r.x+maxW, ui.game.sprites)
+	ui.drawCardTooltip(screen, lines, colors, plate, title, icon, r.x, r.y, r.x+maxW)
 	c.drawn = r
 }
 

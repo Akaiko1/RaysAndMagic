@@ -860,6 +860,9 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 			consumePersonalAttackCharges(attacker)
 		}
 		cs.tryAttackZoneProc(weaponDef, attacker)
+		if !summonRolled {
+			cs.tryAttackBuffProc(weaponDef)
+		}
 		if weaponDef.Category == "staff" && !summonRolled {
 			attacker.ConsumeFlowingStaffCharge()
 		}
@@ -928,15 +931,12 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 	}
 
 	tileSize := cs.game.config.GetTileSize()
-	arrowSpeed := weaponDef.Physics.GetSpeedPixels(tileSize)
-	arrowLifetime := weaponDef.Physics.GetLifetimeFrames()
+	flight := *weaponDef.Physics
 	if !bonusBolt && character.BallisticsWeapon(equippedDef) {
-		rangeTiles, speedTiles := character.EffectiveWeaponFlight(equippedDef, attacker)
-		arrowSpeed = speedTiles * float64(tileSize) / float64(cs.game.config.GetTPS())
-		if speedTiles > 0 {
-			arrowLifetime = cs.game.framesForSeconds(rangeTiles / speedTiles)
-		}
+		flight.RangeTiles, flight.SpeedTiles = character.EffectiveWeaponFlight(equippedDef, attacker)
 	}
+	arrowSpeed, arrowLifetime := flight.GetSpeedPixels(tileSize), flight.GetLifetimeFrames()
+	maxRange := flight.RangeTiles * tileSize
 	collisionSize := cs.game.config.ProjectileHitboxTiles(weaponDef.Physics) * tileSize
 
 	// Determine damage type from weapon
@@ -945,11 +945,9 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 		damageType = normalizeDamageTypeStr(equippedDef.DamageType)
 	}
 
-	// Volley: a weapon may loose several projectiles per shot (e.g. the blowgun
-	// fires 2 darts). They fly STRAIGHT along the aim - an angular fan straddled a
-	// target dead ahead and missed - spaced back along the line so they read as a
-	// quick stream (one behind the other) and all strike what's in front. Each
-	// projectile rolls its own crit.
+	// Ordinary volleys trail the lead dart along a single ray. A random
+	// volley releases its rounds in sequence, each on its own ray.
+	// Both roll a critical per projectile.
 	volley := 1
 	if !bonusBolt {
 		volley = equippedDef.VolleyCount()
@@ -976,13 +974,30 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 		pierceLeft = equippedDef.PierceCount
 		ricochetLeft = equippedDef.RicochetTargets
 	}
-	launch := cs.partyProjectileLaunch(angle, arrowSpeed*float64(arrowLifetime), explicitAim)
-	angle = launch.angle
-	dirX, dirY := math.Cos(angle), math.Sin(angle)
+	var burst *burstRound
+	var launch projectileLaunch
+	if !bonusBolt && equippedDef != nil && equippedDef.RandomVolleySeconds > 0 {
+		burst = &burstRound{slot: slot, weapon: weapon.InstanceID, cadence: max(1, cs.game.framesForSeconds(equippedDef.RandomVolleySeconds)), reach: maxRange, aim: cs.partyAimTarget, named: explicitAim}
+		launch = cs.burstLaunch(burst)
+	} else {
+		launch = cs.partyProjectileLaunch(angle, maxRange, explicitAim)
+	}
 	heldCharged := false
 	sureCrit := !bonusBolt && spendSkirmishCharge(attacker, slot, equippedDef)
 	for i := 0; i < volley; i++ {
-		startX, startY, flight := cs.volleyDart(cs.game.camera.X, cs.game.camera.Y, dirX, dirY, arrowSpeed, i, arrowLifetime)
+		// A queued round takes its ray and place when it leaves (releaseBurstRound).
+		offset, delay, round := i, 0, burst
+		if burst != nil {
+			queued := *burst
+			queued.turn = i
+			offset, delay, round = 0, i*burst.cadence, &queued
+		}
+		dirX, dirY := launch.dx, launch.dy
+		startX, startY, flight := cs.volleyDart(cs.game.camera.X, cs.game.camera.Y, dirX, dirY, arrowSpeed, offset, arrowLifetime)
+		shotTrue := trueDamage
+		if p := weaponDef.ShotTrueProc; !bonusBolt && p != nil && rand.Intn(100) < p.ChancePct {
+			shotTrue += p.Damage
+		}
 		isCrit, critChance := false, 0
 		if sureCrit {
 			isCrit, critChance = true, 100
@@ -993,6 +1008,8 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 		dmg = weaponCriticalDamage(dmg, isCrit)
 		arrow := Arrow{
 			Launch:                 launch,
+			ReleaseDelay:           delay,
+			Burst:                  round,
 			ElementalAbilityDamage: elementalAbilityDamage(disintegrateDef, attacker),
 			ID:                     cs.game.GenerateProjectileID("arrow"),
 			Attacker:               cs.activeAttacker(),
@@ -1003,7 +1020,7 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 			VelX:                   dirX * arrowSpeed,
 			VelY:                   dirY * arrowSpeed,
 			Damage:                 dmg,
-			TrueDamage:             trueDamage,
+			TrueDamage:             shotTrue,
 			GrazesDodge:            grazesDodge,
 			LifeTime:               flight,
 			Active:                 true,
@@ -1033,7 +1050,7 @@ func (cs *CombatSystem) createArrowAttackAimed(damage int, slot items.EquipSlot,
 		cs.game.collisionSystem.RegisterEntity(arrowEntity)
 	}
 	if !bonusBolt {
-		cs.presentRangedShot(attacker, equippedDef, slot, launch, heldCharged)
+		cs.presentRangedShot(attacker, equippedDef, slot, launch, heldCharged, burst)
 	}
 	cs.game.playRangedWeaponAttackSound(rangedProjectileSoundDefinition(bonusBolt, equippedDef, weaponDef))
 	return true
@@ -3262,19 +3279,18 @@ func (cs *CombatSystem) spawnMonsterWeaponProjectile(monster *monsterPkg.Monster
 	cs.game.playMonsterRangedWeaponAttackSound(weaponDef, monster)
 }
 
-// volleyDart is where dart i of a volley loosed at (x, y) starts and how many
-// frames it flies. Each trails back behind the one before, but not into a wall
-// at the shooter's back, and still ends on the lead's range plane.
+// volleyDart is where dart i of a volley loosed at (x, y) starts and how long it
+// lives. Each trails whole steps behind the one before, but not into a wall at
+// the shooter's back, and ends on the lead's range plane.
 func (cs *CombatSystem) volleyDart(x, y, dirX, dirY, speed float64, i, lifetime int) (startX, startY float64, frames int) {
 	if i == 0 {
 		return x, y, lifetime
 	}
 	back := volleySpacingFrac * cs.game.config.GetTileSize() * float64(i)
 	startX, startY = cs.airReach(x, y, -dirX*back, -dirY*back)
-	if speed <= 0 {
-		return startX, startY, lifetime
-	}
-	return startX, startY, lifetime + int(math.Round(math.Hypot(startX-x, startY-y)/speed))
+	steps := int(math.Hypot(startX-x, startY-y)/speed + 1e-9)
+	back = speed * float64(steps)
+	return x - dirX*back, y - dirY*back, lifetime + steps
 }
 
 // slayerMultiplier is the bonus_vs rule weapons and cards share: every selector

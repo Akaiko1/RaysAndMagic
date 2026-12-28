@@ -19,6 +19,8 @@ import (
 	"ugataima/internal/items"
 	"ugataima/internal/spells"
 	"ugataima/internal/stats"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // contentCard is a single entry on the Items & Spells page.
@@ -512,5 +514,9 @@ func (v *viewer) iconForCard(c *contentCard) graphics.IconLayers {
 	if c.icon != "" {
 		fileBase = c.icon // explicit sprite name (traps)
 	}
-	return v.iconImages.ContentIcon(fileBase)
+	icon := v.iconImages.ContentIcon(fileBase)
+	if c.kind == cardItem {
+		return v.devices.ItemIcon(icon, fileBase, float64(ebiten.Tick())/float64(ebiten.TPS()))
+	}
+	return icon
 }

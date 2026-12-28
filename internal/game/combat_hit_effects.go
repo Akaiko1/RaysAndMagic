@@ -412,11 +412,11 @@ func (g *MMGame) tilesWithin(cx, cy, radiusTiles float64, allowed func(wx, wy fl
 	for ty := cty - r; ty <= cty+r; ty++ {
 		for tx := ctx - r; tx <= ctx+r; tx++ {
 			wx, wy := TileCenterFromTile(tx, ty, tile)
-			d := math.Hypot(wx-cx, wy-cy)
-			if d > reach || (allowed != nil && !allowed(wx, wy)) {
+			dx, dy := wx-cx, wy-cy
+			if !withinArea(dx, dy, reach) || (allowed != nil && !allowed(wx, wy)) {
 				continue
 			}
-			covered = append(covered, coveredTile{wx, wy, d / tile})
+			covered = append(covered, coveredTile{wx, wy, math.Hypot(dx, dy) / tile})
 		}
 	}
 	return covered

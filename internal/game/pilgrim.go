@@ -492,6 +492,7 @@ func (g *MMGame) performSpatialStep(c *character.MMCharacter, d *config.Techniqu
 			return false
 		}
 	}
+	fromX, fromY := g.GetPlayerTilePosition()
 	g.displaceParty(x, y, "spatial")
 	if d.Kind == config.TechniqueFoldStep {
 		// Keep the FIRST departure point across successive Folds; refreshing
@@ -509,7 +510,7 @@ func (g *MMGame) performSpatialStep(c *character.MMCharacter, d *config.Techniqu
 	g.spatialReuse = status.DualClock{}
 	g.spatialReuse.Arm(d.ReuseSeconds, g.config.GetTPS())
 	if g.gameLoop != nil && g.gameLoop.inputHandler != nil {
-		g.gameLoop.inputHandler.applyLandingTileEffects(true)
+		g.gameLoop.inputHandler.applyLandingTileEffects(g.leftTile(fromX, fromY))
 	}
 	return true
 }

@@ -122,20 +122,27 @@ func (l deviceLayout) plateAt(px, py int) int {
 	return (2*y+1)*l.size/(2*l.board.h)*l.size + (2*x+1)*l.size/(2*l.board.w)
 }
 
+// DeviceRenderer shares the elemental shapes between quest panels, item
+// icons and badges. Each UI owns its mesh and its rendered icon frames.
+type DeviceRenderer struct {
+	mesh  actorSpellRenderer
+	icons [len(character.ElementNames)]relicIcon
+}
+
 // deviceQuad paints one square of a device's shader, in units of radius around
 // a middle on the panel.
-func (ui *UISystem) deviceQuad(dst *ebiten.Image, shader string, x, y, radius, half float64, look ebiten.Vertex) {
-	ui.addDeviceQuad(uiScaleOf(dst), x, y, radius, half, look)
-	ui.drawDeviceQuads(dst, shader)
+func (r *DeviceRenderer) deviceQuad(dst *ebiten.Image, shader string, x, y, radius, half float64, look ebiten.Vertex) {
+	r.addDeviceQuad(uiScaleOf(dst), x, y, radius, half, look)
+	r.drawDeviceQuads(dst, shader)
 }
 
-func (ui *UISystem) addDeviceQuad(scale, x, y, radius, half float64, look ebiten.Vertex) {
+func (r *DeviceRenderer) addDeviceQuad(scale, x, y, radius, half float64, look ebiten.Vertex) {
 	x, y, radius = x*scale, y*scale, radius*scale
-	ui.deviceMesh.quad(x-half*radius, y-half*radius, x+half*radius, y+half*radius, x, y, radius, look)
+	r.mesh.quad(x-half*radius, y-half*radius, x+half*radius, y+half*radius, x, y, radius, look)
 }
 
-func (ui *UISystem) drawDeviceQuads(dst *ebiten.Image, shader string) {
-	m := &ui.deviceMesh
+func (r *DeviceRenderer) drawDeviceQuads(dst *ebiten.Image, shader string) {
+	m := &r.mesh
 	dst.DrawTrianglesShader(m.vertices, m.indices, shaderProgram(shader), &m.options)
 	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
 }
@@ -148,10 +155,9 @@ func deviceLook(a, b, c, d float64) ebiten.Vertex {
 }
 
 // deviceShape draws an element's shape on the panel, seen a little from above.
-func (ui *UISystem) deviceShape(dst *ebiten.Image, element int, x, y, radius float64) {
+func (r *DeviceRenderer) deviceShape(dst *ebiten.Image, element int, x, y, radius, now float64) {
 	const pitch, spin = -.35, .6
-	now := ui.game.uiSeconds()
-	ui.deviceQuad(dst, "element_shape.kage", x, y, radius, elementQuad, elementVertex(element, now, now*spin, pitch))
+	r.deviceQuad(dst, "element_shape.kage", x, y, radius, elementQuad, elementVertex(element, now, now*spin, pitch))
 }
 
 func (ui *UISystem) deviceText(dst *ebiten.Image, l deviceLayout, y int, ink color.RGBA, text string) int {
@@ -189,7 +195,7 @@ func (ui *UISystem) drawReceiverPanel(dst *ebiten.Image, dlg layoutRect) {
 	} else if live {
 		asked = l.shapeAt(px, py, waiting)
 	}
-	ui.deviceQuad(dst, "receiver_panel.kage", l.x, l.y, l.r, 1.03, deviceLook(g.uiSeconds(), float64(filled), float64(asked), float64(under)))
+	ui.devices.deviceQuad(dst, "receiver_panel.kage", l.x, l.y, l.r, 1.03, deviceLook(g.uiSeconds(), float64(filled), float64(asked), float64(under)))
 
 	if inPlay {
 		for element, cell := range l.tray {
@@ -220,10 +226,10 @@ func (ui *UISystem) drawReceiverPanel(dst *ebiten.Image, dlg layoutRect) {
 			k := (1 - t) * (1 - t) * (1 - t)
 			x, y, radius = x+(d.glide.x-x)*k, y+(d.glide.y-y)*k, radius+(shapeHeldR*l.r-radius)*k
 		}
-		ui.deviceShape(dst, element, x, y, radius)
+		ui.devices.deviceShape(dst, element, x, y, radius, g.uiSeconds())
 	}
 	if d.drag.active {
-		ui.deviceShape(dst, d.held, float64(px), float64(py), shapeHeldR*l.r)
+		ui.devices.deviceShape(dst, d.held, float64(px), float64(py), shapeHeldR*l.r, g.uiSeconds())
 	}
 	if live && inPlay {
 		ui.onDisplayedInput(uiCommandPointer, layoutRect{}, func() { g.dragDeviceShape(npc, l, waiting) })
@@ -321,7 +327,7 @@ func (ui *UISystem) drawPlatesPanel(dst *ebiten.Image, dlg layoutRect) {
 	if v.Burnt() {
 		strike = math.Exp(-(now - g.device.struck) * 3)
 	}
-	ui.deviceQuad(dst, "schedule_disc.kage", l.x, l.y, l.r, 1.06, deviceLook(discPartRing, v.lamps(), now, strike))
+	ui.devices.deviceQuad(dst, "schedule_disc.kage", l.x, l.y, l.r, 1.06, deviceLook(discPartRing, v.lamps(), now, strike))
 
 	at := -1
 	inPlay := v.inPlay && ui.topModalLayer() == modalLayerDialog
@@ -339,9 +345,9 @@ func (ui *UISystem) drawPlatesPanel(dst *ebiten.Image, dlg layoutRect) {
 		}
 		look.ColorR = float32(math.Mod(now, 600)) // a plate reads the time here
 		x, y, side := l.plate(i)
-		ui.addDeviceQuad(scale, x, y, side/2, 1, look)
+		ui.devices.addDeviceQuad(scale, x, y, side/2, 1, look)
 	}
-	ui.drawDeviceQuads(dst, "schedule_disc.kage")
+	ui.devices.drawDeviceQuads(dst, "schedule_disc.kage")
 	for i, number := range numbers[:l.size*l.size] {
 		if number > 0 {
 			midX, midY, side := l.plate(i)

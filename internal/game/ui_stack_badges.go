@@ -54,6 +54,7 @@ type stackBadgeKind uint8
 
 const (
 	badgeJudgment stackBadgeKind = iota
+	badgeRelic
 	badgeOverwatch
 	badgeFlowingStaff
 	badgeWeaponCharge
@@ -70,6 +71,7 @@ const (
 // values its seal and hover card read; the card's text is built on hover.
 type stackBadge struct {
 	kind      stackBadgeKind
+	relic     *config.TravelRelicConfig
 	key       string // its row in assets/stack_badges.yaml; "" for a personal spell
 	name      string
 	count     int // the stacks or charges on the seal; 0 shows none
@@ -91,6 +93,9 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 	}
 	if judge, pct := judgmentWeightOn(judges, c); judge != nil {
 		out = append(out, stackBadge{kind: badgeJudgment, key: config.StackBadgeJudgment, name: judge.Name, value: pct})
+	}
+	if d := equippedRelic(c); d != nil {
+		out = append(out, stackBadge{kind: badgeRelic, name: d.Name, relic: d.TravelRelic})
 	}
 	if g.overwatchReady(c) {
 		out = append(out, stackBadge{kind: badgeOverwatch, key: config.StackBadgeOverwatch, name: uitext.Text("ui.overwatch_ready"), value: c.SkillTier(character.SkillOverwatch)})
@@ -176,6 +181,8 @@ func (g *MMGame) reactiveCardName(grants func(*config.ItemDefinitionConfig) bool
 func (b *stackBadge) lines(g *MMGame) []string {
 	var detail, count string
 	switch b.kind {
+	case badgeRelic:
+		return append([]string{b.name}, b.relic.Lines()...)
 	case badgeJudgment:
 		detail = uitext.Text("advanced.judgment_weight", b.name, b.value)
 	case badgeOverwatch:
@@ -237,6 +244,11 @@ func (b *stackBadge) lines(g *MMGame) []string {
 // technique and spell seals use the same glyph as the targeting cursor.
 func (ui *UISystem) drawSeal(dst *ebiten.Image, b *stackBadge, box layoutRect) {
 	drawSealShadow(dst, box)
+	if b.kind == badgeRelic {
+		element, _ := character.ElementIndex(b.relic.School)
+		ui.devices.deviceShape(dst, element, float64(box.x)+float64(box.w)/2, float64(box.y)+float64(box.h)/2, .39*float64(min(box.w, box.h)), ui.game.uiSeconds())
+		return
+	}
 	p := newSealPen(dst, box)
 	if d := b.technique; d != nil {
 		p.glyphSeal(ui.game.sprites.GetSprite(d.TargetCursor), config.StackBadgeFor(b.key).RimColor())

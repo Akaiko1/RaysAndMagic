@@ -10,8 +10,9 @@
 #
 # A monster table entry is an item, weapon, harvest, `set` (one random piece of
 # an items.yaml item set), table, first_of or `gold` (min..max coin, rolled at
-# spawn, at most one per table) entry. An item-like entry may add min/max: how
-# many units drop when it lands (one stack, or separate pieces for gear).
+# spawn, at most one per table) entry. An item, weapon or harvest entry may add
+# min/max: how many units drop when it lands (one stack, or separate pieces for
+# gear). A set gives one piece per roll; `rolls` gives it more chances.
 
 # The one drop rate of monster cards: a card entry in a monster's table
 # carries no chance of its own (the load rejects one) and rolls once at this
@@ -228,6 +229,7 @@ loots:
       key: "goblin_card"
 
   spider:
+    - {type: weapon, key: nightbriar, chance: 0.002, kill_only: true}
     - {type: gold, min: 0, max: 5}
     - {type: table, key: spider_material}
     - {type: harvest, key: mooncap, chance: 0.23}
@@ -277,6 +279,7 @@ loots:
       key: "alien_card"
 
   forest_spider:
+    - {type: weapon, key: sunbough, chance: 0.002, kill_only: true}
     - {type: gold, min: 1, max: 9}
     - {type: table, key: spider_material}
     - {type: harvest, key: mooncap, chance: 0.23}
@@ -1050,19 +1053,24 @@ loots:
       chance: 0.4
 
   alien_guard:
+    - {type: weapon, key: advanced_alien_blaster, chance: 0.01, kill_only: true}
     - {type: gold, min: 500, max: 800}
     - {type: weapon, key: alien_blaster, chance: 0.06}
     - {type: weapon, key: suppressor_gun, chance: 0.02}
 
   alien_engineer:
+    - {type: weapon, key: advanced_alien_blaster, chance: 0.01, kill_only: true}
     - {type: gold, min: 500, max: 800}
     - {type: weapon, key: alien_blaster, chance: 0.06}
     - {type: weapon, key: longlance_rifle, chance: 0.02}
 
   ship_turret:
+    - {type: weapon, key: minigun, chance: 0.01, kill_only: true}
     - {type: gold, min: 200, max: 350}
 
   captain_oruun:
+    - {type: item, key: sky_heart, chance: 0.01, kill_only: true}
+    - {type: item, key: tide_heart, chance: 0.01, kill_only: true}
     - {type: gold, min: 14000, max: 20000}
     - {type: weapon, key: suppressor_gun, chance: 0.5}
     - {type: weapon, key: longlance_rifle, chance: 0.5}

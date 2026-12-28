@@ -203,7 +203,6 @@ func (g *MMGame) advanceFrozenWater(turn bool) {
 	if len(g.frozenWater) == 0 {
 		return
 	}
-	wasOnIce := g.isFrozenWaterAt(g.camera.X, g.camera.Y)
 	kept := g.frozenWater[:0]
 	oldCount := len(g.frozenWater)
 	for _, ice := range g.frozenWater {
@@ -216,8 +215,6 @@ func (g *MMGame) advanceFrozenWater(turn bool) {
 	if len(kept) != oldCount {
 		g.invalidateFrozenWaterNavigation()
 		g.settleStrandedMonsters()
-	}
-	if wasOnIce && !g.isFrozenWaterAt(g.camera.X, g.camera.Y) && !g.walkOnWaterEffective() && !g.waterBreathingActive && !g.partyHasTerrainPassage() && g.world != nil && g.world.IsTileBlockingTerrainAt(TileIndex(g.camera.X, g.config.GetTileSize()), TileIndex(g.camera.Y, g.config.GetTileSize())) {
-		g.settleAshore(uitext.Text("advanced.ice_melts"))
+		g.groundParty(uitext.Text("advanced.ice_melts"))
 	}
 }

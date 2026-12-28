@@ -184,7 +184,7 @@ func TestBackwashChainThroughProjectileCollisions(t *testing.T) {
 				for tick := 0; ; tick++ {
 					active := false
 					for i := range g.arrows {
-						if g.arrows[i].Active && g.arrows[i].LifeTime > 0 && g.arrows[i].Backwash != nil {
+						if g.arrows[i].Active && g.arrows[i].LifeTime > 0 && g.arrows[i].Guided != nil {
 							active = true
 						}
 					}

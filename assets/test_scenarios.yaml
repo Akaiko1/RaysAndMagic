@@ -1,4 +1,15 @@
 scenarios:
+  items:
+    level: 50
+    auto_stats: true
+    skill_mastery: grandmaster
+    school_mastery: grandmaster
+    all_equipment: true
+    party:
+      - {name: Gwen, class: arms_master}
+      - {name: Isolde, class: battle_mage}
+      - {name: Celestine, class: cleric}
+      - {name: Silvelyn, class: archer}
   spells:
     level: 50
     skill_mastery: grandmaster

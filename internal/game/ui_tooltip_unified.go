@@ -507,7 +507,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 		// Active party buffs add after the crit multiplier, chosen by the spell's
 		// damage type: flat ones for all damage or that type (Heroism reaches
 		// physical Shrapmetal), then that type's percent buff (never physical).
-		total, outBonus, schoolGain := cs.spellPartsWithOutgoingBuff(parts, def.DamageType())
+		total, outBonus, schoolGain := cs.spellPartsForBearer(parts, def.DamageType(), char)
 		if outBonus > 0 {
 			dmg.AddDetail("%s", uitext.Text("tooltip.active_party_buff", outBonus, reach))
 		}
@@ -593,7 +593,7 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 		totalCrit = cs.totalCriticalChance(0, char)
 	}
 	if totalCrit > 0 {
-		critParts, _, _ := cs.spellPartsWithOutgoingBuff(spellCriticalParts(hitParts), def.DamageType())
+		critParts, _, _ := cs.spellPartsForBearer(spellCriticalParts(hitParts), def.DamageType(), char)
 		addCritTotals(&crit, totalCrit, critParts.Total())
 		if char != nil {
 			luck, cardCrit, setCrit := cs.CriticalChanceBreakdown(char)
@@ -717,7 +717,7 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 			var gains []character.DamageShare
 			if cs != nil && cs.game != nil && cs.game.isPartyMember(char) {
 				var packet monsterDamagePacket
-				packet, gains = cs.trapDamagePacket(total, def.Element)
+				packet, gains = cs.trapDamagePacket(total, def.Element, char)
 				shares = packet.normalShares()
 			}
 			trapShares = character.MergeDamageShares(shares...)
@@ -911,7 +911,7 @@ func addFlaskSections(dmg, effect, use *ttSection, key string, f *config.FlaskDe
 		if cs != nil && cs.game != nil && cs.game.isPartyMember(bearer) {
 			// Named by the burst's own packet, as the trap card is.
 			var packet monsterDamagePacket
-			packet, gains = cs.flaskDamagePacket(total, f.Element)
+			packet, gains = cs.flaskDamagePacket(total, f.Element, bearer)
 			total = packet.total()
 		}
 		dmg.Add("%s", uitext.Text("tooltip.flask_total_damage", total))

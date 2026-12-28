@@ -60,7 +60,7 @@ func TestCollisionClassTablesLoadValidation(t *testing.T) {
 
 // Spells and projectile weapons name a hitbox class; the retired raw size key
 // and anything outside the set fail at load, and so does a speed or a range
-// that is no finite number of at least zero.
+// that is no finite number above zero.
 func TestProjectileHitboxAuthoring(t *testing.T) {
 	removed := 0.5
 	for _, tt := range []struct {
@@ -74,9 +74,9 @@ func TestProjectileHitboxAuthoring(t *testing.T) {
 		{"unknown", ProjectilePhysicsConfig{SpeedTiles: 10, RangeTiles: 6, Hitbox: "huge"}, false},
 		{"raw size", ProjectilePhysicsConfig{SpeedTiles: 10, RangeTiles: 6, Hitbox: "standard", RemovedCollisionSizeTiles: &removed}, false},
 		{"NaN speed", ProjectilePhysicsConfig{SpeedTiles: math.NaN(), RangeTiles: 6, Hitbox: "standard"}, false},
-		{"negative speed", ProjectilePhysicsConfig{SpeedTiles: -10, RangeTiles: 6, Hitbox: "standard"}, false},
+		{"zero speed", ProjectilePhysicsConfig{SpeedTiles: 0, RangeTiles: 6, Hitbox: "standard"}, false},
 		{"infinite range", ProjectilePhysicsConfig{SpeedTiles: 10, RangeTiles: math.Inf(1), Hitbox: "standard"}, false},
-		{"negative range", ProjectilePhysicsConfig{SpeedTiles: 10, RangeTiles: -6, Hitbox: "standard"}, false},
+		{"zero range", ProjectilePhysicsConfig{SpeedTiles: 10, RangeTiles: 0, Hitbox: "standard"}, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			physics := tt.physics
@@ -85,7 +85,7 @@ func TestProjectileHitboxAuthoring(t *testing.T) {
 				t.Fatalf("spell: err=%v want valid=%v", err, tt.valid)
 			}
 			weapon := &WeaponDefinitionConfig{
-				Name: "Test Bow", Category: "bow", DamageType: "physical", Range: RangedWeaponMinRangeTiles,
+				Name: "Test Bow", Category: "bow", DamageType: "physical", Range: 6,
 				Physics:  &physics,
 				Graphics: &WeaponGraphicsConfig{BaseSize: 1, MaxSize: 1, MinSize: 1},
 			}

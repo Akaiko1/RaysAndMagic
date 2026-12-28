@@ -32,7 +32,7 @@ func (g *MMGame) elementalDamageBuff(parts damagecalc.Parts, school string) dama
 // elementalBuffGain is elementalBuffPacket on a copy of packet, with what the
 // buffs added by school as the hit lands; cards name that gain. normal is what
 // a component's normal part becomes after armor (melee cards), nil for as is.
-func (cs *CombatSystem) elementalBuffGain(packet monsterDamagePacket, normal func(int) int) (monsterDamagePacket, []character.DamageShare) {
+func (cs *CombatSystem) elementalBuffGain(packet monsterDamagePacket, normal func(int) int, preview *character.MMCharacter) (monsterDamagePacket, []character.DamageShare) {
 	if normal == nil {
 		normal = func(n int) int { return n }
 	}
@@ -41,10 +41,32 @@ func (cs *CombatSystem) elementalBuffGain(packet monsterDamagePacket, normal fun
 	packet = cs.elementalBuffPacket(packet)
 	gains := make([]character.DamageShare, len(raw))
 	for i, c := range packet.Components {
-		gain := normal(c.Parts.Normal) - normal(raw[i].Parts.Normal) + c.Parts.True - raw[i].Parts.True
-		gains[i] = character.DamageShare{School: c.School.String(), Amount: gain}
+		gains[i] = c.gainOver(raw[i].Parts, normal)
 	}
-	return packet, character.MergeDamageShares(gains...)
+	return packet, packet.previewRelic(preview, normal, character.MergeDamageShares(gains...))
+}
+
+// gainOver is what a modifier added to a component that held old, its normal
+// part read as normal makes it after armor.
+func (c monsterDamageComponent) gainOver(old damagecalc.Parts, normal func(int) int) character.DamageShare {
+	return character.DamageShare{School: c.School.String(), Amount: normal(c.Parts.Normal) - normal(old.Normal) + c.Parts.True - old.True}
+}
+
+// Apply equipment only to the preview copy. Live hits use the same power
+// at impact, once the full packet and its author are known.
+func (p monsterDamagePacket) previewRelic(hero *character.MMCharacter, normal func(int) int, gains []character.DamageShare) []character.DamageShare {
+	if equippedRelic(hero) == nil {
+		return gains
+	}
+	for i := range p.Components {
+		c := &p.Components[i]
+		old := c.Parts
+		c.Parts = relicPower(hero, c.School.String(), old)
+		if c.Parts != old {
+			gains = append(gains, c.gainOver(old, normal))
+		}
+	}
+	return character.MergeDamageShares(gains...)
 }
 
 func (cs *CombatSystem) elementalBuffPacket(packet monsterDamagePacket) monsterDamagePacket {

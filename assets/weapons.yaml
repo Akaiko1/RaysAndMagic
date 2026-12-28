@@ -366,6 +366,57 @@ weapons:
       base_size: 10
       color: [225, 185, 110]
 
+  minigun:
+    name: "Minigun"
+    description: "A ship turret cut down to fit a human grip. The sight flickers from foe to foe."
+    category: blaster
+    damage: 16
+    range: 9
+    bonus_stat: Accuracy
+    crit_chance: 10
+    rarity: unique
+    value: 12000
+    no_loot: true
+    volley: 4
+    random_volley_seconds: 0.09
+    physics:
+      speed_tiles: 20
+      range_tiles: 9
+      hitbox: standard
+    graphics:
+      held_model: minigun
+      max_size: 24
+      min_size: 2
+      base_size: 9
+      color: [255, 196, 96]
+      projectile_fx: tech_suppressor
+
+  advanced_alien_blaster:
+    name: "Advanced Alien Blaster"
+    description: "A crimson core burns between two rails. Its shadow points toward the light."
+    category: blaster
+    damage: 48
+    range: 9
+    bonus_stat: Accuracy
+    crit_chance: 10
+    rarity: unique
+    value: 12000
+    no_loot: true
+    damage_type: dark
+    split_school: fire
+    shot_true_proc: {chance_pct: 3, damage: 1000}
+    physics:
+      speed_tiles: 20
+      range_tiles: 9
+      hitbox: standard
+    graphics:
+      held_model: advanced_alien_blaster
+      max_size: 24
+      min_size: 2
+      base_size: 9
+      color: [255, 28, 32]
+      projectile_fx: crimson_bolt
+
   alien_blaster:
     name: "Alien Blaster"
     description: "A humming alien weapon that fires mysterious energy"
@@ -1752,6 +1803,58 @@ weapons:
       slash_width: 50
       slash_length: 60
       slash_fx: dragon_roar
+
+  nightbriar:
+    name: "Nightbriar"
+    description: "Red thornwood woven through leaves as dark as the forest at midnight."
+    category: "bow"
+    damage: 26
+    range: 9
+    bonus_stat: "Intellect"
+    bonus_stat_secondary: "Luck"
+    crit_chance: 15
+    hit_burst: {school: dark, chance_pct: 20, radius_tiles: 2}
+    rarity: "unique"
+    value: 8000
+    no_loot: true
+    flavor: "Where the arrow lands, the shadows bite."
+    physics:
+      speed_tiles: 14.0
+      range_tiles: 9.0
+      hitbox: standard
+    graphics:
+      held_model: nightbriar
+      max_size: 24
+      min_size: 2
+      base_size: 9
+      color: [212, 48, 83]
+      projectile_fx: nightbriar
+
+  sunbough:
+    name: "Sunbough"
+    description: "Living green leaves unfurl along two braided boughs of gold."
+    category: "bow"
+    damage: 22
+    range: 9
+    bonus_stat: "Intellect"
+    bonus_stat_secondary: "Might"
+    crit_chance: 15
+    attack_buff_proc: {spell: day_of_the_gods, mastery: expert, chance_pct: 5}
+    rarity: "legendary"
+    value: 5500
+    no_loot: true
+    flavor: "On the darkest trail, one leaf still turns toward the sun."
+    physics:
+      speed_tiles: 14.0
+      range_tiles: 9.0
+      hitbox: standard
+    graphics:
+      held_model: sunbough
+      max_size: 24
+      min_size: 2
+      base_size: 9
+      color: [254, 206, 71]
+      projectile_fx: sunbough
 
   wyrmspine_bow:
     name: "Wyrmspine Wing"

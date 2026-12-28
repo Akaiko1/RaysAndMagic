@@ -63,9 +63,9 @@ type (
 // UISystem handles all user interface rendering and logic
 type UISystem struct {
 	entryScene      entryScenery
-	statusGlyphs    statusGlyphBatch   // Reused by condition effects on party cards.
-	deviceMesh      actorSpellRenderer // Reused by the shader quads of quest devices.
-	sealBadges      []stackBadge       // Reused by each party card's seal column.
+	statusGlyphs    statusGlyphBatch // Reused by condition effects on party cards.
+	devices         DeviceRenderer
+	sealBadges      []stackBadge // Reused by each party card's seal column.
 	modeDomainIcons map[string]modeDomainIconCache
 	// The Storage Clerk's collections screen: the surface's reused draw
 	// state, catalog items per key, and the bag's filed indices.
@@ -417,7 +417,7 @@ func (ui *UISystem) drawQueuedTooltips(screen *ebiten.Image) {
 
 			mainX, compareX := tooltipPairX(ui.tooltipX, pair.mainW, pair.compareW, gap, screenW)
 			ui.drawMainTooltip(screen, mainX, y, pair.mainCap)
-			drawCardTooltip(screen, ui.compareTooltipRows(), ui.tooltipCompareColors, ui.tooltipCompareTitle, ui.tooltipCompareText, "", compareX, y, compareX+pair.compareCap, ui.game.sprites)
+			ui.drawCardTooltip(screen, ui.compareTooltipRows(), ui.tooltipCompareColors, ui.tooltipCompareTitle, ui.tooltipCompareText, "", compareX, y, compareX+pair.compareCap)
 		}
 	}
 }

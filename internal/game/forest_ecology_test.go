@@ -27,12 +27,33 @@ func authoredPack(t *testing.T, mapKey string) config.DayNightPackConfig {
 func replacedMember(t *testing.T, pack config.DayNightPackConfig, night bool) config.PackMemberConfig {
 	t.Helper()
 	for _, member := range pack.PhaseMembers(night) {
-		if member.Replacement != nil && member.Replacement.MinPartyLevel > 0 {
-			return member
+		for _, r := range member.Variants() {
+			if r.MinPartyLevel > 1 {
+				member.Replacements = nil
+				member.Replacement = &r
+				return member
+			}
 		}
 	}
 	t.Fatalf("%s night=%v has no level-gated replacement", pack.Map, night)
 	return config.PackMemberConfig{}
+}
+
+func TestForestSpiderShares(t *testing.T) {
+	p := authoredPack(t, "forest").PhaseMembers(true)[0]
+	if !p.QuestProgress {
+		t.Fatal("night pack needs kill credit")
+	}
+	for level, want := range map[int][3]int{1: {2, 98, 0}, 19: {2, 98, 0}, 20: {2, 78, 20}} {
+		got := map[string]int{}
+		for i := range 100 {
+			key := p.RollMonster(level, func() float64 { return (float64(i) + .5) / 100 })
+			got[key]++
+		}
+		if [3]int{got["spider"], got["forest_spider"], got["giant_spider"]} != want {
+			t.Errorf("level %d: %v", level, got)
+		}
+	}
 }
 
 // The forest's level-gated variant replaces its phase member only from the
@@ -123,8 +144,8 @@ func TestHighlandsRespawnAuthoredPhases(t *testing.T) {
 			total := 0
 			for _, member := range p.PhaseMembers(night) {
 				allowed[member.Monster] = true
-				if member.Replacement != nil {
-					allowed[member.Replacement.Monster] = true
+				for _, r := range member.Variants() {
+					allowed[r.Monster] = true
 				}
 				total += member.Count
 			}

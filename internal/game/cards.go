@@ -951,14 +951,14 @@ func (g *MMGame) resetCardCollection() {
 	g.recomputeStatBonuses()
 }
 
-// hasCardWalkOnWater reports whether any collected card grants walk-on-water.
 // walkOnWaterEffective is the party's ACTUAL walk-on-water state: the timed
-// chant or the collected card's permanent passive. Movement, world sync, and
-// the paid buff service must all agree on it.
+// chant, a collected card or an equipped relic. Movement and world sync agree
+// on it; the paid chant is still sold beside a relic, which charges HP.
 func (g *MMGame) walkOnWaterEffective() bool {
-	return g.walkOnWaterActive || g.hasCardWalkOnWater()
+	return g.freeWaterWalk() || g.equippedPassage().water != nil
 }
 
+// hasCardWalkOnWater reports whether any collected card grants walk-on-water.
 func (g *MMGame) hasCardWalkOnWater() bool {
 	for slot := 0; slot < MaxCardSlots; slot++ {
 		if def := cardDef(g.cardCollectionKey(slot)); def != nil && def.CardWalkOnWater {

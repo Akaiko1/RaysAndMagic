@@ -200,6 +200,14 @@ func (r *Renderer) heldMesh(key string, a rangedHeldAsset, pose, size float64) *
 	switch {
 	case a.limbs != nil && pose*a.limbs.reach()*size >= rangedPoseSettledPixels:
 		return r.rangedPoser.pose(model, a.limbs.placer(pose))
+	case a.kind == heldGun && pose != 0:
+		ca, sa := math.Cos(pose), math.Sin(pose)
+		return r.rangedPoser.pose(model, func(part int, p [3]float64) [3]float64 {
+			if part == 1 {
+				p[0], p[2] = p[0]*ca+p[2]*sa, p[2]*ca-p[0]*sa
+			}
+			return p
+		})
 	case a.kind == heldBook:
 		// open 1 lies nearly flat; 0 nearly closes the covers.
 		angle := 1.48 - pose*1.35

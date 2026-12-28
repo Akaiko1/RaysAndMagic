@@ -126,6 +126,8 @@ type SlashEffect struct {
 }
 
 type Arrow struct {
+	Burst                  *burstRound // Runtime-only; a shot of a random volley.
+	ReleaseDelay           int         // Pending volley shots hold a Classic action but cannot move or hit.
 	Signature              weaponSignatureShot
 	FireAuraPercent        int
 	FireAuraSchool         monster.DamageType // Snapshotted with damage; later effect expiry cannot change a flying shot.
@@ -137,7 +139,7 @@ type Arrow struct {
 	Strike                 *strikeRider     // Runtime-only; the strike technique the shot's action carries.
 	Launch                 projectileLaunch // Runtime-only; save/load discards projectiles.
 	ElementalAbilityDamage int              // Effective-stat scaling snapshotted at launch.
-	Backwash               *backwashCharge  // Secondary charge; never triggers ordinary hit riders.
+	Guided                 *guidedCharge    // Secondary charge; never triggers ordinary hit riders.
 	Overwatch              bool             // Reaction provenance; never changes weapon or proc classification.
 	CritChance             int
 	ID                     string  // Unique identifier
@@ -257,6 +259,7 @@ type MMGame struct {
 	tactics tacticalState
 	menuState
 	dialogState
+	passage   partyPassage // as last published to the world
 	world     *world.World3D
 	camera    *FirstPersonCamera
 	party     *character.Party
@@ -1542,75 +1545,51 @@ func (g *MMGame) npcScreenHitTest(npc *character.NPC, ex, ey float64, x, y int) 
 	return x >= drawLeft+inset && x < drawLeft+spriteSize-inset && y >= screenY && y < screenY+spriteSize
 }
 
-// walkableSearchRadiusTiles is the normal walkable-tile search radius: the
-// single-shot lookup's cap, and the expanding search's first tier and step.
+// walkableSearchRadiusTiles is how far a summoned beast's place may lie from the
+// spot picked for it.
 const walkableSearchRadiusTiles = 10
 
-// FindNearestWalkableTileMustSucceed finds walkable tile with expanding search - MUST find one
+// FindNearestWalkableTileMustSucceed is the nearest ordinary ground to a point.
 func (g *MMGame) FindNearestWalkableTileMustSucceed(targetX, targetY float64) (float64, float64) {
-	return g.findNearestWalkableTileMustSucceed(targetX, targetY, nil)
+	return g.nearestTile(targetX, targetY, g.walkableTile)
 }
 
-// findNearestWalkableTileMustSucceed is the expanding search with an optional
-// extra filter on candidate tiles (e.g. "legal for Fly" - the border ring is
-// statically walkable yet solid to a flying party).
-func (g *MMGame) findNearestWalkableTileMustSucceed(targetX, targetY float64, accept func(tx, ty int) bool) (float64, float64) {
-	worldInst := g.GetCurrentWorld()
-	if worldInst == nil {
+// walkableTile reports ordinary ground, whatever carries the party.
+func (g *MMGame) walkableTile(tx, ty int) bool {
+	w := g.GetCurrentWorld()
+	return w != nil && w.InBounds(tx, ty) && world.GlobalTileManager != nil && world.GlobalTileManager.IsWalkable(w.Tiles[ty][tx])
+}
+
+// nearestTile finds the centre of the nearest tile of the map open accepts; a
+// map without one returns the point itself.
+func (g *MMGame) nearestTile(targetX, targetY float64, open func(tx, ty int) bool) (float64, float64) {
+	w := g.GetCurrentWorld()
+	if w == nil {
 		fmt.Printf("Error: No world available for walkable tile search\n")
 		return targetX, targetY // Emergency fallback
 	}
-
-	// Start with normal search radius, then expand until we find something
-	for maxRadius := walkableSearchRadiusTiles; maxRadius <= worldInst.Width && maxRadius <= worldInst.Height; maxRadius += walkableSearchRadiusTiles {
-		x, y := g.findNearestWalkableTileWithMaxRadius(targetX, targetY, maxRadius, accept)
-		if x != -1 && y != -1 {
-			// The first tier is the normal case - only an EXPANDED search is
-			// worth a log line (the position snapped unusually far).
-			if maxRadius > walkableSearchRadiusTiles {
-				fmt.Printf("Found walkable tile at radius %d: (%.1f, %.1f)\n", maxRadius, x, y)
-			}
-			return x, y
-		}
-	}
-
-	// Last resort: scan entire map for ANY walkable tile
-	fmt.Printf("Emergency: Scanning entire map for walkable tile\n")
+	// Rings about the point, taken into the map, out to the map's farthest edge.
 	tileSize := float64(g.config.GetTileSize())
-
-	for y := 0; y < worldInst.Height; y++ {
-		for x := 0; x < worldInst.Width; x++ {
-			tile := worldInst.Tiles[y][x]
-			if world.GlobalTileManager != nil && world.GlobalTileManager.IsWalkable(tile) {
-				if accept != nil && !accept(x, y) {
-					continue
-				}
-				safeX, safeY := TileCenterFromTile(x, y, tileSize)
-				fmt.Printf("Emergency fallback: Found walkable tile at (%.1f, %.1f)\n", safeX, safeY)
-				return safeX, safeY
-			}
-		}
+	tx := max(0, min(TileIndex(targetX, tileSize), w.Width-1))
+	ty := max(0, min(TileIndex(targetY, tileSize), w.Height-1))
+	farthest := max(tx, w.Width-1-tx, ty, w.Height-1-ty)
+	fromX, fromY := TileCenterFromTile(tx, ty, tileSize)
+	x, y := g.nearestTileWithin(fromX, fromY, farthest+1, open)
+	if x == -1 && y == -1 {
+		// This should NEVER happen in a properly designed map
+		fmt.Printf("CRITICAL ERROR: No walkable tiles found in entire map!\n")
+		return targetX, targetY // Return original position as absolute last resort
 	}
-
-	// This should NEVER happen in a properly designed map
-	fmt.Printf("CRITICAL ERROR: No walkable tiles found in entire map!\n")
-	return targetX, targetY // Return original position as absolute last resort
+	return x, y
 }
 
-// findNearestWalkableTileWithMaxRadius internal helper with configurable search
-// radius and the same optional candidate filter (nil accepts any walkable tile).
-func (g *MMGame) findNearestWalkableTileWithMaxRadius(targetX, targetY float64, maxRadius int, accept func(tx, ty int) bool) (float64, float64) {
-	worldInst := g.GetCurrentWorld()
-	if worldInst == nil {
-		return -1, -1
-	}
-
+// nearestTileWithin is nearestTile among the tiles less than maxRadius tiles
+// away; (-1, -1) when none of them is open.
+func (g *MMGame) nearestTileWithin(targetX, targetY float64, maxRadius int, open func(tx, ty int) bool) (float64, float64) {
 	tileSize := float64(g.config.GetTileSize())
 	safeX, safeY := -1.0, -1.0
 	tileRings(TileIndex(targetX, tileSize), TileIndex(targetY, tileSize), 0, maxRadius-1, func(tx, ty int) bool {
-		if tx < 0 || tx >= worldInst.Width || ty < 0 || ty >= worldInst.Height ||
-			world.GlobalTileManager == nil || !world.GlobalTileManager.IsWalkable(worldInst.Tiles[ty][tx]) ||
-			(accept != nil && !accept(tx, ty)) {
+		if !open(tx, ty) {
 			return false
 		}
 		safeX, safeY = TileCenterFromTile(tx, ty, tileSize)
@@ -1638,95 +1617,43 @@ func tileRings(cx, cy, first, last int, visit func(tx, ty int) bool) bool {
 	return false
 }
 
-// settleAshore moves the party to the nearest walkable tile - the rescue for
-// losing water protection over open water. One message per rescue; it cannot
-// repeat because the party ends up on dry land.
+// settleAshore moves the party to the nearest place still open to it, its own
+// tile first: the rescue for losing what carried it. One message per rescue,
+// none when the party only steps back from an edge; it cannot repeat, because
+// the party ends up where it can stand.
 func (g *MMGame) settleAshore(message string) {
-	sx, sy := g.findNearestWalkableTileMustSucceed(g.camera.X, g.camera.Y, func(tx, ty int) bool {
+	g.syncWorldPassage()
+	fromX, fromY := g.GetPlayerTilePosition()
+	sx, sy := g.nearestTile(g.camera.X, g.camera.Y, func(tx, ty int) bool {
 		x, y := TileCenterFromTile(tx, ty, float64(g.config.GetTileSize()))
 		return g.canMovePartyTo(x, y)
 	})
 	g.displaceParty(sx, sy, "")
-	g.AddCombatMessage(message)
+	if g.leftTile(fromX, fromY) {
+		g.AddCombatMessage(message)
+	}
 }
 
-// safePartyDestination clamps a scripted party placement to the nearest
-// walkable tile. Stored coordinates outlive map redesigns - a save's position
-// or a remembered per-map entry pose can point inside what is now a wall, and
-// placing the party there leaves it with no legal move out. Legal destinations
-// pass through unchanged (preserving sub-tile precision): walkable ground,
-// water under an active water effect, and terrain under an active passage
-// capability (losing the last provider grounds the party). Legality comes from
-// static tile data plus game-side buffs, never the world's transient
-// fly/water flags: callers run before the per-frame flag sync, and a
-// revisited map keeps its flags stale from the previous visit.
+// leftTile reports that the party no longer stands on the tile (tx, ty).
+func (g *MMGame) leftTile(tx, ty int) bool {
+	x, y := g.GetPlayerTilePosition()
+	return x != tx || y != ty
+}
+
+// safePartyDestination clamps a scripted party placement to the nearest tile
+// open to the party. Stored coordinates outlive map redesigns - a save's
+// position or a remembered per-map entry pose can point inside what is now a
+// wall, and placing the party there leaves it with no legal move out. Legal
+// destinations pass through unchanged (preserving sub-tile precision).
 func (g *MMGame) safePartyDestination(x, y float64) (float64, float64) {
 	w := g.GetCurrentWorld()
-	if w == nil {
+	if w == nil || g.partyFits(x, y) {
 		return x, y
 	}
-	ts := float64(g.config.GetTileSize())
-	tx, ty := TileIndex(x, ts), TileIndex(y, ts)
-	if g.partyHasTerrainPassage() {
-		if !w.IsTileBlockingForTerrainPassage(tx, ty) {
-			return x, y
-		}
-		// The clamp must respect passage boundaries: the border ring can be
-		// statically walkable while still blocking this traversal mode.
-		return g.findNearestWalkableTileMustSucceed(x, y, func(ctx, cty int) bool {
-			return !w.IsTileBlockingForTerrainPassage(ctx, cty)
-		})
-	}
-	if tx >= 0 && tx < w.Width && ty >= 0 && ty < w.Height {
-		tile := w.Tiles[ty][tx]
-		if world.GlobalTileManager != nil && world.GlobalTileManager.IsWalkable(tile) {
-			return x, y
-		}
-		if world.GlobalTileManager != nil && world.GlobalTileManager.IsWater(tile) && g.isFrozenWaterAt(x, y) {
-			return x, y
-		}
-		if world.IsSwimmableWater(tile) && (g.walkOnWaterEffective() || g.waterBreathingActive) {
-			return x, y
-		}
-	}
-	return g.FindNearestWalkableTileMustSucceed(x, y)
-}
-
-// settleAfterWalkOnWater grounds the party when Walk on Water lapses while
-// they stand on a water tile and no other effect keeps them out of it.
-// Checks tile type directly: buff expiry runs before the per-frame world-flag
-// sync, so the world's own water flags are still stale here.
-func (g *MMGame) settleAfterWalkOnWater() {
-	if g.partyHasTerrainPassage() || g.waterBreathingActive || g.hasCardWalkOnWater() || g.isFrozenWaterAt(g.camera.X, g.camera.Y) {
-		return
-	}
-	w := g.GetCurrentWorld()
-	if w == nil {
-		return
-	}
-	ts := float64(g.config.GetTileSize())
-	tx, ty := TileIndex(g.camera.X, ts), TileIndex(g.camera.Y, ts)
-	if tx < 0 || ty < 0 || tx >= w.Width || ty >= w.Height {
-		return
-	}
-	if world.GlobalTileManager == nil || !world.GlobalTileManager.IsWater(w.Tiles[ty][tx]) || world.GlobalTileManager.IsWalkable(w.Tiles[ty][tx]) {
-		return
-	}
-	g.settleAshore("Walk on Water fades - the party wades ashore.")
-}
-
-// settleAfterTerrainPassage surfaces the party when its last terrain-passage
-// provider expires. Raw terrain checks do not depend on world flag sync order.
-func (g *MMGame) settleAfterTerrainPassage() {
-	w := g.GetCurrentWorld()
-	if w == nil {
-		return
-	}
-	ts := float64(g.config.GetTileSize())
-	if !w.IsTileBlockingTerrainAt(TileIndex(g.camera.X, ts), TileIndex(g.camera.Y, ts)) {
-		return // already on open ground
-	}
-	g.settleAshore("The party settles onto solid ground.")
+	return g.nearestTile(x, y, func(tx, ty int) bool {
+		cx, cy := TileCenterFromTile(tx, ty, float64(g.config.GetTileSize()))
+		return g.terrainFitsParty(w, cx, cy)
+	})
 }
 
 // Keep the authored panorama for region illustrations even under a ceiling.
@@ -2272,19 +2199,6 @@ func (g *MMGame) appendCombatLog(entry combatLogEntry) {
 	}
 }
 
-// summonableMonsterKeys is the roster random summons draw from
-// (MonsterDefinition.Summonable). Sorted so a seeded roll is reproducible.
-func summonableMonsterKeys() []string {
-	var keys []string
-	for key, def := range monster.MonsterConfig.Monsters {
-		if def.Summonable() {
-			keys = append(keys, key)
-		}
-	}
-	slices.Sort(keys)
-	return keys
-}
-
 // SummonRandomMonsterNearPlayer spawns a random monster roughly distanceTiles
 // away if possible.
 func (g *MMGame) SummonRandomMonsterNearPlayer(distanceTiles float64) bool {
@@ -2312,7 +2226,7 @@ func (g *MMGame) prepareRandomSummon(distanceTiles float64) *monster.Monster3D {
 		return nil
 	}
 
-	keys := summonableMonsterKeys()
+	keys := monster.MonsterConfig.SummonableKeys()
 	if len(keys) == 0 {
 		return nil
 	}

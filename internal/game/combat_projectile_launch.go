@@ -2,8 +2,10 @@ package game
 
 import (
 	"math"
+	"math/rand"
 
 	"ugataima/internal/collision"
+	"ugataima/internal/items"
 	"ugataima/internal/monster"
 )
 
@@ -167,13 +169,16 @@ func (p *projectileLaunch) reachAimPoint(cs *CombatSystem, shotID string, x, y, 
 // keeps its target; keyboard aim chooses the nearest visible foe in the same
 // forward cone and authored range, in either combat clock.
 func (cs *CombatSystem) partyProjectileLaunch(angle, maxRange float64, explicit bool) projectileLaunch {
-	x, y := cs.game.partyPos()
-	cone := cs.assistHalfAngle()
-	launch := projectileLaunch{valid: true, x: x, y: y, angle: angle, distance: maxRange, cone: cone}
 	best := cs.partyAimTarget
 	if best == nil && !explicit {
 		best = cs.assistedTarget(angle, maxRange, nil)
 	}
+	return cs.aimedLaunch(angle, maxRange, best)
+}
+
+func (cs *CombatSystem) aimedLaunch(angle, maxRange float64, best *monster.Monster3D) projectileLaunch {
+	x, y := cs.game.partyPos()
+	launch := projectileLaunch{valid: true, x: x, y: y, angle: angle, distance: maxRange, cone: cs.assistHalfAngle()}
 	if best != nil {
 		d := math.Hypot(best.X-x, best.Y-y)
 		if d > 0 {
@@ -195,27 +200,112 @@ func (cs *CombatSystem) assistHalfAngle() float64 {
 // assistedTarget ranks only legal automatic targets. An additional filter
 // lets a technique exclude foes an ordinary weapon may still hit.
 func (cs *CombatSystem) assistedTarget(angle, maxRange float64, eligible func(*monster.Monster3D) bool) *monster.Monster3D {
-	x, y := cs.game.partyPos()
-	cone := cs.assistHalfAngle()
-	dx, dy := math.Cos(angle), math.Sin(angle)
 	var best *monster.Monster3D
 	bestDistance := maxRange
+	cs.visitForwardTargets(angle, maxRange, cs.assistHalfAngle(), eligible, func(target *monster.Monster3D, d float64) {
+		if best == nil || d < bestDistance || (d == bestDistance && target.ID < best.ID) {
+			best, bestDistance = target, d
+		}
+	})
+	return best
+}
+
+func (cs *CombatSystem) visitForwardTargets(angle, maxRange, cone float64, eligible func(*monster.Monster3D) bool, visit func(*monster.Monster3D, float64)) {
 	for _, target := range cs.game.world.Monsters {
 		if target == nil || !target.IsAlive() || isExcludedFromPartyAutoTarget(target) || eligible != nil && !eligible(target) {
 			continue
 		}
-		d := math.Hypot(target.X-x, target.Y-y)
-		vx, vy := cs.monsterRestPos(target)
-		if d <= 0 || d > bestDistance || !cs.attackLineClear(x, y, target.X, target.Y) ||
-			!headingTowardWithin(x, y, dx, dy, vx, vy, cone) {
-			continue
-		}
-		if best == nil || d < bestDistance || (d == bestDistance && target.ID < best.ID) {
-			best, bestDistance = target, d
+		if d, ok := cs.inForwardCone(target, angle, maxRange, cone); ok {
+			visit(target, d)
 		}
 	}
-	return best
 }
+
+// inForwardCone reports target's distance when it stands within maxRange and
+// the cone ahead, in a clear line.
+func (cs *CombatSystem) inForwardCone(target *monster.Monster3D, angle, maxRange, cone float64) (float64, bool) {
+	x, y := cs.game.partyPos()
+	d := math.Hypot(target.X-x, target.Y-y)
+	if d <= 0 || d > maxRange {
+		return 0, false
+	}
+	vx, vy := cs.monsterRestPos(target)
+	return d, headingTowardWithin(x, y, math.Cos(angle), math.Sin(angle), vx, vy, cone) && cs.attackLineClear(x, y, target.X, target.Y)
+}
+
+// burstRound is one shot of a random volley (random_volley_seconds).
+type burstRound struct {
+	slot          items.EquipSlot
+	weapon        uint64 // InstanceID of the weapon that fires it
+	turn, cadence int
+	reach         float64 // the weapon's range in its bearer's hands
+	// aim is the foe the action was pointed at, nil for none. Only a reaction or
+	// a strike technique holds the volley to it (named).
+	aim   *monster.Monster3D
+	named bool
+}
+
+// takesRound: a round may strike m - any fair automatic victim, and the foe it
+// is aimed at for as long as that one has not come over to the party.
+func takesRound(m, aimed *monster.Monster3D) bool {
+	return burstVictim(m) || m != nil && m == aimed && m.IsAlive() && !m.IsPartyControlled() && !isPurePartySummon(m)
+}
+
+// burstLaunch aims one round as it leaves the muzzle: at a living foe a
+// reaction or a strike named, else at a random visible foe ahead within reach,
+// else at the foe the player pointed at while it is still ahead, else straight
+// on. Rounds draw independently, so a lone foe can take the whole volley.
+func (cs *CombatSystem) burstLaunch(b *burstRound) projectileLaunch {
+	angle, cone := cs.game.camera.Angle, cs.game.camera.FOV/2
+	aim := b.aim
+	if !takesRound(aim, aim) || !cs.game.monsterPresent(aim) {
+		aim = nil
+	}
+	if aim == nil || !b.named {
+		var ahead []*monster.Monster3D
+		cs.visitForwardTargets(angle, b.reach, cone, advancedSpellVictim, func(m *monster.Monster3D, _ float64) { ahead = append(ahead, m) })
+		if len(ahead) > 0 {
+			aim = ahead[rand.Intn(len(ahead))]
+		} else if aim != nil {
+			if _, ok := cs.inForwardCone(aim, angle, b.reach, cone); !ok {
+				aim = nil
+			}
+		}
+	}
+	return cs.aimedLaunch(angle, b.reach, aim)
+}
+
+// advanceBurstRound counts a queued round down and lets it go. A volley ends
+// when its shooter falls or leaves the party, or the weapon leaves the hand.
+func (cs *CombatSystem) advanceBurstRound(a *Arrow) {
+	if a.ReleaseDelay == 0 {
+		return
+	}
+	if !cs.game.livingPartyHero(a.Attacker) || a.Attacker.Equipment[a.Burst.slot].InstanceID != a.Burst.weapon {
+		a.Active = false
+		return
+	}
+	if a.ReleaseDelay--; a.ReleaseDelay == 0 {
+		cs.releaseBurstRound(a)
+	}
+}
+
+// releaseBurstRound lets a queued round go from where the party stands by now,
+// with its own recoil and report.
+func (cs *CombatSystem) releaseBurstRound(a *Arrow) {
+	def := lookupWeaponConfigByKey(a.BowKey)
+	speed := math.Hypot(a.VelX, a.VelY)
+	a.Launch = cs.burstLaunch(a.Burst)
+	a.X, a.Y = a.Launch.x, a.Launch.y
+	a.VelX, a.VelY = a.Launch.dx*speed, a.Launch.dy*speed
+	cs.game.collisionSystem.UpdateEntity(a.ID, a.X, a.Y)
+	cs.presentRangedShot(a.Attacker, def, a.Burst.slot, a.Launch, false, a.Burst)
+	cs.game.playRangedWeaponAttackSound(def)
+}
+
+// Queued shots count toward Classic and the charge ledger throughout the
+// burst. Only a released shot can enter the scene or interact with a target.
+func (a *Arrow) released() bool { return a.ReleaseDelay == 0 && a.flying() }
 
 // Authored width is lateral tolerance, not extra forward travel. A shot must
 // leave the muzzle and reach the target's depth before its wide box can hit.

@@ -318,9 +318,9 @@ func (cs *CombatSystem) findNearestSummonTile(targetX, targetY float64, maxRadiu
 // with keep set, one keep accepts.
 func (cs *CombatSystem) findNearestSummonTileWithin(targetX, targetY float64, maxRadius int, bounds collision.MovementBounds, keep func(x, y float64) bool) (float64, float64, bool) {
 	tile := float64(cs.game.config.GetTileSize())
-	x, y := cs.game.findNearestWalkableTileWithMaxRadius(targetX, targetY, maxRadius, func(tx, ty int) bool {
+	x, y := cs.game.nearestTileWithin(targetX, targetY, maxRadius, func(tx, ty int) bool {
 		x, y := TileCenterFromTile(tx, ty, tile)
-		return bounds.Allows(collision.NewBoundingBox(x, y, 0, 0)) && !cs.summonSpawnOccupied(x, y) && (keep == nil || keep(x, y))
+		return cs.game.walkableTile(tx, ty) && bounds.Allows(collision.NewBoundingBox(x, y, 0, 0)) && !cs.summonSpawnOccupied(x, y) && (keep == nil || keep(x, y))
 	})
 	return x, y, x >= 0
 }

@@ -281,7 +281,14 @@ func TestLakeSpidersRepeatEachNight(t *testing.T) {
 	if err = qm.ActivateQuest("lake_spiders"); err != nil {
 		t.Fatalf("activate: %v", err)
 	}
-	qm.MarkCompleted("lake_spiders")
+	qm.OnMonsterKilledFromSource("spider", "highlands", "")
+	qm.OnMonsterKilledFromSource("wolf", "forest", "")
+	for i, key := range []string{"spider", "giant_spider", "forest_spider", "giant_spider", "spider"} {
+		qm.OnMonsterKilledFromSource(key, "forest", "")
+		if got := qm.GetQuest("lake_spiders").CurrentCount; got != i+1 {
+			t.Fatalf("after %s: %d kills", key, got)
+		}
+	}
 	if _, err := qm.ClaimRewards("lake_spiders"); err != nil {
 		t.Fatalf("claim: %v", err)
 	}

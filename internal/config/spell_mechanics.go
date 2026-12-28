@@ -507,8 +507,8 @@ func (def *SpellDefinitionConfig) validateDelivery() error {
 		}
 		return nil
 	}
-	if def.Physics == nil || !positive(def.Physics.SpeedTiles) || !positive(def.Physics.RangeTiles) {
-		return fmt.Errorf("projectile requires physics with positive speed_tiles and range_tiles")
+	if def.Physics == nil {
+		return fmt.Errorf("projectile requires physics")
 	}
 	g := def.Graphics
 	if g == nil || g.ProjectileFx == "" || !positive(g.BodyTiles) {

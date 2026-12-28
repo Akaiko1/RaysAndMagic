@@ -24,7 +24,15 @@ func TestFlyEjectFromWall(t *testing.T) {
 
 	// Fly ends at the next resolved TB round, not while the player thinks.
 	game.flyActive, game.flyClock = true, framesClock(1)
+	game.refreshPassage()
+	if game.world.IsTileBlocking(5, 5) {
+		t.Fatal("Fly does not pass the wall")
+	}
 	game.startPartyTurn()
+	// The next key press comes before the next frame's work.
+	if !game.world.IsTileBlocking(5, 5) {
+		t.Fatal("the wall is still open after Fly ended")
+	}
 
 	if game.flyActive {
 		t.Fatal("Fly should have expired")

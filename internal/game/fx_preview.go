@@ -706,7 +706,7 @@ func (p *FxPreview) resolveStageImpacts() {
 	}
 	for i := range g.arrows {
 		shot := &g.arrows[i]
-		if !shot.Active || shot.Signature.ReturnLeg {
+		if !shot.released() || shot.Signature.ReturnLeg {
 			continue
 		}
 		def, ok := config.GetWeaponDefinition(shot.BowKey)

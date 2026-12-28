@@ -62,6 +62,7 @@ special_tiles:
   # The beam between the ocean floor and Seabright (quests.yaml water_purge
   # on_complete_tiles). Its two ends differ in one thing: portal_buff keeps a
   # timed party buff on whoever arrives at this end, until they leave the map.
+  # The map "water" takes water_breathing or nothing, and no other map takes it.
   depths_beam:
     name: "Depths Beam"
     type: "teleporter"

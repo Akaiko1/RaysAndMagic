@@ -427,6 +427,19 @@ func (m MonsterDefinition) Summonable() bool {
 	return m.JoinsFights() && !m.Emplacement && len(m.Abilities.Waves.Groups) == 0
 }
 
+// SummonableKeys is the roster random summons draw from
+// (MonsterDefinition.Summonable). Sorted so a seeded roll is reproducible.
+func (c *MonsterYAMLConfig) SummonableKeys() []string {
+	var keys []string
+	for key, def := range c.Monsters {
+		if def.Summonable() {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
 // waveCycle is the chain of waves that calls the monster of key again as an add,
 // nil when none does. Each of them waits for its adds to fall.
 func (c *MonsterYAMLConfig) waveCycle(key string) []string {
@@ -461,8 +474,8 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 			for _, night := range []bool{false, true} {
 				for _, member := range pack.PhaseMembers(night) {
 					keys := []string{member.Monster}
-					if member.Replacement != nil {
-						keys = append(keys, member.Replacement.Monster)
+					for _, r := range member.Variants() {
+						keys = append(keys, r.Monster)
 					}
 					for _, key := range keys {
 						if _, ok := monsters.Monsters[key]; !ok {

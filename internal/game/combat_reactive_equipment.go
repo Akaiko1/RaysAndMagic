@@ -2,6 +2,7 @@ package game
 
 import (
 	"math/rand"
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
@@ -162,4 +163,69 @@ func (g *MMGame) cleanseHealingRecipient(ch *character.MMCharacter) {
 	if g.healingCardCanCleanse(ch) {
 		ch.Purify()
 	}
+}
+
+func partyBuffCaster(school string, mastery character.SkillMastery) *character.MMCharacter {
+	return &character.MMCharacter{MagicSchools: map[character.MagicSchoolID]*character.MagicSkill{
+		character.MagicSchoolID(school): {Mastery: mastery},
+	}}
+}
+
+func (g *MMGame) partySpellActive(key string) bool {
+	_, stat := g.statBuffByID(key)
+	_, combat := g.combatBuffByID(key)
+	return stat || combat
+}
+
+func (cs *CombatSystem) tryAttackBuffProc(def *config.WeaponDefinitionConfig) {
+	p := def.AttackBuffProc
+	if p == nil || cs.game.partySpellActive(p.Spell) || rand.Intn(100) >= p.ChancePct {
+		return
+	}
+	id := spells.SpellID(p.Spell)
+	spell, err := spells.GetSpellDefinitionByID(id)
+	if err != nil {
+		panic(err)
+	}
+	tier, _ := config.MasteryTier(p.Mastery)
+	caster := partyBuffCaster(spell.School, character.SkillMastery(tier))
+	cs.grantSpellPartyBuff(id, spell, caster, cs.CalculateSpellDurationFrames(id, caster), "")
+	cs.playSpellBuffFx(id)
+	cs.game.AddCombatMessage(uitext.Text("combat.weapon_casts_on_the_party", def.Name, spell.Name))
+}
+
+// Like a targeted spell fan, this never selects a bound ally. The automatic
+// weapon targeting exclusions (notably wards and summons) also apply.
+func burstVictim(m *monsterPkg.Monster3D) bool {
+	return advancedSpellVictim(m) && !isExcludedFromPartyAutoTarget(m)
+}
+
+// One roll at the first impact. The central arrow is already at its target.
+// Other arrows fly to their own victims without charging new hit riders.
+func (cs *CombatSystem) tryHitBurst(target *monsterPkg.Monster3D, hit partyMonsterAttack, shot *Arrow) {
+	if shot == nil || !hit.heroContact() {
+		return
+	}
+	def := hit.WeaponDef
+	p := def.HitBurst
+	if p == nil || rand.Intn(100) >= p.ChancePct {
+		return
+	}
+	cs.forEachAreaVictim(cs.pointBlast(target.X, target.Y, p.RadiusTiles), burstVictim, func(m *monsterPkg.Monster3D) {
+		if m.X == target.X && m.Y == target.Y {
+			cs.landBurstArrow(m, def, shot, hit.Regular, p.School)
+			return
+		}
+		cs.launchGuidedArrow(target, m, def, shot, p.RadiusTiles, hit.Regular, p.School, def.Name, nil)
+	}, nil)
+}
+
+// landBurstArrow lands one arrow of shot's burst: the hero's own blow, on the
+// note the shot's action pays, but a continuation, so it charges no hit riders.
+func (cs *CombatSystem) landBurstArrow(target *monsterPkg.Monster3D, def *config.WeaponDefinitionConfig, shot *Arrow, damage int, school string) {
+	burst := cs.partyAttackOfPacket(cs.partyWeaponPacket(damage, 0, school, nil), def, def.Name, true, false, false)
+	burst.byHero(shot.Attacker)
+	burst.claim, burst.Continuation = shot.claim, true
+	cs.spawnRangedHitEffect(target, def, damage)
+	cs.landPartyHit(target, partyBlow{attack: burst, name: def.Name, school: school, kind: damageLogSplash, weaponKill: true})
 }

@@ -132,6 +132,7 @@ func EffectiveWeaponFlight(def *config.WeaponDefinitionConfig, c *MMCharacter) (
 	if BallisticsWeapon(def) && c != nil && c.HasSkill(SkillBallistics) {
 		rangeTiles += float64(config.Skills().Ballistics.RangeTiles.At(c.SkillTier(SkillBallistics)))
 		speedTiles *= 1 + float64(config.Skills().Ballistics.SpeedPct.At(c.SkillTier(SkillBallistics)))/100
+		speedTiles = min(speedTiles, config.MaxShotSpeedTiles())
 	}
 	return
 }

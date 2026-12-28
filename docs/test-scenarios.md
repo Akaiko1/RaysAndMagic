@@ -5,6 +5,7 @@ Run `./build_bin.sh`, then double-click `bin/test_pilgrimage.command`, or run:
 ```sh
 bin/test_scenario.command pilgrimage
 bin/test_scenario.command arena
+bin/test_items.command
 bin/test_spells.command
 bin/test_dialogs.command
 bin/test_oruun.command
@@ -42,6 +43,7 @@ Supported fields:
 | `level` | Raise active members through the normal XP progression to this level. Earned level-up choices remain unspent. |
 | `speed_target`, `endurance_target` | Spend earned attribute points toward these targets, then the class's primary attribute. |
 | `auto_stats` | Build each `party` member as benchmark parties are built: levels first, attribute points spent by the class's auto chain (`auto_stats` in `config.yaml`), then the skills, every spell of the open schools and the gear. Replaces the targets and clears pending level-up picks. |
+| `all_equipment` | The `items` scenario starts four unequipped level 50 heroes with trained skills. With an `auto_stats` party, this flag replaces starting supplies with one of each wearable and player weapon from the current catalogs, grouped by slot or weapon category. Includes unique and `no_loot` gear. Omit explicit gear, actions, quick slots, items, weapons and cards. |
 | `learn_school_spells` | Learn spells from each member's existing schools. |
 | `skill_mastery` | Set every existing skill to this mastery and clear pending level-up picks after training. Does not add new class skills. |
 | `random_party` | Draw this many (1-4) heroes at random from the roster, each built at `level` in the bench build of its class and race (its own when the bench has one) at the highest bench level not above `level`. Excludes `party`, `bench_party`, the stat targets and `auto_stats`. |

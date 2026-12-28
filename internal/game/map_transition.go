@@ -125,7 +125,7 @@ func (g *MMGame) transitionToMap(request mapTransition) error {
 	if g.worldByKey(request.mapKey) == nil {
 		return fmt.Errorf("destination map is not loaded: %s", request.mapKey)
 	}
-	if request.mapKey == underwaterMapKey && !g.waterBreathingActive && request.portalBuff != underwaterBuffID {
+	if request.mapKey == underwaterMapKey && request.portalBuff != underwaterBuffID && !g.passageOn(underwaterMapKey).breathe {
 		return fmt.Errorf("%s", uitext.Text("advanced.beacon_requires_water_breathing"))
 	}
 	if request.arrivalTile != nil {
@@ -150,7 +150,10 @@ func (g *MMGame) transitionToMap(request mapTransition) error {
 	if err := g.switchToMap(request.mapKey); err != nil {
 		return err
 	}
+	// The portal's buffs are settled before the arrival picks a place and saves.
 	g.holdPortalBuff(request.portalBuff, request.mapKey)
+	g.leavePortalBuff()
+	g.syncWorldPassage()
 	if request.adventureVisit != nil {
 		g.commitAdventureVisit(request.mapKey, request.adventureVisit)
 	}

@@ -6,6 +6,7 @@ import (
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
@@ -42,16 +43,17 @@ func (cs *CombatSystem) castMortarSpell(spellID spells.SpellID, spellDef spells.
 
 	parts, isCrit := cs.spellHit(spellDef, caster)
 
-	// Flight time from the spell's authored projectile speed (validateSpellAuthoring
-	// guarantees a mortar spell has physics.speed_tiles > 0). The visual bolt
-	// flies through walls like the shell; a wall hides it only below its top.
-	speed := spellDef.MortarRangeTiles // a one-second flight if physics is ever absent
-	if physics, err := cs.game.config.GetSpellConfig(string(spellID)); err == nil && physics.SpeedTiles > 0 {
-		speed = physics.SpeedTiles
+	// One flight for the shell and its visual bolt: the authored speed over the
+	// way to the landing tile. The bolt flies through walls like the shell; a wall
+	// hides it only below its top.
+	physics, err := cs.game.config.GetSpellConfig(string(spellID))
+	if err != nil {
+		return false
 	}
-	frames := cs.game.framesForSeconds(spellDef.MortarRangeTiles / speed)
+	flight := config.ProjectilePhysicsConfig{RangeTiles: spellDef.MortarRangeTiles, SpeedTiles: physics.SpeedTiles}
+	frames := flight.GetLifetimeFrames()
 
-	cs.spawnMortarVisual(spellID, frames, dist)
+	cs.spawnMortarVisual(spellID, frames, flight.GetSpeedPixels(tileSize), dist)
 	cs.game.pendingMortars = append(cs.game.pendingMortars, pendingMortar{
 		claim: cs.claim,
 		X:     landX, Y: landY,
@@ -77,21 +79,16 @@ func (cs *CombatSystem) castMortarSpell(spellID spells.SpellID, spellDef spells.
 const mortarApexPerRange = .2
 
 // spawnMortarVisual launches the non-colliding display bolt that traces the
-// mortar's arc to the landing point dist ahead (no collision entity: nothing
-// may intercept the arc).
-func (cs *CombatSystem) spawnMortarVisual(spellID spells.SpellID, frames int, dist float64) {
-	castingSystem := spells.NewCastingSystem(cs.game.config)
+// mortar's arc to the landing point dist ahead at speed pixels a frame (no
+// collision entity: nothing may intercept the arc).
+func (cs *CombatSystem) spawnMortarVisual(spellID spells.SpellID, frames int, speed, dist float64) {
 	angle := cs.partyAttackAngle()
-	projectile, err := castingSystem.CreateProjectile(spellID, cs.game.camera.X, cs.game.camera.Y, angle)
-	if err != nil {
-		return
-	}
 	mp := MagicProjectile{
 		ID:        cs.game.GenerateProjectileID(string(spellID)),
-		X:         projectile.X,
-		Y:         projectile.Y,
-		VelX:      projectile.VelX,
-		VelY:      projectile.VelY,
+		X:         cs.game.camera.X,
+		Y:         cs.game.camera.Y,
+		VelX:      math.Cos(angle) * speed,
+		VelY:      math.Sin(angle) * speed,
 		LifeTime:  frames,
 		Active:    true,
 		SpellType: string(spellID),

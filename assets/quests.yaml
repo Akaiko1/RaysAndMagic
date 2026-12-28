@@ -247,9 +247,10 @@ quests:
   # and paid in whatever draught she has on her.
   lake_spiders:
     name: "The Lake at Night"
-    description: "Ilsa wants a bath without Forest Spiders gathering on the bank. Kill {target_count} at the forest lake and return to her for a reward. More arrive each night; she will pay for another clearing."
+    description: "Spiders have taken a liking to Ilsa's clothes. Kill {target_count} spiders in the forest and return to her at the lake. She pays for a fresh clearing each night."
     type: "kill"
-    target_monster: "forest_spider"
+    target_monsters: ["spider", "forest_spider", "giant_spider"]
+    progress_text: "spiders killed"
     fixed_quota: true
     target_count: 5
     target_map: "forest"

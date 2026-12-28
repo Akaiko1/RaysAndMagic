@@ -64,30 +64,40 @@ func (cs *CombatSystem) applyElementalWeaponAbility(target *monster.Monster3D, d
 	cs.elementalWeaponBonus(target, attacker, damage, def.DamageType, label)
 }
 
-// A chain owns one hit ledger. Only its current, single projectile carries it;
-// subsequent legs use the normal projectile movement and wall collision path.
-type backwashCharge struct {
+// Guided secondary arrows use normal projectile movement and wall collision.
+// A Backwash chain carries one hit ledger. A burst has independent targets.
+type guidedCharge struct {
+	Speed            float64 // pixels per frame
 	Hits             map[string]int
 	Target           *monster.Monster3D
 	OriginX, OriginY float64
 }
 
-// Retarget before the shots of this tick move. Losing range, sight or the
-// target ends the charge; it cannot fly through a newly closed door.
-func (cs *CombatSystem) prepareBackwashCharge(shot *Arrow) {
-	if shot.Backwash == nil || !shot.Active {
+// Retarget before the shots of this tick move. Losing sight or the target ends
+// the charge, and so does losing range for Backwash; it cannot fly through a
+// newly closed door.
+func (cs *CombatSystem) prepareGuidedCharge(shot *Arrow) {
+	if shot.Guided == nil || !shot.Active {
 		return
 	}
-	c := shot.Backwash
+	c := shot.Guided
 	def := lookupWeaponConfigByKey(shot.BowKey)
-	if !cs.backwashTargetEligible(c.OriginX, c.OriginY, c.Target, def.ElementalAbility, c.Hits) {
+	if !cs.guidedTargetEligible(c, def) {
 		shot.Active = false
 		cs.game.collisionSystem.UnregisterEntity(shot.ID)
 		return
 	}
 	angle := math.Atan2(c.Target.Y-shot.Y, c.Target.X-shot.X)
-	speed := math.Min(def.Physics.GetSpeedPixels(cs.game.config.GetTileSize()), Distance(shot.X, shot.Y, c.Target.X, c.Target.Y))
+	speed := math.Min(c.Speed, Distance(shot.X, shot.Y, c.Target.X, c.Target.Y))
 	shot.VelX, shot.VelY = math.Cos(angle)*speed, math.Sin(angle)*speed
+}
+
+func (cs *CombatSystem) guidedTargetEligible(c *guidedCharge, def *config.WeaponDefinitionConfig) bool {
+	if c.Hits != nil {
+		return cs.backwashTargetEligible(c.OriginX, c.OriginY, c.Target, def.ElementalAbility, c.Hits)
+	}
+	t := c.Target
+	return burstVictim(t) && cs.attackLineClear(c.OriginX, c.OriginY, t.X, t.Y)
 }
 
 func (cs *CombatSystem) backwashTargetEligible(fromX, fromY float64, target *monster.Monster3D, a *config.ElementalWeaponAbility, hits map[string]int) bool {
@@ -117,28 +127,38 @@ func (cs *CombatSystem) spawnBackwashCharge(from *monster.Monster3D, def *config
 	if next == nil {
 		return
 	}
-	speed := def.Physics.GetSpeedPixels(g.config.GetTileSize())
+	cs.launchGuidedArrow(from, next, def, shot, def.ElementalAbility.RangeTiles, shot.ElementalAbilityDamage, def.DamageType, "Backwash", hits)
+}
+
+func (cs *CombatSystem) launchGuidedArrow(from, next *monster.Monster3D, def *config.WeaponDefinitionConfig, shot *Arrow, tiles float64, damage int, school, label string, hits map[string]int) {
+	g := cs.game
+	flight := config.ProjectilePhysicsConfig{RangeTiles: tiles, SpeedTiles: def.Physics.SpeedTiles}
+	speed := flight.GetSpeedPixels(g.config.GetTileSize())
 	angle := math.Atan2(next.Y-from.Y, next.X-from.X)
 	cs.spawnArrowContinuation(Arrow{
 		X: from.X, Y: from.Y, VelX: math.Cos(angle) * speed, VelY: math.Sin(angle) * speed,
-		LifeTime: int(math.Ceil(def.ElementalAbility.RangeTiles * float64(g.config.GetTileSize()) / speed)),
-		BowKey:   shot.BowKey, Label: "Backwash", DamageType: def.DamageType,
-		ElementalAbilityDamage: shot.ElementalAbilityDamage, Attacker: shot.Attacker,
+		LifeTime: flight.GetLifetimeFrames(),
+		BowKey:   shot.BowKey, Label: label, DamageType: school,
+		ElementalAbilityDamage: damage, Attacker: shot.Attacker, claim: shot.claim,
 		Owner: ProjectileOwnerPlayer, SkipMonster: from, Launch: cs.continuationLaunch(from, next),
-		Backwash: &backwashCharge{Hits: hits, Target: next, OriginX: from.X, OriginY: from.Y},
+		Guided: &guidedCharge{Speed: speed, Hits: hits, Target: next, OriginX: from.X, OriginY: from.Y},
 	}, def)
 }
 
 // Resolve only the charge damage, never weapon procs, criticals or splash.
-func (cs *CombatSystem) resolveBackwashCharge(shot *Arrow, target *monster.Monster3D) {
+func (cs *CombatSystem) resolveGuidedCharge(shot *Arrow, target *monster.Monster3D) {
 	if !shot.Active || shot.LifeTime <= 0 {
 		return
 	}
 	shot.Active = false
 	cs.game.collisionSystem.UnregisterEntity(shot.ID)
 	def := lookupWeaponConfigByKey(shot.BowKey)
-	c := shot.Backwash
-	if target != c.Target || !cs.backwashTargetEligible(c.OriginX, c.OriginY, target, def.ElementalAbility, c.Hits) {
+	c := shot.Guided
+	if target != c.Target || !cs.guidedTargetEligible(c, def) {
+		return
+	}
+	if c.Hits == nil {
+		cs.landBurstArrow(target, def, shot, shot.ElementalAbilityDamage, shot.DamageType)
 		return
 	}
 	c.Hits[target.ID]++

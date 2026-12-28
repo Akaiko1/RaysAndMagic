@@ -4743,7 +4743,7 @@ func (r *Renderer) collectProjectiles(sprites []UnifiedSpriteRenderData, camX, c
 		add(projectileEntryMagic, i, p.Launch, p.X, p.Y, p.VelX, p.VelY)
 	}
 	for i := range r.game.arrows {
-		if a := &r.game.arrows[i]; a.Active {
+		if a := &r.game.arrows[i]; a.Active && a.ReleaseDelay == 0 {
 			add(projectileEntryArrow, i, a.Launch, a.X, a.Y, a.VelX, a.VelY)
 		}
 	}
@@ -5098,7 +5098,7 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 	arcAmp := float64(arrowSize) * 1.3 * sideWeight
 	maxLife := 1.0
 	if bowDef.Physics != nil {
-		maxLife = float64(bowDef.Physics.GetLifetimeFrames()) // arrows spawn with exactly this
+		maxLife = float64(bowDef.Physics.GetLifetimeFrames()) // Ballistics and a volley's tail can add to it
 	}
 	flightT := func(lifeLeft float64) float64 {
 		t := 1 - lifeLeft/maxLife

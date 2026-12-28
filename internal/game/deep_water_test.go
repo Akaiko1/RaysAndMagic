@@ -79,7 +79,12 @@ func TestWalkOnWaterExpiryRescue(t *testing.T) {
 	tx, ty := findDeepWaterTile(t, wm.OpenWorld)
 	g.camera.X, g.camera.Y = TileCenterFromTile(tx, ty, ts)
 
-	g.settleAfterWalkOnWater()
+	lapse := func() {
+		g.walkOnWaterActive, g.walkOnWaterClock = true, framesClock(1)
+		g.refreshPassage()
+		g.advanceUtilityBuffs(false)
+	}
+	lapse()
 	ntx, nty := int(g.camera.X/ts), int(g.camera.Y/ts)
 	if wm.OpenWorld.Tiles[nty][ntx] == world.TileDeepWater {
 		t.Fatal("expiry left the party on deep water")
@@ -87,15 +92,15 @@ func TestWalkOnWaterExpiryRescue(t *testing.T) {
 
 	// Dry land: a lapse must not teleport anyone.
 	dx, dy := g.camera.X, g.camera.Y
-	g.settleAfterWalkOnWater()
+	lapse()
 	if g.camera.X != dx || g.camera.Y != dy {
 		t.Error("expiry on dry land moved the party")
 	}
 
 	// Still protected by Fly: stays on the water.
 	g.camera.X, g.camera.Y = TileCenterFromTile(tx, ty, ts)
-	g.flyActive = true
-	g.settleAfterWalkOnWater()
+	g.flyActive, g.flyClock = true, framesClock(60)
+	lapse()
 	if int(g.camera.X/ts) != tx || int(g.camera.Y/ts) != ty {
 		t.Error("expiry moved the party despite active Fly")
 	}

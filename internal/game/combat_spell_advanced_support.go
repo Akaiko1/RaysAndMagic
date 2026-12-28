@@ -21,17 +21,17 @@ func (a *partyMonsterAttack) addPersonalSpellPayload(percent int, school monster
 	}
 	// Scale each immutable weapon packet before mitigation, including its critical
 	// form.
-	a.Packet.Components = append(a.Packet.Components, personalSpellComponent(a.Packet, percent, school))
+	a.Packet.Components = append(a.Packet.Components, personalSpellComponent(a.Attacker, a.Packet, percent, school))
 	if len(a.CriticalPacket.Components) > 0 {
-		a.CriticalPacket.Components = append(a.CriticalPacket.Components, personalSpellComponent(a.CriticalPacket, percent, school))
+		a.CriticalPacket.Components = append(a.CriticalPacket.Components, personalSpellComponent(a.Attacker, a.CriticalPacket, percent, school))
 	}
 }
 
 // personalSpellComponent is the element a personal spell adds to a weapon
-// packet: percent of the whole hit, true damage included, as normal damage
-// that meets its own resistance.
-func personalSpellComponent(packet monsterDamagePacket, percent int, school monsterPkg.DamageType) monsterDamageComponent {
-	return monsterDamageComponent{Parts: damagecalc.Parts{Normal: personalSpellDamageBonus(packet.total(), percent)}, School: school}
+// packet: percent of the whole hit, true damage and the bearer's relic
+// included, as normal damage that meets its own resistance.
+func personalSpellComponent(bearer *character.MMCharacter, packet monsterDamagePacket, percent int, school monsterPkg.DamageType) monsterDamageComponent {
+	return monsterDamageComponent{Parts: damagecalc.Parts{Normal: personalSpellDamageBonus(relicTotal(bearer, packet), percent)}, School: school}
 }
 
 func personalSpellDamageBonus(weaponDamage, percent int) int {

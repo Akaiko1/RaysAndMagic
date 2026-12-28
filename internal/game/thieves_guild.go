@@ -212,8 +212,8 @@ func (g *MMGame) refreshGuildLedger() {
 				if m.MinPartyLevel > 0 {
 					details = append(details, uitext.Text("guild.level", m.MinPartyLevel))
 				}
-				if r := m.Replacement; r != nil {
-					details = append(details, uitext.Text("guild.replacement", int(math.Round(r.Chance*100)), guildMonsterName(r.Monster), r.MinPartyLevel))
+				for _, r := range m.Variants() {
+					details = append(details, uitext.Text("guild.replacement", uitext.Chance(r.Chance), guildMonsterName(r.Monster), r.MinPartyLevel))
 				}
 				g.guildLedger[2] = append(g.guildLedger[2], guildLedgerEntry{title: uitext.Text("guild.pack", guildMonsterName(m.Monster), m.Count), location: mapDisplayName(pack.Map), status: guildTimeRemaining(at, now), art: guildReportCreature, miniatures: []string{MonsterMiniature(m.Monster)}, details: details})
 			}

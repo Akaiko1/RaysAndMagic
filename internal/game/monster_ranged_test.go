@@ -480,8 +480,8 @@ func TestPlayerRangedAttackUsesWeaponPhysics(t *testing.T) {
 	if arrow.VelY != 0 {
 		t.Fatalf("expected arrow VelY 0 at angle 0, got %.4f", arrow.VelY)
 	}
-	if arrow.LifeTime != weaponDef.Physics.GetLifetimeFrames() {
-		t.Fatalf("expected lifetime %d from weapon physics, got %d", weaponDef.Physics.GetLifetimeFrames(), arrow.LifeTime)
+	if want := weaponDef.Physics.GetLifetimeFrames(); arrow.LifeTime != want {
+		t.Fatalf("expected lifetime %d from weapon physics, got %d", want, arrow.LifeTime)
 	}
 
 	entity := game.collisionSystem.GetEntityByID(arrow.ID)

@@ -96,6 +96,8 @@ func (v *viewer) catalogSidebarWidth() int {
 
 func (v *viewer) catalogText(field string) *string {
 	switch field {
+	case "item":
+		return &v.itemPage.filter.query
 	case "map":
 		return &v.browser.mapQuery
 	case "legend":
@@ -193,6 +195,9 @@ func (v *viewer) stepCatalogMap(delta int) {
 }
 
 func (v *viewer) catalogControls() []catalogControl {
+	if v.page == pageItems {
+		return v.itemControls()
+	}
 	if v.page == pageFX {
 		return v.fxCatalogControls()
 	}
@@ -357,6 +362,8 @@ func (v *viewer) updateCatalogControls() bool {
 
 func (v *viewer) searchChanged(field string) {
 	switch field {
+	case "item":
+		v.resetSourceList()
 	case "legend":
 		v.rebuildLegend(true)
 	case "mob":

@@ -8,6 +8,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/items"
 	"ugataima/internal/spells"
 )
 
@@ -39,6 +40,9 @@ func TestScenarioCatalogFailsOnTypos(t *testing.T) {
 		"scenarios: {test: {bench_party: rogues, level: 20, party: [{name: Monk, class: monk}]}}",
 		"scenarios: {test: {bench_party: rogues, level: 20, speed_target: 20}}",
 		"scenarios: {test: {bench_party: rogues, level: 20, learn_school_spells: true}}",
+		"scenarios: {test: {all_equipment: true}}",
+		"scenarios: {test: {auto_stats: true, all_equipment: true, items: [mana_potion], party: [{name: Gwen, class: arms_master}]}}",
+		"scenarios: {test: {auto_stats: true, all_equipment: true, party: [{name: Gwen, class: arms_master, equipment: [elven_shield]}]}}",
 		"scenarios: {test: {skill_mastery: legendary}}",
 		"scenarios: {test: {party: [{name: Mage, class: sorcerer, schools: {fire: legendary}}]}}",
 		"scenarios: {test: {party: [{name: Mage, class: sorcerer, schools: {firre: expert}}]}}",
@@ -57,6 +61,88 @@ func TestScenarioCatalogFailsOnTypos(t *testing.T) {
 		if _, err := LoadTestScenarios(path); err == nil {
 			t.Fatalf("accepted %s", body)
 		}
+	}
+}
+
+func TestItemPlaytestScenario(t *testing.T) {
+	g, _, _ := tbBehaviorGame(t, 24, 24)
+	t.Chdir("../..")
+	loadBenchContent(t)
+	if err := g.ApplyTestScenario("assets/test_scenarios.yaml", "items"); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.party.Members) != 4 || g.currentLevelUpChoice() != nil {
+		t.Fatal("expected four heroes ready for play")
+	}
+	for _, hero := range g.party.Members {
+		if hero.Level != 50 || hero.FreeStatPoints != 0 || hero.HitPoints != hero.MaxHitPoints || hero.SpellPoints != hero.MaxSpellPoints || len(hero.Skills) == 0 {
+			t.Errorf("%s is not ready at level 50", hero.Name)
+		}
+		if len(hero.Equipment) > 0 || len(hero.Inventory) > 0 || hero.QuickSlots != [character.QuickSlotCount]*items.Item{} {
+			t.Errorf("%s still has starting gear", hero.Name)
+		}
+		for _, skill := range hero.Skills {
+			if skill.Mastery != character.MasteryGrandMaster {
+				t.Errorf("%s has an untrained skill", hero.Name)
+			}
+		}
+		for _, school := range hero.MagicSchools {
+			if school.Mastery != character.MasteryGrandMaster {
+				t.Errorf("%s has an untrained school", hero.Name)
+			}
+		}
+	}
+	for i := range g.cardSlots {
+		if g.cardCollectionKey(i) != "" {
+			t.Fatalf("unexpected card in slot %d", i)
+		}
+	}
+	view := g.inventoryViewIndices(inventoryTabAll)
+	if len(view) != len(g.party.Inventory) {
+		t.Fatal("the shared bag hides catalog entries")
+	}
+	seen := map[string]bool{}
+	for _, it := range g.party.Inventory {
+		key := config.CatalogKey(it)
+		if key == "" || seen[key] || it.Count() != 1 {
+			t.Fatalf("unexpected item %q or quantity %d", key, it.Count())
+		}
+		seen[key] = true
+		if !slices.ContainsFunc(g.party.Members, func(hero *character.MMCharacter) bool {
+			slot, ok := hero.EquipDestination(it)
+			return ok && hero.ItemFitsSlot(it, slot)
+		}) {
+			t.Errorf("no test hero can equip %s", key)
+		}
+	}
+	for key, d := range config.GlobalWeapons.Weapons {
+		if seen[key] != (!d.KitOnly && !d.MonsterOnly) {
+			t.Errorf("wrong weapon availability for %s", key)
+		}
+	}
+	for key, d := range config.GlobalItems.Items {
+		if seen[key] != (d.Type == "armor" || d.Type == "accessory") {
+			t.Errorf("wrong item availability for %s", key)
+		}
+	}
+	t.Logf("%d distinct equipment entries", len(seen))
+}
+
+// A new catalog entry must be available without changing the scenario.
+func TestItemPlaytestTracksCatalog(t *testing.T) {
+	g, _, _ := tbBehaviorGame(t, 24, 24)
+	t.Chdir("../..")
+	loadBenchContent(t)
+	const key = "scenario_test_relic"
+	spare := *config.GlobalItems.Items["tide_heart"]
+	spare.Key, spare.Name, spare.NoLoot = key, "Scenario Test Relic", true
+	config.GlobalItems.Items[key] = &spare
+	defer delete(config.GlobalItems.Items, key)
+	if err := g.ApplyTestScenario("assets/test_scenarios.yaml", "items"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(g.party.Inventory, func(it items.Item) bool { return it.Key == key }) {
+		t.Fatal("new no_loot wearable missing from shared inventory")
 	}
 }
 

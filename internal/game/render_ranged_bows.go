@@ -283,3 +283,56 @@ func buildCrossbowHeldModel(nest bool) []modelFace {
 	m.rod([3]float64{0, -.64, -.11}, [3]float64{0, -.72, -.24}, .011, .008, steel, meshMetal)
 	return m.faces
 }
+
+// Two winding branches cross on each limb. The terminal notch is the
+// attachment point of the flexing bowstring in rangedHeldAssets.
+func buildBranchBow(thorns bool) []modelFace {
+	m := weaponMeshBuilder{}
+	bark, edge, jewel := [3]int{200, 119, 16}, [3]int{255, 216, 84}, [3]int{255, 146, 20}
+	leaf := [5][3]int{{34, 92, 16}, {124, 191, 28}, {59, 139, 19}, {173, 208, 53}, {203, 226, 62}}
+	if thorns {
+		bark, edge, jewel = [3]int{138, 16, 40}, [3]int{237, 58, 70}, [3]int{247, 15, 48}
+		leaf = [5][3]int{{37, 20, 61}, {98, 70, 167}, {54, 39, 99}, {127, 94, 172}, {154, 104, 209}}
+	}
+	rangedLathe(&m, [][2]float64{{-.26, .066}, {-.20, .082}, {-.16, .062}, {.16, .062}, {.20, .082}, {.26, .066}}, [3]int{67, 33, 24}, meshGrip)
+	rangedHelix(&m, -.17, .17, .064, .008, 7, [3]int{137, 73, 40}, meshGrip)
+	for _, s := range []float64{-1, 1} {
+		for strand := 0; strand < 2; strand++ {
+			var line []rangedSection
+			for i := 0; i <= 24; i++ {
+				t := float64(i) / 24
+				wave := math.Sin(math.Pi * t)
+				a := t*math.Pi*3 + float64(strand)*math.Pi
+				w := .051 - .034*t
+				line = append(line, rangedSection{[3]float64{s * (.2 + 1.54*t), .24*wave - .12*t + .058*wave*math.Sin(a), .047 * math.Cos(a) * wave}, w, w * .87})
+			}
+			rangedTube(&m, line, mixColor(bark, edge, .52*float64(strand)), meshMetal)
+		}
+		for _, z := range []float64{-.055, .055} {
+			for i := 0; i < 3; i++ {
+				x := .66 + .30*float64(i)
+				y := .20 - .055*float64(i)
+				if i == 1 {
+					y += .045
+				}
+				tipY := y + .20
+				if i == 1 {
+					tipY = y - .24
+				}
+				rangedTintedLeaf(&m, [3]float64{s * x, y, z}, [3]float64{s * (x + .39), tipY, z * 1.5}, .087, leaf)
+				if thorns {
+					m.rod([3]float64{s * x, y, z}, [3]float64{s * (x - .14), y + .15, z * 1.65}, .046, .002, edge, meshMetal)
+				}
+			}
+			c := [3]float64{s * .245, 0, z}
+			if !thorns {
+				for i := 0; i < 8; i++ {
+					a := float64(i) * math.Pi / 4
+					m.rod(c, [3]float64{c[0] + .145*math.Cos(a), .145 * math.Sin(a), z}, .034, .004, edge, meshMetal)
+				}
+			}
+			m.gem(c, [3]float64{.094, .074, .052}, jewel)
+		}
+	}
+	return m.faces
+}

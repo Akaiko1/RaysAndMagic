@@ -52,7 +52,9 @@ day_night:
         - monster: forest_spider
           count: 8
           quest_progress: true
-          replacement: {monster: giant_spider, min_party_level: 20, chance: 0.20}
+          replacements:
+            - {monster: giant_spider, min_party_level: 20, chance: 0.20}
+            - {monster: spider, min_party_level: 1, chance: 0.02}
 ```
 
 Fields:
@@ -67,7 +69,11 @@ Fields:
     members are ignored by kill quests.
   - `min_party_level`: the member spawns only once the party reaches this level.
   - `replacement: {monster, min_party_level, chance}`: once the party reaches
-    the level, each spawn has this chance to use the stronger monster instead.
+    the level, each spawn has this chance to use the named monster instead.
+  - For several alternatives use `replacements` instead of `replacement`.
+    They share one roll per spawn. Locked shares stay with the base monster.
+    In the forest, ordinary spiders take 2% at any level. Giant spiders take
+    20% from level 20, leaving 78% for forest spiders.
 - `min_player_dist_tiles` (optional, positive): no pack member appears closer
   to the party than this. Without it, `day_night.pack_min_player_dist_tiles`
   applies.

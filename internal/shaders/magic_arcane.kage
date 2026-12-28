@@ -85,7 +85,6 @@ func Fragment(dst vec4, src vec2, tint vec4, info vec4) vec4 {
 		f := abs(uv)
 		r := length(uv)
 		w := max(.001, min(.09, length(fwidth(uv))*.56))
-		cap := squareFade(uv)
 		var o vec4 = vec4(0.)
 		// Eyelids and luminous iris
 		var z float = abs(p.y)*(.84+.16*b) + .69*p.x*p.x
@@ -96,7 +95,12 @@ func Fragment(dst vec4, src vec2, tint vec4, info vec4) vec4 {
 		var folds float = stripe(z-.71, .017+w) * stripe(f.x, .84)
 		o = vec4(c*(.25*body+.65*iris+lid+pupil+folds*.68)+milk()*(.5*lid+.61*pupil)+c*.26*soft(z), .84*body+.51*lid+.19*folds)
 		o.rgb *= 1. - .83*stripe(length(p*vec2(2., 1.))-.05, .11)
-		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
+		// End the light along the lid contour before it meets the quad.
+		// The closest edge is at z=.69. Keep the finer folds inside it.
+		var glow float = 1. - smoothstep(.53,.69,z)
+		var edge float = 1. - smoothstep(.78,.99,r)
+		var mask float = max(glow,folds*edge)
+		return vec4(max(vec3(0.),o.rgb),sat(o.a))*mask*alpha
 
 	}
 	if k == fxSpiral {

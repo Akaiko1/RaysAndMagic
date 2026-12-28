@@ -147,7 +147,7 @@ func (v *viewer) dropFields(d *overlayDocument, section string, entries *[]confi
 				fields = append(fields, overlayInt("Rolls", &row.Rolls, "Independent attempts. 0 uses one."))
 			}
 		}
-		if row.Type != "table" && row.Type != "first_of" && !(row.IsCard() && section == "loots") {
+		if row.HasQuantity() && !(row.IsCard() && section == "loots") {
 			fields = append(fields, overlayInt("Minimum", &row.Min, "Minimum quantity."), overlayInt("Maximum", &row.Max, "Maximum quantity."))
 		}
 		if i > 0 {

@@ -119,7 +119,7 @@ type monsterDamageOptions struct {
 	Projectile  bool // a projectile hit (or its splash): may pierce armor (physicalProjectilePierces)
 	IgnoreArmor bool
 	// ArmorPiercePcts: each ignores its share of the armor the one before
-	// left - the weapon's own, then Jeweler's Eye (damage step 13).
+	// left - the weapon's own, then Jeweler's Eye (damage step 13b).
 	ArmorPiercePcts [2]int
 	// PostArmorNormal preserves the established combat order: armor first,
 	// source/target multipliers second, resistance and one shared soak last.
@@ -144,7 +144,7 @@ func (cs *CombatSystem) applyMonsterDamagePacket(target *monsterPkg.Monster3D, p
 
 	components := make([]monsterPkg.DamageComponent, 0, len(packet.Components))
 	for _, component := range packet.Components {
-		parts := component.Parts
+		parts := relicPower(options.Author, component.School.String(), component.Parts)
 		if parts.Normal > 0 {
 			if !options.IgnoreArmor {
 				parts.Normal = cs.applyMonsterArmor(parts.Normal, component.School.String(), armorClass, options.Projectile, target.ArmorMelted())
@@ -260,7 +260,7 @@ func (a partyMonsterAttack) weaponSkillTier(s character.SkillType) (int, bool) {
 }
 
 // armorPiercePcts are the shares of armor the attack ignores (damage step
-// 13): the weapon's own, then Jeweler's Eye on what is left.
+// 13b): the weapon's own, then Jeweler's Eye on what is left.
 func (a partyMonsterAttack) armorPiercePcts() [2]int {
 	pcts := [2]int{weaponArmorPiercePct(a.WeaponDef)}
 	if tier, ok := a.weaponSkillTier(character.SkillJewelersEye); ok {
@@ -297,7 +297,26 @@ func (cs *CombatSystem) newPartyWeaponAttack(
 func (cs *CombatSystem) partyWeaponPacket(normal, trueDamage int, school string, def *config.WeaponDefinitionConfig) monsterDamagePacket {
 	buff := cs.game.combatBuffOutBonusForDamageType(school)
 	parts := weaponTrueShare(def, damagecalc.Parts{Normal: withFlatBuff(normal, buff), True: trueDamage})
-	return cs.newPartyMonsterDamagePacket(parts.Normal, parts.True, school, 0, true)
+	return splitWeaponSchools(cs.newPartyMonsterDamagePacket(parts.Normal, parts.True, school, 0, true), def)
+}
+
+// Each school meets its own resistance. The odd point stays in the primary
+// school, conserving both normal and true damage. Both shares land together.
+func splitWeaponSchools(packet monsterDamagePacket, def *config.WeaponDefinitionConfig) monsterDamagePacket {
+	if def != nil && def.SplitSchool != "" && len(packet.Components) == 1 {
+		parts := packet.Components[0].Parts
+		share := damagecalc.Parts{Normal: parts.Normal / 2, True: parts.True / 2}
+		if parts.True%2 != 0 && parts.Normal%2 != 0 {
+			share.True++
+		}
+		if share.Total() == 0 {
+			return packet
+		}
+		packet.Components[0].Parts.Normal -= share.Normal
+		packet.Components[0].Parts.True -= share.True
+		packet.Components = append(packet.Components, monsterDamageComponent{School: convertToMonsterDamageType(def.SplitSchool), Parts: share})
+	}
+	return packet
 }
 
 func (cs *CombatSystem) newPartyMonsterAttack(
@@ -615,16 +634,25 @@ func (cs *CombatSystem) calculateWeaponDamagePreview(item items.Item, char *char
 		if party {
 			raw := cs.partyWeaponPacket(damage, sourceTrue, school, def)
 			out.authoredTrue = raw.total() - raw.normalDamage() - sourceTrue
-			packet, out.gains = cs.elementalBuffGain(raw, afterArmor)
+			packet, out.gains = cs.elementalBuffGain(raw, afterArmor, nil)
 		} else {
 			parts := weaponTrueShare(def, damagecalc.Parts{Normal: withFlatBuff(damage, preview.OutgoingBuff), True: sourceTrue})
 			out.authoredTrue = parts.True - sourceTrue
-			packet = singleMonsterDamagePacket(parts, school, 0)
+			packet = splitWeaponSchools(singleMonsterDamagePacket(parts, school, 0), def)
 		}
-		out.own = normalShares(packet)
+		own := len(packet.Components)
 		withAura := partyMonsterAttack{Packet: packet}
+		if party {
+			withAura.Attacker = char
+		}
 		withAura.addPersonalSpellPayload(auraPct, auraSchool, 0)
 		packet = withAura.Packet
+		// The aura already counts the relic in its share of the strike; here the
+		// relic amplifies the matching components, as it does at impact.
+		if party {
+			out.gains = packet.previewRelic(char, afterArmor, out.gains)
+		}
+		out.own = normalShares(monsterDamagePacket{Components: packet.Components[:own]})
 		out.shares = normalShares(packet)
 		out.trueDamage = packet.total() - packet.normalDamage()
 		return out

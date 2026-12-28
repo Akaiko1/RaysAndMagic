@@ -68,6 +68,10 @@ func rangedSmooth(s []rangedSection) []rangedSection {
 }
 
 func rangedLeaf(m *weaponMeshBuilder, root, tip [3]float64, width float64) {
+	rangedTintedLeaf(m, root, tip, width, [5][3]int{{66, 108, 20}, {126, 166, 34}, {95, 133, 24}, {164, 179, 53}, {180, 192, 66}})
+}
+
+func rangedTintedLeaf(m *weaponMeshBuilder, root, tip [3]float64, width float64, palette [5][3]int) {
 	d := [3]float64{tip[0] - root[0], tip[1] - root[1], tip[2] - root[2]}
 	l := math.Hypot(d[0], d[1])
 	if l == 0 {
@@ -83,12 +87,12 @@ func rangedLeaf(m *weaponMeshBuilder, root, tip [3]float64, width float64) {
 	ridge[2] -= .024
 	for _, sg := range []float64{-1, 1} {
 		ridge[2] = mid[2] + sg*.024
-		m.triangle(root, a, ridge, mid, [3]int{66, 108, 20}, meshGrip)
-		m.triangle(a, tip, ridge, mid, [3]int{126, 166, 34}, meshGrip)
-		m.triangle(tip, b, ridge, mid, [3]int{95, 133, 24}, meshGrip)
-		m.triangle(b, root, ridge, mid, [3]int{164, 179, 53}, meshGrip)
+		m.triangle(root, a, ridge, mid, palette[0], meshGrip)
+		m.triangle(a, tip, ridge, mid, palette[1], meshGrip)
+		m.triangle(tip, b, ridge, mid, palette[2], meshGrip)
+		m.triangle(b, root, ridge, mid, palette[3], meshGrip)
 	}
-	m.rod(root, tip, .006, .003, [3]int{180, 192, 66}, meshGrip)
+	m.rod(root, tip, .006, .003, palette[4], meshGrip)
 }
 
 func buildOakHeldModel() []modelFace {

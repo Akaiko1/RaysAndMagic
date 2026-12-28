@@ -101,6 +101,7 @@ type mapInfo struct {
 type viewer struct {
 	heading         game.EditorHeading
 	browser         editorBrowser
+	itemPage        itemBrowser
 	viewportW       int
 	viewportH       int
 	overlay         overlayPage
@@ -172,6 +173,7 @@ type viewer struct {
 	charDetails   []charDetail // Characters page rows, wrapped to charCols (see characterDetails)
 	charCols      int
 	iconImages    *graphics.AsyncImageCache
+	devices       game.DeviceRenderer
 	mapThumbnails map[string]*ebiten.Image
 	monsterSheets map[string]string
 }
@@ -337,6 +339,7 @@ func main() {
 	v.loadOverlayCatalogs()
 	v.refreshSavedGrids(false)
 	defer v.closeEditorArt()
+	defer v.devices.Close()
 	// Legend is biome-scoped to the current map (universal tiles/monsters
 	// plus the map biome's own); rebuilt whenever the map changes.
 	v.refreshLegend()
@@ -393,7 +396,13 @@ func (v *viewer) switchPage(next int) {
 	if v.page == pageSaves && next != pageSaves {
 		savesPage.stale = true
 	}
+	if v.page == pageItems || next == pageItems {
+		v.browser.focus = ""
+	}
 	v.page = next
+	if next == pageItems && v.itemPage.sources {
+		v.reloadItemSources()
+	}
 	if next == pageOverlay && waterSection(v.overlay.section) {
 		v.syncWaterTerrain()
 	}
@@ -423,7 +432,7 @@ func (v *viewer) Update() error {
 		v.handleSaveDialogInput()
 		return nil
 	}
-	if (v.page == pageMaps || v.page == pageMobs || v.page == pageFX) && v.updateCatalogControls() {
+	if (v.page == pageMaps || v.page == pageMobs || v.page == pageFX || v.page == pageItems) && v.updateCatalogControls() {
 		// Text editing owns keyboard commands, not the live preview clock.
 		if v.page == pageMobs && mobsPage.preview != nil {
 			mobsPage.preview.Step()
@@ -494,8 +503,16 @@ func (v *viewer) Update() error {
 		return nil
 	}
 
+	if v.page == pageItems && v.itemPage.sources {
+		v.updateItemSources()
+		return nil
+	}
 	if v.page != pageMaps {
-		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		if v.page == pageItems {
+			if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && v.toggleItemHeader(ebiten.CursorPosition()) {
+				return nil
+			}
+		} else if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 			for _, c := range v.referenceControls() {
 				if c.r.hovered() {
 					c.action()
@@ -742,7 +759,15 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 		return
 	}
 	if v.page != pageMaps {
-		v.drawReferenceBar(screen)
+		if v.page == pageItems {
+			v.drawCatalogControls(screen)
+			if v.itemPage.sources {
+				v.drawItemSources(screen)
+				return
+			}
+		} else {
+			v.drawReferenceBar(screen)
+		}
 		if v.page == pageChars {
 			v.drawCharactersPage(screen)
 		} else {

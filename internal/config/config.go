@@ -3,6 +3,7 @@ package config
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"maps"
 	"math"
 	"os"
@@ -549,8 +550,17 @@ func (p DayNightPackConfig) validatePhases() error {
 			if member.MinPartyLevel < 0 {
 				return fmt.Errorf("%s min_party_level must not be negative", phase)
 			}
-			if r := member.Replacement; r != nil && (r.Monster == "" || r.MinPartyLevel < 1 || r.Chance <= 0 || !IsProbability(r.Chance)) {
-				return fmt.Errorf("invalid %s replacement", phase)
+			if member.Replacement != nil && member.Replacements != nil {
+				return fmt.Errorf("choose replacement or replacements for %s", phase)
+			}
+			total := 0.0
+			seen := map[string]bool{member.Monster: true}
+			for _, r := range member.Variants() {
+				total += r.Chance
+				if r.Monster == "" || seen[r.Monster] || r.MinPartyLevel < 1 || r.Chance <= 0 || !IsProbability(r.Chance) || total > 1+1e-12 {
+					return fmt.Errorf("invalid %s replacement", phase)
+				}
+				seen[r.Monster] = true
 			}
 		}
 	}
@@ -589,11 +599,60 @@ type DayNightPackConfig struct {
 // QuestProgress opts this member into normal kill-quest tracking. Ambient pack
 // members are ignored by default so they do not block map-clear objectives.
 type PackMemberConfig struct {
-	Monster       string                 `yaml:"monster"`
-	Count         int                    `yaml:"count"`
-	QuestProgress bool                   `yaml:"quest_progress,omitempty"`
-	MinPartyLevel int                    `yaml:"min_party_level,omitempty"`
-	Replacement   *PackReplacementConfig `yaml:"replacement,omitempty"`
+	Monster       string                  `yaml:"monster"`
+	Count         int                     `yaml:"count"`
+	QuestProgress bool                    `yaml:"quest_progress,omitempty"`
+	MinPartyLevel int                     `yaml:"min_party_level,omitempty"`
+	Replacement   *PackReplacementConfig  `yaml:"replacement,omitempty"`
+	Replacements  []PackReplacementConfig `yaml:"replacements,omitempty"`
+}
+
+// Variants includes the original single-replacement shorthand.
+func (m PackMemberConfig) Variants() []PackReplacementConfig {
+	if m.Replacement != nil {
+		return []PackReplacementConfig{*m.Replacement}
+	}
+	return m.Replacements
+}
+
+// unlocked yields the variants open to a party of this level, each with the
+// share of the draw it and the ones before it take.
+func (m PackMemberConfig) unlocked(level int) iter.Seq2[string, float64] {
+	return func(yield func(string, float64) bool) {
+		limit := 0.0
+		for _, r := range m.Variants() {
+			if r.MinPartyLevel > level {
+				continue
+			}
+			if limit += r.Chance; !yield(r.Monster, limit) {
+				return
+			}
+		}
+	}
+}
+
+// OwnShare is how often the member itself spawns for a party of this level.
+func (m PackMemberConfig) OwnShare(level int) float64 {
+	taken := 0.0
+	for _, limit := range m.unlocked(level) {
+		taken = limit
+	}
+	return max(0, 1-taken)
+}
+
+// RollMonster spends one shared draw on unlocked variants. Each retains
+// its absolute share as the party levels up. Plain packs consume no RNG.
+func (m PackMemberConfig) RollMonster(level int, draw func() float64) string {
+	roll := -1.0
+	for variant, limit := range m.unlocked(level) {
+		if roll < 0 {
+			roll = draw()
+		}
+		if roll < limit {
+			return variant
+		}
+	}
+	return m.Monster
 }
 
 type PackReplacementConfig struct {
@@ -696,7 +755,7 @@ type MovementConfig struct {
 // ProjectilePhysicsConfig is the unified config for all projectile physics (spells, arrows, etc.)
 // Uses tile-based units for designer-friendly configuration.
 // Speed is in tiles per second and range is in tiles; the hitbox is a class.
-// Lifetime is calculated automatically: lifetime_frames = (range / speed) * tps
+// The flight in frames follows from the two: GetSpeedPixels, GetLifetimeFrames.
 type ProjectilePhysicsConfig struct {
 	SpeedTiles float64 `yaml:"speed_tiles"` // Speed in tiles per second
 	RangeTiles float64 `yaml:"range_tiles"` // Maximum range in tiles
@@ -706,14 +765,29 @@ type ProjectilePhysicsConfig struct {
 	RemovedCollisionSizeTiles *float64 `yaml:"collision_size_tiles,omitempty"`
 }
 
-// validate checks a physics block: its hitbox class, and a speed and a range
-// that are finite and at least zero (GetLifetimeFrames answers a zero speed).
+// maxShotStepTiles is the longest move of a shot in one tick, and the least
+// monster body and hitbox that load. A shot hits where it stands between moves,
+// so it goes no farther at once than the smallest monster is wide. The party is
+// narrower, but any part of the hitbox hits it.
+const maxShotStepTiles = 0.375
+
+// MaxShotSpeedTiles is the fastest any shot flies, in tiles a second, skills
+// included.
+func MaxShotSpeedTiles() float64 {
+	return maxShotStepTiles * float64(GetTargetTPS())
+}
+
+// validate checks a physics block: its hitbox class, a finite positive speed
+// and range, and a speed that cannot skip a body.
 func (p *ProjectilePhysicsConfig) validate() error {
-	if !nonNegative(p.SpeedTiles) {
-		return fmt.Errorf("physics.speed_tiles must be a finite number, at least 0")
+	if !positive(p.SpeedTiles) {
+		return fmt.Errorf("physics.speed_tiles must be a finite number above 0")
 	}
-	if !nonNegative(p.RangeTiles) {
-		return fmt.Errorf("physics.range_tiles must be a finite number, at least 0")
+	if most := MaxShotSpeedTiles(); p.SpeedTiles > most {
+		return fmt.Errorf("physics.speed_tiles %g would carry the shot past small targets between two ticks: at most %g at %d ticks a second (config.yaml engine.tps)", p.SpeedTiles, most, GetTargetTPS())
+	}
+	if !positive(p.RangeTiles) {
+		return fmt.Errorf("physics.range_tiles must be a finite number above 0")
 	}
 	if p.RemovedCollisionSizeTiles != nil {
 		return fmt.Errorf("physics.collision_size_tiles is removed - use hitbox: %s", strings.Join(projectileHitboxNames, "|"))
@@ -724,21 +798,21 @@ func (p *ProjectilePhysicsConfig) validate() error {
 	return nil
 }
 
-// GetSpeedPixels returns speed in pixels per frame for the game engine
-func (p *ProjectilePhysicsConfig) GetSpeedPixels(tileSize float64) float64 {
-	// Convert tiles/second to pixels/frame based on target TPS.
-	tps := float64(GetTargetTPS())
-	return (p.SpeedTiles * tileSize) / tps
+// steps is how many whole frames a shot moves to cover its range.
+func (p *ProjectilePhysicsConfig) steps() float64 {
+	return max(1, math.Ceil(p.RangeTiles/p.SpeedTiles*float64(GetTargetTPS())-1e-9))
 }
 
-// GetLifetimeFrames returns lifetime in frames based on range and speed
+// GetSpeedPixels returns pixels per frame: speed_tiles, slowed by less than one
+// step over the whole flight so that its last step ends exactly at range_tiles.
+func (p *ProjectilePhysicsConfig) GetSpeedPixels(tileSize float64) float64 {
+	return p.RangeTiles * tileSize / p.steps()
+}
+
+// GetLifetimeFrames returns how long a shot lives: the frames it moves and one
+// at the end of its range, where it can still hit (entities.UpdateProjectiles).
 func (p *ProjectilePhysicsConfig) GetLifetimeFrames() int {
-	if p.SpeedTiles <= 0 {
-		return GetTargetTPS() // Default 1 second if speed is invalid
-	}
-	// The flight time, range / speed seconds, to the nearest frame so the
-	// projectile travels as close to range_tiles as discrete frames allow.
-	return SecondsToFrames(p.RangeTiles/p.SpeedTiles, GetTargetTPS())
+	return int(p.steps()) + 1
 }
 
 // MeleeAttackConfig for instant melee weapons. ArcType is the discrete swing
@@ -2510,6 +2584,11 @@ type WeaponDefinitionConfig struct {
 	Signature                 *WeaponSignatureConfig  `yaml:"signature,omitempty"`
 	NightBaseDamageMultiplier int                     `yaml:"night_base_damage_multiplier,omitempty"`
 	HitShellAbsorption        int                     `yaml:"hit_shell_absorption,omitempty"`
+	RandomVolleySeconds       float64                 `yaml:"random_volley_seconds,omitempty"`
+	SplitSchool               string                  `yaml:"split_school,omitempty"`
+	ShotTrueProc              *ShotTrueProcConfig     `yaml:"shot_true_proc,omitempty"`
+	HitBurst                  *HitBurstConfig         `yaml:"hit_burst,omitempty"`
+	AttackBuffProc            *AttackBuffProcConfig   `yaml:"attack_buff_proc,omitempty"`
 	AttackZoneProc            *AttackZoneProcConfig   `yaml:"attack_zone_proc,omitempty"`
 	ElementalAbility          *ElementalWeaponAbility `yaml:"elemental_ability,omitempty"`
 	// Basic weapon properties
@@ -2974,8 +3053,8 @@ func parseConfig(data []byte, dir string) (*Config, error) {
 		if !IsActorSizeClass(class) {
 			return nil, fmt.Errorf("world.monster_bodies contains unknown size class %q", class)
 		}
-		if !(value > 0 && value <= MaxMonsterBodyTiles) {
-			return nil, fmt.Errorf("world.monster_bodies.%s = %v must be in (0, %v] tiles; a larger body wedges in 1-wide corridors", class, value, MaxMonsterBodyTiles)
+		if !(value >= maxShotStepTiles && value <= MaxMonsterBodyTiles) {
+			return nil, fmt.Errorf("world.monster_bodies.%s = %v must be in [%v, %v] tiles; a fast shot flies past a smaller body, a larger one wedges in 1-wide corridors", class, value, maxShotStepTiles, MaxMonsterBodyTiles)
 		}
 	}
 	for _, class := range actorSizeClassNames {
@@ -2984,8 +3063,8 @@ func parseConfig(data []byte, dir string) (*Config, error) {
 		}
 	}
 	for name, value := range config.World.ProjectileHitboxes {
-		if !slices.Contains(projectileHitboxNames, name) || !(value > 0) || math.IsInf(value, 1) {
-			return nil, fmt.Errorf("world.projectile_hitboxes contains invalid entry %q = %v", name, value)
+		if !slices.Contains(projectileHitboxNames, name) || !(value >= maxShotStepTiles) || math.IsInf(value, 1) {
+			return nil, fmt.Errorf("world.projectile_hitboxes contains invalid entry %q = %v; the names are %s, the least size is %v tile", name, value, strings.Join(projectileHitboxNames, "|"), maxShotStepTiles)
 		}
 	}
 	for _, name := range projectileHitboxNames {
@@ -3165,7 +3244,7 @@ func validateSpellGraphics(def *SpellDefinitionConfig, all map[string]*SpellDefi
 		return fmt.Errorf("target_flights requires an instant area damage mechanic")
 	}
 	source := all[rays.Projectile]
-	if source == nil || !source.IsProjectile() || source.Physics == nil || !positive(source.Physics.SpeedTiles) || source.Graphics == nil {
+	if source == nil || !source.IsProjectile() || source.Physics == nil || source.Graphics == nil {
 		return fmt.Errorf("target_flights.projectile must name a rendered moving projectile")
 	}
 	if len(rays.Palette) == 0 {
@@ -3628,6 +3707,9 @@ func validateWeaponConfig(cfg *WeaponSystemConfig) error {
 			if err := def.Physics.validate(); err != nil {
 				return fmt.Errorf("projectile weapon '%s': %w", key, err)
 			}
+			if def.Physics.RangeTiles != float64(def.Range) {
+				return fmt.Errorf("projectile weapon '%s': range is %d and physics.range_tiles is %g; they are one distance, give both the same value", key, def.Range, def.Physics.RangeTiles)
+			}
 			if def.Graphics != nil && def.Graphics.SlashFx != "" {
 				return fmt.Errorf("projectile weapon '%s' defines slash_fx (melee-only)", key)
 			}
@@ -3994,8 +4076,9 @@ type ItemDefinitionConfig struct {
 	RewindCooldownSeconds int `yaml:"rewind_cooldown_seconds,omitempty"`
 	// DeferDamagePct: this share of each enemy hit on the wearer is booked
 	// and comes due DeferDamageRounds rounds later (Debtor's Ledger).
-	DeferDamagePct    int `yaml:"defer_damage_pct,omitempty"`
-	DeferDamageRounds int `yaml:"defer_damage_rounds,omitempty"`
+	DeferDamagePct    int                `yaml:"defer_damage_pct,omitempty"`
+	DeferDamageRounds int                `yaml:"defer_damage_rounds,omitempty"`
+	TravelRelic       *TravelRelicConfig `yaml:"travel_relic,omitempty"`
 	// HitCapHPPct: while another hero is alive, no enemy hit takes more than
 	// this share of the wearer's max HP; the rest is split evenly over the
 	// other living heroes (Feather of the Weigher).
@@ -4277,6 +4360,11 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 		}
 		if err := validateDeviceDefinition(key, def); err != nil {
 			return err
+		}
+		if r := def.TravelRelic; r != nil {
+			if def.Type != "accessory" || def.EquipSlot != "offhand" || (r.School != "water" && r.School != "air") || r.DamagePct < 1 || r.DamagePct > 100 || r.StepHPPct < 1 || r.StepHPPct > 100 {
+				return fmt.Errorf("item %q: travel_relic requires an offhand accessory, water or air and percentages in 1..100", key)
+			}
 		}
 		if err := def.validateReactiveCard(); err != nil {
 			return fmt.Errorf("item %q: %w", key, err)
@@ -4789,13 +4877,19 @@ type LootEntry struct {
 	Key      string  `yaml:"key"`
 	Chance   float64 `yaml:"chance"`
 	Rolls    int     `yaml:"rolls,omitempty"` // independent attempts; 0 defaults to one
-	// Min and Max: a gold entry's coin range, or how many units an item, weapon,
-	// harvest or set entry drops when it lands (one when omitted).
+	// Min and Max: a gold entry's coin range, or how many units an item, weapon
+	// or harvest entry drops when it lands (one when omitted). See HasQuantity.
 	Min int `yaml:"min,omitempty"`
 	Max int `yaml:"max,omitempty"`
 	// Of is a first_of entry's resolved group: its entries roll in order and
 	// the first success is the entry's one drop.
 	Of []LootEntry `yaml:"-"`
+}
+
+// HasQuantity reports whether the entry takes Min and Max: a set drops one piece
+// per roll, and a table or a first_of leaves quantities to its own entries.
+func (e LootEntry) HasQuantity() bool {
+	return e.Type != "set" && e.Type != "table" && e.Type != "first_of"
 }
 
 // ItemSetPieces lists the items.yaml keys of one item set, sorted: a `set`
@@ -4943,6 +5037,9 @@ func validateLootEntry(scope string, index int, e LootEntry) error {
 	}
 	if (e.Min != 0 || e.Max != 0) && (e.Min < 1 || e.Max < e.Min) {
 		return fmt.Errorf("%s[%d] %q: a drop quantity needs 1 <= min <= max", scope, index, e.Key)
+	}
+	if e.Max != 0 && !e.HasQuantity() {
+		return fmt.Errorf("%s[%d] %q: a %s drops one piece per roll; use rolls, not min and max, for more", scope, index, e.Key, e.Type)
 	}
 	if !IsProbability(e.Chance) {
 		return fmt.Errorf("%s[%d] %q: chance must be in [0,1]", scope, index, e.Key)

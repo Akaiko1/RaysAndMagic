@@ -94,8 +94,11 @@ func (g *MMGame) ConvertProjectilesToWrappers() []entities.ProjectileUpdateInter
 
 	// Convert arrows
 	for i := range g.arrows {
-		if g.arrows[i].Backwash != nil {
-			g.combat.prepareBackwashCharge(&g.arrows[i])
+		if g.arrows[i].ReleaseDelay > 0 {
+			continue
+		}
+		if g.arrows[i].Guided != nil {
+			g.combat.prepareGuidedCharge(&g.arrows[i])
 		}
 		g.reusableProjectileWrappers = append(g.reusableProjectileWrappers,
 			CreateArrowWrapper(&g.arrows[i], g.collisionSystem, g.arrows[i].ID, g))

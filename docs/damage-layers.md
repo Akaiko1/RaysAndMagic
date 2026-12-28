@@ -23,6 +23,7 @@ Shield absorbs after the Celestial absorb (`heroHitDefenses`).
 | normal part | Damage that armor, flat soak and dodge reduce (`damage.Parts.Normal`). |
 | true part | Damage that skips armor, soak and dodge but still meets resistance (`damage.Parts.True`). |
 | packet | One hit split by damage school (`monsterDamagePacket`); every school meets its own resistance. |
+| relic | An off-hand item with `travel_relic` (Tide Heart, Sky Heart): it strengthens its bearer's damage of one school. |
 
 ## Attacker side: once per attack
 
@@ -34,13 +35,20 @@ build one packet that every victim of the attack shares, splash included.
 | 1 | Base damage: weapon formula plus worn and card base bonus, night multiplier on the base, then stat bonus, Arms Master, Orcish Fury, Field Ink, Flowing Staff | `character.WeaponDamageInDark` | weapon damage fields, `weapon_base_damage_bonus`; skills.yaml `field_ink` |
 | 2 | Ranged cards, at launch | `weaponRangedDamageAtLaunch` | `card_ranged_dmg_pct` |
 | 3 | Critical hit | `weaponCriticalDamage` | `combat.crit_damage_multiplier` (`assets/balance.yaml`) |
-| 4 | True damage sources | `weaponMasteryStrike`, `cardMeleeTrueDmg` | `card_melee_true_dmg` |
+| 4 | True damage sources; a shot's own chance of a true burst is rolled at launch for each shot, never for a bonus bolt | `weaponMasteryStrike`, `cardMeleeTrueDmg`, `createArrowAttackAimed` | `card_melee_true_dmg`, `shot_true_proc` |
 | 5 | Flat outgoing buff of the school, normal part only | `combatBuffOutBonusForDamageType` | buff YAML |
 | 6 | Weapon's own true share | `weaponTrueShare` | `true_damage_pct` |
-| 7 | Physical conversion, fire, then dark, then light | `splitPhysConversions` | `card_phys_to_fire_pct`, `card_phys_to_dark_pct`, `card_phys_to_light_pct` |
+| 7 | Physical conversion, fire, then dark, then light; then a two-school weapon gives half of both parts to its second school; an odd point stays in the first, but of two odd parts the second school takes the spare true point | `splitPhysConversions`, `splitWeaponSchools` | `card_phys_to_fire_pct`, `card_phys_to_dark_pct`, `card_phys_to_light_pct`; `split_school` |
 | 8 | Per-school percent buffs (not physical) | `elementalBuffPacket` | buff YAML |
-| 9 | Fire Aura payload | `addPersonalSpellPayload` | spell YAML |
+| 9 | Fire Aura payload: a share of the whole hit, counted as the bearer's relic will strengthen it at step 13a | `addPersonalSpellPayload` | spell YAML |
 | 10 | Critical packet kept for designated victims | `newPartyWeaponAttack` | Designate Target skill |
+
+At contact the hero's dodge charges (Dusk Moth Card) raise a direct weapon hit
+that has passed the target's Perfect Dodge, before the critical packet of step 10
+is chosen for a designated victim: every part of both packets by the same percent,
+the Fire Aura of step 9 included, each part rounded by itself. A dodged blow keeps
+the charges, also when some of it gets through (`consumeDodgeCharge`,
+`internal/game/combat_reactive_equipment.go`).
 
 Every formula hit of a party spell takes its damage from `spellHit`
 (`internal/game/combat_calcs.go`), and a champion's from `spellHitAt`, where a
@@ -85,6 +93,16 @@ its critical multiplier) through steps 5, 7 and 8, scaled by skills.yaml
 other foe within `crosscut.reach_tiles` of the first, including the boundary,
 without testing weapon range or cover.
 
+An arrow of a weapon's burst (`hit_burst`, the Nightbriar) is built the same way
+in the school of the burst (`landBurstArrow`,
+`internal/game/combat_reactive_equipment.go`), at the full regular damage and
+with the weapon, so 14a to 14c apply. The hero's hit rolls for the burst once.
+Every living fair foe within `hit_burst.radius_tiles` of the target, in a clear
+line from it, gets one arrow, the target itself included on the same terms: one the
+hit has killed, or one that fights for the party, gets none. An arrow of the burst charges none
+of the hit's riders and rolls no new burst. It is still a weapon's blow: a Dark
+Elf's may bind its victim instead of hurting it, and its kill is the weapon's.
+
 ## Victim side: once per victim
 
 `applyPartyMonsterAttack` -> `landPartyPacket` -> `applyMonsterDamagePacket`
@@ -95,7 +113,8 @@ without testing weapon range or cover.
 | --- | --- | --- | --- |
 | 11 | Perfect Dodge of a direct hit; a grandmaster hit grazes through with the plain packet, never the designation roll | `monsterPerfectDodges`, `applyDamageThroughDodge` | `perfect_dodge` |
 | 12 | Designation roll may swap in the critical packet | `applyPartyMonsterAttack` | |
-| 13 | Armor percent, after weapon pierce, then Jeweler's Eye on the rest for a hero's direct hit (each share rounds down in turn), the projectile pierce roll and melted armor | `applyMonsterArmor`, `armorAfterPierce`, `partyMonsterAttack.armorPiercePcts` | `armor_pierce_pct`, `card_armor_pierce_pct`; skills.yaml `jewelers_eye.armor_pierce_pct` |
+| 13a | The author's relic on the parts of its school, normal and true | `relicPower` | `travel_relic.damage_pct` |
+| 13b | Armor percent, after weapon pierce, then Jeweler's Eye on the rest for a hero's direct hit (each share rounds down in turn), the projectile pierce roll and melted armor | `applyMonsterArmor`, `armorAfterPierce`, `partyMonsterAttack.armorPiercePcts` | `armor_pierce_pct`, `card_armor_pierce_pct`; skills.yaml `jewelers_eye.armor_pierce_pct` |
 | 14a | Weapon slayer bonus (not spells) | `weaponBonusMultiplier` | `bonus_vs` |
 | 14b | Weapon victim state (not spells): stunned, fresh target, target HP share, hour strike; a strike technique's power and missing-HP bonus on each clean primary blow on its foe (every blow of a pair, the missing HP measured before the first), in one product with the rest | `weaponVictimMultiplier`, `stunnedBonusMultiplier`, `strikeRider.multiplier` | `bonus_vs_stunned`, `fresh_target_*`, `target_hp_damage_pct`, `hour_strike_*`; techniques.yaml `power`, `strike.missing_hp_pct` |
 | 14c | Card victim bonus (spells too); a Field Study bonus on its foe for the studying hero's every hit and for a Marginalia carrier's own weapon hits, pages, spells and flasks (one charge per action, on the first normal damage that takes HP), in one product | `cardVictimMultiplier`, `stunnedBonusMultiplier`, `studyMultiplier`, `landPartyPacket` | `card_bonus_vs`, `card_bonus_vs_stunned`; techniques.yaml study `power`, notes `power` |
@@ -112,7 +131,7 @@ comes after and may still bring it to 0.
 
 Hits outside step 14: traps (`internal/game/traps.go`) and elemental weapon
 releases (`combat_elemental_weapons.go`) carry their hero as `Author` but skip
-14a to 14d. Monster-on-monster hits, thorns, the card move burst and reflected
+14a to 14d; step 13a reads the same `Author`. Monster-on-monster hits, thorns, the card move burst and reflected
 bolts have no hero at all. The Wildfire burst uses `newPartyMonsterAttack`, so
 it takes 14c.
 

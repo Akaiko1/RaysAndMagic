@@ -382,6 +382,16 @@ func (w *World3D) IsTileBlockingTerrainAt(tileX, tileY int) bool {
 // isTileBlockingTerrain is the raw terrain rule (walkability + water-walk),
 // with no Fly override. Bounds must already be checked.
 func (w *World3D) isTileBlockingTerrain(tileX, tileY int) bool {
+	return w.terrainBlocks(tileX, tileY, w.walkOnWaterActive, w.waterBreathingActive)
+}
+
+// RequiresTraversal reports terrain that cannot be entered on foot, ignoring
+// the party's current permissions. Ice and ordinary walkable fords stay free.
+func (w *World3D) RequiresTraversal(x, y int) bool {
+	return w.InBounds(x, y) && w.terrainBlocks(x, y, false, false)
+}
+
+func (w *World3D) terrainBlocks(tileX, tileY int, walk, breathing bool) bool {
 	tile := w.Tiles[tileY][tileX]
 	if w.isFrozenWaterTerrain(tileX, tileY) {
 		return false
@@ -392,7 +402,7 @@ func (w *World3D) isTileBlockingTerrain(tileX, tileY int) bool {
 		isWalkable := GlobalTileManager.IsWalkable(tile)
 
 		// Special case: if walk on water OR water breathing is active and this is a water tile, allow movement
-		if !isWalkable && (w.walkOnWaterActive || w.waterBreathingActive) && IsSwimmableWater(tile) {
+		if !isWalkable && (walk || breathing) && IsSwimmableWater(tile) {
 			return false // Allow movement on water
 		}
 
@@ -405,7 +415,7 @@ func (w *World3D) isTileBlockingTerrain(tileX, tileY int) bool {
 		return true
 	case TileWater, TileDeepWater:
 		// Allow movement on water if walk on water is active
-		return !w.walkOnWaterActive
+		return !walk
 	case TileForestStream:
 		return false // Forest Stream is passable
 	default:

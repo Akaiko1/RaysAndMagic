@@ -60,7 +60,9 @@ display:
 # Engine settings
 # tps is the simulation tick rate (config.DefaultTPS mirrors it). Every
 # duration is authored in seconds and converts at this rate, and saves record
-# the rate they were written at, so changing it keeps all timing.
+# the rate they were written at, so changing it keeps all timing except the
+# fastest shots: a low rate slows those that Ballistics speeds up, and one too low
+# for a shot's own physics.speed_tiles is refused at load.
 engine:
   tps: 120
   # Monsters of a map update on the worker pool from this count on; fewer
@@ -124,8 +126,9 @@ world:
   # interactable, or open / pick up a loot bag or chest (click or Space).
   interaction_reach_tiles: 2
   # Monster collision bodies in tiles, keyed by size_class. One square box
-  # moves the monster and takes projectile hits. Capped at 0.75 tile (48 px):
-  # a larger body wedges in 1-wide corridors and at corners.
+  # moves the monster and takes projectile hits. From 0.375 to 0.75 tile (48 px):
+  # a fast shot flies past a smaller body between two ticks, a larger one wedges in
+  # 1-wide corridors and at corners.
   monster_bodies:
     small: 0.375    # 24 px - rat, bat, pixie, wildlife
     medium: 0.625   # 40 px - wolf, spider, goblin
@@ -133,7 +136,7 @@ world:
     large: 0.75     # 48 px
     huge: 0.75      # 48 px
   # Projectile hitboxes in tiles, keyed by physics.hitbox in spells/weapons.
-  # Area damage is aoe_radius_tiles, not the hitbox.
+  # Area damage is aoe_radius_tiles, not the hitbox. At least 0.375, as above.
   projectile_hitboxes:
     standard: 0.5   # arrows, bolts, bullets
     wide: 1.0       # large shots (fireball, swarm); stays in its own lane in turn-based
@@ -1243,7 +1246,9 @@ day_night:
         - monster: forest_spider
           count: 8
           quest_progress: true
-          replacement: {monster: giant_spider, min_party_level: 20, chance: 0.20}
+          replacements:
+            - {monster: giant_spider, min_party_level: 20, chance: 0.20}
+            - {monster: spider, min_party_level: 1, chance: 0.02}
     - map: highlands
       day_monster: puma
       night_monster: mountain_troll

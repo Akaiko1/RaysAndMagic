@@ -856,9 +856,13 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 		}
 		for _, night := range []bool{false, true} {
 			for _, member := range pack.PhaseMembers(night) {
-				if member.Monster != "" {
-					observeMinScore(decodeMonsterKeys, member.Monster, math.Inf(1))
-					observeMinScore(monsterKeys, member.Monster, math.Inf(1))
+				add := func(key string) {
+					observeMinScore(decodeMonsterKeys, key, math.Inf(1))
+					observeMinScore(monsterKeys, key, math.Inf(1))
+				}
+				add(member.Monster)
+				for _, r := range member.Variants() {
+					add(r.Monster)
 				}
 			}
 		}

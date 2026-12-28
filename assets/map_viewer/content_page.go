@@ -113,18 +113,18 @@ func (v *viewer) openReferenceJump(title string, categories bool) {
 			names = append(names, d.rows[0].text)
 		}
 	} else {
-		v.layoutCards(func(c catalogCell) {
-			if c.header != categories {
-				return
-			}
-			card := &v.pageCards[v.page][c.index]
+		// Include collapsed sections. The chosen destination opens before
+		// the live layout is measured.
+		for i, card := range v.pageCards[v.page] {
 			name := card.section
 			if !categories {
 				name = card.name + "  /  " + card.section + "  /  " + card.key
+			} else if _, ok := index[name]; ok {
+				continue
 			}
-			index[name] = c.index
+			index[name] = i
 			names = append(names, name)
-		})
+		}
 	}
 	if len(names) == 0 {
 		return
@@ -141,6 +141,9 @@ func (v *viewer) openReferenceJump(title string, categories bool) {
 			}
 		} else {
 			v.foundCard = nil
+			if v.page == pageItems {
+				delete(v.browser.closed, itemGridGroup+v.pageCards[v.page][target].section)
+			}
 			sectionY := 0
 			v.layoutCards(func(c catalogCell) {
 				if c.header {
@@ -231,6 +234,9 @@ func (v *viewer) layoutCards(visit func(catalogCell)) int {
 			y += contentSectionH + contentSectionMarginBot
 			section = card.section
 		}
+		if v.page == pageItems && v.browser.closed[itemGridGroup+section] {
+			continue
+		}
 		if visit != nil {
 			visit(catalogCell{i, rect{x + col*(contentCardW+contentCardGap), y, contentCardW, contentCardH}, false})
 		}
@@ -265,7 +271,15 @@ func (v *viewer) drawContentPage(screen *ebiten.Image) {
 		}
 		c := &cards[cell.index]
 		if cell.header {
-			v.section(clip, r, c.section)
+			title := c.section
+			if v.page == pageItems {
+				mark := "- "
+				if v.browser.closed[itemGridGroup+c.section] {
+					mark = "+ "
+				}
+				title = mark + title
+			}
+			v.section(clip, r, title)
 			return
 		}
 		hover := inside && r.hovered()

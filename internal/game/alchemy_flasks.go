@@ -145,7 +145,7 @@ func (g *MMGame) throwFlask(idx int, key string, announce bool) bool {
 		VelX:             math.Cos(a) * speed,
 		VelY:             math.Sin(a) * speed,
 		Damage:           flaskDamage(c, f),
-		LifeTime:         10 * tps,
+		LifeTime:         int(math.Ceil(distance/speed)) + 2, // Remaining ends the throw; this only outlives it
 		Active:           true,
 	}
 	if !f.Reusable && !supply.bag.Consume(supply.index, 1) {
@@ -166,8 +166,8 @@ func (g *MMGame) throwFlask(idx int, key string, announce bool) bool {
 // flaskDamagePacket is a flask burst before each victim's catalysis and
 // defenses, the one its card names: its own element, never converted, then
 // the party's per-school buffs, with what they added by school.
-func (cs *CombatSystem) flaskDamagePacket(dmg int, element string) (monsterDamagePacket, []character.DamageShare) {
-	return cs.elementalBuffGain(cs.newPartyMonsterDamagePacket(dmg, 0, element, 0, false), nil)
+func (cs *CombatSystem) flaskDamagePacket(dmg int, element string, preview *character.MMCharacter) (monsterDamagePacket, []character.DamageShare) {
+	return cs.elementalBuffGain(cs.newPartyMonsterDamagePacket(dmg, 0, element, 0, false), nil, preview)
 }
 
 // detonateFlask uses the same immutable damage packet independently per victim.
@@ -187,7 +187,7 @@ func (cs *CombatSystem) detonateFlask(p *FlaskProjectile, x, y float64) {
 	}
 	attack := cs.newPartyMonsterAttack(p.Damage, 0, d.Flask.Element, 0, nil, d.Name, false, false, false)
 	attack.Projectile = true // a thrown flask is a projectile: its splash meets the physical pierce rule
-	attack.Packet, _ = cs.flaskDamagePacket(p.Damage, d.Flask.Element)
+	attack.Packet, _ = cs.flaskDamagePacket(p.Damage, d.Flask.Element, nil)
 	attack.byHero(p.Attacker)
 	// One burst is one action: its victims share one note charge.
 	defer cs.beginNoteClaim()()

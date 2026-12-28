@@ -274,6 +274,12 @@ func (cs *CollisionSystem) canMoveToWorldPosition(boundingBox *BoundingBox) bool
 	return tilesAllowPosition(cs.tileChecker, cs.tileSize, boundingBox)
 }
 
+// TilesAllow asks the tile half of CanMoveTo for a square body of this size at
+// (x, y), registered or not.
+func TilesAllow(tiles TileChecker, tileSize, x, y, size float64) bool {
+	return tilesAllowPosition(tiles, tileSize, NewBoundingBox(x, y, size, size))
+}
+
 // tilesAllowPosition is the tile-only half of CanMoveTo: a pure function of the
 // (immutable, per-map) tile checker - never touches cs.entities - so it is
 // shared verbatim by the live CollisionSystem and by CollisionSnapshot, which

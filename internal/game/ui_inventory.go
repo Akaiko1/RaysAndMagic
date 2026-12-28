@@ -9,6 +9,7 @@ import (
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/graphics"
 	"ugataima/internal/items"
 	"ugataima/internal/spells"
 
@@ -269,10 +270,56 @@ func (ui *UISystem) drawInventoryItemIcon(screen *ebiten.Image, item items.Item,
 	ui.drawItemIcon(screen, item, slot, enabled, false, actor)
 }
 
+type relicIcon struct {
+	image *ebiten.Image
+	time  float64
+}
+
+// ItemIcon keeps the loaded frame and replaces only travel relic art. Use
+// UI seconds so the orb keeps spinning even when the world is paused.
+func (r *DeviceRenderer) ItemIcon(icon graphics.IconLayers, key string, now float64) graphics.IconLayers {
+	itemKey, ok := strings.CutPrefix(key, config.ItemIconPrefix)
+	if !ok || icon.Art == nil {
+		return icon
+	}
+	d, found := config.GetItemDefinition(itemKey)
+	if !found || d.TravelRelic == nil {
+		return icon
+	}
+	element, _ := character.ElementIndex(d.TravelRelic.School)
+	entry := &r.icons[element]
+	if entry.image == nil {
+		entry.image = ebiten.NewImage(128, 128)
+		entry.time = -1
+	}
+	if now != entry.time {
+		entry.image.Fill(color.Black)
+		r.deviceShape(entry.image, element, 64, 64, 44, now)
+		entry.time = now
+	}
+	icon.Art = entry.image
+	return icon
+}
+
+// Close releases the renderer's own offscreens, never the borrowed icon art.
+func (r *DeviceRenderer) Close() {
+	for i := range r.icons {
+		if img := r.icons[i].image; img != nil {
+			img.Deallocate()
+			r.icons[i] = relicIcon{}
+		}
+	}
+}
+
+func (ui *UISystem) contentIcon(key string) graphics.IconLayers {
+	return ui.devices.ItemIcon(ui.game.sprites.ContentIcon(key), key, ui.game.uiSeconds())
+}
+
 // Slot art and the surrounding trim share the same snapped pixel edges.
 func (ui *UISystem) drawSlotIcon(dst *ebiten.Image, key string, slot layoutRect) {
 	cell, _ := framePixels(slot, uiScaleOf(dst), slotFrame, false)
-	ui.game.sprites.ContentIcon(key).DrawInSlot(dst, cell)
+	icon := ui.contentIcon(key)
+	icon.DrawInSlot(dst, cell)
 }
 
 // The entire framed icon fills the slot. Any metal trim belongs outside it.

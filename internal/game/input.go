@@ -1302,6 +1302,9 @@ func (ih *InputHandler) movePlayer(dx, dy float64) {
 // Jump) must go through it. A teleporter takes only a party that has entered its
 // tile: one that stands there, as after riding it, moves off freely.
 func (ih *InputHandler) applyLandingTileEffects(entered bool) {
+	if entered {
+		ih.game.payRelicStep(ih.game.GetPlayerTilePosition())
+	}
 	ih.game.arriveOnTile()
 	if entered {
 		ih.checkTeleporter()
@@ -1319,8 +1322,7 @@ func (ih *InputHandler) finishStep(x, y float64) {
 	fromX, fromY := g.GetPlayerTilePosition()
 	g.movePartyPosition(x, y)
 	g.partyMoved(oldX, oldY)
-	tx, ty := g.GetPlayerTilePosition()
-	entered := tx != fromX || ty != fromY
+	entered := g.leftTile(fromX, fromY)
 	if entered {
 		g.recordProfileStep()
 		if g.combat != nil {

@@ -304,5 +304,5 @@ func (ui *UISystem) drawSaveRowHoverTooltip(screen *ebiten.Image, l saveListLayo
 func (ui *UISystem) drawTooltipLines(screen *ebiten.Image, x, y int, lines []string) {
 	sw, sh := uiBounds(screen).Dx(), uiBounds(screen).Dy()
 	r := singleTooltipLayout(lines, nil, false, x, y, sw, sh)
-	drawTooltip(screen, lines, nil, nil, nil, "", r.x, r.y, r.right(), ui.game.sprites)
+	ui.drawTooltip(screen, lines, nil, nil, nil, "", r.x, r.y, r.right())
 }

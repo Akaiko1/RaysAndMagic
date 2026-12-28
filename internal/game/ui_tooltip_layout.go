@@ -6,7 +6,6 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/character"
-	"ugataima/internal/graphics"
 )
 
 // Cards keep results first within each mechanic. Their text reclaims
@@ -191,14 +190,15 @@ func tooltipLayoutRows(rows character.CardRows, hasIcon bool, width, spacing int
 	return layout
 }
 
-func drawTooltipLayout(screen *ebiten.Image, rows character.CardRows, colors []color.Color, plate, title color.Color, icon string, x, y int, layout tooltipGeometry, sprites *graphics.SpriteManager) {
+func (ui *UISystem) drawTooltipLayout(screen *ebiten.Image, rows character.CardRows, colors []color.Color, plate, title color.Color, icon string, x, y int, layout tooltipGeometry) {
 	accent := tooltipAccent(plate)
 	drawFilledRect(screen, x, y, layout.w, layout.h, interfacePanelFill)
 	if layout.w > 2 && layout.h > 2 {
 		drawThinRail(screen, layoutRect{x, y, layout.w, layout.h}, frameSilver)
 	}
-	if icon != "" && sprites != nil {
-		drawContentIcon(screen, sprites.PreviewIcon(icon), layoutRect{x + layout.w - tooltipIconSize - 6, y + 6, tooltipIconSize, tooltipIconSize}, nil)
+	if icon != "" && ui.game.sprites != nil {
+		pic := ui.devices.ItemIcon(ui.game.sprites.PreviewIcon(icon), icon, ui.game.uiSeconds())
+		drawContentIcon(screen, pic, layoutRect{x + layout.w - tooltipIconSize - 6, y + 6, tooltipIconSize, tooltipIconSize}, nil)
 	}
 	for i, row := range layout.rows {
 		kind := rows[row.source].Kind
@@ -334,7 +334,7 @@ func (ui *UISystem) queuedTooltipPairLayout(screenW, screenH int) tooltipPairGeo
 }
 
 func (ui *UISystem) drawMainTooltip(screen *ebiten.Image, x, y, maxWidth int) {
-	drawCardTooltip(screen, ui.mainTooltipRows(), ui.tooltipColors, ui.tooltipTitleColor, ui.tooltipTitleText, ui.tooltipIcon, x, y, x+maxWidth, ui.game.sprites)
+	ui.drawCardTooltip(screen, ui.mainTooltipRows(), ui.tooltipColors, ui.tooltipTitleColor, ui.tooltipTitleText, ui.tooltipIcon, x, y, x+maxWidth)
 }
 
 // Legacy unstructured queues keep a plain-text projection for text consumers.

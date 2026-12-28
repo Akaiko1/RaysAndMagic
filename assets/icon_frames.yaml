@@ -46,6 +46,8 @@ icons:
   icon_item_old_tally_card: boss
   icon_item_sekhat_weigher_card: boss
   icon_item_debtors_ledger: boss
+  icon_item_tide_heart: boss
+  icon_item_sky_heart: boss
   icon_item_feather_of_the_weigher: boss
   icon_weapon_sandglass_khopesh: boss
   icon_spell_fire_aura: spell
@@ -225,6 +227,10 @@ icons:
   icon_weapon_vibro_blade: boss
   icon_weapon_wakizashi: asian
   icon_weapon_wyrmcleaver: basic
+  icon_weapon_nightbriar: basic
+  icon_weapon_sunbough: basic
+  icon_weapon_minigun: basic
+  icon_weapon_advanced_alien_blaster: basic
   icon_weapon_wyrmspine_bow: basic
   icon_weapon_yari: asian
   icon_spell_alien_dark_bolt: spell
