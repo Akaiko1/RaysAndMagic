@@ -6,7 +6,8 @@
 #   - an elemental weapon mark: every elemental_ability.kind but backwash,
 #     even one no weapon authors now (a save keeps the marks it carried);
 #   - a hero stack: flowing_staff (Flowing Staff charges), judgment (the
-#     Weigher's judgment weight on a hero), overwatch (ready to react),
+#     Weigher's judgment weight on a hero), overwatch (ready to react; the
+#     same seal marks the foe a Sniper designated),
 #     dodge_charge (card dodge charges),
 #     repeated_hit (card ward against the same foe), scales (gear scale
 #     stacks), hit_shell (a weapon's hit shell), notes (study notes a Sage

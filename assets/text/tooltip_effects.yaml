@@ -160,6 +160,7 @@ weapon.sunder_hits_strip_of_the_target_s: "Sunder: hits strip %d%% of the target
 weapon.sundering_roar_the_target_deals_less_damage: "Sundering Roar: the target deals %d%% less damage for %s"
 weapon.the_maw_targets_left_at_hp_or_less: "The Maw: targets left at %d%% HP or less are devoured outright"
 weapon.true_damage_share: "True Damage: %d%% of each hit (ignores armor and dodge)"
+weapon.monster_only: "Monster only - no hero can wield it"
 weapon.wieldable_by_anyone_with_personality_no_skill: "Wieldable by anyone with Personality %d+ (no skill needed)"
 
 item.current_hp_recovery: "Current recovery: %d HP"

@@ -148,6 +148,9 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 		return nil
 	}
 	var lines []string
+	if w.MonsterOnly {
+		lines = append(lines, uitext.Text("weapon.monster_only"))
+	}
 	lines = append(lines, w.ElementalAbility.Lines()...)
 	lines = append(lines, w.Signature.Lines()...)
 	lines = append(lines, w.reactiveEffectLines()...)
