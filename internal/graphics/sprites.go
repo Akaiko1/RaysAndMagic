@@ -241,6 +241,20 @@ func (sm *SpriteManager) IsEdgeOnlyDespill(name string) bool {
 	return sm.keyEdgeOnly[spriteDespillFamily(name)]
 }
 
+// HasDespillTarget accepts the family name of a sheet-only sprite. An
+// explicitly listed sheet must still exist, including its exact facing.
+func (sm *SpriteManager) HasDespillTarget(name string) bool {
+	if sm.HasSprite(name) {
+		return true
+	}
+	for _, sheet := range sm.SpriteNamesWithPrefix(name + "_") {
+		if spriteDespillFamily(sheet) == name {
+			return true
+		}
+	}
+	return false
+}
+
 // Directional motion suffixes belong to one source identity. Strip only the
 // complete suffix, never an arbitrary prefix (lich and lich_king are distinct).
 func spriteDespillFamily(name string) string {

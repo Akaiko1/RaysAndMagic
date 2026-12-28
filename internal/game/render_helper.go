@@ -5,10 +5,10 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"slices"
 	"strings"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/monster"
 	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -44,14 +44,34 @@ const (
 	monsterLeapKind = "leaping"
 )
 
-// monsterPoseKinds are the strips every monster plays: moving, fighting and
-// dying.
-var monsterPoseKinds = []string{monsterWalkKind, monsterAttackKind, monsterDeathKind}
-
-// monsterAnimationKinds are the strips a monster (its key in monsters.yaml)
-// shows: its poses, then its special motions.
+// Streaming, sizing and boot validation use the same animation inventory.
 func monsterAnimationKinds(key string) []string {
-	return slices.Concat(monsterPoseKinds, monsterSpecialAnimations(key))
+	if monster.MonsterConfig != nil {
+		if def, ok := monster.MonsterConfig.Monsters[key]; ok {
+			return monsterDefinitionAnimations(def)
+		}
+	}
+	return []string{monsterWalkKind, monsterAttackKind, monsterDeathKind}
+}
+
+func monsterDefinitionAnimations(def monster.MonsterDefinition) []string {
+	switch {
+	case def.Model != "":
+		return nil
+	case def.Disposition == monster.DispositionFish:
+		return []string{monsterLeapKind}
+	}
+	kinds := []string{monsterWalkKind, monsterDeathKind}
+	if def.DamageMax > 0 || def.HasProjectile() {
+		kinds = append(kinds, monsterAttackKind)
+	}
+	if _, idle := def.IdleSheet(); idle != nil {
+		kinds = append(kinds, monsterIdleKind)
+	}
+	if def.Arboreal != nil {
+		kinds = append(kinds, arborealAnimations...)
+	}
+	return kinds
 }
 
 // One envelope per actor across both facings and every strip it shows, as

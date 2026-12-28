@@ -1,6 +1,7 @@
 package game
 
 import (
+	"image"
 	"testing"
 
 	"ugataima/internal/graphics"
@@ -39,14 +40,10 @@ func TestDedicatedMonsterSpriteFamilies(t *testing.T) {
 			if def.Sprite != tc.key {
 				t.Fatalf("sprite = %q; want dedicated family %q", def.Sprite, tc.key)
 			}
-			if !sprites.HasSprite(def.Sprite) {
-				t.Fatal("dedicated static sprite is missing")
+			if sprites.HasSprite(def.Sprite) {
+				t.Fatal("unexpected single-frame combat sprite")
 			}
-			static := sprites.GetSprite(def.Sprite)
-			if static == nil {
-				t.Fatal("dedicated static sprite did not load")
-			}
-			defer sprites.EvictResource(def.Sprite, "")
+			var cell image.Point
 			for _, state := range []string{"walking", "attacking", "dying"} {
 				name := state + "_" + tc.direction
 				animation := sprites.GetAnimation(def.Sprite, name)
@@ -55,8 +52,14 @@ func TestDedicatedMonsterSpriteFamilies(t *testing.T) {
 				}
 				defer sprites.EvictResource(def.Sprite, name)
 				for i, frame := range animation.Frames {
-					if frame == nil || frame.Bounds().Size() != static.Bounds().Size() {
-						t.Fatalf("%s frame %d does not match the static frame size", name, i)
+					if frame == nil {
+						t.Fatalf("%s frame %d is missing", name, i)
+					}
+					if cell == (image.Point{}) {
+						cell = frame.Bounds().Size()
+					}
+					if frame.Bounds().Size() != cell {
+						t.Fatalf("%s frame %d does not match the walk frame size", name, i)
 					}
 				}
 			}

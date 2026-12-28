@@ -11,24 +11,11 @@ import (
 
 var arborealAnimations = []string{"climbing", "jumping", "descending", "perched"}
 
-func monsterSpecialAnimations(key string) []string {
-	if monster.MonsterConfig != nil {
-		if def, ok := monster.MonsterConfig.Monsters[key]; ok {
-			if _, idle := def.IdleSheet(); idle != nil {
-				return []string{monsterIdleKind}
-			}
-			if def.Disposition == monster.DispositionFish {
-				return []string{monsterLeapKind}
-			}
-			if def.Arboreal != nil {
-				return arborealAnimations
-			}
-		}
-	}
-	return nil
-}
-
 func (r *Renderer) specialMotionSprite(m *monster.Monster3D, standee bool) (*ebiten.Image, bool) {
+	if m.Model != "" {
+		// The model draws itself. Picking and Identify use its full-size silhouette.
+		return r.game.sprites.GetSprite(m.GetSpriteType()), false
+	}
 	kind, progress := m.SpecialMotionAnimation()
 	if kind == "" {
 		return nil, false

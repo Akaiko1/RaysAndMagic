@@ -30,7 +30,7 @@ func TestMonsterTurnBasedIdlePlayback(t *testing.T) {
 			g, gl, tile := tbBehaviorGame(t, 10, 10)
 			t.Chdir("../..")
 			paths, _ := spritecatalog.BuildIndex()
-			if err := ValidateMonsterIdleSheets(monster.MonsterConfig, paths); err != nil {
+			if err := ValidateMonsterAnimations(monster.MonsterConfig, paths); err != nil {
 				t.Fatal(err)
 			}
 			// Both sheets need four cells, and the idle cell matches the walk
@@ -58,7 +58,7 @@ func TestMonsterTurnBasedIdlePlayback(t *testing.T) {
 			} {
 				catalog := maps.Clone(paths)
 				catalog[bad.key] = bad.path
-				if ValidateMonsterIdleSheets(monster.MonsterConfig, catalog) == nil {
+				if ValidateMonsterAnimations(monster.MonsterConfig, catalog) == nil {
 					t.Fatalf("%s at %q accepted", bad.key, bad.path)
 				}
 			}

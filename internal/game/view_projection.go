@@ -74,15 +74,23 @@ func visualAnchorFor(mon *monster.Monster3D) monsterVisualAnchor {
 		flying: mon.Flying, bodyCenter: mon.BodyCenterFrac, yaw: mon.StandeeYaw, hasYaw: mon.StandeeYawTick != 0}
 }
 
-// measureMonsterBody records where a drawn monster's visible body sits inside
-// its frame. Art planted by its feet with headroom (dragons, rats) sits below
-// the frame centre. Measured once, from the base sprite's visible bounds.
+// Resolve a stable aim point on first projection. Never measure the map
+// portrait or the current pose: a breathing cycle must not move the target.
 func (g *MMGame) measureMonsterBody(mon *monster.Monster3D) {
-	if mon.BodyCenterFrac > 0 || g.sprites == nil {
+	if mon.BodyCenterFrac > 0 || g.sprites == nil || mon.IsFish() {
 		return
 	}
-	if b, _, h, ok := g.sprites.SpriteVisibleFrameBounds(mon.GetSpriteType()); ok && h > 0 {
-		mon.BodyCenterFrac = float64(b.Min.Y+b.Max.Y) / (2 * float64(h))
+	if mon.Model != "" {
+		if b, _, h, ok := g.sprites.SpriteVisibleFrameBounds(mon.GetSpriteType()); ok && h > 0 {
+			mon.BodyCenterFrac = float64(b.Min.Y+b.Max.Y) / (2 * float64(h))
+		}
+		return
+	}
+	if walk, _ := facingStrip(g.sprites, mon.GetSpriteType(), monsterWalkKind); walk != nil {
+		frame := walk.Frames[0]
+		if b := g.sprites.ImageVisibleBounds(frame); !b.Empty() {
+			mon.BodyCenterFrac = float64(b.Min.Y+b.Max.Y) / (2 * float64(frame.Bounds().Dy()))
+		}
 	}
 }
 

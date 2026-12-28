@@ -7,12 +7,30 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
+	"ugataima/internal/graphics"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
+
+// MonsterPreviewSheet resolves the movement art without synchronously
+// loading it. Fish have leap strips instead of walk cycles.
+func MonsterPreviewSheet(sprites *graphics.SpriteManager, def monster.MonsterDefinition) string {
+	for _, kind := range monsterDefinitionAnimations(def) {
+		if kind != monsterWalkKind && kind != monsterLeapKind {
+			continue
+		}
+		for _, facing := range monsterFacings {
+			sheet := def.GetSpriteFromConfig() + "_" + kind + facing
+			if sprites.HasSprite(sheet) {
+				return sheet
+			}
+		}
+	}
+	return ""
+}
 
 // Shared by Mobs and FX. Editor scenes have no world pointer interaction and
 // may supply an arena-local caravan route without changing campaign content.

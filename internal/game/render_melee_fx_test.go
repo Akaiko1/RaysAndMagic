@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
 	"image"
 	"image/color"
@@ -427,7 +428,8 @@ func TestProjectilePresentationAnchors(t *testing.T) {
 			sx, ground, size, _ := g.renderHelper.CalculateMonsterSpriteMetricsF(m.X, m.Y, math.Hypot(m.X-g.camera.X, m.Y-g.camera.Y), a.sizeTiles)
 			depth := m.X - g.camera.X
 			bottom, size := a.frame(g, depth, ground, size, sx, 0)
-			want := bottom - size/2
+			body := cmp.Or(a.bodyCenter, .5) // from the top of the frame
+			want := bottom - size*(1-body)
 			if math.Abs(float64(p.screenY)+float64(p.size)/2-want) > 2 || math.Abs(float64(p.screenX)-sx) > 1 {
 				t.Fatalf("wide=%v depth=%.2f tiles: projectile centre (%d, %g), want the body at (%.1f, %.1f)", wide, depth/ts, p.screenX, float64(p.screenY)+float64(p.size)/2, sx, want)
 			}

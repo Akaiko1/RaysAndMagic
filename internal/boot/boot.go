@@ -109,8 +109,8 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	}
 	character.MustLoadNPCConfig("assets/npcs.yaml")
 	spritePaths, _ := spritecatalog.BuildIndex()
-	if err := game.ValidateMonsterIdleSheets(monsterCfg, spritePaths); err != nil {
-		log.Fatalf("Monster idle sheets: %v", err)
+	if err := game.ValidateMonsterAnimations(monsterCfg, spritePaths); err != nil {
+		log.Fatalf("Monster animation sheets: %v", err)
 	}
 	if err := game.ValidateBookOverlays(monsterCfg); err != nil {
 		log.Fatalf("assets/monsters.yaml: %v", err)

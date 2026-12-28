@@ -971,7 +971,7 @@ func ApplySpriteColorKey(sprites *graphics.SpriteManager, cfg *config.Config) {
 		names []string
 	}{{"edge_only_despill", ck.EdgeOnlyDespill}, {"full_despill", ck.FullDespill}} {
 		for _, name := range list.names {
-			if !sprites.HasSprite(name) {
+			if !sprites.HasDespillTarget(name) {
 				panic(fmt.Sprintf("graphics.color_key.%s: sprite %q not found", list.key, name))
 			}
 			if base, alias := sprites.HUDIconBase(name); alias {

@@ -58,7 +58,8 @@ inside each frame.
 
 | Asset | Location / contract |
 | --- | --- |
-| Monster | `assets/sprites/mobs/`; YAML `sprite` is the basename |
+| Monster | `assets/sprites/mobs/`, YAML `sprite` names the [animation family](../how_to_add_a_new_monster.md#step-2-add-a-sprite) |
+| Map and guild miniature | [Atlas miniatures](atlas-miniatures.md) for monsters, locations, buildings and terrain |
 | NPC | `assets/sprites/characters/npcs/`; inspect a matching shipped NPC layout |
 | Terrain/prop | `assets/sprites/environment/` subdirectories; match the tile render type |
 | Weapon tooltip icon | `assets/sprites/interface/weapons/icon_weapon_<key>.png` |

@@ -412,6 +412,7 @@ monsters:
     attack_radius: 5
     speed: 1
     sprite: "solstice_talura"
+    impact_center_y: 0.49609375
     letter: "m"
     size_class: "person"
     biomes: ["solstice_earth"]
@@ -704,6 +705,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range)
     speed: 1.5
     sprite: "goblin"
+    impact_center_y: 0.54296875
     tb_idle: {frame_ms: [180, 300, 200, 120]}
     letter: "g"
     size_class: medium
@@ -740,6 +742,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range)
     speed: 2.5
     sprite: "wolf"
+    impact_center_y: 0.5126953125
     letter: "w"
     size_class: medium
     resistances: {}
@@ -790,6 +793,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range)
     speed: 1.2
     sprite: "skeleton"
+    impact_center_y: 0.5126953125
     tb_idle: {frame_ms: [160, 160, 170, 160]}
     letter: "k"
     size_class: person
@@ -880,6 +884,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range)
     speed: 1.3
     sprite: "troll"
+    impact_center_y: 0.55078125
     tb_idle: {frame_ms: [240, 460, 270, 260]}
     letter: "l"
     size_class: huge
@@ -1153,6 +1158,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range)
     speed: 1.4
     sprite: "forest_orc"
+    impact_center_y: 0.49609375
     tb_idle: {frame_ms: [230, 170, 100, 130]}
     letter: "f"
     size_class: person
@@ -1171,6 +1177,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range)
     speed: 3
     sprite: "dire_wolf"
+    impact_center_y: 0.509765625
     letter: "u"
     size_class: medium
     resistances: {}
@@ -1242,6 +1249,7 @@ monsters:
     attack_radius: 1  # 1 tile (melee range, but large creature)
     speed: 0.8
     sprite: "treant"
+    impact_center_y: 0.515625
     tb_idle: {frame_ms: [270, 330, 240, 260]}
     letter: "t"
     size_class: huge
@@ -1394,6 +1402,7 @@ monsters:
     attack_radius: 1
     speed: 3
     sprite: "puma"
+    impact_center_y: 0.5576171875
     letter: "c"
     size_class: medium
     biomes: ["highlands"]
@@ -1617,6 +1626,7 @@ monsters:
     attack_radius: 1
     speed: 2.4
     sprite: "rat"
+    impact_center_y: 0.6708984375
     letter: "r"
     size_class: small
     biomes: ["culverts"]
@@ -1749,6 +1759,7 @@ monsters:
     attack_radius: 7
     speed: 1.4
     sprite: "ronin_marksman"
+    impact_center_y: 0.529296875
     letter: "m"
     size_class: person
     biomes: ["japanese_castle"]
@@ -1802,6 +1813,7 @@ monsters:
     alert_radius: 8
     speed: 1.9
     sprite: "vengeful_ningyo"
+    impact_center_y: 0.5166015625
     letter: "e"
     size_class: person
     biomes: ["japanese_castle"]
@@ -2010,6 +2022,7 @@ monsters:
     alert_radius: 6
     speed: 1.5
     sprite: "jungle_goblin"
+    impact_center_y: 0.5087890625
     letter: "j"
     size_class: medium
     biomes: ["jungle"]
@@ -2152,6 +2165,7 @@ monsters:
     # or beasts) flies into a relentless map-wide hunt for the party - a surprise.
     death_rallies_type: "human"
     sprite: "orc_warlord"
+    impact_center_y: 0.5283203125
     letter: "w"
     size_class: huge
     biomes: ["jungle"]
@@ -2202,6 +2216,7 @@ monsters:
     alert_radius: 9
     speed: 1.7
     sprite: hobbit_archer
+    impact_center_y: 0.5
     letter: "a"
     size_class: person
     biomes: ["arena"]
@@ -2222,6 +2237,7 @@ monsters:
     alert_radius: 9
     speed: 1.8
     sprite: weapon_master
+    impact_center_y: 0.5
     letter: "w"
     size_class: person
     biomes: ["arena"]
@@ -2242,6 +2258,7 @@ monsters:
     alert_radius: 9
     speed: 1.9
     sprite: dark_elf_sorceress
+    impact_center_y: 0.5
     letter: "s"
     size_class: person
     biomes: ["arena"]
@@ -2651,6 +2668,7 @@ monsters:
           - {spell: darkness}
           - {spell: disintegrate, overlay: alien_contact}
     sprite: "captain_oruun"
+    impact_center_y: 0.5205078125
     idle_loop: {frame_ms: [620, 380, 620, 380]}
     size_class: large
     letter: "o"

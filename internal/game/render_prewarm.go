@@ -1916,8 +1916,11 @@ func mapRenderSourceRequests(plan mapRenderPrewarmPlan) []graphics.SpriteResourc
 		if resource.spriteName == "" {
 			return
 		}
-		addSprite(resource.spriteName)
-		for _, kind := range monsterAnimationKinds(resource.key) {
+		kinds := monsterAnimationKinds(resource.key)
+		if len(kinds) == 0 {
+			addSprite(resource.spriteName)
+		}
+		for _, kind := range kinds {
 			for _, facing := range monsterFacings {
 				requests[graphics.SpriteResourceRequest{Name: resource.spriteName, AnimationType: kind + facing}] = struct{}{}
 			}
@@ -2259,28 +2262,12 @@ func (p *mapRenderPrewarmer) monsterVisualFrames(resource mapMonsterPrewarmResou
 		return nil
 	}
 	var visualFrames []*ebiten.Image
-	appendFrames := func(frames []*ebiten.Image) bool {
-		if len(frames) == 0 {
-			return false
-		}
-		visualFrames = append(visualFrames, frames...)
-		return true
-	}
-	// A standee mirrors one facing; flat sprites draw both.
-	hasWalk, standee := false, p.renderer.game.config.Graphics.Standee.Enabled
+	// A standee mirrors one facing. Flat sprites draw both.
 	for _, kind := range monsterAnimationKinds(resource.key) {
 		right := p.animationFrames(resource.spriteName, kind+monsterFacings[0])
-		added := appendFrames(right)
-		if !standee || len(right) == 0 {
-			added = appendFrames(p.animationFrames(resource.spriteName, kind+monsterFacings[1])) || added
-		}
-		if kind == monsterWalkKind {
-			hasWalk = added
-		}
-	}
-	if !hasWalk {
-		if base := p.sprite(resource.spriteName); base != nil {
-			visualFrames = append(visualFrames, base)
+		visualFrames = append(visualFrames, right...)
+		if !p.renderer.game.config.Graphics.Standee.Enabled || len(right) == 0 {
+			visualFrames = append(visualFrames, p.animationFrames(resource.spriteName, kind+monsterFacings[1])...)
 		}
 	}
 	return visualFrames
@@ -2457,8 +2444,10 @@ func (r *Renderer) buildMapRenderPrewarmSteps(task *mapRenderPrewarmTask, plan m
 	for _, resource := range orderedByStreamPriority(plan.monsterSprites, task.priorities,
 		func(resource mapMonsterPrewarmResource) string { return resource.spriteName }) {
 		resource := resource
-		// Shots and hit bursts aim at the measured body, not the frame centre.
-		appendStep(func() { warmVisibleBounds(resource.spriteName) })
+		// Only the procedural model uses a separate silhouette.
+		if len(monsterAnimationKinds(resource.key)) == 0 {
+			appendStep(func() { warmVisibleBounds(resource.spriteName) })
+		}
 		seen := make(map[*ebiten.Image]struct{})
 		for _, frame := range p.monsterVisualFrames(resource) {
 			if frame == nil {

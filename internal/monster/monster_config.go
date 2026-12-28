@@ -25,25 +25,26 @@ type MonsterDefinition struct {
 	LegacyKeys  []string `yaml:"legacy_keys,omitempty"`
 	LegacyNames []string `yaml:"legacy_names,omitempty"`
 
-	Disposition  string   `yaml:"disposition,omitempty"`
-	Prey         []string `yaml:"prey,omitempty"`
-	PreyRadius   float64  `yaml:"prey_radius,omitempty"`
-	Name         string   `yaml:"name"`
-	Type         string   `yaml:"type,omitempty"` // creature category, e.g. "undead" (empty = generic, for now)
-	Level        int      `yaml:"level"`
-	MaxHitPoints int      `yaml:"max_hit_points"`
-	ArmorClass   int      `yaml:"armor_class"`
-	PerfectDodge int      `yaml:"perfect_dodge"` // Chance (0-100) to completely avoid an attack
-	Experience   int      `yaml:"experience"`
-	DamageMin    int      `yaml:"damage_min"`
-	DamageMax    int      `yaml:"damage_max"`
-	TrueDamage   int      `yaml:"true_damage,omitempty"` // typed per-attack damage: resistance applies; armor/flat/dodge do not
-	AlertRadius  float64  `yaml:"alert_radius"`
-	AttackRadius float64  `yaml:"attack_radius"`
-	Speed        float64  `yaml:"speed"` // the one movement speed: RT pace and fractional, accumulating TB steps (turn_based_cadence.go)
-	Sprite       string   `yaml:"sprite"`
-	Letter       string   `yaml:"letter"`
-	Biomes       []string `yaml:"biomes,omitempty"`
+	Disposition   string   `yaml:"disposition,omitempty"`
+	Prey          []string `yaml:"prey,omitempty"`
+	PreyRadius    float64  `yaml:"prey_radius,omitempty"`
+	Name          string   `yaml:"name"`
+	Type          string   `yaml:"type,omitempty"` // creature category, e.g. "undead" (empty = generic, for now)
+	Level         int      `yaml:"level"`
+	MaxHitPoints  int      `yaml:"max_hit_points"`
+	ArmorClass    int      `yaml:"armor_class"`
+	PerfectDodge  int      `yaml:"perfect_dodge"` // Chance (0-100) to completely avoid an attack
+	Experience    int      `yaml:"experience"`
+	DamageMin     int      `yaml:"damage_min"`
+	DamageMax     int      `yaml:"damage_max"`
+	TrueDamage    int      `yaml:"true_damage,omitempty"` // typed per-attack damage: resistance applies; armor/flat/dodge do not
+	AlertRadius   float64  `yaml:"alert_radius"`
+	AttackRadius  float64  `yaml:"attack_radius"`
+	Speed         float64  `yaml:"speed"` // the one movement speed: RT pace and fractional, accumulating TB steps (turn_based_cadence.go)
+	Sprite        string   `yaml:"sprite"`
+	ImpactCenterY float64  `yaml:"impact_center_y,omitempty"` // visual aim point from the top of a frame, or zero to measure the walk
+	Letter        string   `yaml:"letter"`
+	Biomes        []string `yaml:"biomes,omitempty"`
 	// AnimateWhenIdle loops the walking sheet at rest, independently of speed.
 	AnimateWhenIdle bool `yaml:"animate_when_idle,omitempty"`
 	// TBIdle plays a separate, intermittent gesture only between TB actions.
@@ -215,6 +216,9 @@ func validateMonsterConfiguration(config *MonsterYAMLConfig) error {
 		}
 		if monster.AttackCooldownMult < 0 {
 			conflicts = append(conflicts, fmt.Sprintf("monster %q: attack_cooldown_multiplier must be positive (or omitted for the default speed)", key))
+		}
+		if y := monster.ImpactCenterY; !(y >= 0 && y <= 1) {
+			conflicts = append(conflicts, fmt.Sprintf("monster %q: impact_center_y must be between 0 and 1", key))
 		}
 		if reflection := monster.GoldReflection; !(0 <= reflection && reflection <= 1) {
 			conflicts = append(conflicts, fmt.Sprintf("monster %q: gold_reflection must be between 0 and 1", key))
@@ -597,7 +601,6 @@ func MustLoadMonsterConfig(filename string) *MonsterYAMLConfig {
 	return config
 }
 
-// GetMonsterByKey returns monster definition by key
 // CanonicalKey maps a renamed monster's former key (legacy_keys) to its
 // current key; any other key is returned unchanged.
 func (c *MonsterYAMLConfig) CanonicalKey(key string) string {
@@ -612,6 +615,7 @@ func (c *MonsterYAMLConfig) CanonicalKey(key string) string {
 	return key
 }
 
+// GetMonsterByKey returns monster definition by key
 func (c *MonsterYAMLConfig) GetMonsterByKey(key string) (*MonsterDefinition, error) {
 	monster, exists := c.Monsters[key]
 	if !exists {
@@ -669,6 +673,7 @@ func (m *Monster3D) SetupMonsterFromConfig(def *MonsterDefinition) {
 	m.cachedSprite = def.GetSpriteFromConfig()
 	m.cachedBody = m.bodyPixels(def.SizeClass)
 	m.cachedSizeMult = def.GetSizeGameMultiplier()
+	m.BodyCenterFrac = def.ImpactCenterY
 	m.Level = def.Level
 	m.MaxHitPoints = def.MaxHitPoints
 	m.ArmorClass = def.ArmorClass

@@ -2620,7 +2620,7 @@ func (r *Renderer) getMonsterSprite(mon *monster.Monster3D) (*ebiten.Image, bool
 	if anim != nil && len(anim.Frames) > 0 {
 		return r.monsterAnimFrameImage(anim, mon), flip
 	}
-	return r.game.sprites.GetSprite(spriteName), false
+	return nil, false
 }
 
 // monsterStrikeProgress is how far a monster is through its attack animation,
@@ -2714,7 +2714,7 @@ func (r *Renderer) getMonsterStandeeSprite(mon *monster.Monster3D) (*ebiten.Imag
 	if anim, left := facingStrip(r.game.sprites, name, monsterWalkKind); anim != nil {
 		return r.monsterAnimFrameImage(anim, mon), left
 	}
-	return r.game.sprites.GetSprite(name), false
+	return nil, false
 }
 
 // facingStrip returns the first non-empty strip of kind, right facing first;

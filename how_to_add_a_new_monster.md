@@ -31,7 +31,7 @@ monsters:
     attack_radius: 1       # tiles
     speed: 1.1
     animate_when_idle: false # optional; true loops the walking sheet at rest
-    sprite: "goblin"       # assets/sprites/mobs/goblin.png
+    sprite: "goblin"       # animation family in assets/sprites/mobs/
     biomes: [forest]
     letter: "v"            # lowercase, unique in its biome scope (see "Biome restriction")
     size_class: large       # small | medium | person | large | huge
@@ -41,7 +41,7 @@ monsters:
 Key requirements:
 - When authored, `letter` must be lowercase (map spawns recognize a-z) and unique
   within its biome scope - see "Biome restriction" below.
-- `sprite` must exist in `assets/sprites/mobs/` (without `.png`).
+- `sprite` names the animation family in `assets/sprites/mobs/` (without a suffix or extension).
 - `alert_radius` and `attack_radius` are in tiles.
 - `speed` is the one movement speed (real time: pixels per 60 Hz frame).
   Turn-based combat turns it into steps per
@@ -66,9 +66,24 @@ disjoint biome scopes. A letter with no matching definition produces no spawn.
 Check the existing catalog before choosing a letter.
 
 ## Step 2: Add a sprite
-Place the static PNG and directional animation sheets under
-`assets/sprites/mobs/`, named from the `sprite` key. Walking and attacking use
-`<sprite>_walking_l/r.png` and `<sprite>_attacking_l/r.png`. Follow the
+Save the [atlas portrait](docs/atlas-miniatures.md) in
+`assets/sprites/interface/atlas/` and the directional animation sheets
+in `assets/sprites/mobs/`. Animated monsters need no
+standalone combat PNG. Name each sheet `<sprite>_<action>_r.png` or
+`<sprite>_<action>_l.png`. Supply at least one facing per action. Each
+sheet contains four square cells.
+
+- Use `walking` and `dying` for ordinary creatures. Include `attacking`
+  for monsters with melee damage or a projectile.
+- Arboreal creatures also use `climbing`, `jumping`, `descending` and `perched`.
+- A fish uses only `leaping`. A model uses its own motion and a standalone
+  silhouette for selection and identification.
+- The default impact point is the visible vertical centre of the first walk
+  frame. Only set `impact_center_y` to preserve an intentional aim point.
+  It is a fraction of the frame height from the top, with 0 for automatic
+  measurement and 1 at the bottom. Changing it affects projectile height.
+
+Follow the
 [shared animation contract](docs/content-authoring.md#assets-and-animation).
 Check the silhouette, baseline, directions, and size in the editor's Mobs tab
 and at gameplay distance.
@@ -96,8 +111,8 @@ one optional resting animation in the monster definition.
   editor's Mobs preview, set `animate_when_idle: true`. This uses
   `graphics.monster.walk_frame_seconds` and works independently of `speed`.
 
-Movement, strikes and special motions keep priority. A missing attack sheet
-holds the first walking frame. Resting settings reload from YAML on save
+Movement, strikes and special motions keep priority. Boot checks the required
+sheets. Resting settings reload from YAML on save
 restoration. The animation phase is transient.
 
 ## Step 3: Optional ranged attacks

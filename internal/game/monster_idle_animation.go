@@ -10,34 +10,38 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// ValidateMonsterIdleSheets checks each facing the walk selector can pick.
-// The idle art inherits that selection, including any world-space mirror,
-// and replaces the resting walk cell at the same size.
-func ValidateMonsterIdleSheets(catalog *monster.MonsterYAMLConfig, paths map[string]string) error {
+// ValidateMonsterAnimations requires the sheets actually played by each
+// creature. Both renderers can mirror a facing, but idle inherits the exact
+// walking facing and cell dimensions.
+func ValidateMonsterAnimations(catalog *monster.MonsterYAMLConfig, paths map[string]string) error {
 	for key, def := range catalog.Monsters {
-		field, idle := def.IdleSheet()
-		if idle == nil {
-			continue
+		name := def.GetSpriteFromConfig()
+		if def.Model != "" && paths[name] == "" {
+			return fmt.Errorf("monster %q: missing model silhouette %s.png", key, name)
 		}
-		found := false
-		for _, side := range monsterFacings {
-			name := def.GetSpriteFromConfig()
-			walkSheet := name + "_" + monsterWalkKind + side
-			if paths[walkSheet] == "" {
-				continue
+		for _, kind := range monsterDefinitionAnimations(def) {
+			found := false
+			for _, side := range monsterFacings {
+				sheet := name + "_" + kind + side
+				if paths[sheet] == "" {
+					continue
+				}
+				frames := graphics.AnimationSheetFrames(paths[sheet])
+				if len(frames) != graphics.SpriteSheetFrameCount {
+					return fmt.Errorf("monster %q: %s.png needs %d frames", key, sheet, graphics.SpriteSheetFrameCount)
+				}
+				found = true
+				if _, idle := def.IdleSheet(); kind == monsterWalkKind && idle != nil {
+					idleSheet := name + "_" + monsterIdleKind + side
+					cells := graphics.AnimationSheetFrames(paths[idleSheet])
+					if len(cells) != monster.IdleFrameCount || frames[0].Size() != cells[0].Size() {
+						return fmt.Errorf("monster %q: %s.png must match %s.png", key, idleSheet, sheet)
+					}
+				}
 			}
-			found = true
-			idleSheet := name + "_" + monsterIdleKind + side
-			walk, idle := graphics.AnimationSheetFrames(paths[walkSheet]), graphics.AnimationSheetFrames(paths[idleSheet])
-			if len(walk) != monster.IdleFrameCount || len(idle) != monster.IdleFrameCount {
-				return fmt.Errorf("monster %q: %s needs %s.png and %s.png with %d frames each", key, field, walkSheet, idleSheet, monster.IdleFrameCount)
+			if !found {
+				return fmt.Errorf("monster %q: missing %s_%s_r.png or %s_%s_l.png", key, name, kind, name, kind)
 			}
-			if w, i := walk[0].Size(), idle[0].Size(); w != i {
-				return fmt.Errorf("monster %q: %s.png cells are %v, %s.png cells are %v", key, idleSheet, i, walkSheet, w)
-			}
-		}
-		if !found {
-			return fmt.Errorf("monster %q: %s requires a walking sheet", key, field)
 		}
 	}
 	return nil
