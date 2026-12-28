@@ -9,6 +9,7 @@
 /RaysAndMagicMapViewer_debug.exe
 save*.json
 .claude/
+.codex/
 
 .DS_Store
 
