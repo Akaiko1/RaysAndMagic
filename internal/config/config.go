@@ -2519,6 +2519,56 @@ type MapClearEncounterConfig struct {
 	// by the multi-encounter `clear_encounters` form; the single
 	// `clear_encounter` binds every monster on the map.
 	Monsters []MapEncounterMonsterReq `yaml:"monsters,omitempty"`
+	// Returning is the group that takes the map over once this encounter is
+	// complete. Only the map-wide `clear_encounter` may author one.
+	Returning *ReturningEncounterConfig `yaml:"returning,omitempty"`
+}
+
+// ReturningEncounterConfig is a second, repeatable group on a map whose
+// clear_encounter is complete: one Monster on every authored spawn tile of the
+// original roster. It appears on entry, never during a visit, and comes back
+// whole RespawnDays calendar days after its last member died.
+type ReturningEncounterConfig struct {
+	Monster       string `yaml:"monster"`
+	MinPartyLevel int    `yaml:"min_party_level"`
+	RespawnDays   int    `yaml:"respawn_days"`
+	Message       string `yaml:"message,omitempty"`
+}
+
+// ReturningEncounter is the map's returning group, nil without one.
+func (m *MapConfig) ReturningEncounter() *ReturningEncounterConfig {
+	if m == nil || m.WholeMapClear() == nil {
+		return nil
+	}
+	return m.ClearEncounter.Returning
+}
+
+// ValidateReturningEncounters rejects a returning group whose original
+// encounter cannot be recognised as complete, or that shares its map with
+// another rule that rebuilds the roster.
+func (c MapConfigs) ValidateReturningEncounters() error {
+	for name, m := range c.Maps {
+		for i := range m.ClearEncounters {
+			if m.ClearEncounters[i].Returning != nil {
+				return fmt.Errorf("map %q: returning belongs to clear_encounter, not clear_encounters", name)
+			}
+		}
+		if m.ClearEncounter == nil || m.ClearEncounter.Returning == nil {
+			continue
+		}
+		r, rewards := m.ClearEncounter.Returning, m.ClearEncounter.Rewards
+		switch {
+		case m.ReturningEncounter() == nil:
+			return fmt.Errorf("map %q: returning needs clear_encounter without clear_encounters", name)
+		case rewards == nil || rewards.TreasureChest == nil || rewards.TreasureChest.ID == "":
+			return fmt.Errorf("map %q: returning needs a treasure_chest id on its clear_encounter", name)
+		case r.Monster == "" || r.MinPartyLevel < 1 || r.RespawnDays < 1:
+			return fmt.Errorf("map %q: returning needs monster and positive min_party_level and respawn_days", name)
+		case m.RebuildsRoster():
+			return fmt.Errorf("map %q: returning cannot join respawn_days or an owned opening", name)
+		}
+	}
+	return nil
 }
 
 // MapEncounterMonsterReq binds a count of a monster type to an encounter.
@@ -4115,6 +4165,9 @@ type ItemDefinitionConfig struct {
 	// a round ago when that was higher, at most once per this many seconds
 	// (whole rounds; Chrono Cape).
 	RewindCooldownSeconds int `yaml:"rewind_cooldown_seconds,omitempty"`
+	// The Bell Wraith's cloak and amulet (wraith_gear.go).
+	BorrowedShadow *BorrowedShadowConfig `yaml:"borrowed_shadow,omitempty"`
+	SecondToll     *SecondTollConfig     `yaml:"second_toll,omitempty"`
 	// DeferDamagePct: this share of each enemy hit on the wearer is booked
 	// and comes due DeferDamageRounds rounds later (Debtor's Ledger).
 	DeferDamagePct    int                `yaml:"defer_damage_pct,omitempty"`
@@ -4178,6 +4231,12 @@ type ItemDefinitionConfig struct {
 	CardRepeatedHitReductionPct  int                `yaml:"card_repeated_hit_reduction_pct,omitempty"`
 	CardRepeatedHitReductionCap  int                `yaml:"card_repeated_hit_reduction_cap,omitempty"`
 	CardHealingCleanse           bool               `yaml:"card_healing_cleanse,omitempty"`
+	CardSelfDamageGuard          bool               `yaml:"card_self_damage_guard,omitempty"` // the party's own attacks, spells and gear never take HP off its heroes
+	// A paid hero action's first hit that takes HP from a foe in the fan ahead
+	// rolls N% to release a dragon breath of the school (balance.yaml
+	// combat.dragon_breath). Each school rolls once.
+	CardBreathPct    int    `yaml:"card_breath_pct,omitempty"`
+	CardBreathSchool string `yaml:"card_breath_school,omitempty"`
 
 	// Duplicate cards use the largest movement-burst radius, not its sum.
 	CardMoveAoeRadiusTiles float64 `yaml:"card_move_aoe_radius_tiles,omitempty"`
@@ -4200,6 +4259,8 @@ type ItemDefinitionConfig struct {
 	CardTinderPct           int     `yaml:"card_tinder_pct,omitempty"`            // each direct weapon hit: +N% fire damage taken by the target
 	CardTinderCapPct        int     `yaml:"card_tinder_cap_pct,omitempty"`        // tinder cap, until the target dies
 	CardWakeUpHPPct         int     `yaml:"card_wake_up_hp_pct,omitempty"`        // once a fight per hero: dropping below N% HP ends the recovery
+	CardGhostFormPct        int     `yaml:"card_ghost_form_pct,omitempty"`        // N% chance a spent combat action guards the hero with one Perfect Dodge
+	CardGhostFormSeconds    int     `yaml:"card_ghost_form_seconds,omitempty"`    // how long it holds, and the hero's wait before the next
 
 	// PartyArmorBonus: flat AC granted to every OTHER party member while this
 	// item is equipped (the Parma's shield wall).
@@ -4247,7 +4308,6 @@ type ItemDefinitionConfig struct {
 	BuffManaRegenPct        int    `yaml:"buff_mana_regen_pct,omitempty"`
 	BuffArmorClass          int    `yaml:"buff_armor_class,omitempty"`
 	BuffDurationSeconds     int    `yaml:"buff_duration_seconds,omitempty"`
-	StatusIcon              string `yaml:"status_icon,omitempty"`
 }
 
 // MinHostileStatusDurationPct is the strongest combined duration reduction
@@ -4256,12 +4316,14 @@ type ItemDefinitionConfig struct {
 const MinHostileStatusDurationPct = -90
 
 // HasTimedBuff reports whether this definition carries a complete timed combat
-// buff payload. Validation guarantees that published item configs also have the
-// required consumable type and status icon.
+// buff payload. The loader allows one on a consumable only.
 func (d *ItemDefinitionConfig) HasTimedBuff() bool {
-	return d != nil &&
-		d.BuffDurationSeconds > 0 &&
-		(d.ResistBuffSchoolPct > 0 || d.BuffArmorClass > 0 || d.BuffDodgePct > 0 || d.DamageBuffPct > 0 || d.BuffHPRegenPct > 0 || d.BuffManaRegenPct > 0)
+	return d != nil && d.BuffDurationSeconds > 0 && d.hasBuffEffect()
+}
+
+// hasBuffEffect: the item grants something for buff_duration_seconds.
+func (d *ItemDefinitionConfig) hasBuffEffect() bool {
+	return d.ResistBuffSchoolPct > 0 || d.BuffArmorClass > 0 || d.BuffDodgePct > 0 || d.DamageBuffPct > 0 || d.BuffHPRegenPct > 0 || d.BuffManaRegenPct > 0
 }
 
 // validateCatalogsDisjoint keeps items.yaml and weapons.yaml apart: one key
@@ -4395,6 +4457,9 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 			if err := ValidateEffectSeconds(fmt.Sprintf("item %q: rewind_cooldown_seconds", key), def.RewindCooldownSeconds); err != nil {
 				return err
 			}
+		}
+		if err := def.validateWraithGear(); err != nil {
+			return fmt.Errorf("item %q: %w", key, err)
 		}
 		if def.EnduranceScalingDivisor < 0 || def.EnduranceScalingDivisor > 0 && !EnduranceScalesArmor(def.ArmorType) {
 			return fmt.Errorf("item %q: endurance_scaling_divisor counts only on leather, chain or plate armor", key)
@@ -4539,17 +4604,15 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 		if def.BuffArmorClass < 0 || def.BuffDurationSeconds < 0 {
 			return fmt.Errorf("item '%s': buff armor and duration must not be negative", key)
 		}
-		def.StatusIcon = strings.TrimSpace(def.StatusIcon)
-		hasBuffEffect := def.ResistBuffSchoolPct > 0 || def.BuffArmorClass > 0 || def.BuffDodgePct > 0 || def.DamageBuffPct > 0 || def.BuffHPRegenPct > 0 || def.BuffManaRegenPct > 0
-		hasBuffMetadata := def.BuffDurationSeconds > 0 || def.StatusIcon != ""
+		hasBuffEffect := def.hasBuffEffect()
 		if hasBuffEffect && def.Type != "consumable" {
 			return fmt.Errorf("item '%s': timed buff fields require type consumable", key)
 		}
-		if hasBuffEffect && (def.BuffDurationSeconds <= 0 || def.StatusIcon == "") {
-			return fmt.Errorf("consumable '%s': timed buff requires buff_duration_seconds and status_icon", key)
+		if hasBuffEffect && def.BuffDurationSeconds <= 0 {
+			return fmt.Errorf("consumable '%s': timed buff requires buff_duration_seconds", key)
 		}
-		if hasBuffMetadata && !hasBuffEffect {
-			return fmt.Errorf("item '%s': buff metadata has no resist, armor, dodge, damage, or regeneration effect", key)
+		if def.BuffDurationSeconds > 0 && !hasBuffEffect {
+			return fmt.Errorf("item '%s': buff_duration_seconds has no resist, armor, dodge, damage, or regeneration effect", key)
 		}
 		if err := validateEffectFields(
 			effectField{fmt.Sprintf("item '%s': buff_duration_seconds", key), def.BuffDurationSeconds},

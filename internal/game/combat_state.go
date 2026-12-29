@@ -28,7 +28,9 @@ func (g *MMGame) clearTransientCombatState() {
 	// over; a flourish over the party's own view travels with it.
 	g.pendingMortars = g.pendingMortars[:0]
 	g.starRains = nil
+	g.clearBreath()
 	g.pendingTolls = g.pendingTolls[:0]
+	g.dropWraithMarks() // a load restores the saved ones after this cleaner
 	g.slashEffects = g.slashEffects[:0]
 	g.rangedHeld = nil
 	g.trapBursts = g.trapBursts[:0]

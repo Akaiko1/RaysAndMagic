@@ -10,6 +10,16 @@ import (
 	monsterPkg "ugataima/internal/monster"
 )
 
+// heroSeal is ch's badge of kind; the zero badge without one.
+func heroSeal(g *MMGame, ch *character.MMCharacter, kind stackBadgeKind) stackBadge {
+	for _, b := range g.heroStackBadges(nil, ch, nil) {
+		if b.kind == kind {
+			return b
+		}
+	}
+	return stackBadge{}
+}
+
 // Every stack a hero carries gets a seal, in priority order, capped where its
 // rule caps it; past the column's slots the "+N" seal holds the rest, so none
 // is dropped. Pools are not stacks: they show no number.

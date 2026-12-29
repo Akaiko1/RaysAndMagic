@@ -16,6 +16,7 @@ const (
 	castLane   = 0
 	castRadial = 1
 	castTarget = 2
+	castToll   = 3
 )
 
 var Rows [17]float // warningDiameter
@@ -48,6 +49,21 @@ func Fragment(raw vec4, src vec2, color vec4) vec4 {
 	depth := length(delta)
 	axis := delta / max(.001, depth)
 	t := Clock
+	// A tolling field: three rings run out over the tile to a lit border.
+	if shape == castToll {
+		radius := length(p)
+		strength := 0.
+		core := 0.
+		for j := 0; j < 3; j++ {
+			ring := fract(t*.86 + float(j)/3.)
+			rise := sin(3.14159 * ring)
+			strength += soft((radius-.51*ring)/.049) * rise
+			core += strip(radius-.51*ring, .012, aa) * rise
+		}
+		border := soft((max(abs(p.x), abs(p.y)) - .48) / .024)
+		toll := tint*(.068+.53*strength+.56*border) + vec3(1., .80, .37)*core
+		return fade * vec4(min(vec3(1.), toll), clamp(.23+.5*strength+.51*border+.5*core, 0., 1.))
+	}
 	beat := periodic(4.*t - depth*1.53)
 	r := length(p)
 	edge := max(abs(p.x), abs(p.y))

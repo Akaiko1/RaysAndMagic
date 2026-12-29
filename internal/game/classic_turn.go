@@ -28,15 +28,10 @@ func (g *MMGame) classicMode() bool {
 }
 
 func (g *MMGame) attackInFlight() bool {
-	if g.projectileCount() != 0 || len(g.pendingMortars) != 0 {
+	if g.projectileCount() != 0 || len(g.pendingMortars) != 0 || g.breathInFlight() {
 		return true
 	}
-	for _, rain := range g.starRains {
-		if rain.next < len(rain.stars) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(g.starRains, (*starRain).falling)
 }
 
 // A pass boundary (including the delay before a second pass) is safe to

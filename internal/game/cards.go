@@ -256,12 +256,24 @@ func (g *MMGame) cardCollectionEffectLines() []string {
 	agg.CardSummonLimit = 0
 	agg.CardSummonMonster = ""
 	agg.CardSummonCDSeconds = 0
+	agg.CardBreathPct, agg.CardBreathSchool = 0, "" // each school rolls on its own
 	// Copies multiply (1.25 twice is 1.5625): the sum of the collection reads in whole percents.
 	agg.CardBonusVsStunned = wholePercent(agg.CardBonusVsStunned)
 	for target, mult := range agg.CardBonusVs {
 		agg.CardBonusVs[target] = wholePercent(mult)
 	}
 	lines := agg.CardEffectLines()
+	var breaths []string
+	for i, pct := range g.cardBreathChances() {
+		if pct > 0 {
+			breath := &config.ItemDefinitionConfig{CardBreathPct: pct, CardBreathSchool: config.CardBreathSchools[i]}
+			breaths = breath.CardEffectLines()
+			lines = append(lines, breaths[0])
+		}
+	}
+	if len(breaths) > 1 {
+		lines = append(lines, breaths[1:]...) // the shared recharge, once
+	}
 	for _, source := range g.cardSummonSources() {
 		summonOnly := &config.ItemDefinitionConfig{
 			CardSummonChance:    source.Chance,
@@ -311,9 +323,29 @@ func validateCardDrops() error {
 			if e.IsCard() && rule.For(key, boss) <= 0 {
 				return fmt.Errorf("loots %q: card %q has no card_drop_chance rate", key, e.Key)
 			}
+			if err := validateBreathCardDrop(key, e); err != nil {
+				return err
+			}
 		}
 	}
 	return validateRandomCardGrants()
+}
+
+// validateBreathCardDrop: a dragon card breathes the school of its own
+// dragon's dragon_breath.
+func validateBreathCardDrop(monsterKey string, e config.LootEntry) error {
+	if !e.IsCard() || monsterPkg.MonsterConfig == nil {
+		return nil
+	}
+	card := cardDef(e.Key)
+	def, ok := monsterPkg.MonsterConfig.Monsters[monsterKey]
+	if card == nil || card.CardBreathSchool == "" || !ok {
+		return nil
+	}
+	if a := def.Abilities.PartyAttackByKey("dragon_breath"); a == nil || a.School.String() != card.CardBreathSchool {
+		return fmt.Errorf("loots %q: card %q breathes %s, but the monster has no dragon_breath of that school", monsterKey, e.Key, card.CardBreathSchool)
+	}
+	return nil
 }
 
 func monsterKeyIsBoss(key string) bool {
@@ -952,6 +984,7 @@ func (g *MMGame) resetCardCollection() {
 	g.cardSlots = [MaxCardSlots]cardSlot{}
 	g.normalizeReactiveCards()
 	g.cardSummonCooldowns = nil // survives map switches/loads, so a NEW game must clear it here
+	g.breathRecharge = status.DualClock{}
 	g.recomputeStatBonuses()
 }
 

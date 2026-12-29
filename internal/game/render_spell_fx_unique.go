@@ -111,7 +111,7 @@ func validateSpellArt(def *config.SpellDefinitionConfig) error {
 		// A control takes hold of its target (controlContact) instead of
 		// bursting on it, so the two need materials of their own.
 		control := spellWorldStyles[style].material == actorSpellControl
-		if control != (def.BindUndead || def.Pacify) || control && !def.DealsNoDamage {
+		if control != def.Controls() || control && !def.DealsNoDamage {
 			return fmt.Errorf("projectile_fx %q: a control material goes with bind_undead or pacify and deals_no_damage, and they with it", style)
 		}
 	}

@@ -71,6 +71,9 @@ func (g *MMGame) validateCampaignPlacements() error {
 	if err := validateSummonedHunts(g.questManager); err != nil {
 		return err
 	}
+	if err := validateReturningEncounterMonsters(world.GlobalWorldManager); err != nil {
+		return err
+	}
 	// Every interact quest must be finishable: its tag credited by something,
 	// and enough of those props standing. A map that failed to load leaves no
 	// census to count, and it warns instead.
@@ -267,6 +270,9 @@ func (g *MMGame) switchToMap(targetMapKey string) error {
 		}
 		// Farming maps (respawn_days) rewind their roster BEFORE registration.
 		g.maybeRespawnMapMonsters()
+		if oldWorld != g.world {
+			g.spawnReturningEncounter()
+		}
 		// Register new world monsters
 		g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
 		g.refreshNPCBlocks()

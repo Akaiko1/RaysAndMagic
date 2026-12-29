@@ -177,7 +177,14 @@ func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spe
 		g.portraitAttack(caster)
 		g.classicBeat()
 	}
+	// A weapon proc or echo can land much later than the spell which
+	// launched it. Its missiles keep an unpaid view of the same notes.
+	original := cs.claim
+	if original != nil && original.paid && (!req.PlayerInitiated || req.Automatic) {
+		cs.claim = &noteClaim{parent: original.noteOwner()}
+	}
 	outcome := effect()
+	cs.claim = original
 	if !windup && outcome.handled() && def.IsOffensive() {
 		// The hero made the cast, even one that reached nobody.
 		g.portraitAttack(caster)
@@ -210,6 +217,9 @@ func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spe
 
 func (cs *CombatSystem) castSpell(req spellCastRequest) spellCastOutcome {
 	defer cs.beginNoteClaim()()
+	if req.PlayerInitiated && !req.Automatic {
+		cs.claim.paid = true
+	}
 	outcome := cs.executeSpellCast(req, func() spellCastOutcome {
 		return cs.applySpellEffect(req.ID, req.Definition, req.Caster, req.Announce)
 	})

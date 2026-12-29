@@ -111,6 +111,7 @@ type UISystem struct {
 	techniqueScrollKey     string
 	portraitBackdropsWarm  int // the portrait width every hero's backdrop is baked at (warmPartyPortraitBackdrops)
 	partyCardEffectLayer   [4]*ebiten.Image
+	sealFaces              map[sealFaceKey]uiBaked // hero seals ready to draw (drawSealFace)
 	// statHoldStat is the name of the stat whose +button the user is
 	// currently holding the mouse on. Empty means no hold in progress.
 	// Single clicks go through consumeLeftClickIn; hold-to-repeat kicks in

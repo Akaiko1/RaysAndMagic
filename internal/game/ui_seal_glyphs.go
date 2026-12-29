@@ -69,10 +69,57 @@ func (p sealPen) glyphSeal(glyph *ebiten.Image, rim color.Color) {
 }
 
 // stackSeal sets key's row of assets/stack_badges.yaml: its picture on a
-// seal rimmed in its colour, for hero seals and monster head badges alike.
+// seal rimmed in its colour, for monster head badges.
 func (p sealPen) stackSeal(sprites *graphics.SpriteManager, key string) {
 	badge := config.StackBadgeFor(key)
 	p.glyphSeal(sprites.GetSprite(badge.Sprite), badge.RimColor())
+}
+
+// sealFaceMargin is how far the stacked discs of the "+N" seal reach past
+// its box, in UI units.
+const sealFaceMargin = 2
+
+// sealFaceKey is what a hero seal shows; sprite is "" where it has no picture.
+type sealFaceKey struct {
+	sprite   string
+	rim      color.RGBA
+	overflow bool
+}
+
+// drawSealFace draws a hero seal from a layer painted once at the screen's
+// resolution: smoothed circles cost render passes of their own on every draw.
+// A face is painted again for another scale or a reloaded sprite.
+func (ui *UISystem) drawSealFace(dst *ebiten.Image, box layoutRect, key sealFaceKey) {
+	var glyph *ebiten.Image
+	if key.sprite != "" {
+		glyph = ui.game.sprites.GetSprite(key.sprite)
+	}
+	w, h := box.w+2*sealFaceMargin, box.h+2*sealFaceMargin
+	face := ui.sealFaces[key]
+	if face.src != glyph || !uiLayerFits(face.img, w, h) {
+		uiReleaseLayer(face.img)
+		face = uiBaked{src: glyph, img: uiLayer(nil, w, h)}
+		p := newSealPen(face.img, layoutRect{sealFaceMargin, sealFaceMargin, box.w, box.h})
+		if key.overflow {
+			p.overflowSeal(key.rim)
+		} else {
+			p.glyphSeal(glyph, key.rim)
+		}
+		if ui.sealFaces == nil {
+			ui.sealFaces = map[sealFaceKey]uiBaked{}
+		}
+		ui.sealFaces[key] = face
+	}
+	var op ebiten.DrawImageOptions
+	op.GeoM.Translate(float64(box.x-sealFaceMargin), float64(box.y-sealFaceMargin))
+	uiDrawImage(dst, face.img, &op)
+}
+
+func (ui *UISystem) releaseSealFaces() {
+	for _, face := range ui.sealFaces {
+		uiReleaseLayer(face.img)
+	}
+	ui.sealFaces = nil
 }
 
 // drawJudgmentArc runs the judgment weight round the rim, clockwise from the
@@ -85,12 +132,13 @@ func drawJudgmentArc(p sealPen, pct int) {
 	p.arc(0, 0, 5.1, float32(top), float32(top+2*math.Pi*float64(min(pct, 100))/100), 1, logDyingHP)
 }
 
-// drawSealOverflow is the "+N" seal: two empty seals stacked behind a third.
-func drawSealOverflow(p sealPen) {
-	rim := color.NRGBA{150, 120, 72, 255}
+// sealOverflowRim is the brass of the "+N" seal.
+var sealOverflowRim = color.RGBA{150, 120, 72, 255}
+
+// overflowSeal is the "+N" seal: two empty seals stacked behind a third.
+func (p sealPen) overflowSeal(rim color.Color) {
 	for _, d := range []float32{1.4, .7} {
-		p.disc(d, d, 5.8, color.NRGBA{14, 12, 9, 235})
-		p.ring(d, d, 5.1, .8, rim)
+		sealPen{p.dst, p.x + d*p.k, p.y + d*p.k, p.k}.backing(color.NRGBA{14, 12, 9, 235}, rim)
 	}
 	p.backing(sealSlate, rim)
 }

@@ -52,7 +52,7 @@ func (r *Renderer) prepareGroundFields() {
 	fx.fields = fx.fields[:0]
 	fx.prepared = true
 	clear(r.telegraphFX.warnings)
-	r.telegraphFX.warnings = r.telegraphFX.warnings[:0]
+	r.telegraphFX.warnings, r.telegraphFX.knell = r.telegraphFX.warnings[:0], nil
 	if g.world == nil {
 		return
 	}

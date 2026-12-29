@@ -28,33 +28,59 @@ func (b *StackBadge) RimColor() color.RGBA { return b.rim }
 // The stacks with a badge row under their own name. A weapon's charges and
 // marks are keyed by its signature kind and its elemental ability kind.
 const (
-	StackBadgeFlowingStaff = "flowing_staff"
-	StackBadgeJudgment     = "judgment"
-	StackBadgeOverwatch    = "overwatch"
-	StackBadgeDodgeCharge  = "dodge_charge"
-	StackBadgeRepeatedHit  = "repeated_hit"
-	StackBadgeScales       = "scales"
-	StackBadgeHitShell     = "hit_shell"
-	StackBadgeTinder       = "tinder"
-	StackBadgeOpening      = "opening"
-	StackBadgeStudy        = "study"
-	StackBadgePrediction   = "prediction"
+	StackBadgeFlowingStaff      = "flowing_staff"
+	StackBadgeJudgment          = "judgment"
+	StackBadgeOverwatch         = "overwatch"
+	StackBadgeDodgeCharge       = "dodge_charge"
+	StackBadgeRepeatedHit       = "repeated_hit"
+	StackBadgeScales            = "scales"
+	StackBadgeHitShell          = "hit_shell"
+	StackBadgeBankedEmber       = "banked_ember"
+	StackBadgeDebt              = "debt"
+	StackBadgeQuickDraw         = "quick_draw"
+	StackBadgePendulum          = "pendulum"
+	StackBadgeTinder            = "tinder"
+	StackBadgeBellStun          = "bell_stun"
+	StackBadgeHourStrike        = "hour_strike"
+	StackBadgeTollEcho          = "toll_echo"
+	StackBadgeJam               = "jam"
+	StackBadgeOpening           = "opening"
+	StackBadgeStudy             = "study"
+	StackBadgePrediction        = "prediction"
+	StackBadgeGhostForm         = "ghost_form"
+	StackBadgeBind              = "bind"
+	StackBadgeExposeGuard       = "expose_guard"
+	StackBadgeSecondToll        = "second_toll"
+	StackBadgeSecondTollCharged = "second_toll_charged"
 )
 
 // namedStackBadges says what each named stack is, for the boot error of a
 // missing row.
 var namedStackBadges = map[string]string{
-	StackBadgeFlowingStaff: "hero stack",
-	StackBadgeJudgment:     "hero stack",
-	StackBadgeOverwatch:    "hero stack",
-	StackBadgeDodgeCharge:  "hero stack",
-	StackBadgeRepeatedHit:  "hero stack",
-	StackBadgeScales:       "hero stack",
-	StackBadgeHitShell:     "hero stack",
-	StackBadgeTinder:       "monster stack",
-	StackBadgeOpening:      "monster mark",
-	StackBadgeStudy:        "monster mark",
-	StackBadgePrediction:   "monster mark",
+	StackBadgeFlowingStaff:      "hero stack",
+	StackBadgeJudgment:          "hero stack",
+	StackBadgeOverwatch:         "hero stack",
+	StackBadgeDodgeCharge:       "hero stack",
+	StackBadgeRepeatedHit:       "hero stack",
+	StackBadgeScales:            "hero stack",
+	StackBadgeHitShell:          "hero stack",
+	StackBadgeGhostForm:         "hero stack",
+	StackBadgeBankedEmber:       "hero stack",
+	StackBadgeDebt:              "hero stack",
+	StackBadgeQuickDraw:         "hero stack",
+	StackBadgePendulum:          "hero stack",
+	StackBadgeTinder:            "monster stack",
+	StackBadgeBellStun:          "monster stack",
+	StackBadgeHourStrike:        "monster stack",
+	StackBadgeTollEcho:          "monster stack",
+	StackBadgeJam:               "monster mark",
+	StackBadgeOpening:           "monster mark",
+	StackBadgeStudy:             "monster mark",
+	StackBadgePrediction:        "monster mark",
+	StackBadgeBind:              "monster mark",
+	StackBadgeExposeGuard:       "monster mark",
+	StackBadgeSecondToll:        "monster mark",
+	StackBadgeSecondTollCharged: "monster mark",
 }
 
 var globalStackBadges map[string]*StackBadge

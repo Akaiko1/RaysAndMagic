@@ -10,8 +10,9 @@ type ReactiveCombatState struct {
 }
 
 // ClearReactiveCombat ends the charge protection of a hero who falls: the
-// reactive charges and a Circulation Shield ward.
+// reactive charges, a Circulation Shield ward and a Ghost Form.
 func (c *MMCharacter) ClearReactiveCombat() {
 	c.ReactiveCombat = ReactiveCombatState{}
 	c.RareClass.Ward = WardPool{}
+	c.RareClass.GhostForm.End()
 }

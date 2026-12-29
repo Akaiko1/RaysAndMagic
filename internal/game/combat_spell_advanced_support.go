@@ -335,8 +335,7 @@ func (g *MMGame) eachDispellableProjectile(radius float64, visit func(active *bo
 // projectiles instead use their authored damage element to distinguish bolts
 // from ordinary arrows. Friendly, reflected, and expired shots are untouched.
 func (g *MMGame) dispellableProjectile(active bool, lifetime int, owner ProjectileOwner, magical bool, x, y, limit float64) bool {
-	return active && lifetime > 0 && magical &&
-		(owner == ProjectileOwnerMonster || owner == ProjectileOwnerMonsterAtActor) &&
+	return active && lifetime > 0 && magical && owner.hostile() &&
 		math.Hypot(x-g.camera.X, y-g.camera.Y) <= limit
 }
 

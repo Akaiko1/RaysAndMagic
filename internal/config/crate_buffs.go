@@ -8,7 +8,6 @@ import (
 // Crate buffs share the party combat clock and regeneration cadence.
 type CrateBuffConfig struct {
 	Name            string `yaml:"name"`
-	StatusIcon      string `yaml:"status_icon"`
 	DurationSeconds int    `yaml:"duration_seconds"`
 	HPRegenPct      int    `yaml:"hp_regen_pct,omitempty"`
 	ManaRegenPct    int    `yaml:"mana_regen_pct,omitempty"`
@@ -18,8 +17,8 @@ func validateCrateBuff(key string, b *CrateBuffConfig) error {
 	if b == nil {
 		return nil
 	}
-	if strings.TrimSpace(b.Name) == "" || strings.TrimSpace(b.StatusIcon) == "" || b.DurationSeconds <= 0 || b.HPRegenPct < 0 || b.HPRegenPct > 100 || b.ManaRegenPct < 0 || b.ManaRegenPct > 100 || b.HPRegenPct+b.ManaRegenPct == 0 {
-		return fmt.Errorf("crate %q: buff needs name, status_icon, positive duration_seconds and regeneration in 0..100 with at least one positive resource", key)
+	if strings.TrimSpace(b.Name) == "" || b.DurationSeconds <= 0 || b.HPRegenPct < 0 || b.HPRegenPct > 100 || b.ManaRegenPct < 0 || b.ManaRegenPct > 100 || b.HPRegenPct+b.ManaRegenPct == 0 {
+		return fmt.Errorf("crate %q: buff needs name, positive duration_seconds and regeneration in 0..100 with at least one positive resource", key)
 	}
 	return ValidateEffectSeconds(fmt.Sprintf("crate %q: buff duration_seconds", key), b.DurationSeconds)
 }

@@ -16,7 +16,10 @@ import (
 // (not saved), like other shots in flight.
 type starRain struct {
 	*config.StarfallConfig
-	age    int // frames since the burst
+	owner  ProjectileOwner // its bolt's
+	claim  *noteClaim      // its bolt's
+	loosed int             // its bolt's
+	age    int             // frames since the burst
 	stars  []fallingStar
 	next   int             // the first star still in the air
 	strike func(areaReach) // hits the tiles whose stars have just landed
@@ -37,14 +40,17 @@ func starfallOf(spellID string) *config.StarfallConfig {
 	return nil
 }
 
-// openStarRain starts the rain around (x, y) on every tile the burst reaches:
-// water and pits too, nothing behind a wall.
-func (cs *CombatSystem) openStarRain(spellID string, x, y, radiusTiles float64, strike func(areaReach)) {
-	g, def := cs.game, starfallOf(spellID)
+// falling reports stars still in the air.
+func (rain *starRain) falling() bool { return rain.next < len(rain.stars) }
+
+// openStarRain starts the rain of bolt mp around (x, y) on every tile the burst
+// reaches: water and pits too, nothing behind a wall.
+func (cs *CombatSystem) openStarRain(mp *MagicProjectile, x, y float64, strike func(areaReach)) {
+	g, def, radiusTiles := cs.game, starfallOf(mp.SpellType), mp.AoeTiles
 	if def == nil || g.world == nil {
 		return
 	}
-	rain := &starRain{StarfallConfig: def, strike: strike}
+	rain := &starRain{StarfallConfig: def, owner: mp.Owner, claim: mp.claim, loosed: mp.loosed, strike: strike}
 	ts := g.config.GetTileSize()
 	for _, t := range g.tilesWithin(x, y, radiusTiles, g.clearFrom(x, y)) {
 		tx, ty := TileIndex(t.wx, ts), TileIndex(t.wy, ts)
@@ -92,7 +98,7 @@ func (rain *starRain) starGone(g *MMGame, j int) bool {
 func (cs *CombatSystem) openPartyStarRain(mp *MagicProjectile, x, y float64) {
 	attack := cs.spellProjectileAttack(mp)
 	blow := partyBlow{attack: attack, name: attack.WeaponName, school: attack.Packet.primarySchool()}
-	cs.openStarRain(mp.SpellType, x, y, mp.AoeTiles, func(landed areaReach) {
+	cs.openStarRain(mp, x, y, func(landed areaReach) {
 		cs.forEachAreaVictim(landed, partyAreaHurts, func(m *monsterPkg.Monster3D) { cs.landPartyHit(m, blow) })
 	})
 }
@@ -104,17 +110,16 @@ func (cs *CombatSystem) openPartyStarRain(mp *MagicProjectile, x, y float64) {
 // (runMonsterAction).
 func (cs *CombatSystem) openHostileStarRain(mp *MagicProjectile, x, y float64, foe *monsterPkg.Monster3D) {
 	src, name, hit := mp.SourceMonster, mp.SourceName, spellBoltHit(mp)
-	ally := mp.Owner == ProjectileOwnerPartyAlly
-	hurts := cs.crossfireFoes(mp)
+	hurts, hurtsParty := cs.crossfireFoes(mp), mp.Owner.hostile()
 	action := &monsterActionObservation{actor: src, foe: foe}
 	packet := singleMonsterDamagePacket(hit.Parts, hit.DamageType, 0)
-	cs.openStarRain(mp.SpellType, x, y, mp.AoeTiles, func(landed areaReach) {
+	cs.openStarRain(mp, x, y, func(landed areaReach) {
 		if src != nil {
 			cs.forEachAreaVictim(landed, hurts, func(m *monsterPkg.Monster3D) {
 				cs.blastMonster(src, m, packet, nil, hit.SpellID, hit.Critical)
 			}, src)
 		}
-		if ally || !cs.reachesParty(landed) {
+		if !hurtsParty || !cs.reachesParty(landed) {
 			return
 		}
 		deliver := func() bool {

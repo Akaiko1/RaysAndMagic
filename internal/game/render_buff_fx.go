@@ -208,7 +208,7 @@ func (g *MMGame) validateBuffFxSprites() {
 	if _, err := os.Stat(filepath.Join("assets", "sprites")); err != nil {
 		return
 	}
-	if err := validateCrateIcons(g.sprites.HasSprite); err != nil {
+	if err := validateConsumableIcons(g.sprites.HasSprite); err != nil {
 		panic(err)
 	}
 	for key, def := range config.GlobalSpells.Spells {

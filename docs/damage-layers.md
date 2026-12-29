@@ -13,9 +13,9 @@ When a monster hits a hero, `mitigateCharacterParts` applies
 The Sage's Prediction and Read the Signs cut the monster's normal damage
 at its source (`Monster3D.OutgoingDamage`, after Weaken; only the stronger of
 the two, `monsterActionScope`), Forewarning lowers the chance of the
-monster's on-hit effects on a direct swing or shot at one hero
-(`directHeroHit`, `applyMonsterHitRiders`), and Circulation
-Shield absorbs after the Celestial absorb (`heroHitDefenses`).
+monster's on-hit effects on a direct hit of one hero: a swing, a shot or an
+aimed ability such as Soul Drain (`directHeroHit`, `applyMonsterHitRiders`),
+and Circulation Shield absorbs after the Celestial absorb (`heroHitDefenses`).
 
 For a direct monster hit, `resolveIncomingDamage` calls `blockWithGear`
 after `heroHitDefenses` and before Sacrifice, damage sharing and deferred
@@ -129,7 +129,8 @@ Elf's may bind its victim instead of hurting it, and its kill is the weapon's.
 The second arrow of a `fork_shot` bow (the Windgate Recurve) is a copy of the
 main arrow (`releaseFork`, `internal/game/encounter_gear.go`): `damage_pct` of
 its normal and true damage after steps 1 to 4, with the same crit. From step 5
-on it is a hero's shot like any other and brings every rider of its own.
+on it is a hero's shot like any other and brings every rider of its own, but it
+never rings a Second Toll (`secondToll.answeredBy`).
 
 ## Victim side: once per victim
 
@@ -164,10 +165,17 @@ is a percentage of the victim's max HP, rounded down and enforced again
 after resistance and Tinder Dust. A zero cap preserves the charge. A
 positive Fire share spends it when the hit takes HP.
 
-Hits outside step 14: traps (`internal/game/traps.go`) and elemental weapon
-releases (`combat_elemental_weapons.go`) carry their hero as `Author` but skip
-14a to 14d; step 13a reads the same `Author`. Monster-on-monster hits, thorns, the card move burst and reflected
-bolts have no hero at all. The Wildfire burst uses `newPartyMonsterAttack`, so
+Hits outside step 14: traps (`internal/game/traps.go`), elemental weapon
+releases (`combat_elemental_weapons.go`) and the Second Toll (`ringSecondToll`,
+`internal/game/wraith_gear.go`) carry their hero as `Author` but skip 14a to
+14d; step 13a reads the same `Author`. The toll is a separate impact after the
+blow that rings it: the flat `second_toll` damage of the mark's school through
+`elementalWeaponBonus`, as a weapon's release does, so both take the percent
+buff of step 8 first and roll no critical hit. A dragon card's breath
+(`strikeBreath`, `internal/game/card_breath.go`) has no hero: its flat
+`combat.dragon_breath.damage` skips steps 1 to 12, 13a and the whole of 14, and
+takes only armor (13b), resistance (15) and HP loss (16), without riders. Monster-on-monster
+hits, thorns, the card move burst and reflected bolts have no hero either. The Wildfire burst uses `newPartyMonsterAttack`, so
 it takes 14c.
 
 ## Weapon fields and their card mirrors

@@ -13,6 +13,11 @@ type ClockworkGearState struct {
 	RewindCD    status.DualClock `json:"rewind_cd,omitzero"`
 	RewindRound status.DualClock `json:"rewind_round,omitzero"`
 	RewindHP    int              `json:"rewind_hp,omitempty"`
+	// RewindLate is the party turn a round lapsed at with its enemy shots still
+	// in the air (0: none waits), RewindOwed the HP it cost so far, less what
+	// was healed in it: given back once those shots land.
+	RewindLate int `json:"rewind_late,omitempty"`
+	RewindOwed int `json:"rewind_owed,omitempty"`
 	// Chainwork: the round after a heal, then its free follow-up spell.
 	Pendulum status.DualClock `json:"pendulum,omitzero"`
 	// Cogleather: a fight started and the opener is not spent yet.
@@ -109,6 +114,29 @@ func (s *ClockworkGearState) TickDebts(turn bool) []HeroDebt {
 	return due
 }
 
+// NextDebt is the damage that comes due first in the running mode, with the
+// real-time frames and the turns left to it. Debts of one turn land together
+// there, and a debt still in its booking turn waits one turn more.
+func (s *ClockworkGearState) NextDebt(turnBased bool) (amount, frames, turns int) {
+	for i, d := range s.Debts {
+		wait := d.Clock.Turns
+		if d.AfterTurn {
+			wait++
+		}
+		left, first := d.Clock.Frames, frames
+		if turnBased {
+			left, first = wait, turns
+		}
+		switch {
+		case i == 0 || left < first:
+			amount, frames, turns = d.Amount, d.Clock.Frames, wait
+		case left == first:
+			amount, frames, turns = amount+d.Amount, min(frames, d.Clock.Frames), min(turns, wait)
+		}
+	}
+	return amount, frames, turns
+}
+
 // DebtTotal is the damage the debts owe together.
 func DebtTotal(debts []HeroDebt) int {
 	total := 0
@@ -131,7 +159,7 @@ func (s *ClockworkGearState) LeaveParty() []HeroDebt {
 // HasFightState reports whether LeaveParty has anything to close: a field
 // other than the rewind cooldown is set.
 func (s *ClockworkGearState) HasFightState() bool {
-	return len(s.Debts) > 0 || s.QuickDraw || s.RewindHP != 0 || s.WakeUp != WakeUpIdle ||
+	return len(s.Debts) > 0 || s.QuickDraw || s.RewindHP != 0 || s.RewindLate != 0 || s.RewindOwed != 0 || s.WakeUp != WakeUpIdle ||
 		s.Pendulum != (status.DualClock{}) || s.RewindRound != (status.DualClock{})
 }
 
@@ -188,6 +216,26 @@ func (c *MMCharacter) HitCapItem() *config.ItemDefinitionConfig {
 		}
 	})
 	return best
+}
+
+// BorrowedShadow is the worn shade rule (Spectral Shroud); nil without one.
+func (c *MMCharacter) BorrowedShadow() (rule *config.BorrowedShadowConfig) {
+	c.forEachEquippedItemDefinition(func(def *config.ItemDefinitionConfig) {
+		if def.BorrowedShadow != nil {
+			rule = def.BorrowedShadow
+		}
+	})
+	return rule
+}
+
+// SecondToll is the worn mark rule (Bell of the Departed); nil without one.
+func (c *MMCharacter) SecondToll() (rule *config.SecondTollConfig) {
+	c.forEachEquippedItemDefinition(func(def *config.ItemDefinitionConfig) {
+		if def.SecondToll != nil {
+			rule = def.SecondToll
+		}
+	})
+	return rule
 }
 
 // RewindCooldownSeconds is the shortest rewind cooldown among worn items

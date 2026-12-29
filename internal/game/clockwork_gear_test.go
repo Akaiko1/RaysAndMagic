@@ -9,6 +9,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/items"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
@@ -451,9 +452,25 @@ func TestChronoCapeRewindsARound(t *testing.T) {
 			hero.HitPoints = 1000
 			passRounds(g, 1)
 			hero.HitPoints = 700
+			want := 1000
+			if tb { // Fast: an arrow of the round lands after the party's turn began
+				g.arrows = []Arrow{{ID: "late", Active: true, LifeTime: 60, Owner: ProjectileOwnerMonster, loosed: g.releaseStamp()}}
+			}
 			passRounds(g, 1)
-			if hero.HitPoints != 1000 {
-				t.Fatalf("HP after the rewind = %d, want 1000", hero.HitPoints)
+			if tb {
+				if g.settleLateGuards(); hero.HitPoints != 700 {
+					t.Fatal("the cape rewound before the round's arrow landed")
+				}
+				cs.monsterHitCharacter(g.world.Monsters[0], hero, "", monsterCharacterHit{Parts: damagecalc.Parts{True: 100}, DamageType: "physical", Projectile: true, Loosed: g.partyTurns})
+				if hero.HitPoints >= 700 {
+					t.Fatal("fixture: the arrow took no HP")
+				}
+				hero.HitPoints -= 50 // a blow of the new turn
+				want, g.arrows = 950, nil
+				g.settleLateGuards()
+			}
+			if hero.HitPoints != want {
+				t.Fatalf("HP after the rewind = %d, want %d", hero.HitPoints, want)
 			}
 			hero = restoreCharacterSave(buildCharacterSave(hero))
 			g.party.Members[g.selectedChar] = hero
@@ -511,6 +528,10 @@ func TestChainworkPendulumCastsAfterAHeal(t *testing.T) {
 			hero.SpellPoints = 100
 			cs.executeSpellCast(spellCastRequest{ID: heal.ID, Definition: heal, Caster: hero}, func() spellCastOutcome { return castCommitted })
 			g.magicProjectiles = nil
+			g.updateFightOpeners()
+			if shown := heroSeal(g, hero, badgePendulum).frames > 0; shown != tc.fight {
+				t.Fatalf("the seal of a coming free spell shows: %v", shown)
+			}
 			passRounds(g, 1)
 			cast := countCombatLog(g, "pendulum swings back") > 0
 			if cast != tc.wantCast || hero.SpellPoints != 100 {
@@ -574,6 +595,9 @@ func TestCogleatherQuickDraw(t *testing.T) {
 			g.currentTurn = tc.currentTurn
 			hero.ActionsRemaining = 1
 			g.updateFightOpeners()
+			if waits := heroSeal(g, hero, badgeQuickDraw).value > 0; waits != (!tc.tb || tc.currentTurn == 1) {
+				t.Fatalf("the seal of a waiting opener shows: %v", waits)
+			}
 			switch {
 			case !tc.tb:
 				ih := &InputHandler{game: g}

@@ -58,14 +58,11 @@ func (cs *CombatSystem) castBookSpell(m *monsterPkg.Monster3D, page monsterPkg.B
 		hit.GrazesDodge = m.GrazesDodge
 		hit.DisintegrateChance = cast.EradicateChance
 		source := uitext.Text("combat.party_attack.source", m.Name, def.Name)
-		before := cs.monsterAction.partyHPTaken
-		for _, hero := range targets {
-			cs.monsterHitCharacter(m, hero, source, hit)
-		}
-		if taken := cs.monsterAction.partyHPTaken - before; cast.DrainPercent > 0 && taken > 0 && m.IsAlive() {
-			cs.spawnPartyDrainFlight(page.Spell, m)
-			cs.mendMonster(m, m, taken*cast.DrainPercent/100)
-		}
+		cs.drainParty(m, cast.DrainPercent, func() {
+			for _, hero := range targets {
+				cs.monsterHitCharacter(m, hero, source, hit)
+			}
+		}, func() { cs.spawnPartyDrainFlight(page.Spell, m) })
 	})
 	return true
 }

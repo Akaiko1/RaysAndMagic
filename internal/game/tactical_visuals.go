@@ -8,20 +8,9 @@ import (
 
 	"ugataima/internal/config"
 	"ugataima/internal/mathutil"
-	monsterPkg "ugataima/internal/monster"
 )
 
 var tacticalBadgeBackground = color.RGBA{12, 18, 22, 230}
-
-// A bound former enemy wears two linked rings: allegiance at a glance, without
-// covering the actor the way a full-body overlay would.
-func drawBindBadge(screen *ebiten.Image, cx, cy, radius float32) {
-	uiFillCircle(screen, cx, cy, radius, tacticalBadgeBackground, true)
-	tint := color.RGBA{116, 224, 208, 255}
-	var b statusGlyphBatch
-	b.quad(float64(cx), float64(cy), float64(radius), float64(radius), 1, 0, statusShapeLinks, tint)
-	b.flush2D(screen)
-}
 
 // Catalysis shares the compact head-badge row instead of competing with stun
 // stars. The three bubbles identify the prepared alchemical reaction.
@@ -90,16 +79,11 @@ func drawWorldBadgeCount(dst *ebiten.Image, left, bottom float32, n int) {
 	worldDrawImage(dst, label, &op)
 }
 
-// statusBadgeRenderers draw the head-badge motifs, keyed by statusBadgeVisuals.
-var statusBadgeRenderers = map[statusVisuals]func(dst *ebiten.Image, cx, cy, radius float32){
-	visualBind: drawBindBadge,
-}
-
 // drawMonsterHeadBadges rides the small state markers in one row above the
 // head: the Sniper's designation, the summoner's face, then each badge
-// motif in catalog order, the Catalysis reaction, the Tinder dust, the
-// Assassin's opening, and the buildup of each weapon mark the party has left
-// on it.
+// motif in catalog order, the Catalysis reaction, what weapons and cards have
+// counted up on it, the marks heroes left on it, and the buildup of each weapon
+// mark.
 func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRenderData, body monsterStatusBody, badges statusVisuals) {
 	designated := r.game.designationBonus(s.monster) > 0
 	badges &= statusBadgeVisuals
@@ -134,22 +118,34 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	}
 	for _, e := range statusVisualCatalog {
 		if badges&e.flag != 0 {
-			row = append(row, headBadge{radius, worldBadgeKey{kind: e.key}, statusBadgeRenderers[e.flag], 0})
+			row = append(row, headBadge{radius, worldBadgeKey{kind: e.key}, stackSeal(e.key), 0})
 		}
 	}
 	if catalysis {
 		row = append(row, headBadge{radius, worldBadgeKey{kind: "catalysis"}, drawCatalysisBadge, 0})
 	}
-	if tinder := s.monster.Relics.TinderStacks; tinder > 0 {
-		row = append(row, headBadge{radius, worldBadgeKey{kind: config.StackBadgeTinder}, stackSeal(config.StackBadgeTinder), tinder})
+	for _, stack := range []struct {
+		key string
+		n   int
+	}{{config.StackBadgeTinder, s.monster.Relics.TinderStacks}, {config.StackBadgeBellStun, r.game.bellStrokes(s.monster)}, {config.StackBadgeHourStrike, s.monster.HourMarks}, {config.StackBadgeTollEcho, r.game.tollEchoes(s.monster)}} {
+		if stack.n > 0 {
+			row = append(row, headBadge{radius, worldBadgeKey{kind: stack.key}, stackSeal(stack.key), stack.n})
+		}
 	}
 	for _, mark := range []struct {
 		key   string
-		shown func(*monsterPkg.Monster3D) bool
-	}{{config.StackBadgeOpening, r.game.openingShown}, {config.StackBadgeStudy, r.game.studiedShown}, {config.StackBadgePrediction, r.game.predictedShown}} {
-		if mark.shown(s.monster) {
+		shown bool
+	}{{config.StackBadgeOpening, r.game.openingShown(s.monster)}, {config.StackBadgeExposeGuard, r.game.guardExposedShown(s.monster)}, {config.StackBadgeJam, s.monster.Jammed}, {config.StackBadgeStudy, r.game.studiedShown(s.monster)}, {config.StackBadgePrediction, r.game.predictedShown(s.monster)}} {
+		if mark.shown {
 			row = append(row, headBadge{radius, worldBadgeKey{kind: mark.key}, stackSeal(mark.key), 0})
 		}
+	}
+	if shown, charged := r.game.tollShown(s.monster); shown {
+		kind := config.StackBadgeSecondToll
+		if charged {
+			kind = config.StackBadgeSecondTollCharged
+		}
+		row = append(row, headBadge{radius * 4 / 3, worldBadgeKey{kind: kind}, stackSeal(kind), 0})
 	}
 	for _, kind := range config.ElementalAbilityKinds {
 		if mark := s.monster.ElementalMarks[string(kind)]; mark.Count > 0 && mark.Live() {

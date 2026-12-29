@@ -1064,13 +1064,13 @@ spells:
   inferno:
     graphics: {cast_overlay: inferno}
     name: "Inferno"
-    description: "Sets the whole battlefield ablaze - every monster on the map AND the party take heavy fire damage"
+    description: "Sets the whole battlefield ablaze: heavy fire damage to every monster on the map"
     school: "fire"
-    spell_points_cost: 15       # 45 damage (cost x 3) to every monster on the map, and the party
+    spell_points_cost: 15       # 45 damage (cost x 3) to every monster on the map, and to a party no card guards from itself
     mastery_damage_per_tier: 15 # Novice/Expert/Master/GM: 45/60/75/90, all normal fire damage
     cooldown_seconds: 3.0
     is_special: true
-    map_wide: true              # no radius: burns the entire current map, party included (fire resist is the answer)
+    map_wide: true              # no radius: burns the entire current map, the party too without a card_self_damage_guard (fire resist helps)
     message: "Inferno sweeps the whole battlefield!"
 
   starburst:

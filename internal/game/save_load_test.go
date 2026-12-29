@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"strings"
@@ -1568,6 +1569,7 @@ func TestSaveLoadItemCatalogRevisions(t *testing.T) {
 			it := items.CreateItemFromYAML(tc.key)
 			it.Name, it.Type, it.ArmorCategory = tc.oldName, tc.oldType, tc.oldCategory
 			it.Attributes["value"] = tc.oldValue
+			it.Attributes["resist_fire"] = 77 // since taken off the item
 			if it.Stackable() {
 				it.Quantity = 4
 			}
@@ -1616,7 +1618,7 @@ func TestSaveLoadItemCatalogRevisions(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: lost instance identity %d", where, it.InstanceID)
 		}
-		if it.Name != want.Name || it.Type != want.Type || it.ArmorCategory != want.ArmorCategory || it.Count() != want.Count() || it.Attributes["value"] != want.Attributes["value"] {
+		if it.Name != want.Name || it.Type != want.Type || it.ArmorCategory != want.ArmorCategory || it.Count() != want.Count() || !maps.Equal(it.Attributes, want.Attributes) {
 			t.Fatalf("%s: restored %+v, want %+v", where, it, want)
 		}
 	}

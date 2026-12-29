@@ -16,16 +16,11 @@ func statusHUDCatalog() []string {
 			keys = append(keys, key)
 		}
 	}
-	for key, def := range config.GlobalItems.Items {
-		if def.StatusIcon != "" {
-			keys = append(keys, key)
-		}
-	}
 	sort.Strings(keys)
 	return keys
 }
 
-// All authored spell and consumable statuses share the compact HUD policy.
+// All authored spell statuses share the compact HUD policy.
 // Activation and reconstruction use either existing dedicated art or the new
 // shared content source without a decorative frame; no copied legacy art.
 func TestStatusHUDCatalog(t *testing.T) {

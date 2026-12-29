@@ -97,6 +97,7 @@ func (d *ItemDefinitionConfig) ItemMechanicLines() []string {
 	if d.RewindCooldownSeconds > 0 {
 		lines = append(lines, uitext.Text("item.rewind", DurationText(d.RewindCooldownSeconds)))
 	}
+	lines = append(lines, d.wraithGearLines()...)
 	if d.DeferDamagePct > 0 {
 		lines = append(lines, uitext.Text("item.defer_damage", d.DeferDamagePct, DurationText(d.DeferDamageRounds*CombatRoundSeconds)))
 	}
@@ -404,6 +405,14 @@ func (d *ItemDefinitionConfig) CardEffectLines() []string {
 	}
 	if d.CardHealingCleanse {
 		p = append(p, uitext.Text("item.healing_cleanse"))
+	}
+	if d.CardSelfDamageGuard {
+		p = append(p, uitext.Text("item.card_self_damage_guard"))
+	}
+	if d.CardBreathPct != 0 {
+		breath := Balance().Combat.DragonBreath
+		p = append(p, uitext.Text("item.card_breath", d.CardBreathPct, NumberText(breath.RangeTiles), breath.Damage, d.CardBreathSchool),
+			uitext.Text("item.card_breath_recharge", DurationText(breath.RechargeSeconds)))
 	}
 	if d.CardMoveSpeedPct != 0 {
 		p = append(p, uitext.Text("item.move_speed", d.CardMoveSpeedPct))

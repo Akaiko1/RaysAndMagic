@@ -15,15 +15,18 @@ const (
 )
 
 // Arrow modes of telegraph_floor.kage: chevrons along a lane, outward from a
-// burst or cone, or closing over a target.
+// burst or cone, or closing over a target. castToll is no warning: the rings of
+// a shared field that lingers on its tiles.
 const (
 	castLane = iota
 	castRadial
 	castTarget
+	castToll
 )
 
 type telegraphRenderer struct {
 	warnings []warningDraw
+	knell    *monster.Monster3D // the bell monster whose knell covers the party's tile
 
 	cast [4]float32
 	tint [3]float32
@@ -36,21 +39,11 @@ type warningMask struct {
 
 // Both passes consume the same per-frame mask and visibility decision.
 type warningDraw struct {
-	actor    *monster.Monster3D
-	material int
+	state    *monster.TelegraphState // a caster's own, or a shared field
+	attack   *monster.TelegraphedAttack
+	material int // 0 = plain edges, no floor or curtain of its own
 	span     groundSpan
 	mask     warningMask
-}
-
-func (r *Renderer) warningMaterial(m *monster.Monster3D) int {
-	if !m.Telegraph.Warning.Active() {
-		return 0
-	}
-	a := monsterTelegraph(m)
-	if a == nil || a.WarningVisual == nil {
-		return 0
-	}
-	return a.WarningVisual.Material()
 }
 
 // has: tile (x, y) is in the footprint the mask was set from.
@@ -76,21 +69,34 @@ func (fx *warningMask) setMask(s *monster.TelegraphState) [4]int {
 
 func (r *Renderer) prepareTelegraphs(ts, limit float64) {
 	fx := &r.telegraphFX
-	for _, m := range r.game.world.Monsters {
-		if m == nil || !m.IsAlive() || len(m.Telegraph.Tiles) == 0 || (!m.Telegraph.Warning.Active() && !m.Telegraph.Remaining.Active()) {
-			continue
+	add := func(s *monster.TelegraphState, a *monster.TelegraphedAttack, styled bool) {
+		if len(s.Tiles) == 0 || (!s.Warning.Active() && !s.Remaining.Active()) {
+			return
 		}
-		w := warningDraw{actor: m, material: r.warningMaterial(m)}
-		rect := w.mask.setMask(&m.Telegraph)
+		w := warningDraw{state: s, attack: a}
+		if styled && a != nil && a.WarningVisual != nil {
+			w.material = a.WarningVisual.Material()
+		}
+		rect := w.mask.setMask(s)
 		if w.material != 0 {
 			var ok bool
 			w.span, ok = r.groundSpan(rect, 0, ts, limit)
 			if !ok {
-				continue
+				return
 			}
 		}
 		fx.warnings = append(fx.warnings, w)
 	}
+	px, py := r.game.GetPlayerTilePosition()
+	for _, m := range r.game.world.Monsters {
+		if m != nil && m.IsAlive() {
+			add(&m.Telegraph, monsterTelegraph(m), m.Telegraph.Warning.Active())
+			if fx.knell == nil && r.game.bellRimShown(m, px, py) { // one knell at a time
+				fx.knell = m
+			}
+		}
+	}
+	r.game.eachSharedTelegraph(func(t *sharedTelegraph, a *monster.TelegraphedAttack) { add(&t.Field, a, true) })
 }
 
 // One draw per visible warning keeps overlapping casters independent.
@@ -102,13 +108,15 @@ func (r *Renderer) drawTelegraphFloor(dst *ebiten.Image, view floorViewport, ver
 		if w.material == 0 || !view.clip(w.span, limit, vertices) {
 			continue
 		}
-		a, s := monsterTelegraph(w.actor), &w.actor.Telegraph
+		a, s := w.attack, w.state
 		fx.warningMask = w.mask
 		mode := castLane
-		switch a.Shape {
-		case monster.TelegraphBurst, monster.TelegraphCone:
+		switch {
+		case !s.Warning.Active():
+			mode = castToll
+		case a.Shape == monster.TelegraphBurst, a.Shape == monster.TelegraphCone:
 			mode = castRadial
-		case monster.TelegraphTarget:
+		case a.Shape == monster.TelegraphTarget:
 			mode = castTarget
 		}
 		fx.cast = [4]float32{float32(s.Origin[0]) + .5, float32(s.Origin[1]) + .5, float32(w.material), float32(mode)}
@@ -129,8 +137,7 @@ func (r *Renderer) drawTelegraphFloor(dst *ebiten.Image, view floorViewport, ver
 // usual. Only exposed sides get particle effects. An edge facing the camera
 // uses a lower crest so the cue on the floor remains legible.
 func (r *Renderer) collectWarningEdges(w *warningDraw, ts, maxDepth float64) {
-	s := &w.actor.Telegraph
-	color := monsterTelegraph(w.actor).WarningVisual.Color
+	s, color := w.state, w.attack.WarningVisual.Color
 	cam := r.game.camera
 	ox, oy := float64(s.Origin[0])+.5, float64(s.Origin[1])+.5
 	for _, tile := range s.Tiles {

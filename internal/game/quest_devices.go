@@ -184,7 +184,7 @@ func (g *MMGame) pressPlate(npc *character.NPC, at int) {
 	case board.Burnt():
 		g.device.struck = g.uiSeconds()
 		rules := g.questManager.GetQuest(v.quest).Definition.Activity.PlateRules()
-		g.combat.blastParty(damageLog{Source: logSchoolWord(rules.DischargeType, npc.Name), School: rules.DischargeType}, func(_ int, member *character.MMCharacter) int {
+		g.combat.blastParty(false, damageLog{Source: logSchoolWord(rules.DischargeType, npc.Name), School: rules.DischargeType}, func(_ int, member *character.MMCharacter) int {
 			return max(1, int(float64(member.MaxHitPoints)*rules.DischargeShare))
 		})
 	case board.Cleared():

@@ -409,11 +409,13 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	if char == nil {
 		cs = nil
 	}
+	guarded := cs != nil && cs.game.cardSelfDamageGuard()
+	def.SparesParty = def.SparesParty || guarded
 	subtitle := uitext.Text("tooltip.school_magic", spellSchoolsLabel(def))
 
 	casting := ttSection{Title: uitext.Text("tooltip.section_casting")}
 	cost := addCastingCost(&casting, def.SpellPointsCost, char, cs)
-	if burn := character.StrongMagicHPCost(cost, strongMagicPct(char, def)); burn > 0 {
+	if burn := character.StrongMagicHPCost(cost, strongMagicPct(char, def)); burn > 0 && !guarded {
 		casting.Add("%s", uitext.Text("tooltip.strong_magic_hp_cost", burn))
 	}
 	addSpellCooldown(&casting, def.ID, char, cs)

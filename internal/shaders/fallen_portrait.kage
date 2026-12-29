@@ -1,0 +1,188 @@
+//kage:unit pixels
+package main
+
+const (
+	portraitAwake = 0
+	portraitUnconscious = 1
+	portraitDead = 2
+	portraitEradicated = 3
+)
+
+var Mode float
+var Clock float
+
+// The face is premultiplied, and separate from the unlit landscape behind it.
+func paint(c vec3, a float) vec4 {
+	a = clamp(a, 0., 1.)
+	return vec4(clamp(c, vec3(0.), vec3(1.))*a, a)
+}
+
+func over(back, front vec4) vec4 {
+	return back*(1.-front.a)+front
+}
+
+func cinder(seed float) float {
+	return fract(sin(seed*13.727)*418.29)
+}
+
+// Work in units of portrait height. The light falls across the fitted face
+// layer, independent of the hero's hair, outline, expression and background.
+func gleam(d, r float) float {
+	v := d/r
+	return 1./(1.+v*v)
+}
+
+func lamp(film vec4, c vec3, strength float) vec4 {
+	emission := c*max(0.,strength)
+	return vec4(min(vec3(1.),film.rgb+emission),max(film.a,min(1.,max(emission.r,max(emission.g,emission.b)))))
+}
+
+func facing(src vec2, step vec2, a float) float {
+	return max(0.,a-imageSrc0At(src+step).a)
+}
+
+func sideLight(src vec2, a float, height float) vec2 {
+	u := vec2(height*.014,0.)
+	v := vec2(0.,height*.011)
+	near := vec2(facing(src,-u-v,a),facing(src,u-v,a))
+	far := vec2(facing(src,-3.*u-v,a),facing(src,3.*u-v,a))
+	return near*.64+far*.36
+}
+
+// A faint fold of warm light, carried by the same breath that lights the
+// throat. Light flows between the folds instead of drawing a symbol on top.
+func veil(p vec2, t, inhale float) vec3 {
+	x:=p.x
+	y:=p.y-.34+.068*inhale
+	drape:=y-.078*sin(7.*x+1.45*t)-.045*sin(10.*x-1.76*t)-.049*cos(4.*x+.9*t)
+	swirl:=drape+.032*sin(13.*x+19.*y+1.2*t)+.026*cos(t-9.*x+15.*drape)
+	fold:=.57+.43*cos(11.*x-10.*drape+1.9*t)
+	shine:=gleam(swirl,.005)*.64+gleam(swirl,.024)*.52
+	shine+=.38*gleam(drape+.037+.025*cos(6.*x+t),.006)
+	bloom:=gleam(drape,.102)*(.4+.6*fold)
+	pearl:=mix(vec3(.56,.35,1.),vec3(1.,.54,.185),fold)
+	return (.32*bloom+shine*(.28+.52*fold))*pearl + vec3(.22,.17,.12)*shine*shine*fold
+}
+
+func slumber(p, src vec2, face vec4, light float) vec4 {
+	t := Clock*1.81
+	inhale := smoothstep(-.95,1.,-cos(t+.27*sin(t)))
+	edge := sideLight(src,face.a,imageSrc0Size().y)
+	heart := p-vec2(-.04,.245-.035*inhale)
+	glow := exp(-11.*dot(heart,heart))
+	// A lavender half-light keeps the face visible between pulses.
+	mid := mix(vec3(.052,.028,.135),vec3(.69,.58,.88),light)
+	tint := mix(mid*face.a,face.rgb,.43)*(.71+.13*inhale)
+	tint += vec3(.25,.107,.044)*face.a*glow*(.28+.72*inhale)
+	tint += vec3(.25,.23,.58)*edge.y+vec3(.53,.29,.19)*edge.x
+	film := vec4(min(vec3(face.a),tint),face.a)
+	film = lamp(film,veil(p,t*.48,inhale),.60+.36*inhale)
+	film = lamp(film,vec3(.76,.42,.18),(.03+.28*inhale)*gleam(length(heart),.091))
+	// Gold pollen slowly rises and vanishes before it reaches the eyes.
+	for i:=0;i<11;i++ {
+		id:=float(i)+6.
+		phase:=fract(Clock*.223+cinder(id))
+		x:=.78*(cinder(id+21.)-.5)+.06*cos(5.*phase+id)
+		q:=p-vec2(x,.45-(.36+.29*abs(x))*phase)
+		fade:=smoothstep(0.,.2,phase)*(1.-smoothstep(.58,1.,phase))
+		lens:=length(q)
+		ember:=.42*gleam(lens,.023)+1.3*gleam(lens,.005+.003*cinder(id+90.))
+		film=lamp(film,vec3(1.,.76,.38),ember*fade*(.45+.55*inhale))
+	}
+	return film
+}
+
+// In pixel mode image 1 is sampled in image 0 coordinates. The skull is
+// square. Keep its aspect even on the narrowest party card.
+func skullAt(uv vec2) vec4 {
+	p:=imageSrc0Origin()+uv*imageSrc1Size()
+	base:=floor(p-.5)+.5
+	f:=p-base
+	return mix(mix(imageSrc1At(base),imageSrc1At(base+vec2(1.,0.)),f.x),
+		mix(imageSrc1At(base+vec2(0.,1.)),imageSrc1At(base+vec2(1.)),f.x),f.y)
+}
+
+func deathMask(p, src vec2, face vec4, light float) vec4 {
+	t:=Clock
+	edge:=sideLight(src,face.a,imageSrc0Size().y)
+	// The old portrait recedes behind the bone. Keep the hair, shoulders
+	// and original costume visible in the reflected moonlight.
+	shroud:=mix(vec3(.033,.018,.052),vec3(.46,.42,.49),light)
+	shroud+=edge.x*vec3(.33,.37,.54)+edge.y*vec3(.63,.092,.057)
+	film:=paint(shroud,face.a)
+	extent:=min(.761,1.19*imageSrc0Size().x/imageSrc0Size().y)
+	uv:=(p+vec2(0.,.044))/extent+vec2(.5)
+	skull:=skullAt(uv)
+	halo:=length((uv-vec2(.50,.48))*vec2(1.26,.98))
+	film=lamp(film,vec3(.63,.061,.052),.36*gleam(halo-.455,.105))
+	film=over(film,paint(vec3(.019,.008,.025),.84*(1.-smoothstep(.32,.565,halo))))
+	bone:=skull.rgb/max(.001,skull.a)
+	value:=dot(bone,vec3(.24,.65,.11))
+	// A cool brow and a reflected wine-red light from below, with a band
+	// of smoke that crosses the jaw and lifts the spell into the portrait.
+	haze:=.046*sin(7.*p.x-1.47*t)+.025*sin(15.*p.x+1.21*t)
+	wake:=p.y-.277-haze
+	ash:=smoothstep(-.12,.13,wake)
+	tone:=mix(bone,vec3(value),.47)*vec3(.91,.93,1.035)
+	tone*=.96-.44*ash
+	tone+=vec3(.34,.027,.009)*(ash+smoothstep(.61,.91,uv.x)*.53)*value
+	veil:=.97-.13*(1.-smoothstep(.04,.18,uv.y))-.41*ash
+	film=over(film,paint(tone,skull.a*veil))
+	mist:=.46+.19*sin(17.*p.x+8.*p.y-t)+.15*sin(9.*p.x-14.*p.y+2.*t)
+	mist+=.16*sin(20.*p.y+12.*p.x+mist*6.+t)
+	film=lamp(film,vec3(.61,.025,.046),mist*(.47*ash+.84*gleam(wake,.048)))
+	for i:=0;i<10;i++ {
+		id:=float(i)+3.
+		phase:=fract(.175*t+cinder(id+3.))
+		x:=.82*(cinder(id*3.)-.5)+.038*sin(6.*phase+id)
+		q:=p-vec2(x,.18+.37*phase)
+		d:=length(vec2(q.x+.38*q.y,q.y*.59))
+		fade:=smoothstep(0.,.15,phase)*(1.-smoothstep(.62,1.,phase))
+		film=lamp(film,vec3(.96,.085,.038),fade*(gleam(d,.006)+.23*gleam(d,.022)))
+	}
+	return film
+}
+
+// The portrait breaks into floating embers. A void with a hot broken edge
+// is also recognizable on old flat portraits with no silhouette alpha.
+func ashes(p vec2, face vec4, light float) vec4 {
+	t:=Clock
+	bank:=.048*sin(p.x*14.+.81*t)+.041*sin(27.*p.x-1.13*t)
+	edge:=p.y-.12-bank-.06*sin(2.3*t)-.083*sin(32.*p.y+9.*p.x)*sin(34.*p.x-2.*t)
+	coal:=vec3(.072,.025,.083)+light*vec3(.09,.021,.084)
+	flame:=smoothstep(-.04,.06,edge)
+	coal=mix(coal,vec3(.26,.046,.02)+light*vec3(.59,.26,.09),flame)
+	coal+=vec3(.95,.39,.055)*exp(-abs(edge)*26.)
+	coal+=vec3(1.,.75,.26)*exp(-abs(edge)*117.)
+	out:=paint(coal,face.a)
+	// Leave enough space between drifting sparks for each to read.
+	for i:=0;i<14;i++ {
+		id:=float(i)+3.
+		phase:=fract(t*(.21+.28*cinder(id))+cinder(id+17.))
+		x:=.84*(cinder(2.*id)-.5)+.042*sin(6.*phase+id)
+		q:=p-vec2(x,.24-.74*phase)
+		d:=length(vec2(q.x,q.y*.63))
+		fade:=smoothstep(0.,.17,phase)*(1.-smoothstep(.65,1.,phase))
+		hot:=1.-smoothstep(.003,.018+.008*cinder(id+4.),d)
+		out=over(out,paint(vec3(1.,.28,.027),fade*.52*exp(-d*45.)))
+		out=over(out,paint(vec3(1.,.73,.23),hot*fade))
+	}
+	return out
+}
+
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	face := imageSrc0At(src)
+	size := imageSrc0Size()
+	p := (src-imageSrc0Origin()-.5*size)/size.y
+	light := dot(face.rgb,vec3(.24,.65,.11))/max(face.a,.001)
+	if Mode == portraitUnconscious {
+		return slumber(p,src,face,light)*color
+	}
+	if Mode == portraitDead {
+		return deathMask(p,src,face,light)*color
+	}
+	if Mode == portraitEradicated {
+		return ashes(p,face,light)*color
+	}
+	return face*color
+}

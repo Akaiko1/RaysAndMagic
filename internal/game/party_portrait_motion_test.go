@@ -185,3 +185,27 @@ func TestPartyPortraitBackdropsLoadOutsideDraw(t *testing.T) {
 		t.Fatalf("area=%v with %d region requests, want interface art no region holds", l.area, len(l.worldRequests))
 	}
 }
+
+func TestPartyPortraitFallenPriorityAndRevival(t *testing.T) {
+	hero := &character.MMCharacter{HitPoints: 30, MaxHitPoints: 30}
+	check := func(want int) {
+		t.Helper()
+		if got := portraitFall(hero); got != want || hero.IsDown() != (got != portraitAwake) {
+			t.Fatalf("conditions %v, portrait %d want %d", hero.Conditions, got, want)
+		}
+	}
+	check(portraitAwake)
+	hero.AddCondition(character.ConditionAsleep)
+	check(portraitAwake)
+	hero.HitPoints = 0
+	hero.AddCondition(character.ConditionUnconscious)
+	check(portraitUnconscious)
+	hero.AddCondition(character.ConditionDead)
+	check(portraitDead)
+	hero.AddCondition(character.ConditionEradicated)
+	check(portraitEradicated)
+	hero.Revive(30, false)
+	check(portraitEradicated)
+	hero.Revive(30, true)
+	check(portraitAwake)
+}

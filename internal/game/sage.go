@@ -239,6 +239,7 @@ func (g *MMGame) prepareLoreCast(idx int, d *config.TechniqueDefinition) loreCas
 func (cs *CombatSystem) landLoreHits(c *character.MMCharacter, d *config.TechniqueDefinition, tier int, cast loreCast) {
 	amount := loreAmount(c, d, tier)
 	defer cs.beginNoteClaim()()
+	cs.claim.paid = true
 	attack := cs.newPartyMonsterAttack(amount, 0, cast.school, 0, nil, d.Name, false, false, false)
 	attack.byHero(c)
 	attack.claim = cs.claim
@@ -286,6 +287,16 @@ func loreElemental(d *config.TechniqueDefinition) bool {
 // first paid note. Only the sage's identity is fixed; her study stays live.
 type noteClaim struct {
 	paidFrom uint64
+	parent   *noteClaim // free follow-ups share the note, but do not spend an action
+	paid     bool       // the hero spent an action on it: a hit may roll a card's breath
+	breathed bool       // that roll is taken
+}
+
+func (c *noteClaim) noteOwner() *noteClaim {
+	if c != nil && c.parent != nil {
+		return c.parent
+	}
+	return c
 }
 
 // A free spell triggered by a swing is part of that same action.
@@ -294,7 +305,14 @@ func (cs *CombatSystem) beginNoteClaim() func() {
 		return func() {}
 	}
 	cs.claim = &noteClaim{}
-	return func() { cs.claim = nil }
+	return func() {
+		cs.claim = nil
+		// A Fast turn's breath lands inside its action, before the enemies
+		// answer. Elsewhere the world frame releases it (updateDragonBreath).
+		if cs.game != nil && cs.game.turnBasedMode && !cs.game.classicMode() {
+			cs.releaseDragonBreath()
+		}
+	}
 }
 
 // studyMultiplier quotes the bonus and returns the notes to debit only if
@@ -312,8 +330,8 @@ func (g *MMGame) studyMultiplier(attack partyMonsterAttack, target *monsterPkg.M
 	}
 	n := &c.RareClass.Notes
 	var studies character.FoeMarks
-	if attack.claim != nil && attack.claim.paidFrom != 0 {
-		studies = g.notesStudies(attack.claim.paidFrom)
+	if owner := attack.claim.noteOwner(); owner != nil && owner.paidFrom != 0 {
+		studies = g.notesStudies(owner.paidFrom)
 		n = nil
 	} else if n.Charges > 0 {
 		studies = g.notesStudies(n.From)

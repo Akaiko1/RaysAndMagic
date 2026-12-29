@@ -262,6 +262,7 @@ func (cs *CombatSystem) launchSpellProjectile(mp MagicProjectile) error {
 	if mp.Owner == ProjectileOwnerPlayer {
 		mp.claim = cs.claim
 	}
+	mp.loosed = cs.game.releaseStamp()
 	cs.game.magicProjectiles = append(cs.game.magicProjectiles, mp)
 	size := cs.game.config.ProjectileHitboxTiles(physics) * cs.game.config.GetTileSize()
 	cs.game.collisionSystem.RegisterEntity(collision.NewEntity(mp.ID, mp.X, mp.Y, size, size, collision.CollisionTypeProjectile, false))

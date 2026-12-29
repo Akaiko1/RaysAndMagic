@@ -14,6 +14,7 @@ import (
 // GameSave captures minimal persistent state for save/load
 type GameSave struct {
 	EncounterGear encounterGear `json:"encounter_gear,omitzero"`
+	WraithGear    wraithGear    `json:"wraith_gear,omitzero"`
 	// TickRate is the rate its frame counts were written at, config.GetTargetTPS
 	// (none: an old save, config.DefaultTPS); a load at another rate rescales
 	// them (status.RescaleSaved).
@@ -73,10 +74,14 @@ type GameSave struct {
 	NPCStateVersion       int                        `json:"npc_state_version,omitempty"`
 	ArenaTierFoughtDay    map[string]int             `json:"arena_tier_fought_day,omitempty"`
 	MapRespawnDay         map[string]int             `json:"map_respawn_day,omitempty"` // One-based calendar day; zero means unstamped.
-	ArenaRunID            string                     `json:"arena_run_id,omitempty"`
-	TotalGoldEarned       int                        `json:"total_gold_earned,omitempty"`
-	TotalExperienceEarned int                        `json:"total_experience_earned,omitempty"`
-	VictoryAcknowledged   bool                       `json:"victory_acknowledged,omitempty"`
+	// ReturningEncounters is each map's returning group (map_configs
+	// clear_encounter.returning); a map without an entry is read from its roster.
+	ReturningEncounters   map[string]ReturningEncounterState `json:"returning_encounters,omitempty"`
+	SharedTelegraphs      []sharedTelegraph                  `json:"shared_telegraphs,omitempty"`
+	ArenaRunID            string                             `json:"arena_run_id,omitempty"`
+	TotalGoldEarned       int                                `json:"total_gold_earned,omitempty"`
+	TotalExperienceEarned int                                `json:"total_experience_earned,omitempty"`
+	VictoryAcknowledged   bool                               `json:"victory_acknowledged,omitempty"`
 	// StashTransferID is a short-lived commit marker for the shared-stash
 	// journal. It is ignored after recovery and carries no gameplay meaning.
 	StashTransferID string `json:"stash_transfer_id,omitempty"`
@@ -110,6 +115,7 @@ type GameSave struct {
 	CardSummonCDFrames     int                         `json:"card_summon_cd_frames,omitempty" ticks:"frames"`
 	CardSummonClocks       map[string]status.DualClock `json:"card_summon_clocks,omitempty"`
 	CardSummonCooldowns    map[string]int              `json:"card_summon_cooldowns,omitempty" ticks:"frames"` // legacy frames, read into CardSummonClocks
+	BreathRecharge         *status.DualClock           `json:"card_breath_recharge,omitempty"`
 	TorchLightActive       bool                        `json:"torch_light_active,omitempty"`
 	TorchLightDuration     int                         `json:"torch_light_duration,omitempty" ticks:"frames"`
 	TorchLightRadius       float64                     `json:"torch_light_radius,omitempty"`
@@ -442,6 +448,7 @@ type MonsterSave struct {
 	SummonCD            *status.DualClock                      `json:"summon_cd,omitempty"`
 	PushCD              *status.DualClock                      `json:"push_cd,omitempty"`
 	LaneCD              *status.DualClock                      `json:"lane_cd,omitempty"`
+	DrainCD             *status.DualClock                      `json:"drain_cd,omitempty"`
 	Toll                monster.TollState                      `json:"toll,omitzero"`     // a toll boss's cooldown
 	Judgment            monster.JudgmentState                  `json:"judgment,omitzero"` // a judgment boss's hero weights
 	Waves               monster.WaveState                      `json:"waves,omitzero"`    // a wave boss's adds so far

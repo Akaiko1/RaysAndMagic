@@ -24,6 +24,7 @@ import (
 type FxPreview struct {
 	g         *MMGame
 	scene     *ebiten.Image
+	portrait  *ebiten.Image
 	sel       FxItem
 	tick      int
 	arena     *world.World3D
@@ -48,6 +49,8 @@ const (
 	FxFlask
 	FxTechnique
 	FxAbyss
+	FxMonster
+	FxGear
 )
 
 // FxItem is one selectable effect in the editor's FX tab.
@@ -64,6 +67,10 @@ type FxItem struct {
 	charged bool
 	beacon  beaconAction
 	abyss   *config.Abyss
+	source  *config.ItemDefinitionConfig
+	actor   string
+	bell    int
+	fall    character.Condition
 }
 
 const fxStageMapKey = "fx_stage"
@@ -300,7 +307,7 @@ func (p *FxPreview) Items() []FxItem {
 			out = append(out, FxItem{Kind: FxStatus, Key: "hero_" + e.key, Label: "Hero card: " + e.label(), status: e.flag, onHero: true})
 		}
 	}
-	return out
+	return append(out, combatExhibits()...)
 }
 
 // fxStatusDummy picks the stage actor for monster motifs: the preferred key,
@@ -327,11 +334,12 @@ func fxStatusDummy() string {
 
 // usesCardStage reports whether the selection paints on the party-card box.
 func (it FxItem) usesCardStage() bool {
-	return it.Kind == FxCard || it.onHero
+	return it.Kind == FxCard && it.source == nil || it.onHero
 }
 
 // Select switches the previewed effect and fires it immediately.
 func (p *FxPreview) Select(item FxItem) {
+	world.GlobalWorldManager.CurrentMapKey = fxStageMapKey
 	p.sel = item
 	p.tick = 0
 	p.clearTransient()
@@ -386,6 +394,9 @@ func (p *FxPreview) clearTransient() {
 	g.persistentDamageZones = g.persistentDamageZones[:0]
 	g.pendingMortars = g.pendingMortars[:0]
 	g.starRains = nil
+	g.clearBreath()
+	g.sharedTelegraphs = nil
+	g.cardSlots[0] = cardSlot{}
 	g.traps = g.traps[:0]
 	g.trapBursts = g.trapBursts[:0]
 	g.buffFxAnims = g.buffFxAnims[:0]
@@ -407,6 +418,7 @@ func (p *FxPreview) clearStage() {
 	g.partyHinder = PartyHinderState{}
 	for _, h := range g.party.Members {
 		h.Conditions = h.Conditions[:0]
+		h.RareClass.GhostForm = character.GhostFormState{}
 		h.ArmorMelt = status.DualClock{}
 		h.HitPoints = h.MaxHitPoints
 	}
@@ -429,6 +441,10 @@ func (p *FxPreview) spawn() {
 	g := p.g
 	m := p.caster()
 	if m == nil {
+		return
+	}
+	if p.sel.combatExhibit() {
+		p.stageCombatExhibit(m)
 		return
 	}
 	switch p.sel.Kind {
@@ -757,6 +773,12 @@ func (p *FxPreview) Step() {
 	p.resolveStageImpacts()
 
 	p.tick++
+	if p.sel.combatExhibit() {
+		if !p.advanceCombatExhibit() {
+			p.Select(p.sel)
+		}
+		return
+	}
 	interval := g.framesForSeconds(fxRespawnSeconds)
 	if p.sel.Kind == FxTrap {
 		// Show the armed device, then its actual activation and complete fade.
@@ -843,7 +865,9 @@ func (p *FxPreview) Scene() *ebiten.Image {
 			}
 		}
 	}
-	if p.sel.usesCardStage() {
+	if p.sel.onHero && p.sel.combatExhibit() {
+		p.drawPortraitExhibit()
+	} else if p.sel.usesCardStage() {
 		p.drawCardStage(p.scene)
 	}
 	return p.scene

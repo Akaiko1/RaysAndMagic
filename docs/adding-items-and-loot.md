@@ -307,12 +307,10 @@ On an `item` source `quantity_min` and `quantity_max` are an inclusive stack
 range; potion caches use 1..5. The source's weight is its chance per slot, not the
 quantity. A named item can be an exclusive reward that no catalog source draws.
 
-A crate can grant a party blessing with `buff:` containing `name`, `status_icon`,
-positive `duration_seconds`, and `hp_regen_pct` and/or `mana_regen_pct` (0..100,
-at least one positive). Its icon must resolve to a shipped picture:
-a status badge, or the icon of a technique, spell or item, by its key; any other
-sprite by its file name without `.png`, which the map editor does not list. The
-shared combat clock and regeneration cadence apply in RT and TB; loading derives
+A crate can grant a party blessing with `buff:` containing `name`, positive
+`duration_seconds`, and `hp_regen_pct` and/or `mana_regen_pct` (0..100, at least
+one positive). The status bar shows the picture of the effect, as it does for a
+draught. The shared combat clock and regeneration cadence apply in RT and TB; loading derives
 power and duration limits from current YAML. Give the prop its unused/used art
 and editor/map availability; placement is a separate authoring decision.
 

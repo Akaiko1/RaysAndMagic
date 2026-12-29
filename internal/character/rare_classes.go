@@ -45,7 +45,41 @@ type RareClassState struct {
 	Notes LoreNotes `json:"notes,omitzero"`
 	// Ward absorbs the damage of blows on this hero.
 	Ward WardPool `json:"ward,omitzero"`
+	// GhostForm is the one Perfect Dodge a collected card granted this hero.
+	GhostForm GhostFormState `json:"ghost_form,omitzero"`
 }
+
+// GhostFormState is one Ghost Form. Its clock is both the effect's lifetime
+// and the wait before the next: a spent or lost form keeps it running.
+type GhostFormState struct {
+	Clock status.DualClock `json:"clock,omitzero"`
+	Spent bool             `json:"spent,omitempty"`
+	// Late are the unused forms whose turn-based round is over, by the party
+	// turn each ended at: it still answers one shot loosed before that turn. A
+	// new form may already run beside them.
+	Late []int `json:"-"`
+}
+
+// Holds: the running form is not used up.
+func (s GhostFormState) Holds() bool { return s.Clock.Active() && !s.Spent }
+
+// Ready: a form is held, or a late one still waits for a shot of its turn.
+func (s GhostFormState) Ready() bool { return s.Holds() || len(s.Late) > 0 }
+
+// Spend uses a form up on a hit and reports whether there was one: a late one
+// on a shot loosed before its turn, else the running one.
+func (s *GhostFormState) Spend(loosedBefore func(turn int) bool) bool {
+	if i := slices.IndexFunc(s.Late, loosedBefore); i >= 0 {
+		s.Late = slices.Delete(s.Late, i, i+1)
+		return true
+	}
+	held := s.Holds()
+	s.Spent = s.Spent || held
+	return held
+}
+
+// End takes the hero out of the form, keeping its wait.
+func (s *GhostFormState) End() { s.Spent, s.Late = s.Clock.Active(), nil }
 
 // FoeMark is a hero's timed mark on one foe (spawn ID). Value is the mark's
 // size, fixed when it was set.
@@ -197,6 +231,8 @@ func (r *RareClassState) Tick(turn bool) {
 	r.AutoLocks.tick(turn)
 	r.Studies.tick(turn)
 	r.Prediction.tick(turn)
+	r.GhostForm.Clock.Tick(turn)
+	r.GhostForm.Spent = r.GhostForm.Spent && r.GhostForm.Clock.Active()
 }
 
 // OpenTo reports whether foe id is open to this hero: not spent, and not

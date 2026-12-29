@@ -49,11 +49,14 @@ func rollMonsterDisintegrate(target *monsterPkg.Monster3D, chance float64) insta
 }
 
 // slayOutright is the kill step every party instakill shares (disintegrate,
-// Destroy Undead, the Maw): 0 HP with a hit's side effects. The caller logs
-// its own line and finishes the kill.
-func (cs *CombatSystem) slayOutright(m *monsterPkg.Monster3D, school string) {
+// Destroy Undead, the Maw): 0 HP with a hit's side effects, the breath roll of
+// the hero action by among them. The caller logs its own line and finishes the
+// kill.
+func (cs *CombatSystem) slayOutright(m *monsterPkg.Monster3D, school string, by partyMonsterAttack) {
+	hp := m.HitPoints
 	cs.executeMonster(m, school)
 	cs.markMonsterHit(m)
+	cs.rollDragonBreath(m, by, hp)
 }
 
 func (cs *CombatSystem) executeMonster(m *monsterPkg.Monster3D, school string) {

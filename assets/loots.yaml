@@ -549,6 +549,14 @@ loots:
     - type: "item"
       key: "isis_card"
 
+  bell_wraith:
+    - {type: gold, min: 70, max: 160}
+    - {type: item, key: ectoplasm, chance: 0.35}
+    - {type: item, key: vigil_wax, chance: 0.08}
+    - {type: item, key: spectral_shroud, chance: 0.05}
+    - {type: item, key: bell_of_the_departed, chance: 0.025}
+    - {type: item, key: bell_wraith_card}
+
   # Lich Nexus mobs.
   revenant:
     - {type: gold, min: 80, max: 180}
@@ -1426,14 +1434,12 @@ crates:
   highlands_mist_collector:
     buff:
       name: "Highland Mist"
-      status_icon: highland_mist
       duration_seconds: 900
       mana_regen_pct: 5
 
   desert_solar_condenser:
     buff:
       name: "Desert Renewal"
-      status_icon: desert_renewal
       duration_seconds: 600
       hp_regen_pct: 5
 

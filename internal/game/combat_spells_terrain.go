@@ -20,7 +20,12 @@ import (
 // legally stand on; a blocked landing refunds the SP and holds position. Like
 // any no-op cast the turn and RT cooldown are still spent.
 func (cs *CombatSystem) tryCastJump(def spells.SpellDefinition, caster *character.MMCharacter) spellCastOutcome {
-	return cs.tryPartyJump(def.Name, def.JumpTiles, nil)
+	return cs.tryPartyJump(def.Name, def.JumpTiles, func() {
+		// The landing ends the turn, before the cast is booked as an action.
+		if cs.game.turnBasedMode {
+			cs.game.rollGhostForm(caster)
+		}
+	})
 }
 
 // Devices and spells share landing, arrival effects, quest credit and TB movement.
@@ -45,9 +50,7 @@ func (cs *CombatSystem) tryPartyJump(name string, tiles float64, onCommit func()
 		g.AddCombatMessage(uitext.Text("combat.there_is_no_room_to_land"))
 		return castNoEffect
 	}
-	if onCommit != nil {
-		onCommit()
-	}
+	onCommit()
 	fromX, fromY := g.GetPlayerTilePosition()
 	g.displaceParty(landX, landY, "jump")
 	g.AddCombatMessage(uitext.Text("combat.carries_the_party_forward", name))

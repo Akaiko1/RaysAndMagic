@@ -169,6 +169,9 @@ func (g *MMGame) fireOverwatch(index int, target *monster.Monster3D) (fired bool
 		}
 		for i := first; i < len(g.arrows); i++ {
 			g.arrows[i].Overwatch = true
+			if claim := g.arrows[i].claim; claim != nil {
+				claim.paid = false // a reaction, not an action the hero spent
+			}
 		}
 		g.AddCombatMessage(uitext.Text("combat.overwatch_fires", g.party.Members[index].Name, target.Name))
 		fired = true

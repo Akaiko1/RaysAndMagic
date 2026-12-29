@@ -89,7 +89,7 @@ var statusVisualCatalog = []statusVisualEntry{
 	{visualCharm, "charm", func(g *MMGame, m *monster.Monster3D) {
 		m.Pacified, m.PacifiedClock = true, status.FromSeconds(statusStageSeconds, g.tickRate())
 	}, nil},
-	{visualBind, "bind", func(g *MMGame, m *monster.Monster3D) {
+	{visualBind, config.StackBadgeBind, func(g *MMGame, m *monster.Monster3D) {
 		m.Bound, m.BoundClock = true, status.FromSeconds(statusStageSeconds, g.tickRate())
 	}, nil},
 	{visualEnrage, "enrage", func(_ *MMGame, m *monster.Monster3D) { m.Abilities.Enrage.AtHP = max(1, m.HitPoints) }, nil},
@@ -154,7 +154,7 @@ func (g *MMGame) partyStatusVisuals(m *character.MMCharacter) statusVisuals {
 	if m == nil {
 		return 0
 	}
-	// Death and eradication are states: the card darkens, nothing animates.
+	// Death and eradication have their own portrait shader and no status particles.
 	if m.IsGone() {
 		return 0
 	}
@@ -165,7 +165,7 @@ func (g *MMGame) partyStatusVisuals(m *character.MMCharacter) statusVisuals {
 	if g.partyRooted() {
 		v |= visualRoot
 	}
-	// Preserve the established unconscious-card policy: darkening replaces
+	// The unconscious portrait replaces
 	// personal status particles. A shared root still marks the whole party.
 	if m.IsIncapacitated() {
 		return v

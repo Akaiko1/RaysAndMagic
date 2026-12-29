@@ -568,6 +568,15 @@ func (d *overlayDocument) deleteControl(i int, shared func(keys ...string) error
 	}
 	return nil
 }
+
+// mapConfig is the drafted map as the loader sees it: its settings with the
+// adventure, which the draft keeps apart.
+func (d *overlayDocument) mapConfig() *config.MapConfig {
+	mc := d.state.Settings
+	mc.Adventure = &d.state.Adventure
+	return &mc
+}
+
 func (v *viewer) validateOverlay(d *overlayDocument) error {
 	if d.state.Data == nil {
 		return fmt.Errorf("Map is unavailable")
@@ -579,9 +588,8 @@ func (v *viewer) validateOverlay(d *overlayDocument) error {
 			configs.Maps[m.Key] = *m.Config
 		}
 	}
-	mc := d.state.Settings
-	mc.Adventure = &d.state.Adventure
-	configs.Maps[d.key] = mc
+	mc := d.mapConfig()
+	configs.Maps[d.key] = *mc
 	if err := configs.ValidateAdventures(); err != nil {
 		return err
 	}
@@ -631,7 +639,7 @@ func (v *viewer) validateOverlay(d *overlayDocument) error {
 	if err := v.validateSceneSettings(d, data); err != nil {
 		return err
 	}
-	if err := v.validateMapSettings(d.key, &mc, a, data, d.npc, oldBoss, newBoss); err != nil {
+	if err := v.validateMapSettings(d.key, mc, a, data, d.npc, oldBoss, newBoss); err != nil {
 		return err
 	}
 	if err := v.validateOverlayObjects(d); err != nil {

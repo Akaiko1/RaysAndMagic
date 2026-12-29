@@ -78,6 +78,7 @@ func partyAttackBalanceAbilities() []balanceAbility {
 
 var balanceAbilities = append(partyAttackBalanceAbilities(), []balanceAbility{
 	{name: "telegraph", foeLine: foePrefix("<foe> prepares ")},
+	{name: "bell_actions", foeLine: foePrefix("<foe>'s Soul Drain")},
 	{name: "trap_volley", bareLine: func(l string, _ map[string]string) bool { return l == "The ground erupts in brood-fire!" }},
 	{name: "pounce", foeLine: foeLine("<foe> pounces at the party!")},
 	{name: "phase_shift", foeLine: foeLine("<foe> phase-shifts toward the party!")},

@@ -8,12 +8,10 @@ import (
 	"ugataima/internal/status"
 )
 
-// TimedCombatBuff is one active, timed party combat buff. Multiple buffs STACK
-// additively (Day of the Gods, Hour of Power, Stone Skin, Heroism, ...): their
-// ResistPct / OutBonus / InReduce sum across all active entries. This replaces
-// the old single-slot dayGods*/hourPower* fields, so casting one buff no longer
-// clobbers another and any number of buff spells can coexist.
+// TimedCombatBuff keeps one party source and its own lifetime. A consumable's
+// components compete with those of other consumables in partyEffectValue.
 type TimedCombatBuff struct {
+	Consumable         bool // Derived from the item or world drink on use and restore.
 	CombatClock        bool // Legacy save metadata; all party buffs now share the mode clock.
 	MasteryTier        int  // caster's tier for spell and technique magnitudes
 	RecoveryPct        int
@@ -41,6 +39,7 @@ type TimedCombatBuff struct {
 	Absorb        int
 	RangedWardPct int
 	ReflectionPct int
+	late          int // the party turn it ended at, see MMGame.lateCombatBuffs
 }
 
 func (b TimedCombatBuff) buffKey() string      { return b.ID }
@@ -67,6 +66,7 @@ func timedCombatBuffFromItem(itemKey string, def *config.ItemDefinitionConfig, f
 	}
 	return TimedCombatBuff{
 		ID:              itemKey,
+		Consumable:      true,
 		Clock:           status.FromFrames(frames, config.GetTargetTPS()),
 		ResistSchool:    def.ResistBuffSchool,
 		ResistSchoolPct: def.ResistBuffSchoolPct,
@@ -103,6 +103,7 @@ func timedCombatBuffFromSpell(spellID spells.SpellID, def spells.SpellDefinition
 func (g *MMGame) addCombatBuff(b TimedCombatBuff) {
 	b.DeferFirstTurnTick = b.ExtraActions > 0
 	g.combatBuffs = upsertBuff(g.combatBuffs, b)
+	g.lateCombatBuffs = withoutBuff(g.lateCombatBuffs, b)
 	g.setBuffStatus(b.ID, b.statusDuration())
 	g.applyPartyRegenBuffs()
 }
@@ -129,12 +130,7 @@ func (g *MMGame) applyPartyRegenBuffs() {
 	if g.party == nil {
 		return
 	}
-	hp, mana := 0, 0
-	for _, b := range g.combatBuffs {
-		if b.Clock.Active() {
-			hp, mana = max(hp, b.HPRegenPct), max(mana, b.ManaRegenPct)
-		}
-	}
+	hp, mana := g.partyEffectValue(hpEffect), g.partyEffectValue(spEffect)
 	for _, member := range g.party.Members {
 		if member != nil {
 			member.BuffHPRegenPct, member.BuffManaRegenPct = hp, mana
@@ -182,21 +178,13 @@ func (g *MMGame) combatBuffResistPct() int {
 	return total
 }
 
-// combatBuffSchoolResistPct sums per-school resistance from active buffs
-// (Fire Shield) for the given damage school.
+// A school ward stacks with spells such as Fire Shield.
 func (g *MMGame) combatBuffSchoolResistPct(school string) int {
-	targetType, err := damagecalc.ParseType(school)
+	target, err := damagecalc.ParseType(school)
 	if err != nil {
 		return 0
 	}
-	total := 0
-	for i := range g.combatBuffs {
-		buffType, parseErr := damagecalc.ParseType(g.combatBuffs[i].ResistSchool)
-		if parseErr == nil && buffType == targetType {
-			total += g.combatBuffs[i].ResistSchoolPct
-		}
-	}
-	return total
+	return g.partyEffectValue(wardEffect(target))
 }
 
 // buffStatusCount is the stack a party buff's status icon counts: the
@@ -298,8 +286,8 @@ func restoreCombatBuffs(saves []CombatBuffSave) []TimedCombatBuff {
 	if len(saves) == 0 {
 		return nil
 	}
-	out := make([]TimedCombatBuff, len(saves))
-	for i, s := range saves {
+	out := make([]TimedCombatBuff, 0, len(saves))
+	for _, s := range saves {
 		if _, err := spells.GetSpellDefinitionByID(spells.SpellID(s.ID)); err != nil && config.Technique(s.ID) != nil {
 			s.ID = config.TechniqueID(s.ID) // older saves stored the bare technique key
 		}
@@ -329,47 +317,34 @@ func restoreCombatBuffs(saves []CombatBuffSave) []TimedCombatBuff {
 			b.ResistSchool = def.ResistBuffSchool
 		} else if def, key, ok := savedCombatBuffItem(s); ok {
 			if itemBuff, valid := timedCombatBuffFromItem(key, def, s.Frames); valid {
-				b.ID = itemBuff.ID
-				b.ResistSchool = itemBuff.ResistSchool
-				b.ResistSchoolPct = itemBuff.ResistSchoolPct
-				b.ArmorBonus = itemBuff.ArmorBonus
-				b.DodgePct = itemBuff.DodgePct
-				b.OutPercent = itemBuff.OutPercent
-				b.OutDamageType = itemBuff.OutDamageType
-				b.HPRegenPct = itemBuff.HPRegenPct
-				b.ManaRegenPct = itemBuff.ManaRegenPct
+				b = itemBuff
 			}
 		}
 		if def := config.CrateBuff(s.ID); def != nil {
 			applyCrateBuff(&b, def)
 		}
-		out[i] = b
+		if b.Consumable {
+			out = upsertBuff(out, b)
+		} else {
+			out = append(out, b)
+		}
 	}
 	return out
 }
 
-// combatBuffArmorBonus sums flat AC from active buffs (stoneskin draught).
 func (g *MMGame) combatBuffArmorBonus() int {
-	total := 0
-	for i := range g.combatBuffs {
-		total += g.combatBuffs[i].ArmorBonus
-	}
-	return total
+	return g.partyEffectValue(armorEffect)
 }
 
 func (g *MMGame) combatBuffDodgePct() int {
-	total := 0
-	for _, b := range g.combatBuffs {
-		total += b.DodgePct
-	}
-	return total
+	return g.partyEffectValue(dodgeEffect)
 }
 
 // advanceCombatBuffs spends one tick of every combat buff, refreshes its HUD
 // status, and drops the expired ones.
 func (g *MMGame) advanceCombatBuffs(turn bool) {
-	var expired bool
-	g.combatBuffs, expired = tickBuffList(g, g.combatBuffs, turn, func(b *TimedCombatBuff, turn bool) int {
+	var ended []TimedCombatBuff
+	g.combatBuffs, ended = tickBuffList(g, g.combatBuffs, turn, func(b *TimedCombatBuff, turn bool) int {
 		deferred := turn && b.DeferFirstTurnTick
 		b.DeferFirstTurnTick = false
 		if !b.Clock.Active() {
@@ -383,9 +358,13 @@ func (g *MMGame) advanceCombatBuffs(turn bool) {
 		}
 		return b.statusDuration()
 	})
-	if expired {
-		g.applyPartyRegenBuffs()
+	if len(ended) == 0 {
+		return
 	}
+	if turn {
+		keepLate(g, &g.lateCombatBuffs, ended, func(b *TimedCombatBuff) { b.late = g.partyTurns })
+	}
+	g.applyPartyRegenBuffs()
 }
 
 func applyTechniqueBuff(b *TimedCombatBuff, d *config.TechniqueDefinition, tier int) {
@@ -400,5 +379,6 @@ func applyCrateBuff(b *TimedCombatBuff, d *config.CrateBuffConfig) {
 	if limit := d.DurationSeconds * config.GetTargetTPS(); b.Clock.Frames > limit {
 		b.Clock = status.FromFrames(limit, config.GetTargetTPS())
 	}
+	b.Consumable = true
 	b.HPRegenPct, b.ManaRegenPct = d.HPRegenPct, d.ManaRegenPct
 }

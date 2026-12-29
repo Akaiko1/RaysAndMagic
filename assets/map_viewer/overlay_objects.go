@@ -96,7 +96,6 @@ func (v *viewer) loadOverlayCatalogs() {
 	if c, err := sound.ReadCatalog(sound.CatalogPath); err == nil {
 		catalogs["sounds"] = slices.Sorted(maps.Keys(c.Sounds))
 	}
-	catalogs["status_icons"] = game.StatusIconTokens(v.gameSprites)
 	v.overlay.catalogs = catalogs
 	defs := map[string]*quests.QuestDefinition{}
 	if cfg, err := quests.LoadQuestConfig(overlayQuestsPath); err == nil {

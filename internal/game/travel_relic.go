@@ -95,7 +95,7 @@ func (g *MMGame) payRelicStep(x, y int) {
 	}
 	for _, m := range g.party.Members {
 		if m.IsLiving() {
-			m.HitPoints = max(1, m.HitPoints-max(1, m.MaxHitPoints*provider.StepHPPct/100))
+			g.payHP(m, max(1, m.MaxHitPoints*provider.StepHPPct/100))
 		}
 	}
 }

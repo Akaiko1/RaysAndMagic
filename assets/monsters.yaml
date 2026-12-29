@@ -1549,6 +1549,66 @@ monsters:
       fire: -25
       light: -50     # undead: vulnerable to light
 
+  # Answers the bells of the cleared church (map_configs church.clear_encounter.returning).
+  bell_wraith:
+    type: "undead"
+    name: "Bell Wraith"
+    level: 24
+    max_hit_points: 1200
+    armor_class: 25
+    experience: 1500
+    damage_min: 38
+    damage_max: 56
+    alert_radius: 6
+    attack_radius: 5
+    speed: 1.4
+    sprite: "bell_wraith"
+    size_class: person
+    flying: true
+    biomes: ["church"]
+    resistances:
+      physical: 100
+      mind: 100
+      body: 100
+      dark: 75
+      earth: 50
+      water: 25
+      spirit: -25
+      light: -50
+    projectile_spell: "darkbolt"
+    ranged_attack_range: 5
+    point_blank: true
+    abilities:
+      telegraph:
+        name: "Death Knell"
+        warning_visual: {style: rain_rings, color: [255, 170, 53]}
+        kind: "strike"
+        school: "air"
+        shape: "target"
+        range: 5
+        shared_cooldown: true
+        cooldown_seconds: 12
+        cooldown_rounds: 4
+        warning_seconds: 1.25
+        warning_rounds: 1
+        damage_percent: 80
+        riders: false
+        duration_seconds: 6
+        sustain_percent: 7
+      # One roll per attack; what is left of 100, or not ready, is the bolt.
+      bell_actions:
+        bolt_name: "Dark Whisper"
+        telegraph_percent: 40
+        low_hp_percent: 50
+        low_hp_telegraph_percent: 30
+        low_hp_drain_percent: 30
+        drain:
+          name: "Soul Drain"
+          school: "dark"
+          damage_percent: 120
+          heal_percent: 75
+          cooldown_seconds: 9
+
   revenant:
     type: "undead"
     name: "Revenant"

@@ -643,6 +643,13 @@ type Monster3D struct {
 	// the chamber boss's lane cadence (its adventure config).
 	SummonCD, PushCD, LaneCD status.DualClock
 
+	// DrainCD is the cooldown of Abilities.BellActions.Drain, save-backed.
+	DrainCD status.DualClock
+	// FXCue is the last bell action shown on the body and FXCueFrame the game
+	// frame it began. Render only, never saved.
+	FXCue      int
+	FXCueFrame int64
+
 	// Waves is how far the boss's waves have come (Abilities.Waves). Save-backed.
 	Waves WaveState
 
@@ -1422,7 +1429,7 @@ func (m *Monster3D) TickAbilityClocks(turn bool) {
 	if m == nil {
 		return
 	}
-	for _, c := range []*status.DualClock{&m.PounceCD, &m.PhaseShiftCD, &m.TrapVolleyCD, &m.SummonCD, &m.AttackSummonCD, &m.PushCD, &m.LaneCD, &m.NovaRollCD, &m.Toll.Cooldown} {
+	for _, c := range []*status.DualClock{&m.PounceCD, &m.PhaseShiftCD, &m.TrapVolleyCD, &m.SummonCD, &m.AttackSummonCD, &m.PushCD, &m.LaneCD, &m.DrainCD, &m.NovaRollCD, &m.Toll.Cooldown} {
 		c.Tick(turn)
 	}
 	if !turn {

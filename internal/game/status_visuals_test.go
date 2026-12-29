@@ -4,10 +4,10 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"math/bits"
 	"strings"
 	"testing"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/status"
 )
@@ -63,7 +63,7 @@ func TestStatusVisualPartyConditionCoverage(t *testing.T) {
 				t.Fatal("existing specialized effect unexpectedly duplicated")
 			}
 		case character.ConditionUnconscious, character.ConditionDead, character.ConditionEradicated:
-			// Down states darken the card; they never animate.
+			// The portrait shader owns these states, separately from the particles.
 			if v != 0 || !c.IsDown() {
 				t.Fatalf("%s must darken the card without a motif", cond)
 			}
@@ -158,16 +158,19 @@ func TestStatusVisualCatalogCoversEnum(t *testing.T) {
 	}
 }
 
-// Badge motifs are drawn only by their head-badge renderer; every other motif
-// has none and paints on the canvas instead.
+// A head badge uses the monster status key to look up its painted seal.
 func TestStatusVisualBadgeRenderers(t *testing.T) {
+	var covered statusVisuals
 	for _, e := range statusVisualCatalog {
-		_, drawn := statusBadgeRenderers[e.flag]
-		if badge := e.flag&statusBadgeVisuals != 0; badge != drawn {
-			t.Fatalf("%s: badge=%v but renderer=%v", e.key, badge, drawn)
+		if e.flag&statusBadgeVisuals == 0 {
+			continue
 		}
+		if e.monster == nil || config.StackBadgeFor(e.key).Sprite == "" {
+			t.Fatalf("%s needs a monster state and a stack badge sprite", e.key)
+		}
+		covered |= e.flag
 	}
-	if len(statusBadgeRenderers) != bits.OnesCount32(uint32(statusBadgeVisuals)) {
-		t.Fatal("badge renderer for a flag outside the badge set")
+	if covered != statusBadgeVisuals {
+		t.Fatalf("missing status badge flags: %b", statusBadgeVisuals&^covered)
 	}
 }

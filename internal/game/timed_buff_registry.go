@@ -1,6 +1,10 @@
 package game
 
-import "ugataima/internal/status"
+import (
+	"slices"
+
+	"ugataima/internal/status"
+)
 
 // Generic plumbing shared by every timed buff list keyed by source id (combat
 // buffs, stat buffs): find / upsert / remove / tick all live here once, so the typed
@@ -24,6 +28,11 @@ func upsertBuff[T keyedBuff](list []T, b T) []T {
 		}
 	}
 	return append(list, b)
+}
+
+// withoutBuff is list less the entry of b's key.
+func withoutBuff[T keyedBuff](list []T, b T) []T {
+	return slices.DeleteFunc(list, func(other T) bool { return other.buffKey() == b.buffKey() })
 }
 
 // buffRegistryID is the ownership key used for explicit removal. Ordinary
@@ -62,15 +71,12 @@ func removeBuffByID[T keyedBuff](g *MMGame, list []T, buffID string) ([]T, bool)
 
 // tickBuffList spends one tick of every entry's clock, refreshes its HUD
 // status, and filters out the expired ones. advance returns the frames left
-// (0: expired). Reports whether any entry expired so callers can re-derive
-// aggregates.
-func tickBuffList[T keyedBuff](g *MMGame, list []T, turn bool, advance func(*T, bool) int) ([]T, bool) {
-	if len(list) == 0 {
-		return list, false
-	}
+// (0: expired). ended are the expired entries as they stood before the tick:
+// callers then re-derive their aggregates.
+func tickBuffList[T keyedBuff](g *MMGame, list []T, turn bool, advance func(*T, bool) int) (running, ended []T) {
 	w := 0
-	expired := false
 	for i := range list {
+		before := list[i]
 		left := advance(&list[i], turn)
 		b := list[i]
 		if left != 0 {
@@ -79,10 +85,70 @@ func tickBuffList[T keyedBuff](g *MMGame, list []T, turn bool, advance func(*T, 
 			w++
 		} else {
 			g.updateBuffStatus(b.buffKey(), 0, false)
-			expired = true
+			ended = append(ended, before)
 		}
 	}
-	return list[:w], expired
+	return list[:w], ended
+}
+
+// keepLate leaves the buffs that ended at this party turn to the enemy shots
+// still in the air. mark stamps the turn.
+func keepLate[T keyedBuff](g *MMGame, late *[]T, ended []T, mark func(*T)) {
+	if !g.enemyShotsBefore(g.partyTurns) {
+		return
+	}
+	for _, b := range ended {
+		mark(&b)
+		*late = upsertBuff(*late, b)
+	}
+}
+
+// moveBuffs moves the entries pick names to the end of another list and
+// reports whether there were any.
+func moveBuffs[T keyedBuff](from, to *[]T, pick func(T) bool) bool {
+	n := len(*to)
+	*from = slices.DeleteFunc(*from, func(b T) bool {
+		if !pick(b) {
+			return false
+		}
+		*to = append(*to, b)
+		return true
+	})
+	return len(*to) > n
+}
+
+// meetLateGuards lets a shot of an earlier turn meet that turn: the late buffs
+// it was loosed under are back over the party for its hit, and a Chrono Cape
+// books what it costs to the round of its release. The returned func ends the
+// hit and takes the buffs off again, with the charges they have left.
+func (g *MMGame) meetLateGuards(hit monsterCharacterHit) func() {
+	if !hit.loosedBefore(g.partyTurns) {
+		return func() {}
+	}
+	hp := make([]int, len(g.party.Members))
+	for i, c := range g.party.Members {
+		if c != nil {
+			hp[i] = c.HitPoints
+		}
+	}
+	combat := moveBuffs(&g.lateCombatBuffs, &g.combatBuffs, func(b TimedCombatBuff) bool { return hit.loosedBefore(b.late) })
+	stat := moveBuffs(&g.lateStatBuffs, &g.statBuffs, func(b TimedStatBuff) bool { return hit.loosedBefore(b.late) })
+	if combat || stat {
+		g.recomputeStatBonuses()
+	}
+	return func() {
+		for i, c := range g.party.Members {
+			if c != nil {
+				bookLateHP(c, hit, hp[i]-c.HitPoints)
+			}
+		}
+		if !combat && !stat {
+			return
+		}
+		moveBuffs(&g.combatBuffs, &g.lateCombatBuffs, func(b TimedCombatBuff) bool { return b.late > 0 })
+		moveBuffs(&g.statBuffs, &g.lateStatBuffs, func(b TimedStatBuff) bool { return b.late > 0 })
+		g.recomputeStatBonuses()
+	}
 }
 
 func (g *MMGame) phaseOwnsBuff(id string) bool {
@@ -136,6 +202,7 @@ func (g *MMGame) resetTimedEffects() {
 	// Clock Tower: a fresh run starts out of any fight, standing, no clocks.
 	g.partyWasInFight, g.knockoutDebtsUsed = false, 0
 	g.encounterGear = encounterGear{}
+	g.restoreWraithGear(wraithGear{})
 	g.openerCooldown, g.partyMoveClock = status.DualClock{}, status.DualClock{}
 	g.rareBookMessage = ""
 	g.brewAnimation = nil

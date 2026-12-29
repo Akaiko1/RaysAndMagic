@@ -17,15 +17,7 @@ func (g *MMGame) elementalDamageBuff(parts damagecalc.Parts, school string) dama
 	if err != nil || target == damagecalc.Physical {
 		return parts
 	}
-	pct := 0
-	for _, b := range g.combatBuffs {
-		if !b.Clock.Active() || b.OutPercent <= pct {
-			continue
-		}
-		if typed, err := damagecalc.ParseType(b.OutDamageType); err == nil && typed == target {
-			pct = b.OutPercent
-		}
-	}
+	pct := g.partyEffectValue(damageEffect(target))
 	return parts.Amplified(pct)
 }
 

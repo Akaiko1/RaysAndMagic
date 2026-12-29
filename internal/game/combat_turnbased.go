@@ -117,6 +117,46 @@ func (g *MMGame) scatterMonsterToFreeTile(m *monster.Monster3D, ctx, cty int, ti
 	return false
 }
 
+// partyTurnUnsettled: a Fast turn normally overlaps the flight of the party's
+// shots with the enemies' answer. The answer waits only for a breath on its way
+// and for shots of the turn which can still release one, meet the bell that
+// hangs a toll or ring the toll that hangs: all three count rounds from where
+// they land, a bell that recharges included.
+func (g *MMGame) partyTurnUnsettled() bool {
+	if g.breathInFlight() {
+		return true
+	}
+	toll, breath := g.wraithGear.Toll, g.hasBreathCard()
+	for i := range g.arrows {
+		a := &g.arrows[i]
+		if a.flying() && a.HeroBlow && !a.Continuation &&
+			(breath && a.claim.canBreathe() || toll.Life.Active() && toll.answeredBy(a.Attacker, a)) {
+			return true
+		}
+	}
+	for i := range g.magicProjectiles {
+		p := &g.magicProjectiles[i]
+		if p.flying() && !p.NoCollide && !p.controls() &&
+			(breath && p.claim.canBreathe() || p.oneTarget() && g.heldToll(p.Attacker, p.claim) != nil) {
+			return true
+		}
+	}
+	return breath && (slices.ContainsFunc(g.flasks, func(f FlaskProjectile) bool { return f.flying() }) || // its burst is a paid action's
+		slices.ContainsFunc(g.pendingMortars, func(m pendingMortar) bool { return m.claim.canBreathe() }) ||
+		slices.ContainsFunc(g.starRains, func(r *starRain) bool { return r.falling() && r.claim.canBreathe() }))
+}
+
+// enemyShotsBefore reports enemy shots in the air loosed before party turn n.
+func (g *MMGame) enemyShotsBefore(n int) bool {
+	return slices.ContainsFunc(g.magicProjectiles, func(p MagicProjectile) bool {
+		return p.flying() && !p.NoCollide && p.Owner.hostile() && loosedBefore(p.loosed, n)
+	}) || slices.ContainsFunc(g.arrows, func(a Arrow) bool {
+		return a.flying() && a.Owner.hostile() && loosedBefore(a.loosed, n)
+	}) || slices.ContainsFunc(g.starRains, func(r *starRain) bool {
+		return r.falling() && r.owner.hostile() && loosedBefore(r.loosed, n)
+	})
+}
+
 // updateMonstersTurnBased handles monster updates in turn-based mode.
 // A monster turn usually gives every participating monster one action pass.
 // If the party attacked/cast and then retreated in the previous party turn,
@@ -131,6 +171,9 @@ func (gl *GameLoop) updateMonstersTurnBased() {
 		return
 	}
 	if g.currentTurn != 1 || g.monsterTurnResolved {
+		return
+	}
+	if !g.classicMode() && g.partyTurnUnsettled() {
 		return
 	}
 	if g.classicMode() && g.turnBasedMonsterPassDelay == 0 {
@@ -149,6 +192,7 @@ func (gl *GameLoop) runMonsterPassTB() {
 	tileSize := float64(gl.game.config.GetTileSize())
 
 	if gl.game.turnBasedMonsterPassesLeft <= 0 {
+		g.endTollTurn()
 		// Persistent damage zones (Hot Steam) sear once per monster turn in TB.
 		zones := len(g.persistentDamageZones) > 0
 		gl.tickPersistentDamageZonesTB()
@@ -977,6 +1021,8 @@ func (g *MMGame) turnBasedRangedGoalTiles(m *monster.Monster3D) []monster.TileCo
 // endMonsterTurn ends the monster turn and starts a fresh party turn. The
 // slot refill + selectedChar reset live inside startPartyTurn.
 func (gl *GameLoop) endMonsterTurn() {
+	// The party turn ahead is its one chance to step off a shared warning.
+	gl.game.cancelTrappedTelegraphs()
 	gl.game.resetTurnBasedRound()
 	gl.game.startPartyTurn()
 	gl.game.monsterTurnResolved = true

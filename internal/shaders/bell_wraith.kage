@@ -1,0 +1,135 @@
+//kage:unit pixels
+package main
+
+// The bell on the wraith's collar: a violet gather for the whisper, an amber
+// charge and shock rings for the knell, a red ribbon from the party for the
+// drain, and the knell's rim along the lower edge of the party's view.
+const (
+	bellFXWhisper = 1
+	bellFXKnell   = 2
+	bellFXDrain   = 3
+	bellFXRim     = 4
+)
+
+var Anchor vec2     // the bell, in destination pixels, before translating the draw rectangle
+var Radius float    // pixels per sprite texel; the view height for the rim
+var Age float       // seconds since the release, negative during a warning
+var Mode float      // bellFX*
+var WaveOffset vec2 // the bell's place at the strike, from Anchor in texels
+var Reach float     // the ribbon's length in texels
+var Span vec2       // seconds: the knell's warning, the rim's fade after the release
+
+func band(x, w float) float {
+	z := x / w
+	return exp(-z * z)
+}
+
+func life(x, a, b, c, d float) float {
+	return smoothstep(a, b, x) * (1. - smoothstep(c, d, x))
+}
+
+func glow(p vec2, r float, ink vec3) vec3 {
+	d := length(p) / r
+	return ink*(1.25*exp(-d*1.8)+.36*exp(-d*.58)) + vec3(1., .9, .84)*.98*band(d, .50)
+}
+
+func lamp(p vec2, r float, ink vec3) vec3 {
+	return glow(p, r, ink) + ink*(band(p.x, r*2.9)*band(p.y, r*.081)+.50*band(p.x, r*.081)*band(p.y, r*1.7))
+}
+
+func whisper(p vec2, t float) vec3 {
+	ink := vec3(.49, .109, 1.)
+	r := length(p)
+	phase := smoothstep(0., .19, t)
+	a := atan2(p.y, p.x+.0001)
+	rad := r + (2.+6.*phase)*sin(3.*a+17.*t) + 4.*sin(5.*a-12.*t)
+	val := vec3(0.)
+	for i := 0; i < 3; i++ {
+		v := fract(t*3. + float(i)/3.)
+		ray := band(rad-98.*(1.-v), 3.+6.*v)
+		val += ray * (.5 + .5*cos(3.*a-21.*t+float(i)*2.0944)) * sin(3.14159*v) * vec3(.58, .29, 1.)
+	}
+	return life(t, -.01, .09, .21, .47) * (val + glow(p, 25.+17.*phase, ink) + ink*band(rad-23., 6.))
+}
+
+func knell(p vec2, t float) vec3 {
+	ink := vec3(1., .50, .053)
+	k := clamp((t+Span.x)/Span.x, 0., 1.)
+	warn := life(t, -Span.x, .1-Span.x, -.07, .03)
+	v := glow(p, 16.+22.*k, ink) * warn * (.69 + .31*sin(18.84956*k))
+	v += lamp(p, 45., ink) * life(t, -.03, .03, .12, .43)
+	if t < 0. {
+		return v
+	}
+	for j := 0; j < 3; j++ {
+		n := float(j)
+		u := (t - .095*n) / .67
+		f := clamp(u, 0., 1.)
+		radius := 14. + 268.*f*(.8+.2*f)
+		q := vec2(p.x-WaveOffset.x, (p.y-WaveOffset.y-35.*f)*(1.07+.08*u))
+		a := atan2(q.y, q.x+.0001)
+		d := length(q) - radius - 1.68*sin(3.*a-7.*t)
+		w := max(1.65, 2.5+2.1*sin(2.*a+8.*t)+1.24*sin(a-2.2))
+		cut := smoothstep(-.95, -.56, sin(a))
+		wave := (1. - .19*n) * life(u, -.02, .07, .68, 1.)
+		v += wave * cut * (ink*(.42*band(d, 26.)+.88*band(d, 8.)) + vec3(1., .81, .39)*band(d, w) + ink*.9*band(d+8., 1.4)*(.58+.42*sin(4.*a+t*10.)))
+	}
+	return v
+}
+
+func drain(p vec2, t float) vec3 {
+	ink := vec3(1., .049, .17)
+	v := vec3(0.)
+	u := p.y / Reach
+	if u > 0. && u < 1. {
+		taper := sin(u * 2.98451)
+		for j := 0; j < 3; j++ {
+			n := float(j)
+			a := 6.6*u + 2.094395*n + 4.6*t
+			x0 := sin(a)*91.*sin(u*2.48) + u*(n-1.)*46. - 20.*u
+			d := (p.x - x0) * .70
+			pump := sin(12.*u + 16.*t - 1.5*n)
+			w := (.65 + .26*cos(a) + .16*pump) * (6. + 6.*taper)
+			fade := smoothstep(0., .16, (t-.04)*2.+u-1.) * (1. - smoothstep(.69, .91, t+u*.28))
+			core := vec3(1., .25, .29) * band(d-.3*w, .26*w)
+			v += fade * life(t, .01, .16, .79, 1.02) * (ink*(band(d, w)+.55*band(d, 3.*w)) + core) * (.76 + .24*pump) * (1. - smoothstep(.85, 1., u))
+			along := fract(t*1.9 + .36*n)
+			spark := band((u-(1.-along))*320., 14.) * band(d, 6.)
+			v += vec3(1., .68, .58) * fade * spark * 1.2
+		}
+	}
+	v += lamp(p, 24., ink) * life(t, -.04, .06, .72, 1.04)
+	r := length(p)
+	v += ink * band(r, 98.) * life(t, .28, .52, .72, 1.1) * (.73 + .25*sin(25.*t))
+	v += vec3(.6, 1., .87) * band(r, 44.) * life(t, .76, .84, .86, 1.09)
+	return v
+}
+
+func rim(p vec2, t float) vec3 {
+	k := clamp((t+Span.x)/Span.x, 0., 1.)
+	ink := vec3(1., .47, .039)
+	r := length(vec2(p.x, (p.y-.086)*2.75))
+	v := ink * .34 * band(p.y, .04) * band(p.x, .58) * (.65 + .32*sin(19.*k))
+	for i := 0; i < 3; i++ {
+		f := fract(k*1.72 + float(i)/3.)
+		d := r - .31 - .4*f
+		tone := sin(3.14159*f) * (.71 + .29*cos(p.x*16.))
+		v += tone * (ink*(.38*band(d, .036)+.63*band(d, .009)) + vec3(.82, .66, .29)*band(d, .004))
+	}
+	return v * life(t, -Span.x, .12-Span.x, .01, Span.y)
+}
+
+func Fragment(raw vec4, src vec2, color vec4) vec4 {
+	p := (raw.xy - imageDstOrigin() - Anchor) / Radius
+	v := vec3(0.)
+	if Mode == bellFXWhisper {
+		v = whisper(p, Age)
+	} else if Mode == bellFXKnell {
+		v = knell(p, Age)
+	} else if Mode == bellFXDrain {
+		v = drain(p, Age)
+	} else if Mode == bellFXRim {
+		v = rim(p, Age)
+	}
+	return vec4(min(vec3(1.), v), 1.)
+}

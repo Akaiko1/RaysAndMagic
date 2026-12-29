@@ -451,7 +451,6 @@ items:
     damage_buff_pct: 30
     buff_hp_regen_pct: 3
     buff_duration_seconds: 60
-    status_icon: "solstice_fire_ward"
     rarity: "uncommon"
     value: 150
 
@@ -472,7 +471,6 @@ items:
     damage_buff_school: "fire"
     damage_buff_pct: 15
     buff_duration_seconds: 60
-    status_icon: "solstice_fire_field_ward"
     rarity: "uncommon"
     value: 90
 
@@ -495,7 +493,6 @@ items:
     buff_hp_regen_pct: 5
     buff_mana_regen_pct: 5
     buff_duration_seconds: 60
-    status_icon: "solstice_fire_advanced_ward"
     rarity: "uncommon"
     value: 240
 
@@ -556,7 +553,6 @@ items:
     damage_buff_pct: 30
     buff_hp_regen_pct: 3
     buff_duration_seconds: 60
-    status_icon: "solstice_water_ward"
     rarity: "uncommon"
     value: 150
 
@@ -577,7 +573,6 @@ items:
     damage_buff_school: "water"
     damage_buff_pct: 15
     buff_duration_seconds: 60
-    status_icon: "solstice_water_field_ward"
     rarity: "uncommon"
     value: 90
 
@@ -600,7 +595,6 @@ items:
     buff_hp_regen_pct: 5
     buff_mana_regen_pct: 5
     buff_duration_seconds: 60
-    status_icon: "solstice_water_advanced_ward"
     rarity: "uncommon"
     value: 240
 
@@ -661,7 +655,6 @@ items:
     damage_buff_pct: 30
     buff_hp_regen_pct: 3
     buff_duration_seconds: 60
-    status_icon: "solstice_earth_ward"
     rarity: "uncommon"
     value: 150
 
@@ -682,7 +675,6 @@ items:
     damage_buff_school: "earth"
     damage_buff_pct: 15
     buff_duration_seconds: 60
-    status_icon: "solstice_earth_field_ward"
     rarity: "uncommon"
     value: 90
 
@@ -705,7 +697,6 @@ items:
     buff_hp_regen_pct: 5
     buff_mana_regen_pct: 5
     buff_duration_seconds: 60
-    status_icon: "solstice_earth_advanced_ward"
     rarity: "uncommon"
     value: 240
 
@@ -766,7 +757,6 @@ items:
     damage_buff_pct: 30
     buff_hp_regen_pct: 3
     buff_duration_seconds: 60
-    status_icon: "solstice_air_ward"
     rarity: "uncommon"
     value: 150
 
@@ -787,7 +777,6 @@ items:
     damage_buff_school: "air"
     damage_buff_pct: 15
     buff_duration_seconds: 60
-    status_icon: "solstice_air_field_ward"
     rarity: "uncommon"
     value: 90
 
@@ -810,7 +799,6 @@ items:
     buff_hp_regen_pct: 5
     buff_mana_regen_pct: 5
     buff_duration_seconds: 60
-    status_icon: "solstice_air_advanced_ward"
     rarity: "uncommon"
     value: 240
 
@@ -1380,6 +1368,15 @@ items:
     rarity: "rare"
     value: 950
 
+  ectoplasm:
+    catalog_group: material
+    name: Ectoplasm
+    type: trinket
+    description: A vial of cold green mist gathered from a Bell Wraith.
+    flavor: The cork shivers when the church bell strikes.
+    rarity: uncommon
+    value: 80
+
   revenant_blade_shard:
     catalog_group: material
     name: "Revenant Blade Shard"
@@ -1747,7 +1744,7 @@ items:
     rarity: "legendary"
     value: 5000
     resistances:
-      dark: 50
+      dark: 40
       fire: 50
       mind: 50
 
@@ -1936,7 +1933,7 @@ items:
     rarity: "uncommon"
     value: 420
     resistances:
-      water: 20
+      water: 15
       air: 15
 
   stormfold_umbrella:
@@ -2001,7 +1998,7 @@ items:
     rarity: "uncommon"
     value: 520
     resistances:
-      fire: 20
+      fire: 10
       mind: 15
 
   kitsune_shrine_bell:
@@ -2154,9 +2151,9 @@ items:
     rarity: "legendary"
     value: 8000
     resistances:
-      dark: 60
-      earth: 60
-      body: 60
+      dark: 40
+      earth: 40
+      body: 40
 
   ocelot_pelt:
     catalog_group: material
@@ -2304,6 +2301,16 @@ items:
     rarity: "legendary"
     value: 500
 
+  bell_wraith_card:
+    name: "Bell Wraith Card"
+    type: "card"
+    card_ghost_form_pct: 10
+    card_ghost_form_seconds: 3
+    description: "A rare monster card prized by collectors"
+    flavor: "A stamped card of a bell wraith, its toll fading into fog."
+    rarity: "legendary"
+    value: 500
+
   dire_wolf_card:
     name: "Dire Wolf Card"
     type: "card"
@@ -2316,8 +2323,10 @@ items:
   dragon_card:
     name: "Black Dragon Card"
     type: "card"
-    card_resist_bonus:
-      fire: 25
+    # A dragon card breathes the school of its dragon's own dragon_breath
+    # (monsters.yaml party_attacks); the fan is balance.yaml combat.dragon_breath.
+    card_breath_pct: 10
+    card_breath_school: fire
     description: "A rare monster card prized by collectors"
     flavor: "A stamped card of a black dragon, scales like wet coal."
     rarity: "legendary"
@@ -2326,8 +2335,8 @@ items:
   dragon_gold_card:
     name: "Gold Dragon Card"
     type: "card"
-    card_resist_bonus:
-      air: 25
+    card_breath_pct: 10
+    card_breath_school: air
     description: "A rare monster card prized by collectors"
     flavor: "A stamped card of a gold dragon, scales like molten coin."
     rarity: "legendary"
@@ -2336,8 +2345,8 @@ items:
   dragon_green_card:
     name: "Green Dragon Card"
     type: "card"
-    card_resist_bonus:
-      earth: 25
+    card_breath_pct: 10
+    card_breath_school: earth
     description: "A rare monster card prized by collectors"
     flavor: "A stamped card of a green dragon, scales like river moss."
     rarity: "legendary"
@@ -2346,8 +2355,8 @@ items:
   dragon_red_card:
     name: "Red Dragon Card"
     type: "card"
-    card_resist_bonus:
-      fire: 25
+    card_breath_pct: 10
+    card_breath_school: dark
     description: "A rare monster card prized by collectors"
     flavor: "A stamped card of a red dragon, scales like banked coals."
     rarity: "legendary"
@@ -2445,7 +2454,8 @@ items:
     name: "Golden Thief Bug Card"
     type: "card"
     card_resist_bonus:
-      fire: 100
+      fire: 20
+    card_self_damage_guard: true
     description: "A rare monster card prized by collectors"
     flavor: "A stamped card of the golden thief bug, carapace gleaming."
     rarity: "legendary"
@@ -2994,6 +3004,39 @@ items:
     rarity: "rare"
     value: 3400
 
+  # ================= BELL WRAITH (Abandoned Church) =================
+  spectral_shroud:
+    name: "Spectral Shroud"
+    type: "accessory"
+    description: "A drowned-green burial cloak that hangs a little behind its wearer"
+    flavor: "The cloth leaves a heartbeat later than you do."
+    equip_slot: "cloak"
+    bonus_speed: 6
+    borrowed_shadow:
+      duration_seconds: 6    # how long an unused shade stands
+      cooldown_seconds: 6    # from the shot it stops
+    rarity: "rare"
+    value: 760
+    resistances:
+      spirit: 15
+
+  bell_of_the_departed:
+    name: "Bell of the Departed"
+    type: "accessory"
+    description: "A brass funeral bell tied to a loop of teal silk"
+    flavor: "The first note belongs to the caster. The last belongs to whoever answers."
+    equip_slot: "amulet"
+    bonus_intellect: 9
+    second_toll:
+      school: spirit
+      damage: 20             # rung before the mark charges
+      charged_damage: 50
+      charge_seconds: 3
+      duration_seconds: 6
+      cooldown_seconds: 6    # from the marking
+    rarity: "rare"
+    value: 800
+
   # ================= ACCOUNT BOSS RELICS (Old Tally, Sekhat) =================
   debtors_ledger:
     catalog_group: trophy
@@ -3214,7 +3257,6 @@ items:
     resist_buff_school_pct: 30
     buff_dodge_pct: 15
     buff_duration_seconds: 120
-    status_icon: "mirage_salt"
     rarity: "rare"
     value: 500
 
@@ -3226,7 +3268,6 @@ items:
     resist_buff_school: "fire"
     resist_buff_school_pct: 50
     buff_duration_seconds: 60
-    status_icon: "flame_ward_draught"
     rarity: "rare"
     value: 300
 
@@ -3238,7 +3279,6 @@ items:
     resist_buff_school: "air"
     resist_buff_school_pct: 50
     buff_duration_seconds: 60
-    status_icon: "storm_ward_draught"
     rarity: "rare"
     value: 300
 
@@ -3250,7 +3290,6 @@ items:
     resist_buff_school: "dark"
     resist_buff_school_pct: 50
     buff_duration_seconds: 60
-    status_icon: "gloom_ward_draught"
     rarity: "rare"
     value: 300
 
@@ -3261,7 +3300,6 @@ items:
     flavor: "Chew before swallowing."
     buff_armor_class: 15
     buff_duration_seconds: 60
-    status_icon: "stoneskin_draught"
     rarity: "rare"
     value: 350
 
@@ -3685,7 +3723,6 @@ items:
     description: A stoppered red ink sac. One shake turns the glass pitch black.
     rarity: uncommon
     value: 75
-    status_icon: inkbladder_flask
     buff_duration_seconds: 15
     buff_dodge_pct: 8
 
@@ -3740,7 +3777,6 @@ items:
     description: A fork of blue lightning caught in a long-necked ampoule. Save it for octopuses, which are weak to Air.
     rarity: uncommon
     value: 85
-    status_icon: blue_current
     buff_duration_seconds: 18
     damage_buff_school: air
     damage_buff_pct: 20
@@ -3865,7 +3901,6 @@ items:
     description: Gold discs from a dragon's throat, dissolving in a flask. Save it for mountain trolls, which are weak to Fire.
     rarity: common
     value: 55
-    status_icon: ignition_drops
     buff_duration_seconds: 15
     damage_buff_school: fire
     damage_buff_pct: 15
@@ -4047,7 +4082,6 @@ items:
     description: A black taper with a violet wick. Melt its wax before entering the next chapel.
     rarity: uncommon
     value: 115
-    status_icon: vigil_wax
     buff_duration_seconds: 21
     resist_buff_school: dark
     resist_buff_school_pct: 25
@@ -4268,7 +4302,6 @@ items:
     description: White wax in a narrow vial with the burnt wick still inside. It glows near a bone.
     rarity: common
     value: 18
-    status_icon: votive_wick
     buff_duration_seconds: 15
     damage_buff_school: light
     damage_buff_pct: 15
@@ -4334,7 +4367,6 @@ items:
     description: A gritty polishing oil. A single drop takes the rust off an entire suit.
     rarity: uncommon
     value: 80
-    status_icon: workshop_scouring_oil
     buff_duration_seconds: 21
     buff_armor_class: 6
 
@@ -4744,7 +4776,6 @@ items:
     description: A squat brass pot of green pitch. The surface hardens into a leaf pattern under pressure.
     rarity: uncommon
     value: 100
-    status_icon: root_salve
     buff_duration_seconds: 24
     resist_buff_school: earth
     resist_buff_school_pct: 20
@@ -4857,7 +4888,6 @@ items:
     description: A white cartridge from the western cooling line. Snap the copper tab and the glass frosts over.
     rarity: uncommon
     value: 105
-    status_icon: emergency_coolant
     buff_duration_seconds: 18
     resist_buff_school: fire
     resist_buff_school_pct: 25
@@ -5044,7 +5074,6 @@ items:
     description: A ceramic pot of soft jade. It sets as soon as the first pressure plate clicks.
     rarity: uncommon
     value: 105
-    status_icon: brace_paste
     buff_duration_seconds: 15
     buff_armor_class: 8
 
@@ -5142,7 +5171,6 @@ items:
     description: A thin crystal whistle sealed at both ends with wax. Break it in the middle to quiet the room.
     rarity: uncommon
     value: 105
-    status_icon: still_air
     buff_duration_seconds: 18
     resist_buff_school: air
     resist_buff_school_pct: 25

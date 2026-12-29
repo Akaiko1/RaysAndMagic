@@ -906,6 +906,16 @@ func TestDebtorsLedgerPutsOffAShare(t *testing.T) {
 			if d := hero.Clockwork.Debts; len(d) != 1 || d[0].Amount != 60 {
 				t.Fatalf("two shares booked together: %+v, want one debt of 60", d)
 			}
+			// The seal counts the party turns the share waits for.
+			rounds := 1
+			if tc.partyTurn {
+				rounds = 2
+			}
+			hero.Clockwork.BookDebt(character.HeroDebt{Amount: 5}, 9, g.config.GetTPS())
+			if b := heroSeal(g, hero, badgeDebt); b.least != 60 || b.value != 65 || b.frames != g.combatRoundFrames() || b.turns != rounds {
+				t.Fatalf("the seal shows %d of %d due in %d frames or %d turns, want 60 of 65 in %d or %d", b.least, b.value, b.frames, b.turns, g.combatRoundFrames(), rounds)
+			}
+			hero.Clockwork.Debts = hero.Clockwork.Debts[:1]
 			if tc.blip || tc.lapse {
 				g.ToggleTurnBasedMode()
 				passFrames(g, 1)
@@ -946,6 +956,16 @@ func TestDebtorsLedgerPutsOffAShare(t *testing.T) {
 
 			cs.resolveIncomingDamage(source, hero, 100, true, true)
 			hero.HitPoints = 0
+			// A share a second older lands with it by turns, before it in real time.
+			sooner := g.combatRoundFrames() - g.config.GetTPS()
+			hero.Clockwork.Debts = append(hero.Clockwork.Debts, character.HeroDebt{Amount: 7, Clock: framesClock(sooner)})
+			due := 7
+			if tb {
+				due = 37
+			}
+			if b := heroSeal(g, hero, badgeDebt); !b.down || b.least != due || b.value != 37 || b.frames != sooner || b.turns != 1 {
+				t.Fatalf("a fallen hero's seal: %d of %d due in %d frames or %d turns, down=%t; want %d of 37 in %d or 1", b.least, b.value, b.frames, b.turns, b.down, due, sooner)
+			}
 			passRounds(g, 1)
 			if tb {
 				g.endPartyTurn()

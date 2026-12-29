@@ -1,0 +1,178 @@
+//kage:unit pixels
+package main
+
+//include panini.kageinc
+//include floor_projection.kageinc
+
+// Mouth is the release point and bearing in tile coordinates. Flow is the
+// simulation age, material, travel and active wave radius (-1 for the floor).
+// Limit is the fan's slope, its radius, the wave's index and the front's speed.
+var Mouth vec4
+var Flow vec4
+var Limit vec4
+var Aperture vec2
+var Cover [65]float
+
+// room is how far the breath still flies past p before a wall stops it.
+func room(p vec2)float {
+ forward:=p.y+Aperture.x
+ slope:=p.x/max(.001,forward*Limit.x)
+ at:=(clamp(slope,-1.,1.)+1.)*.5*float(len(Cover)-1)
+ index:=int(min(at,float(len(Cover)-2)))
+ return mix(Cover[index],Cover[index+1],at-float(index))-forward
+}
+
+func sat(x float)float {return clamp(x,0.,1.)}
+func soft(d,w float)float{return 1.-smoothstep(-w,w,d)}
+func ray(d,w float)float{q:=d/max(.001,w);return exp(-q*q)}
+func layer(c vec3,a float)vec4{return vec4(c*sat(a),sat(a))}
+func curl(p vec2)float {
+ q:=p+vec2(.58*sin(1.5*p.y+.5*p.x),.84*cos(1.3*p.x-.54*p.y))
+ return .43*sin(1.86*q.x+.76*q.y)+.29*sin(2.31*q.y-1.11*q.x)+.17*cos(3.92*q.x+3.6*q.y)+.09*sin(5.28*q.y-6.41*q.x)
+}
+func ground(p vec2)vec4{
+ t:=Flow.x
+ r:=length(p)
+ gap:=Flow.z-r
+ elapsed:=gap/Limit.w
+ edge:=p.y*Limit.x+Aperture.y-abs(p.x)
+ if edge< -.18||p.y< -.08||gap< -.26||r>Limit.y+.13||elapsed>1.48||room(p)<0.{return vec4(0.)}
+ u:=p.x/(.32+p.y)
+ f:=curl(vec2(u*6.,r*2.1-t*8.1))
+ n:=curl(vec2(u*12.3+f*.9,r*4.4-t*16.))
+ f2:=curl(vec2(p.x*8.+n*1.5,p.y*8.-t*4.))
+ taper:=smoothstep(-.064,.06,edge+.054*n)*smoothstep(-.03,.08,p.y)
+ fly:=smoothstep(-.107,.088,gap+.074*n)*(1.-smoothstep(Limit.y-.18,Limit.y+.04,r+.066*f))
+ fade:=taper*fly*(1.-smoothstep(.67,1.39,elapsed+.19*f2))
+ steep:=ray(edge-.043+.043*f,.035)
+ shore:=ray(gap+.068*f,.146)+.32*ray(Limit.y-r,.094)
+ rush:=1.-smoothstep(.43,.97,elapsed)
+ tongue:=.5+.32*f+.31*n+.18*f2
+ live:=sat(.42+.23*cos(gap*7.-f)+.37*tongue)
+ heat:=sat(.14+.47*tongue+.08*n+.19*shore+.25*steep)
+ spark:=ray(f-.11,.052)*ray(f2-.1,.077)
+ c:=mix(vec3(.25,.041,.018),vec3(.95,.27,.039),smoothstep(.19,.6,heat))
+ c=mix(c,vec3(1.,.703,.198),smoothstep(.61,.93,heat))
+ c+=vec3(.34,.16,.04)*spark*rush
+ v:=.10+.10*live+.34*rush+.19*steep+.16*shore+.09*n
+ if Flow.y<.5 {return layer(c,fade*v)}
+ if Flow.y<1.5 {
+  // Dark. Long violet rings within moving pools of deeper shadow.
+  fold:=.52+.29*f+.103*n+.36*cos(7.*gap+1.66*n+.84*f)
+  seam:=ray(fold-.56,.073)+.87*steep+.38*shore
+  base:=mix(vec3(.035,.012,.082),vec3(.278,.094,.48),sat(fold)*rush)
+  base+=vec3(.44,.195,.68)*seam*(.45+.55*rush)
+  return layer(base,fade*(.42+.34*rush+.12*n+.13*steep))
+ }
+ if Flow.y<2.5 {
+  // Earth. Branching fractures open through ochre crust and moss.
+  stone:=floorNoise(vec2(5.*p.x+f2*.06,3.85*p.y))
+  fissure:=ray(stone-.5,.055)*smoothstep(.25,.74,.6+f)
+  soil:=mix(vec3(.171,.097,.031),vec3(.275,.462,.132),.45+.53*stone+.2*f)
+  soil=mix(soil,vec3(.55,.765,.168),.63*shore+.47*steep)
+  soil+=vec3(.47,.55,.185)*fissure*rush
+  return layer(soil,fade*(.35+.31*rush+.13*fissure+.16*steep))
+ }
+ // Air. The blue wake carries streams of charge between the moving arcs.
+ s:=10.6*u+.83*sin(5.*r-12.*t)+n*.94+f2*.63
+ arc:=ray(sin(s),.087)
+ air:=mix(vec3(.035,.20,.408),vec3(.17,.60,.82),sat(tongue+.18*live))
+ air+=vec3(.42,.59,.62)*(.76*arc+.55*steep+.45*shore)
+ return layer(air,fade*(.20+.22*rush+.27*arc+.15*steep))
+}
+// The upstanding edge is the actual circular front intersected by a view ray.
+// Its moving foot is the same point that the floor and the gameplay use.
+func wave(px vec2)vec4{
+ z:=Flow.w
+ t:=Flow.x
+ k:=Limit.z
+ origin:=CamPos/TileSize-Mouth.xy
+ direction:=floorRay(2.*px.x/ScreenSize.x-1.)
+ a:=dot(direction,direction)
+ b:=dot(origin,direction)
+ disc:=b*b-a*(dot(origin,origin)-z*z)
+ if disc<=0.{return vec4(0.)}
+ depth:=(sqrt(disc)-b)/a
+ if depth<=0.{return vec4(0.)}
+ pos:=origin+depth*direction
+ u:=dot(pos,vec2(-Mouth.w,Mouth.z))
+ reach:=dot(pos,Mouth.zw)
+ edge:=reach*Limit.x+Aperture.y-abs(u)
+ h:=.5*(1.-(px.y-Horizon)*depth*TileSize/RowDistFactor)
+ if edge< -.14||reach<0.||h< -.055||h>.77{return vec4(0.)}
+ free:=room(vec2(u,reach))
+ if free<=0.{return vec4(0.)}
+ x:=u*1.58/(.86+.11*z)
+ base:=smoothstep(.015,.51,z)*(1.-smoothstep(Limit.y-.55,Limit.y,z))
+ lift:=(.26+.155*smoothstep(0.,1.72,z))*(1.-.09*k)
+ y:=h/lift
+ n:=curl(vec2(3.1*x+k*8.,y*1.82-t*5.6))
+ f:=curl(vec2(6.2*x+.85*n+7.4*k,y*2.6-t*8.7))
+ fine:=curl(vec2(8.8*x+f*1.53+k,y*4.-t*10.4))
+ w:=smoothstep(-.073,.068,edge+.056*n)*smoothstep(-.053,.004,h)*base*smoothstep(0.,.24,free) // thins out against a wall
+ foot:=ray(y-.08,.205)
+ // Soft tar-black billows with broken lilac rims.
+ if Flow.y<1.5{
+  vort:=n+.53*f+.24*fine
+  arc:=.58+.28*vort+.122*cos(6.*x+vort*6.+t*4.)-.89*y
+  body:=smoothstep(-.13,.17,arc)
+  skin:=ray(arc-.052,.056)
+  curlLight:=ray(sin(3.35*vort+y*6.-t*3.),.28)
+  smoke:=mix(vec3(.052,.021,.115),vec3(.33,.13,.54),sat(.38+vort*.5+.46*foot))
+  smoke+=vec3(.484,.26,.61)*(.83*skin+.34*curlLight+.28*foot)
+  return layer(smoke,w*(body*.77+.34*skin+.22*ray(arc,.155)))
+ }
+ // Splinters of mossy stone carried by a low bank of ochre dust.
+ if Flow.y<2.5{
+  dust:=.48+.27*n+.23*f+.105*fine-y
+  powder:=smoothstep(-.21,.16,dust)
+  tint:=mix(vec3(.225,.145,.053),vec3(.48,.64,.239),sat(.52+.59*f+.21*fine+.38*foot))
+  wave:=layer(tint,w*(.57*powder+.27*foot))
+  for j:=0;j<2;j++{
+   pass:=float(j)
+   column:=(u/max(z,.18))*(11.+6.*pass)+3.1*k
+   cell:=floor(column)
+   seed:=floorHash(vec2(cell,7.+k+pass*13.))
+   liftTime:=.43+.49*seed-.24*pass
+   height:=liftTime*(.31+.69*sin(3.14159*sat(z/Limit.y)))
+   dx:=(fract(column)-.5)*.32
+   dy:=h-height*lift
+   angle:=t*3.3+seed*29.
+   cir:=vec2(cos(angle),sin(angle))
+   rock:=vec2(dx*cir.x+dy*cir.y,dy*cir.x-dx*cir.y)
+   shape:=vec2(.037+.035*seed,.041+.086*seed)*(1.-.45*pass)
+   q:=rock/shape
+   sd:=max(abs(q.x)*.88+abs(q.y)*.50,max(abs(q.y)+.33*q.x,-q.y-.15*q.x))-.93
+   facet:=.26+.39*smoothstep(.11,.15,q.x+.29*q.y)+.24*smoothstep(.1,.16,-q.y-.46*q.x)
+   stone:=mix(vec3(.112,.084,.042),vec3(.515,.755,.303),facet)
+   stone+=vec3(.21,.26,.115)*ray(sd+.09,.105)
+   cover:=w*soft(sd,.065)*smoothstep(.04,.21,seed)
+   wave=layer(stone,cover)+wave*(1.-cover)
+  }
+  return wave
+ }
+ // Air rolls ahead in curved bands, with a short fork of charge above each one.
+ skew:=x+.42*y+.16*n
+ blade:=.22+.091*sin(skew*4.3+t*6.)+.091*f
+ wind:=ray(y-blade,.065)+.34*ray(y-blade*1.6-.17,.051)
+ bank:=ray(y-.28,.27)*(.47+.28*f+.07*fine)
+ icy:=vec3(.51,.83,.91)
+ mist:=mix(vec3(.058,.275,.51),icy,sat(.55+.35*n+.21*fine))
+ noise1:=floorNoise(vec2(7.5*x+3.3*k,t*10.))-.5
+ noise2:=floorNoise(vec2(32.*x+13.*k,t*13.))-.5
+ charge:=(.577+.226*sin(4.*x+2.*t+8.*k)+.63*noise1+.24*noise2)
+ d:=y-charge
+ sparks:=ray(d,.020)+.48*ray(d,.079)
+ wire:=smoothstep(.04,.47,.4+.5*sin(3.46*x+3.34*k+t*8.4))
+ fork:=ray(d-.23*sin(x*5.1+8.*t)-.24*noise2,.018)*smoothstep(.12,.47,n)
+ mixIn:=wire*(sparks+.62*fork)
+ glow:=vec3(.55,.84,.97)*(.59*mixIn+.31*wind)
+ return layer(mist+glow,w*(bank*.83+wind*.43+mixIn*.86))
+}
+func Fragment(raw vec4,src vec2,color vec4)vec4{
+ px:=paniniSourcePoint(raw.xy-imageDstOrigin())
+ if Flow.w>0.{return wave(px)}
+ _,_,_,x,y:=floorPosition(px)
+ point:=vec2(x,y)/TileSize-Mouth.xy
+ return ground(vec2(dot(point,vec2(-Mouth.w,Mouth.z)),dot(point,Mouth.zw)))
+}

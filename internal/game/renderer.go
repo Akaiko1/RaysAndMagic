@@ -143,6 +143,7 @@ type Renderer struct {
 	standeeMipCache      map[standeeMipKey]*mipChain
 	telegraphFX          telegraphRenderer
 	groundFX             groundRenderer
+	breathFX             breathRenderer
 	atmosphere           atmosphereRenderer
 	castOverlay          castOverlayRenderer
 	auraCurtainWarmed    bool
@@ -1458,6 +1459,7 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 		// Draw all sprites (trees, ferns, monsters, NPCs) sorted by depth
 		ts := time.Now()
 		r.drawAllSpritesSorted(screen)
+		r.drawBellRim(screen)
 		if r.atmosphere.weather.kind != config.WeatherCodeClear {
 			r.drawWeather(screen, weatherFront)
 		}
@@ -2132,6 +2134,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	r.drawAbysses(screen, view, vertices[:], quadIndices, lightCount, heatCount)
 	r.drawGroundFields(screen, view, vertices[:], quadIndices)
 	r.drawTelegraphFloor(screen, view, vertices[:], quadIndices)
+	r.drawBreathPlane(screen, view, vertices[:], quadIndices)
 }
 
 const flatTreeFallbackWidthTiles = 1.0
@@ -2859,6 +2862,8 @@ const (
 	SpriteTypeWallEnd
 	SpriteTypeDeckSide
 	SpriteTypeFloatingShape
+	SpriteTypeShade
+	SpriteTypeCardBreath
 )
 
 // UnifiedSpriteRenderData holds data for rendering any sprite type in a unified sorted pass
@@ -3637,6 +3642,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	}
 
 	sprites = r.collectProjectiles(sprites, camX, camY, basis, viewDistSq)
+	sprites = r.collectBorrowedShadow(sprites)
+	sprites = r.collectBreath(sprites)
 	sprites = r.collectPersistentDamageZoneEffects(sprites)
 	sprites = r.collectTechniqueHits(sprites, camX, camY, basis, viewDistSq)
 	sprites = r.collectBossFireTrapBorders(sprites)
@@ -3715,6 +3722,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 		r.flushAuraCurtains(screen)
 		switch s.spriteType {
+		case SpriteTypeCardBreath:
+			r.drawBreathBand(screen, s.tileX)
 		case SpriteTypeDoorLintel:
 			// Trees painted before the lintel stand behind it.
 			r.treeCover.place = uint16(i + 1)
@@ -3765,6 +3774,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			r.drawTechniqueHit(screen, s)
 		case SpriteTypeZoneEffect:
 			r.drawZoneVisual(screen, s)
+		case SpriteTypeShade:
+			r.drawBorrowedShadow(screen, s)
 		case SpriteTypeFloatingShape:
 			r.drawFloatingShape(screen, r.floatingShapes[s.tileX], false)
 		case SpriteTypeProjectile:
@@ -4227,6 +4238,7 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 		})
 	}
 	r.drawMonsterStatusFX(screen, s, &h)
+	r.drawBellFX(screen, s, &h)
 }
 
 // mobFrame is one mob picture to paint: the live actor or its corpse.

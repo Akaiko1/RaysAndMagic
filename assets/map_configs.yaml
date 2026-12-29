@@ -885,6 +885,12 @@ maps:
           tile_y: 1
           sprite: "chest"
           loot_table: church_weapons
+      # One per original spawn tile, on the next entry once both conditions hold.
+      returning:
+        monster: bell_wraith
+        min_party_level: 23
+        respawn_days: 3
+        message: "A bell answers from every spot where a skeleton once stood."
 
   clock_tower_1:
     ceiling: {style: timber, center: [17.5, 31.5]}

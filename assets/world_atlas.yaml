@@ -406,6 +406,7 @@ monsters:
   bandit: atlas_mob_bandit
   bat: atlas_mob_bat
   bear: atlas_mob_bear
+  bell_wraith: atlas_mob_bell_wraith
   bronze_gatekeeper: atlas_mob_bronze_gatekeeper
   captain_oruun: atlas_mob_captain_oruun
   common_carp: atlas_mob_common_carp

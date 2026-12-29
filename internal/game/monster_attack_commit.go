@@ -117,6 +117,10 @@ func (cs *CombatSystem) monsterAttackStillValid(m *monster.Monster3D, target mon
 		}
 		return cs.monsterCanAttackMonster(m, target.foe)
 	}
+	// A bell action that began a warning has taken the rest of the turn's swings.
+	if m.Abilities.BellActions.Authored() && m.Telegraph.Warning.Active() {
+		return false
+	}
 	if !m.TargetsParty() || cs.game.party == nil || len(alivePartyIndices(cs.game.party.Members)) == 0 {
 		return false
 	}

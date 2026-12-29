@@ -70,8 +70,8 @@ func (cs *CombatSystem) tryCastSpecialEffect(spellID spells.SpellID, def spells.
 
 // tryCastPartyNova handles the novas centered on the party (Inferno,
 // Earthquake): every monster in reach takes the spell's full damage, and the
-// party does too unless the spell spares it (Earthquake). MapWide reaches the
-// whole current region - no radius.
+// party does too unless the spell spares it (Earthquake) or a card guards it
+// (cardSelfDamageGuard). MapWide reaches the whole current region - no radius.
 func (cs *CombatSystem) tryCastPartyNova(def spells.SpellDefinition, caster *character.MMCharacter) bool {
 	if !def.Nova() {
 		return false
@@ -127,7 +127,7 @@ func (cs *CombatSystem) tryCastPartyNova(def spells.SpellDefinition, caster *cha
 	// The self-splash rides the same boosted packet rule as the monster side
 	// (minus the party's own outgoing buff, which never targets the party).
 	partySplash := parts.Total()
-	cs.blastParty(damageLog{Source: logSchoolWord(damageTypeStr, def.Name), School: damageTypeStr, Kind: damageLogScorch}, func(idx int, _ *character.MMCharacter) int {
+	cs.blastParty(true, damageLog{Source: logSchoolWord(damageTypeStr, def.Name), School: damageTypeStr, Kind: damageLogScorch}, func(idx int, _ *character.MMCharacter) int {
 		cs.game.TriggerPartyFlame(idx) // flame-particle overlay on the burned card
 		return partySplash
 	})

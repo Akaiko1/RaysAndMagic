@@ -270,6 +270,7 @@ func (cs *CombatSystem) CheckProjectilePlayerCollisions() {
 				// Spell stays false: a dart flies a weapons.yaml entry, whatever
 				// element it carries.
 				Projectile: true,
+				Loosed:     ar.loosed,
 				Critical:   ar.Crit,
 			}
 			// An AoE-rider weapon (bow_of_hellfire) engulfs the WHOLE party once
@@ -296,6 +297,7 @@ func spellBoltHit(mp *MagicProjectile) monsterCharacterHit {
 		DisintegrateChance: mp.DisintegrateChance,
 		Spell:              true, // a MagicProjectile always flies a spells.yaml page
 		Projectile:         true,
+		Loosed:             mp.loosed,
 		Critical:           mp.Crit,
 	}
 }
@@ -334,10 +336,13 @@ func (cs *CombatSystem) applyMonsterProjectileDamageAoE(src *monsterPkg.Monster3
 }
 
 // blastParty deals one elemental blast nobody aimed - a trap, the party's own
-// splash - to every member who can take it. amount is each one's raw share and
-// line the log entry it fills in. No spell hit it is, so Spell Absorption
-// cannot turn it into healing.
-func (cs *CombatSystem) blastParty(line damageLog, amount func(idx int, member *character.MMCharacter) int) {
+// splash - to every member who can take it. own marks a blast the party brought
+// on itself. amount is each one's raw share and line the log entry it fills in.
+// No spell hit it is, so Spell Absorption cannot turn it into healing.
+func (cs *CombatSystem) blastParty(own bool, line damageLog, amount func(idx int, member *character.MMCharacter) int) {
+	if own && cs.game.cardSelfDamageGuard() {
+		return
+	}
 	cs.forEachDamageablePartyMember(func(idx int, member *character.MMCharacter) {
 		hit := line
 		hit.Amount = cs.damagePartyMemberElement(idx, member, amount(idx, member), line.School, false)
@@ -408,17 +413,17 @@ func (cs *CombatSystem) arrowAttack(ar *Arrow, school string, weaponDef *config.
 }
 
 // dodgePartyShot resolves a party shot a Perfect Dodge avoids: what gets
-// through lands (landed), else the dodge is announced. dodged is false when
-// the victim did not dodge and the hit goes on.
-func (cs *CombatSystem) dodgePartyShot(m *monsterPkg.Monster3D, attack partyMonsterAttack, attackerName, school, weaponName string, weaponDef *config.WeaponDefinitionConfig) (dodged, landed bool) {
+// through lands (landed) and costs hpLost, else the dodge is announced. dodged
+// is false when the victim did not dodge and the hit goes on.
+func (cs *CombatSystem) dodgePartyShot(m *monsterPkg.Monster3D, attack partyMonsterAttack, attackerName, school, weaponName string, weaponDef *config.WeaponDefinitionConfig) (dodged, landed bool, hpLost int) {
 	if attack.Undodgeable || !cs.monsterPerfectDodges(m) {
-		return false, false
+		return false, false, 0
 	}
-	landed = cs.applyDamageThroughDodge(m, attack, attack.Attacker, attackerName, weaponDef)
+	hpLost, landed = cs.applyDamageThroughDodge(m, attack, attack.Attacker, attackerName, weaponDef)
 	if !landed {
 		cs.game.logCombatLine(logToneNone, uitext.Text("combat.dodges_the", logSlot, logSlot), logMonsterName(m), logSchoolWord(school, weaponName))
 	}
-	return true, landed
+	return true, landed, hpLost
 }
 
 // reportProjectileHit is the log line of a party shot's hit, its school named:
@@ -606,7 +611,12 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 	// is dodged, but typed TRUE damage still lands and a Grandmaster's weapon
 	// strike grazes through. A blast spell still goes off around a target that
 	// dodged or was bound.
-	dodged, through := cs.dodgePartyShot(monster, attack, attackerName, damageTypeStr, weaponName, weaponDef)
+	markToll := func(lost int) {
+		if spellShot != nil && spellShot.oneTarget() {
+			cs.markSecondToll(attacker, monster, lost, spellShot.claim)
+		}
+	}
+	dodged, through, throughLost := cs.dodgePartyShot(monster, attack, attackerName, damageTypeStr, weaponName, weaponDef)
 	if ar, ok := projectile.(*Arrow); ok {
 		ar.noteStrike(dodged, through, attack.GrazesDodge)
 	}
@@ -614,6 +624,7 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 		if through && budget != nil {
 			budget.hits[monster]++
 		}
+		markToll(throughLost)
 		cs.game.collisionSystem.UnregisterEntity(entityID)
 		cs.burstSpellShot(spellShot, monster.X, monster.Y, monster)
 		return
@@ -709,6 +720,7 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 		}
 	})
 	cs.game.collisionSystem.UnregisterEntity(entityID)
+	markToll(hit.HPLost)
 
 	cs.tryHitBurst(monster, landed, shot)
 	if executed {
@@ -831,6 +843,7 @@ func (cs *CombatSystem) spawnArrowContinuation(cont Arrow, weaponDef *config.Wea
 // addArrow puts a shot into play: into the list and the collision world.
 func (cs *CombatSystem) addArrow(ar Arrow, physics *config.ProjectilePhysicsConfig) {
 	size := cs.game.config.ProjectileHitboxTiles(physics) * cs.game.config.GetTileSize()
+	ar.loosed = cs.game.releaseStamp()
 	cs.game.arrows = append(cs.game.arrows, ar)
 	cs.game.collisionSystem.RegisterEntity(collision.NewEntity(ar.ID, ar.X, ar.Y, size, size, collision.CollisionTypeProjectile, false))
 }

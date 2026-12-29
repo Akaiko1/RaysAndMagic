@@ -216,6 +216,7 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 				m.SummonCD.Restore(ms.SummonCD)
 				m.PushCD.Restore(ms.PushCD)
 				m.LaneCD.Restore(ms.LaneCD)
+				m.DrainCD.Restore(ms.DrainCD)
 				m.Toll, m.Judgment, m.Waves = ms.Toll, ms.Judgment.Clone(), ms.Waves
 				m.SummonedBy = ms.SummonedBy
 				if m.BeyondHold() && !isPurePartySummon(m) {

@@ -266,7 +266,7 @@ func TestQuestDoorBarsOnceItAppears(t *testing.T) {
 	g.camera.Angle = 0 // the door stands two tiles east
 	for name, moves := range map[string]func() bool{
 		"step": func() bool { _, _, ok := g.partyStepDestination(door.X, door.Y); return ok },
-		"jump": func() bool { return g.combat.tryPartyJump("Jump", 2, nil) != castNoEffect },
+		"jump": func() bool { return g.combat.tryPartyJump("Jump", 2, func() {}) != castNoEffect },
 	} {
 		g.world.NPCs = []*character.NPC{tower}
 		frame()

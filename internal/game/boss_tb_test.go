@@ -308,7 +308,7 @@ func TestBossSummonRollsOnPartyBlows(t *testing.T) {
 		{name: "graze through a perfect dodge", rtToo: true, steps: []step{{act: func(f fixture) {
 			attack := f.g.combat.newPartyMonsterAttack(0, 20, "physical", 0, nil, "Blow", false, false, true)
 			attack.byHero(f.g.party.Members[0])
-			if !f.g.combat.applyDamageThroughDodge(f.m, attack, attack.Attacker, "Hero", nil) {
+			if _, landed := f.g.combat.applyDamageThroughDodge(f.m, attack, attack.Attacker, "Hero", nil); !landed {
 				f.t.Fatal("fixture: nothing came through the dodge")
 			}
 		}, want: 1}}},

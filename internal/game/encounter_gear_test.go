@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/damage"
 	"ugataima/internal/items"
@@ -67,9 +68,16 @@ func TestEncounterEquipment(t *testing.T) {
 			}
 			take(80, true)
 			take(12, true)
+			banked := func() int { return heroSeal(g, ch, badgeBankedEmber).value }
+			if fire := banked(); fire != 40 {
+				t.Errorf("seal shows %d stored Fire, want half of the 80 HP lost", fire)
+			}
 			m.Relics.AddTinder(100, 100)
 			if got := hit("trollgate_breaker", 100, true); got != 130 {
 				t.Fatalf("100 + 30 capped bonus, got %d, HP %d", got, ch.HitPoints)
+			}
+			if banked() != 0 {
+				t.Error("the seal outlived its charge")
 			}
 			m.Relics = monster.RelicState{}
 			take(80, false)
@@ -99,12 +107,12 @@ func TestEncounterEquipment(t *testing.T) {
 			}
 			hit("pendulum_maul", 10, false)
 			hit("pendulum_maul", 10, false)
-			if m.Stun.Active() {
-				t.Fatal("stun too early")
+			if n := g.bellStrokes(m); m.Stun.Active() || n != 2 {
+				t.Fatalf("after two hits: stun %+v, %d on the badge", m.Stun, n)
 			}
 			hit("pendulum_maul", 10, false)
-			if m.Stun.Turns != 1 {
-				t.Fatal("third hit did not stun")
+			if n := g.bellStrokes(m); m.Stun.Turns != 1 || n != 0 {
+				t.Fatalf("after the third hit: stun %+v, %d on the badge", m.Stun, n)
 			}
 			m.Telegraph.Warning, m.Telegraph.Cooldown = roundClock(), roundClock()
 			hit("load_wedge", 10, false)
@@ -117,13 +125,13 @@ func TestEncounterEquipment(t *testing.T) {
 				t.Error("interrupted twice")
 			}
 			hit("ford_knife", 10, false)
-			if got := hit("ford_knife", 10, false); got != 10 {
-				t.Error("mark spent by its owner")
+			if got := hit("ford_knife", 10, false); got != 10 || !g.guardExposedShown(m) {
+				t.Error("mark spent by its owner, or not shown")
 			}
 			g.selectedChar = 1
 			isolateTrueDamageMember(g.party.Members[1], 0)
-			if got := hit("ford_knife", 40, false); got != 52 {
-				t.Errorf("mark payoff: %d", got)
+			if got := hit("ford_knife", 40, false); got != 52 || g.guardExposedShown(m) {
+				t.Errorf("mark payoff: %d, still shown %v", got, g.guardExposedShown(m))
 			}
 			g.selectedChar = 0
 			if got := hit("last_amen", 20, false); got != 30 {
@@ -169,12 +177,28 @@ func TestEncounterWardsAndSave(t *testing.T) {
 	if g.partyWasInFight || len(g.encounterGear.Heroes) > 0 {
 		t.Fatal("preview armed a ward")
 	}
+	// The wearer of the ally ward gets none; each ward's seal goes with it.
+	seals := func(ch *character.MMCharacter) (allies, heavy int) {
+		return heroSeal(g, ch, badgeAllyWard).value, heroSeal(g, ch, badgeHeavyWard).value
+	}
 	if got := cs.resolveIncomingDamage(m, h, 20, true, true); got != 14 {
 		t.Fatalf("small hit after party ward: %d", got)
+	}
+	if a, own := seals(h); a != 0 || own != 15 {
+		t.Fatalf("after the small hit the seals show %d and %d, want 0 and 15", a, own)
+	}
+	if a, own := seals(ally); a != 0 || own != 0 {
+		t.Fatalf("the hero who guards the others shows %d and %d", a, own)
+	}
+	if b := heroSeal(g, g.party.Members[2], badgeAllyWard); b.value != 6 || b.name != "Ossuary Watch" {
+		t.Fatalf("an untouched ally's seal: %q %d", b.name, b.value)
 	}
 	g.updateFightOpeners()
 	if got := cs.resolveIncomingDamage(m, h, 15, true, true); got != 0 {
 		t.Fatalf("personal ward: %d", got)
+	}
+	if a, own := seals(h); a != 0 || own != 0 {
+		t.Fatalf("both wards are spent, the seals show %d and %d", a, own)
 	}
 	cs.ApplyDamageToMonster(m, 1, items.CreateWeaponFromYAML("pendulum_maul"), false)
 	h.ScaleStacks = 3
@@ -202,6 +226,9 @@ func TestEncounterWardsAndSave(t *testing.T) {
 	hero := loaded.party.Members[0]
 	if !loaded.encounterGear.Heroes[hero.ActorID].Blocked || loaded.encounterGear.Foes[m.ID].Hits[hero.ActorID] != 1 || !loaded.encounterGear.Held.Active() {
 		t.Fatalf("lost state on reload: %+v", loaded.encounterGear)
+	}
+	if b := heroSeal(loaded, loaded.party.Members[2], badgeAllyWard); b.value != 6 || b.name != "Ossuary Watch" {
+		t.Fatalf("an ally's seal after the load: %q %d", b.name, b.value)
 	}
 	if hero.ScaleStacks != 3 {
 		t.Fatalf("%d grown scales after the load, want 3", hero.ScaleStacks)

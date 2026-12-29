@@ -526,6 +526,12 @@ func (cs *CombatSystem) applyPartyMonsterAttack(target *monsterPkg.Monster3D, at
 	return partyMonsterHit{DealtDamage: parts, Critical: critical, SourceNormal: packet.normalDamage()}
 }
 
+// mainSwing: target is the foe a swing was aimed at, not another in its arc. A
+// shot has no arc.
+func (cs *CombatSystem) mainSwing(target *monsterPkg.Monster3D, attack partyMonsterAttack) bool {
+	return !attack.IsMelee || cs.swingTarget == nil || cs.swingTarget == target
+}
+
 // landPartyPacket lands one packet of a party attack: mitigation, the
 // attacker's drain, and the boss's note of a hero's blow that took HP off it
 // (noteBossBlow).
@@ -533,7 +539,7 @@ func (cs *CombatSystem) landPartyPacket(target *monsterPkg.Monster3D, attack par
 	study, notes := cs.game.studyMultiplier(attack, target)
 	options := cs.partyMonsterDamageOptions(attack, target, study)
 	contact := attack.heroContact() && !target.IsPartyControlled()
-	main := contact && (!attack.IsMelee || cs.swingTarget == nil || cs.swingTarget == target)
+	main := contact && cs.mainSwing(target, attack)
 	if main {
 		options.contactBonus = cs.game.encounterGear.bonus(attack.Attacker, attack.WeaponDef, target)
 	}
@@ -545,14 +551,15 @@ func (cs *CombatSystem) landPartyPacket(target *monsterPkg.Monster3D, attack par
 	// not spend a charge when the boosted part missed or was fully soaked.
 	if notes != nil && dealt.HPLost > 0 && dealt.Normal > 0 {
 		notes.Charges--
-		if attack.claim != nil {
-			attack.claim.paidFrom = notes.From
+		if owner := attack.claim.noteOwner(); owner != nil {
+			owner.paidFrom = notes.From
 		}
 	}
 	settleVampiricHit(attack.Attacker, attack.VampiricPct, dealt.HPLost)
 	if attack.HeroBlow && dealt.HPLost > 0 {
 		cs.noteBossBlow(target)
 	}
+	cs.rollDragonBreath(target, attack, dealt.HPLost)
 	return dealt
 }
 

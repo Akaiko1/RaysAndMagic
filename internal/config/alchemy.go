@@ -279,7 +279,6 @@ func resolveBrewedItems(c *ItemSystemConfig) error {
 		d.BuffHPRegenPct = source.BuffHPRegenPct
 		d.BuffManaRegenPct = source.BuffManaRegenPct
 		d.BuffDurationSeconds = source.BuffDurationSeconds
-		d.StatusIcon = source.StatusIcon
 	}
 	return nil
 }

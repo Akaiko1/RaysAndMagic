@@ -21,6 +21,9 @@ var (
 // buffStatusCardRows is the status-rail hover card: the running effect with its
 // live magnitudes, the time left on both clocks, and how to end it.
 func (g *MMGame) buffStatusCardRows(s *BuffStatus) (rows character.CardRows, plate color.Color) {
+	if s.Effect.kind != "" {
+		return g.consumableCardRows(s), schoolPlateColor(s.Effect.school.String())
+	}
 	id := s.ID
 	name, subtitle := s.Label, ""
 	plate = schoolPlateColor("")

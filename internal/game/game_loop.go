@@ -240,6 +240,9 @@ func (gl *GameLoop) updateExploration() {
 	// is what makes a paused overlay a still picture.
 	gl.game.frameCount++
 	gl.game.worldTicked = true
+	// A load or a map change drops the shots a Chrono Cape waited for: it pays
+	// before a potion is drunk for the missing health.
+	gl.game.settleLateGuards()
 	gl.game.updateMonsterDeaths()
 	gl.game.updateTacticalClocks()
 	gl.game.updateFightOpeners()
@@ -300,6 +303,7 @@ func (gl *GameLoop) runWorldFrame() {
 	gl.runMonsterFrame()
 
 	gl.updateProjectilesAndImpacts()
+	gl.game.settleLateGuards()
 	gl.game.advanceRemoteEcologyProjectiles()
 
 	gl.game.combat.answerBossHurt()
@@ -601,6 +605,7 @@ func (gl *GameLoop) updateProjectiles() {
 	gl.game.combat.CheckProjectilePlayerCollisions()
 	gl.game.combat.CheckProjectileMonsterCollisions()
 	gl.game.combat.landShots()
+	gl.game.combat.shadeInterceptsShots()
 
 	allProjectiles := gl.game.ConvertProjectilesToWrappers()
 	if len(allProjectiles) > 0 {
@@ -690,6 +695,8 @@ func (gl *GameLoop) removeDeadMonstersByID() {
 		}
 	}
 
+	gl.game.settleReturningEncounters(gl.game.world)
+
 	// Clear the dead monster IDs list for next frame
 	gl.game.deadMonsterIDs = gl.game.deadMonsterIDs[:0]
 }
@@ -699,6 +706,7 @@ func (gl *GameLoop) awardEncounterRewards(rewards *monster.EncounterRewards) {
 	if rewards == nil {
 		return
 	}
+	gl.game.noteReturningEncounterCleared(rewards)
 
 	// Auto-complete linked encounter quest (rewards are handled by quest system)
 	if rewards.QuestID != "" && quests.GlobalQuestManager != nil {
@@ -1092,6 +1100,9 @@ func (gl *GameLoop) updateProjectilesAndImpacts() {
 	// Update projectiles - skip if no active projectiles to save CPU
 	if gl.hasActiveProjectiles() {
 		gl.updateProjectiles()
+	}
+	if gl.game.breath != nil || gl.game.breathInFlight() {
+		gl.game.combat.updateDragonBreath()
 	}
 
 	// Update slash effects - skip if none active

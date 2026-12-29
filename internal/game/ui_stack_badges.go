@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
 	"image"
 	"image/color"
@@ -10,6 +11,7 @@ import (
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/mathutil"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 
@@ -58,6 +60,7 @@ const (
 	badgeOverwatch
 	badgeFlowingStaff
 	badgeWeaponCharge
+	badgeBankedEmber
 	badgePersonalSpell
 	badgeDodgeCharge
 	badgeHitShell
@@ -65,6 +68,12 @@ const (
 	badgeRepeatedHit
 	badgeNotes
 	badgeWard
+	badgeGhostForm
+	badgeDebt
+	badgeQuickDraw
+	badgePendulum
+	badgeAllyWard
+	badgeHeavyWard
 )
 
 // stackBadge is one charge, stack or threat a hero carries. It keeps the
@@ -74,9 +83,12 @@ type stackBadge struct {
 	relic     *config.TravelRelicConfig
 	key       string // its row in assets/stack_badges.yaml; "" for a personal spell
 	name      string
-	count     int // the stacks or charges on the seal; 0 shows none
-	value     int // the effect's size: percent, armor class, damage absorbed; Overwatch: the skill tier
-	least     int // the smallest of a spread of sizes (studied foes); value is the largest
+	count     int  // the stacks or charges on the seal; 0 shows none
+	value     int  // the effect's size: percent, armor class, damage absorbed or owed; Overwatch: the skill tier
+	frames    int  // the frames left, for a badge that runs out
+	turns     int  // the turns left to a debt: its booking turn is one more
+	least     int  // the smallest of a spread of sizes (studied foes), the debt due first; value is the largest, the whole
+	down      bool // a debt of a fallen hero
 	weapon    *config.WeaponDefinitionConfig
 	technique *config.TechniqueDefinition
 	spell     *config.SpellDefinitionConfig
@@ -84,8 +96,8 @@ type stackBadge struct {
 }
 
 // heroStackBadges appends the hero's badges to dst[:0], most pressing first:
-// a judgment threat, a ready reaction, attack charges, personal enchantments,
-// then what the hero's gear and cards have stacked up.
+// a judgment threat, damage still owed, a ready reaction, attack charges,
+// personal enchantments, then what the hero's gear and cards have stacked up.
 func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, judges []*monsterPkg.Monster3D) []stackBadge {
 	out := dst[:0]
 	if c == nil {
@@ -94,11 +106,32 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 	if judge, pct := judgmentWeightOn(judges, c); judge != nil {
 		out = append(out, stackBadge{kind: badgeJudgment, key: config.StackBadgeJudgment, name: judge.Name, value: pct})
 	}
+	if len(c.Clockwork.Debts) > 0 {
+		next, frames, turns := c.Clockwork.NextDebt(g.turnBasedMode)
+		out = append(out, stackBadge{kind: badgeDebt, key: config.StackBadgeDebt, name: uitext.Text("badge.debt_name"),
+			value: character.DebtTotal(c.Clockwork.Debts), least: next, frames: frames, turns: turns, down: c.HitPoints <= 0})
+	}
+	if form := c.RareClass.GhostForm; form.Holds() { // a late form answers shots only
+		b := stackBadge{kind: badgeGhostForm, key: config.StackBadgeGhostForm, frames: form.Clock.Frames}
+		if card := g.cardRule(config.CardGhostForm); card != nil {
+			b.name = card.Name
+		}
+		out = append(out, b)
+	}
 	if d := equippedRelic(c); d != nil {
 		out = append(out, stackBadge{kind: badgeRelic, name: d.Name, relic: d.TravelRelic})
 	}
 	if g.overwatchReady(c) {
 		out = append(out, stackBadge{kind: badgeOverwatch, key: config.StackBadgeOverwatch, name: uitext.Text("ui.overwatch_ready"), value: c.SkillTier(character.SkillOverwatch)})
+	}
+	// In turn-based play the set gives its actions as it is worn then.
+	if c.Clockwork.QuickDraw {
+		if n := c.SetFightOpenerActions(); n > 0 || !g.turnBasedMode {
+			out = append(out, stackBadge{kind: badgeQuickDraw, key: config.StackBadgeQuickDraw, name: uitext.Text("badge.quick_draw_name"), value: n})
+		}
+	}
+	if clock := c.Clockwork.Pendulum; clock.Active() && g.partyWasInFight {
+		out = append(out, stackBadge{kind: badgePendulum, key: config.StackBadgePendulum, name: uitext.Text("badge.pendulum_name"), frames: clock.Frames})
 	}
 	if n := c.FlowingStaffCharges(); n > 0 {
 		out = append(out, stackBadge{kind: badgeFlowingStaff, key: config.StackBadgeFlowingStaff, name: character.SkillFlowingStaff.String(), count: n,
@@ -121,12 +154,24 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 		}
 		out = append(out, stackBadge{kind: badgeWeaponCharge, key: string(def.Signature.Kind), name: def.Name, count: n, weapon: def})
 	}
+	gear := g.encounterGear.Heroes[c.ActorID]
+	if ember := gear.Ember; ember > 0 {
+		if def := strongestWeaponPerk(c, func(d *config.WeaponDefinitionConfig) float64 {
+			if d.BankedEmber == nil {
+				return 0
+			}
+			return float64(d.BankedEmber.TargetMaxHPCapPct)
+		}); def != nil {
+			// Stored Fire is a pool, not a stack: its amount is on the hover card.
+			out = append(out, stackBadge{kind: badgeBankedEmber, key: config.StackBadgeBankedEmber, name: def.Name, value: ember, weapon: def})
+		}
+	}
 	for _, e := range c.SpellState.Effects {
 		d, ok := config.GetSpellDefinition(e.SpellID)
 		if !ok || d.Mechanic == nil {
 			continue
 		}
-		out = append(out, stackBadge{kind: badgePersonalSpell, name: d.Name, count: e.Charges, spell: d, effect: e})
+		out = append(out, stackBadge{kind: badgePersonalSpell, name: d.Name, count: e.Charges, spell: d, effect: e, frames: e.Clock.Frames})
 	}
 	pct, limit, step, capPct := g.reactiveCardRules()
 	if n := min(c.ReactiveCombat.DodgeCharges, limit); n > 0 && pct > 0 {
@@ -135,14 +180,19 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 	}
 	if shell := c.ReactiveCombat.Shell; shell > 0 {
 		name := uitext.Text("badge.shell_name")
-		for _, def := range equippedWeaponDefinitions(c) {
-			if def != nil && def.HitShellAbsorption > 0 {
-				name = def.Name
-				break
-			}
+		if def := strongestWeaponPerk(c, func(d *config.WeaponDefinitionConfig) float64 { return float64(d.HitShellAbsorption) }); def != nil {
+			name = def.Name
 		}
 		// A shell is a pool, not a stack: its amount is on the hover card.
 		out = append(out, stackBadge{kind: badgeHitShell, key: config.StackBadgeHitShell, name: name, value: shell})
+	}
+	if gear.Ward > 0 {
+		out = append(out, stackBadge{kind: badgeAllyWard, key: config.StackBadgeHitShell, name: cmp.Or(gear.WardFrom, uitext.Text("badge.ally_ward_name")), value: gear.Ward})
+	}
+	if g.partyWasInFight {
+		if set := gear.heavyWard(c); set != nil {
+			out = append(out, stackBadge{kind: badgeHeavyWard, key: config.StackBadgeHitShell, name: set.Name, value: set.HeavyHitWard})
+		}
 	}
 	if n, ac := c.ScaleStackArmor(); n > 0 {
 		out = append(out, stackBadge{kind: badgeScales, key: config.StackBadgeScales, name: c.ScaleStackSource().Name, count: n, value: ac})
@@ -201,11 +251,10 @@ func (b *stackBadge) lines(g *MMGame) []string {
 			detail = uitext.Text("weapon.wind_up_ready")
 		}
 		count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+	case badgeBankedEmber:
+		detail = uitext.Text("badge.banked_ember", b.value, b.weapon.BankedEmber.TargetMaxHPCapPct)
 	case badgePersonalSpell:
 		detail = b.spell.Mechanic.SummaryText(b.effect.Tier, b.spell.DurationByMastery)
-		if b.effect.Clock.Active() {
-			detail += " | " + uitext.Text("buff.remaining", g.buffRemainingText(b.effect.Clock.Frames))
-		}
 		if b.count > 0 {
 			count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
 		}
@@ -232,6 +281,32 @@ func (b *stackBadge) lines(g *MMGame) []string {
 		count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
 	case badgeWard:
 		detail = uitext.Text("technique.ward_power", strconv.Itoa(b.value))
+	case badgeGhostForm:
+		detail = uitext.Text("badge.ghost_form")
+	case badgeDebt:
+		seconds := mathutil.CeilDiv(b.frames, g.config.GetTPS())
+		due := config.DurationTextOf(strconv.Itoa(seconds), strconv.Itoa(b.turns), b.turns == 1)
+		detail = uitext.Text("badge.debt", b.least, due)
+		if b.down {
+			detail = uitext.Text("badge.debt_down", b.least, due)
+		}
+		if b.value > b.least {
+			count = uitext.Text("badge.debt_total", b.value)
+		}
+	case badgeQuickDraw:
+		detail = uitext.Text("badge.quick_draw")
+		if g.turnBasedMode {
+			detail = uitext.Text("badge.quick_draw_tb", b.value)
+		}
+	case badgePendulum:
+		detail = uitext.Text("badge.pendulum", g.buffRemainingText(b.frames))
+	case badgeAllyWard:
+		detail = uitext.Text("badge.ally_ward", b.value)
+	case badgeHeavyWard:
+		detail = uitext.Text("badge.heavy_ward", b.value, b.value)
+	}
+	if b.frames > 0 && (b.kind == badgePersonalSpell || b.kind == badgeGhostForm) {
+		detail += " | " + uitext.Text("buff.remaining", g.buffRemainingText(b.frames))
 	}
 	lines := []string{b.name, detail}
 	if count != "" {
@@ -249,24 +324,32 @@ func (ui *UISystem) drawSeal(dst *ebiten.Image, b *stackBadge, box layoutRect) {
 		ui.devices.deviceShape(dst, element, float64(box.x)+float64(box.w)/2, float64(box.y)+float64(box.h)/2, .39*float64(min(box.w, box.h)), ui.game.uiSeconds())
 		return
 	}
-	p := newSealPen(dst, box)
-	if d := b.technique; d != nil {
-		p.glyphSeal(ui.game.sprites.GetSprite(d.TargetCursor), config.StackBadgeFor(b.key).RimColor())
-		return
-	}
 	if b.kind == badgePersonalSpell {
 		icon := spellTooltipIconName(spells.SpellID(b.effect.SpellID))
 		if b.spell.Graphics != nil && b.spell.Graphics.TargetCursor != "" {
 			icon = b.spell.Graphics.TargetCursor
 		}
-		var glyph *ebiten.Image
-		if ui.game.sprites.HasSprite(icon) {
-			glyph = ui.game.sprites.GetSprite(icon)
+		if !ui.game.sprites.HasSprite(icon) {
+			icon = ""
 		}
-		p.glyphSeal(glyph, SchoolColor(b.spell.School))
+		ui.drawSealFace(dst, box, sealFaceKey{sprite: icon, rim: config.SchoolRGBA(b.spell.School)})
 		return
 	}
-	p.stackSeal(ui.game.sprites, b.key)
+	row := config.StackBadgeFor(b.key)
+	key := sealFaceKey{sprite: row.Sprite, rim: row.RimColor()}
+	if b.technique != nil {
+		key.sprite = b.technique.TargetCursor
+	}
+	ui.drawSealFace(dst, box, key)
+	p := newSealPen(dst, box)
+	if b.kind == badgeGhostForm {
+		if rule := ui.game.cardRule(config.CardGhostForm); rule != nil {
+			span := rule.CardGhostFormSeconds * ui.game.config.GetTPS()
+			shade := sealSlate
+			shade.A = uint8(170 * max(0, span-b.frames) / span)
+			p.disc(0, 0, 4.7, shade)
+		}
+	}
 	if b.kind == badgeJudgment {
 		drawJudgmentArc(p, b.value)
 	}
@@ -294,7 +377,7 @@ func (ui *UISystem) drawHeroSeals(screen *ebiten.Image, badges []stackBadge, slo
 	}
 	box, rest := slots[shown], badges[shown:]
 	drawSealShadow(screen, box)
-	drawSealOverflow(newSealPen(screen, box))
+	ui.drawSealFace(screen, box, sealFaceKey{rim: sealOverflowRim, overflow: true})
 	label := sealNumeral(len(rest), true)
 	lw, lh := label.Bounds().Dx(), label.Bounds().Dy()
 	drawImageScaled(screen, label, box.x+(box.w-lw)/2, box.y+(box.h-lh)/2, lw, lh)

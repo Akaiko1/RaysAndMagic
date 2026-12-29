@@ -20,10 +20,21 @@ type encounterGear struct {
 }
 
 type heroGearUses struct {
-	Ember    int  `json:"ember,omitempty"`
-	Ward     int  `json:"ward,omitempty"`
-	Blocked  bool `json:"blocked,omitempty"`
-	Restored bool `json:"restored,omitempty"`
+	Ember    int    `json:"ember,omitempty"`
+	Ward     int    `json:"ward,omitempty"`
+	WardFrom string `json:"ward_from,omitempty"` // the name of the set that gave the ward
+	Blocked  bool   `json:"blocked,omitempty"`
+	Restored bool   `json:"restored,omitempty"`
+}
+
+// heavyWard is the worn set whose one ward against a heavy blow this fight
+// has not used; nil without one.
+func (u heroGearUses) heavyWard(ch *character.MMCharacter) *config.ItemSetConfig {
+	if u.Blocked {
+		return nil
+	}
+	set, _ := ch.SetWards()
+	return set
 }
 
 type foeGearUses struct {
@@ -60,17 +71,19 @@ func (g *MMGame) recordHeroGear(ch *character.MMCharacter, u heroGearUses) {
 	e.Heroes[relicActorID(ch)] = u
 }
 
-func (g *MMGame) allyOpenerWard(target *character.MMCharacter) int {
+// allyOpenerWard is the set of another hero whose ward the target gets when a
+// fight opens; nil without one.
+func (g *MMGame) allyOpenerWard(target *character.MMCharacter) (best *config.ItemSetConfig) {
 	if target.IsDown() || target.HitPoints <= 0 || !g.isPartyMember(target) {
-		return 0
+		return nil
 	}
-	best := 0
 	for _, ch := range g.party.Members {
 		if ch == nil || ch == target || ch.IsDown() || ch.HitPoints <= 0 {
 			continue
 		}
-		_, strength := ch.SetWards()
-		best = max(best, strength)
+		if _, set := ch.SetWards(); set != nil && (best == nil || set.AllyOpenerWard > best.AllyOpenerWard) {
+			best = set
+		}
 	}
 	return best
 }
@@ -80,9 +93,9 @@ func (g *MMGame) openEncounterWards() {
 		if ally == nil {
 			continue
 		}
-		if strength := g.allyOpenerWard(ally); strength > 0 {
+		if set := g.allyOpenerWard(ally); set != nil {
 			u := g.encounterGear.Heroes[ally.ActorID]
-			u.Ward = strength
+			u.Ward, u.WardFrom = set.AllyOpenerWard, set.Name
 			g.recordHeroGear(ally, u)
 		}
 	}
@@ -96,23 +109,22 @@ func (g *MMGame) blockWithGear(ch *character.MMCharacter, amount int, spend bool
 	// An ambush can land before this frame's opener check. Preview the same
 	// ward without starting the fight or writing any pending charges.
 	if !g.partyWasInFight && g.restedSinceFight() && g.party != nil {
-		if ward := g.allyOpenerWard(ch); ward > 0 {
+		if set := g.allyOpenerWard(ch); set != nil {
 			if spend {
 				g.updateFightOpeners()
 				u = g.encounterGear.Heroes[ch.ActorID]
 			} else if g.partyInCombat() {
-				u.Ward = ward
+				u.Ward = set.AllyOpenerWard
 			}
 		}
 	}
-	personal, _ := ch.SetWards()
 	before := amount
 	if u.Ward > 0 {
 		amount = max(0, amount-u.Ward)
-		u.Ward = 0
+		u.Ward, u.WardFrom = 0, ""
 	}
-	if !u.Blocked && personal > 0 && amount >= personal {
-		amount -= personal
+	if set := u.heavyWard(ch); set != nil && amount >= set.HeavyHitWard {
+		amount -= set.HeavyHitWard
 		u.Blocked = true
 	}
 	if spend && amount != before {
@@ -152,6 +164,21 @@ func (e encounterGear) bonus(ch *character.MMCharacter, w *config.WeaponDefiniti
 		bonus.ember = min(e.Heroes[ch.ActorID].Ember, bonus.cap)
 	}
 	return
+}
+
+// bellStrokes is how far the foe is on the way to a bell_stun: the most hits
+// one hero has landed on it, 0 once the bell rang.
+func (g *MMGame) bellStrokes(m *monster.Monster3D) (n int) {
+	for _, hits := range g.encounterGear.Foes[m.ID].Hits {
+		n = max(n, hits)
+	}
+	return n
+}
+
+// guardExposedShown: the foe is open to a weapon hit of a hero other than the
+// one who opened it.
+func (g *MMGame) guardExposedShown(m *monster.Monster3D) bool {
+	return g.encounterGear.Foes[m.ID].GuardBy != 0
 }
 
 // One guard bonus across all normal shares, rounded down once. Add the

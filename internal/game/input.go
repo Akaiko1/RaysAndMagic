@@ -379,6 +379,8 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	// Fresh run starts the day/night clock at noon; the first pack spawns at
 	// the first phase flip, never at game start.
 	g.maxPartyLevel = 0
+	g.returningEncounters = nil
+	g.sharedTelegraphs = nil
 	g.dayNightFrames = 0
 	g.dayNightIsNight = false
 	g.dayNightDay = 0
@@ -1099,6 +1101,7 @@ func (ih *InputHandler) commitRTActionResult(kind rtActionKind, sel *character.M
 func (ih *InputHandler) commitRTAction(kind rtActionKind, cooldownFrames int) {
 	sel := ih.game.party.Members[ih.game.selectedChar]
 	sel.ArmRecovery(cooldownFrames)
+	ih.game.rollGhostForm(sel)
 	ih.game.actionInputStagger = ih.game.rtActionStaggerFrames()
 	ih.game.advanceRTActor(kind)
 }
@@ -1322,10 +1325,14 @@ func (ih *InputHandler) finishStep(x, y float64) {
 	g := ih.game
 	oldX, oldY := g.camera.X, g.camera.Y
 	fromX, fromY := g.GetPlayerTilePosition()
+	shade := g.readyShade() // the fight as the step begins: a retreat counts
 	g.movePartyPosition(x, y)
 	g.partyMoved(oldX, oldY)
 	entered := g.leftTile(fromX, fromY)
 	if entered {
+		if shade != nil {
+			g.leaveShade(shade, fromX, fromY)
+		}
 		g.recordProfileStep()
 		if g.combat != nil {
 			g.combat.tryCardMoveBurst()

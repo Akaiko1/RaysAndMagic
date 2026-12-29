@@ -89,8 +89,8 @@ func fxCategoryChoices(items []game.FxItem) []string {
 		}
 	}
 	var choices []string
-	for _, k := range []game.FxKind{game.FxSpell, game.FxTechnique, game.FxWeapon, game.FxFlask, game.FxTrap, game.FxTile, game.FxAbyss, game.FxCard, game.FxStatus} {
-		kind := fxKindTag(k)
+	for _, category := range fxCategories {
+		kind := category.tag
 		choices = append(choices, kind)
 		choices = append(choices, slices.Sorted(maps.Keys(subgroups[kind]))...)
 	}

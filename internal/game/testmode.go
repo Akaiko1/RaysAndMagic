@@ -117,6 +117,13 @@ func (g *MMGame) completeTestMapEncounter(key string) {
 		return
 	}
 	g.grantMapEncounterReward(mc.ClearEncounter.Rewards)
+	// A fixture that both cleared and paid the original encounter has the
+	// same access on re-entry as a party that defeated it in combat.
+	if mc.ReturningEncounter() != nil {
+		if w := world.GlobalWorldManager.WorldByKey(key); w != nil && len(w.Monsters) == 0 {
+			g.markOriginalEncounterCleared(key)
+		}
+	}
 }
 
 // grantMapEncounterReward gives the party the gold + items of a map-clear

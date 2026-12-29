@@ -63,12 +63,18 @@ const (
 	ProjectileOwnerPartyAlly
 	// ProjectileOwnerMonsterAtActor is a non-ally monster's projectile aimed at
 	// another monster (a party ally, a caravan, prey): it damages only what its
-	// shooter's side fights (StrikesActor), never the party.
+	// shooter's side fights (StrikesActor). The party it can reach only with a
+	// champion's blast or a rain of stars around that target.
 	ProjectileOwnerMonsterAtActor
 	// ProjectileOwnerReflected is a monster projectile turned back by the
 	// Broodscale Aegis. It can hit only the monster that originally fired it.
 	ProjectileOwnerReflected
 )
+
+// hostile: an enemy's shot, whoever it was aimed at.
+func (o ProjectileOwner) hostile() bool {
+	return o == ProjectileOwnerMonster || o == ProjectileOwnerMonsterAtActor
+}
 
 // MagicProjectile is a spell or magical shot in flight: party and monster spell
 // projectiles, Shrapmetal fragments and a spell's visual-only flights. Only
@@ -78,6 +84,7 @@ type MagicProjectile struct {
 	Launch    projectileLaunch      // Runtime-only; save/load discards projectiles.
 	HitBudget *spellVolleyHitBudget // Shared by the physical fragments of one cast; also runtime-only.
 	claim     *noteClaim
+	loosed    int // MMGame.releaseStamp at its release
 
 	ID                 string  // Unique identifier
 	X, Y               float64 // Current position
@@ -105,6 +112,15 @@ type MagicProjectile struct {
 	// shot bursts on monsters wherever it ends; a monster's splashes the
 	// whole party on a hit.
 	AoeTiles float64
+}
+
+// oneTarget: a single bolt that strikes nobody beside its target.
+func (p *MagicProjectile) oneTarget() bool { return p.HitBudget == nil && p.AoeTiles <= 0 }
+
+// controls: a bolt that takes hold of its target and never damages it.
+func (p *MagicProjectile) controls() bool {
+	def, ok := config.GetSpellDefinition(p.SpellType)
+	return ok && def.Controls()
 }
 
 // SlashEffect represents a visual melee swing (a per-weapon material
@@ -135,6 +151,7 @@ type Arrow struct {
 	Continuation           bool         // Runtime-only; secondary legs cannot spend fresh attack charges.
 	Charges                *shotCharges // Runtime-only; the attack charges this shot's action spent.
 	claim                  *noteClaim
+	loosed                 int              // MMGame.releaseStamp at its release
 	Strike                 *strikeRider     // Runtime-only; the strike technique the shot's action carries.
 	Launch                 projectileLaunch // Runtime-only; save/load discards projectiles.
 	ElementalAbilityDamage int              // Effective-stat scaling snapshotted at launch.
@@ -358,7 +375,13 @@ type MMGame struct {
 
 	// Day/night cycle (day_night.go). skyPanoramaPrev is the outgoing panorama
 	// during the phase-flip crossfade.
-	maxPartyLevel           int
+	maxPartyLevel int
+	// returningEncounters is each map's returning group by map key
+	// (returning_encounter.go); sharedTelegraphs the one telegraph a kind of
+	// monster may have on a map (shared_telegraph.go). Both are saved.
+	returningEncounters map[string]ReturningEncounterState
+	sharedTelegraphs    []sharedTelegraph
+
 	dayNightFrames          int
 	dayNightIsNight         bool
 	dayNightSkipActive      bool
@@ -451,7 +474,8 @@ type MMGame struct {
 	// Stone Blossom mortars in flight: detonation is scheduled at cast time
 	// (the arc ignores everything until it lands). Transient - not saved.
 	pendingMortars []pendingMortar
-	starRains      []*starRain // stars still falling (starfall spells); transient
+	starRains      []*starRain   // stars still falling (starfall spells); transient
+	breath         *dragonBreath // a dragon card's breath running out; transient
 	// Clock Tower gear: tolls in flight, and the party's movement and fight
 	// edges for Clockplate and Cogleather.
 	pendingTolls    []pendingToll
@@ -462,6 +486,8 @@ type MMGame struct {
 	// (saved; a new fight re-arms it like the opener).
 	knockoutDebtsUsed int
 	encounterGear     encounterGear
+	wraithGear        wraithGear // the party's shade and toll mark (saved)
+	shadeView         *shadeView
 	// fightAggroAnswered: the automatic turn-based switch had its one chance
 	// in this fight - a monster pressed the party, or the player left
 	// turn-based mode by hand.
@@ -500,7 +526,14 @@ type MMGame struct {
 	// Stacking timed party combat buffs (Day of the Gods, Hour of Power, Stone
 	// Skin, Heroism, ...) - see combat_buffs.go. Their ResistPct/OutBonus/InReduce
 	// sum across all active entries.
-	combatBuffs        []TimedCombatBuff
+	combatBuffs []TimedCombatBuff
+	// partyTurns counts the turn-based party turns begun. A shot keeps the number
+	// of the turn after its release: in Fast it can land in that turn or later.
+	partyTurns int
+	// Party buffs that ran out at a party turn under enemy shots still in the
+	// air: each keeps that turn and answers those shots alone (meetLateGuards).
+	lateCombatBuffs    []TimedCombatBuff
+	lateStatBuffs      []TimedStatBuff
 	frozenWater        []FrozenWaterTile
 	identifiedMonster  *monster.Monster3D
 	identifySelecting  bool
@@ -838,6 +871,9 @@ type MMGame struct {
 	// it fires. Keys are the stable per-card owner strings derived from the
 	// collection item's InstanceID; the timers never gate character actions.
 	cardSummonCooldowns map[string]status.DualClock
+	// breathRecharge silences every dragon card after a breath (saved). Swapping
+	// cards or modes never refills it.
+	breathRecharge status.DualClock
 
 	// Application exit request
 	exitRequested bool
@@ -2109,6 +2145,7 @@ func (g *MMGame) Shutdown() {
 		g.gameLoop.ui.atlas.release()
 		g.gameLoop.ui.hudIconSilhouettes.release()
 		g.gameLoop.ui.releaseCompassFrame()
+		g.gameLoop.ui.releaseSealFaces()
 		g.gameLoop.ui.profileArt.close()
 		g.gameLoop.ui.profileArt = nil
 	}
@@ -3261,6 +3298,7 @@ func (g *MMGame) reconcileTBRoundActionFloorAfterEquipmentChange(characterIndex 
 func (g *MMGame) endPartyTurn() {
 	g.tickPartyRoot(true)
 	g.tickHeroDebts(true)
+	g.tickShade(true)
 	inCombat := g.partyInCombat()
 	for _, member := range g.party.Members {
 		member.TickRegen(true, inCombat)

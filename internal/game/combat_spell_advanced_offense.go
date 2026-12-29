@@ -10,6 +10,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/monster"
 	"ugataima/internal/spells"
 )
@@ -93,12 +94,12 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 			// it; a boss takes the spell with the sear instead.
 			switch {
 			case rand.Float64() >= a.InstantKillChance:
-				cs.advancedSpellDamage(id, def, caster, m, instakillNone)
+				cs.markSecondToll(caster, m, cs.advancedSpellDamage(id, def, caster, m, instakillNone), cs.claim)
 			case instakillOn(m) == instakillSear:
 				cs.game.logCombatLine(logToneGood, uitext.Text("combat.instakill.withstands", logSlot, logSlot), logMonsterName(m), logSchoolWord(a.DamageSchool, def.Name))
-				cs.advancedSpellDamage(id, def, caster, m, instakillSear)
+				cs.markSecondToll(caster, m, cs.advancedSpellDamage(id, def, caster, m, instakillSear), cs.claim)
 			default:
-				cs.slayOutright(m, def.DamageType())
+				cs.slayOutright(m, def.DamageType(), cs.partySpellAttack(caster, string(id), damagecalc.Parts{}, false, cs.claim))
 				cs.game.logCombatLine(logToneGood, uitext.Text("combat.instakill.destroys", logSlot, logSlot), logSchoolWord(a.DamageSchool, def.Name), logMonsterName(m))
 				cs.finishMonsterKillImmediately(m)
 			}

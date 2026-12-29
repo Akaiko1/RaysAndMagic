@@ -1141,28 +1141,29 @@ func TestCardOnHitProcsTriggerSometimes(t *testing.T) {
 	}
 }
 
-// Golden Thief Bug Card: its flat fire resist through mitigateCharacterDamage
-// hits the existing >=100 immunity clamp - full fire immunity.
-func TestGoldenThiefBugCard_FireImmunity(t *testing.T) {
+// Golden Thief Bug Card: its flat fire resist cuts fire and nothing else, and
+// no longer makes the party immune.
+func TestGoldenThiefBugCard_FireResistance(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	g := cs.game
 	g.cardSlots = [MaxCardSlots]cardSlot{}
+	member := g.party.Members[0]
+	fire, physical := cs.mitigateCharacterDamage(500, "fire", member, false), cs.mitigateCharacterDamage(500, "physical", member, false)
 	g.cardSlots[0].key = "golden_thief_bug_card"
 	want := cardDef("golden_thief_bug_card").CardResistBonus["fire"]
-	if got := g.cardResistBonusFor("fire"); got != want || want < 100 {
-		t.Fatalf("cardResistBonusFor(fire) = %d, want the authored immunity %d (>= 100)", got, want)
+	if got := g.cardResistBonusFor("fire"); got != want || want <= 0 || want >= 100 {
+		t.Fatalf("cardResistBonusFor(fire) = %d, want the authored %d, above 0 and short of immunity", got, want)
 	}
-	member := g.party.Members[0]
-	if got := cs.mitigateCharacterDamage(500, "fire", member, false); got != 0 {
-		t.Errorf("fire damage through GTB card = %d, want 0 (immune)", got)
+	if got := cs.mitigateCharacterDamage(500, "fire", member, false); got <= 0 || got >= fire {
+		t.Errorf("fire damage through GTB card = %d, want a cut of %d that still hurts", got, fire)
 	}
-	if got := cs.mitigateCharacterDamage(500, "physical", member, false); got == 0 {
-		t.Error("physical damage should NOT be blocked by a fire-only ward")
+	if got := cs.mitigateCharacterDamage(500, "physical", member, false); got != physical {
+		t.Errorf("physical damage through GTB card = %d, want %d: the ward is fire only", got, physical)
 	}
 }
 
 // Every resist card grants its authored flat bonus to its own elements only,
-// and a base and elder card of the same element stack.
+// and two elder cards of the same element stack.
 func TestDragonCards_ResistBonusPerElement(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	g := cs.game
@@ -1186,23 +1187,22 @@ func TestDragonCards_ResistBonusPerElement(t *testing.T) {
 		t.Fatal("no authored resist cards")
 	}
 
-	// Base + elder of the same color stack.
-	red, elder := cardDef("dragon_red_card"), cardDef("elder_dragon_red_card")
+	black, elder := cardDef("elder_dragon_card"), cardDef("elder_dragon_red_card")
 	stacked := 0
-	for element, v := range red.CardResistBonus {
+	for element, v := range black.CardResistBonus {
 		if elder.CardResistBonus[element] == 0 {
 			continue
 		}
 		stacked++
 		g.cardSlots = [MaxCardSlots]cardSlot{}
-		g.cardSlots[0].key = "dragon_red_card"
+		g.cardSlots[0].key = "elder_dragon_card"
 		g.cardSlots[1].key = "elder_dragon_red_card"
 		if got, want := g.cardResistBonusFor(element), v+elder.CardResistBonus[element]; got != want {
-			t.Errorf("stacked red dragon %s resist = %d, want %d", element, got, want)
+			t.Errorf("stacked elder dragon %s resist = %d, want %d", element, got, want)
 		}
 	}
 	if stacked == 0 {
-		t.Fatal("fixture: red dragon cards share no element")
+		t.Fatal("fixture: the elder black and red cards share no element")
 	}
 }
 

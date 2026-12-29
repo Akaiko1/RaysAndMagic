@@ -50,7 +50,6 @@ const (
 	statusShapeFlame
 	statusShapeHeat
 	statusShapeStar
-	statusShapeLinks
 	statusShapeMelt
 	statusShapeRoot
 	statusShapeHourglass

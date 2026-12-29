@@ -156,6 +156,21 @@ combat:
   # Space heals an ally whose HP is below this percent of the maximum (at most
   # 100) when the hero knows a heal; a healthier party attacks.
   smart_heal_wounded_pct: 60
+  # The breath a dragon card releases (items.yaml card_breath_pct and
+  # card_breath_school): a ground fan of cone_degrees ahead of the party, from
+  # origin_tiles to range_tiles away. After onset_seconds its front runs out at
+  # front_tiles_per_second, across the whole range within a second of the
+  # release, and deals damage once to each enemy it crosses, before armor and
+  # resistance. recharge_seconds is shared by every dragon card, in whole 3 s
+  # rounds.
+  dragon_breath:
+    damage: 60
+    range_tiles: 5
+    cone_degrees: 86
+    origin_tiles: 0.94
+    front_tiles_per_second: 5.15
+    onset_seconds: 0.065
+    recharge_seconds: 3
 
 camp:
   # Food one field rest (the Camp icon) costs.

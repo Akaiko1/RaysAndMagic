@@ -36,7 +36,7 @@ categories:
   items: [brass_gear, mainspring_coil, lacquered_umbrella_rib, lacquered_comb, revenant_blade_shard]
 - key: essences
   label: Magical essences
-  items: [fairy_dust]
+  items: [fairy_dust, ectoplasm]
 recipes:
 - key: health_potion
   output: brewed_health_potion
@@ -230,6 +230,7 @@ recipes:
       - revenant_blade_shard
       - soul_phylactery_gem
       - grave_orchid
+      - ectoplasm
       count: 1
 - key: stoneskin_draught
   output: brewed_stoneskin_draught

@@ -259,12 +259,17 @@ func (g *MMGame) commitHeroAction(idx, cooldown int) {
 		return
 	}
 	c.ArmRecovery(cooldown)
-	if !g.turnBasedMode || g.currentTurn != 0 {
+	if !g.turnBasedMode {
+		g.rollGhostForm(c)
+		return
+	}
+	if g.currentTurn != 0 {
 		return
 	}
 	if c.ActionsRemaining > 0 {
 		c.ActionsRemaining--
 		g.partyActionsUsed++
+		g.rollGhostForm(c)
 	}
 	if g.classicRunning() {
 		g.classic.hero = idx + 1
@@ -332,22 +337,33 @@ func (g *MMGame) quickenRecovery(c *character.MMCharacter, frames int) int {
 // openings of foes that left the fight, and the studies, predictions and
 // notes on foes that are gone.
 func (g *MMGame) tickPartyClocks(turn bool) {
+	if turn {
+		g.partyTurns++
+	}
 	g.dropOpeningsOutOfFight()
 	g.dropLostFoeMarks()
 	g.tickRelicMarks(turn)
 	g.tickClockworkGear(turn)
+	g.tickWraithGear(turn)
 	g.spatialReuse.Tick(turn)
 	g.tickCardSummonCooldowns(turn)
+	g.breathRecharge.Tick(turn)
 	g.ecology.Stop.Tick(turn)
 	g.tactics.still.Tick(turn)
 	if wm := world.GlobalWorldManager; wm != nil && wm.GlobalTeleporterRegistry != nil {
 		wm.GlobalTeleporterRegistry.TickGroups(turn)
 	}
+	inbound := turn && g.enemyShotsBefore(g.partyTurns)
 	for _, c := range g.party.Members {
 		if c == nil {
 			continue
 		}
+		form := &c.RareClass.GhostForm
+		held := form.Holds()
 		c.RareClass.Tick(turn)
+		if inbound && held && !form.Holds() {
+			form.Late = append(form.Late, g.partyTurns)
+		}
 		c.SpellState.Tick(turn)
 		c.AutocastCD.Tick(turn)
 		c.AutoDrinkCD.Tick(turn)

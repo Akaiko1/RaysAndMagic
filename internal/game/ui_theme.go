@@ -135,7 +135,7 @@ func (g *MMGame) validateInterfaceArt() {
 	if _, err := os.Stat("assets/sprites"); err != nil {
 		return
 	}
-	shared := []string{buttonSurface, quickSlotBarSprite, partyPortraitFrameSprite, "hud_mode_rt", "hud_mode_tb"}
+	shared := []string{buttonSurface, quickSlotBarSprite, partyPortraitFrameSprite, portraitSkullSprite, "hud_mode_rt", "hud_mode_tb"}
 	for _, spec := range interfaceFrames {
 		for _, sheet := range [...]struct {
 			name string

@@ -745,13 +745,21 @@ func (ui *UISystem) warmPartyPortraitBackdrops() {
 	}
 }
 
-func (ui *UISystem) drawPartyPortrait(screen *ebiten.Image, slot int, basePortrait, portraitName string, box layoutRect, damageBlink bool) {
+func (ui *UISystem) drawPartyPortrait(screen *ebiten.Image, slot int, basePortrait, portraitName string, box layoutRect, damageBlink bool, fall int) {
 	portraitOpts := &ebiten.DrawImageOptions{}
 	portraitOpts.GeoM.Translate(float64(box.x), float64(box.y))
 	backdrop := ui.partyPortraitBackground(slot, basePortrait, box.w)
 	neutral := basePortrait
 	if backdrop.image != nil {
-		uiDrawImage(screen, backdrop.image, portraitOpts)
+		background := *portraitOpts
+		if fall != portraitAwake {
+			background.ColorScale.Scale(.45, .45, .45, 1)
+			closed := portraitLayerName(basePortrait, "blink")
+			if ui.game.sprites.HasSprite(closed) {
+				portraitName = closed
+			}
+		}
+		uiDrawImage(screen, backdrop.image, &background)
 		neutral = portraitLayerName(basePortrait, portraitNeutralPose)
 		if portraitName == basePortrait {
 			portraitName = neutral
@@ -764,8 +772,15 @@ func (ui *UISystem) drawPartyPortrait(screen *ebiten.Image, slot int, basePortra
 		card = ui.cardPortrait(neutral, box.w, box.h, true)
 	}
 	if card != nil {
+		if fall != portraitAwake {
+			ui.drawFallenPortrait(screen, card, portraitOpts, fall, basePortrait, damageBlink)
+			return
+		}
 		if damageBlink {
 			portraitOpts.ColorScale.Scale(1.5, 0.5, 0.5, 1)
+		} else if ui.game.party.Members[slot].RareClass.GhostForm.Ready() {
+			portraitOpts.ColorScale.Scale(.62, .86, 1.12, 1)
+			portraitOpts.ColorScale.ScaleAlpha(.72)
 		}
 		uiDrawImage(screen, card, portraitOpts)
 	}
@@ -1011,17 +1026,18 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		portrait := partyPortraitRect(panelW)
 		px, py := panelX+portrait.x, panelY+portrait.y
 		pw, ph := portrait.w, portrait.h
-		ui.drawPartyPortrait(screen, i, basePortrait, portraitName, layoutRect{px, py, pw, ph}, ui.game.IsCharacterBlinking(i))
-		if !member.IsDown() && ui.game.gameLoop != nil && ui.game.gameLoop.renderer != nil {
-			ui.game.gameLoop.renderer.drawTechniqueWard(screen, member, px, py, pw, ph)
-		}
-
-		isDown := member.IsDown() // darkens the card instead of animating it
-		isPoisoned := member.HasCondition(character.ConditionPoisoned)
-		isBurning := member.HasCondition(character.ConditionBurning)
+		fall := portraitFall(member)
+		isDown := fall != portraitAwake
 		if isDown {
 			uiFillRect(screen, float32(panelX), float32(panelY), float32(panelW), float32(panelH), color.RGBA{0, 0, 0, 140}, false)
 		}
+		ui.drawPartyPortrait(screen, i, basePortrait, portraitName, layoutRect{px, py, pw, ph}, ui.game.IsCharacterBlinking(i), fall)
+		if !isDown && ui.game.gameLoop != nil && ui.game.gameLoop.renderer != nil {
+			ui.game.gameLoop.renderer.drawTechniqueWard(screen, member, px, py, pw, ph)
+		}
+
+		isPoisoned := member.HasCondition(character.ConditionPoisoned)
+		isBurning := member.HasCondition(character.ConditionBurning)
 		// Status and feedback particles keep their full-card choreography, but a
 		// reused layer clips them to the painted panel so they never cross the
 		// reserved cooldown/selection frames. The layer costs a render-target
@@ -1406,14 +1422,9 @@ type spellStatusRailLayout struct {
 }
 
 func (g *MMGame) spellStatusRail() (spellStatusRailLayout, bool) {
-	statuses := make([]*BuffStatus, 0, len(g.buffStatuses))
-	for _, status := range g.buffStatuses {
-		if status != nil && status.Duration != 0 {
-			statuses = append(statuses, status)
-		}
-	}
+	statuses := g.partyStatuses()
 	sort.Slice(statuses, func(i, j int) bool {
-		return statuses[i].ID < statuses[j].ID
+		return statuses[i].railKey() < statuses[j].railKey()
 	})
 	if len(statuses) == 0 {
 		return spellStatusRailLayout{}, false
@@ -1474,7 +1485,7 @@ func (ui *UISystem) drawSpellStatusBar(screen *ebiten.Image) {
 	for i, status := range rail.statuses {
 		icon := rail.icons[i]
 		x, y, w, h := ui.drawSpellIcon(screen, icon.x, icon.y, icon.w, status.Icon, status.Fallback, status.Duration, status.MaxDuration, ui.game.buffStatusCount(status.ID))
-		ui.handleBuffIconClick(x, y, w, h, status.ID)
+		ui.handleBuffIconClick(x, y, w, h, status)
 		if live && isMouseHoveringBox(mouseX, mouseY, x, y, x+w, y+h) {
 			lines, plate := ui.game.buffStatusCardRows(status)
 			ui.queueCardTooltip(lines, nil, plate, nil, status.Icon, mouseX+12, mouseY+8)
@@ -1536,10 +1547,10 @@ func (ui *UISystem) drawSpellIcon(screen *ebiten.Image, x, y, size int, icon, fa
 }
 
 // handleBuffIconClick dispels a party buff on a double-click of its status icon.
-func (ui *UISystem) handleBuffIconClick(x, y, width, height int, id string) {
+func (ui *UISystem) handleBuffIconClick(x, y, width, height int, status *BuffStatus) {
 	ui.onGatedClick(layoutRect{x, y, width, height}, func() bool { return !ui.hudClicksBlocked() }, func() {
-		if ui.game.buffIconClicks.click(id, ui.game.mouseLeftClickAt) {
-			ui.dispelBuff(id)
+		if ui.game.buffIconClicks.click(status.clickKey(), ui.game.mouseLeftClickAt) {
+			ui.dispelBuff(status.ID)
 		}
 	})
 }

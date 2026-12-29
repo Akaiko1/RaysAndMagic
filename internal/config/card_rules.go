@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	uitext "ugataima/assets/text"
@@ -128,8 +129,26 @@ var (
 			return []string{uitext.Text("item.card_wake_up", d.CardWakeUpHPPct)}
 		},
 	}
+	CardGhostForm = CardRule{
+		Fields:   "card_ghost_form_pct, card_ghost_form_seconds",
+		Strength: func(d *ItemDefinitionConfig) int { return d.CardGhostFormPct },
+		Copy: cardFields(
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardGhostFormPct }),
+			ruleField(func(d *ItemDefinitionConfig) *int { return &d.CardGhostFormSeconds }),
+		),
+		Validate: func(d *ItemDefinitionConfig) bool {
+			return validPercent(d.CardGhostFormPct) && ValidateEffectSeconds("card_ghost_form_seconds", d.CardGhostFormSeconds) == nil
+		},
+		Lines: func(d *ItemDefinitionConfig) []string {
+			return []string{uitext.Text("item.card_ghost_form", d.CardGhostFormPct, DurationText(d.CardGhostFormSeconds))}
+		},
+	}
 	// CardRules lists every non-stacking card rule in text order.
-	CardRules = []CardRule{CardWildfire, CardOverflow, CardCrumbling, CardTinder, CardStormReversal, CardKnockoutDebt, CardLowestHPGuard, CardWakeUp}
+	CardRules = []CardRule{CardWildfire, CardOverflow, CardCrumbling, CardTinder, CardStormReversal, CardKnockoutDebt, CardLowestHPGuard, CardWakeUp, CardGhostForm}
+
+	// CardBreathSchools are the schools a card's dragon breath can take, in the
+	// order of the breath shader's Art index.
+	CardBreathSchools = [...]string{"fire", "dark", "earth", "air"}
 )
 
 // authors reports whether d sets any field of the rule.
@@ -183,6 +202,9 @@ func (d *ItemDefinitionConfig) validateCardRules() error {
 		if !r.Validate(d) {
 			return fmt.Errorf("%s need every field in range", r.Fields)
 		}
+	}
+	if (d.CardBreathPct != 0 || d.CardBreathSchool != "") && (!validPercent(d.CardBreathPct) || !slices.Contains(CardBreathSchools[:], d.CardBreathSchool)) {
+		return fmt.Errorf("card_breath_pct in 1..100 and card_breath_school (one of %s) come together", strings.Join(CardBreathSchools[:], ", "))
 	}
 	return nil
 }

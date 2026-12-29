@@ -49,6 +49,16 @@ func (cs *CombatSystem) scheduleToll(m *monsterPkg.Monster3D, landed partyMonste
 	cs.game.pendingTolls = append(cs.game.pendingTolls, toll)
 }
 
+// tollEchoes is how many hits have still to ring again on m.
+func (g *MMGame) tollEchoes(m *monsterPkg.Monster3D) (n int) {
+	for i := range g.pendingTolls {
+		if g.pendingTolls[i].Target == m {
+			n++
+		}
+	}
+	return n
+}
+
 func (g *MMGame) tickPendingTolls(turn bool) {
 	if len(g.pendingTolls) == 0 {
 		return
@@ -167,25 +177,62 @@ func (g *MMGame) tickClockworkGear(turn bool) {
 }
 
 // tickRewind is the Chrono Cape: in a fight, at each round's lapse a wearer
-// whose cooldown is ready gets back the HP lost during that round; out of a
-// fight, or unable to act, the snapshot just follows HP.
+// whose cooldown is ready gets back the HP lost during that round, the shots
+// loosed in it included; out of a fight, or unable to act, the snapshot just
+// follows HP.
 func (g *MMGame) tickRewind(ch *character.MMCharacter, turn bool, tps int, inFight bool) {
 	st := &ch.Clockwork
 	st.RewindCD.Tick(turn)
-	cooldown := ch.RewindCooldownSeconds()
-	if cooldown == 0 || !inFight || !ch.CanAct() {
+	if st.RewindLate > 0 {
+		return
+	}
+	if ch.RewindCooldownSeconds() == 0 || !inFight || !ch.CanAct() {
 		st.RewindHP, st.RewindRound = ch.HitPoints, status.DualClock{}
 		return
 	}
 	if !st.RewindRound.Every(config.CombatRoundSeconds, tps, turn) {
 		return
 	}
-	if restored := min(st.RewindHP, ch.MaxHitPoints) - ch.HitPoints; restored > 0 && !st.RewindCD.Active() {
-		ch.HitPoints += restored
-		st.RewindCD.Arm(cooldown, tps)
-		g.logCombatLine(logToneGood, uitext.Text("combat.s_cape_rewinds_a_round_hp", logSlot, logSlot), logHeroText(ch.Name), logHealed(restored))
-	}
+	owed := min(st.RewindHP, ch.MaxHitPoints) - ch.HitPoints
 	st.RewindHP = ch.HitPoints
+	if st.RewindCD.Active() {
+		return
+	}
+	st.RewindOwed = owed
+	if turn && g.enemyShotsBefore(g.partyTurns) {
+		st.RewindLate = g.partyTurns
+		return
+	}
+	g.payRewind(ch)
+}
+
+// payRewind gives a wearer the lapsed round's HP back. The round running since
+// counts it as had.
+func (g *MMGame) payRewind(ch *character.MMCharacter) {
+	st, cooldown := &ch.Clockwork, ch.RewindCooldownSeconds()
+	restored := min(st.RewindOwed, ch.MaxHitPoints-ch.HitPoints)
+	st.RewindLate, st.RewindOwed = 0, 0
+	if restored <= 0 || cooldown == 0 || !ch.CanAct() {
+		return
+	}
+	ch.HitPoints += restored
+	st.RewindHP += restored
+	st.RewindCD.Arm(cooldown, g.config.GetTPS())
+	g.logCombatLine(logToneGood, uitext.Text("combat.s_cape_rewinds_a_round_hp", logSlot, logSlot), logHeroText(ch.Name), logHealed(restored))
+}
+
+// bookLateHP books the HP a shot of an earlier turn took from ch to the round
+// it was loosed in, not to the one running. A round before the one that waits
+// was the cooldown's: nothing gives it back.
+func bookLateHP(ch *character.MMCharacter, hit monsterCharacterHit, lost int) {
+	st := &ch.Clockwork
+	if st.RewindLate > 0 && hit.Loosed > st.RewindLate {
+		return
+	}
+	if hit.Loosed == st.RewindLate {
+		st.RewindOwed += lost
+	}
+	st.RewindHP -= lost
 }
 
 // armPendulum starts the Chainwork swing-back after a committed heal in a

@@ -163,7 +163,15 @@ func (cs *CombatSystem) runTelegraphedAction(m *monster.Monster3D, ready bool) b
 	if !m.TargetsParty() && (m.AIFoe == nil || !m.AIFoe.IsAlive() || !m.CanAttackActor(m.AIFoe)) {
 		return false
 	}
-	if !ready || s.Cooldown.Active() || s.Remaining.Active() {
+	// A bell monster's telegraph is one outcome of its attack roll.
+	return ready && !m.Abilities.BellActions.Authored() && cs.beginTelegraph(m, a)
+}
+
+// beginTelegraph starts the warning when the telegraph is ready and has its
+// target in range on a clear line.
+func (cs *CombatSystem) beginTelegraph(m *monster.Monster3D, a *monster.TelegraphedAttack) bool {
+	g, s := cs.game, &m.Telegraph
+	if s.Cooldown.Active() || s.Remaining.Active() {
 		return false
 	}
 	if a.BelowHPPercent > 0 && mathutil.PercentCmp(m.HitPoints, m.MaxHitPoints, a.BelowHPPercent) > 0 {
@@ -206,8 +214,16 @@ func (cs *CombatSystem) runTelegraphedAction(m *monster.Monster3D, ready bool) b
 	if !slices.Contains(tiles, target) {
 		return false
 	}
+	if a.SharedCooldown && (actor != nil || !g.sharedTelegraphOpen(m, tiles)) {
+		return false
+	}
 	tps := g.config.GetTPS()
-	*s = monster.TelegraphState{Cooldown: a.CooldownClock(tps), Warning: a.WarningClock(tps), Tiles: tiles, Origin: [2]int{TileIndex(m.X, ts), TileIndex(m.Y, ts)}, TargetID: targetID}
+	*s = monster.TelegraphState{Warning: a.WarningClock(tps), Tiles: tiles, Origin: [2]int{TileIndex(m.X, ts), TileIndex(m.Y, ts)}, TargetID: targetID}
+	if a.SharedCooldown {
+		g.claimSharedTelegraph(m)
+	} else {
+		s.Cooldown = a.CooldownClock(tps)
+	}
 	s.Direction = cardinalDelta(target[0]-s.Origin[0], target[1]-s.Origin[1])
 	g.releaseMonsterAttackPost(m)
 	m.ResetPathCache()
@@ -224,6 +240,13 @@ func (cs *CombatSystem) runTelegraphedAction(m *monster.Monster3D, ready bool) b
 func (g *MMGame) tickMonsterTelegraphs(turn bool) {
 	if g.world == nil {
 		return
+	}
+	// Cooldowns tick first: one that starts below keeps its whole span.
+	g.tickSharedCooldowns(turn)
+	g.settleSharedTelegraphs()
+	defer g.settleSharedTelegraphs()
+	if !turn {
+		g.cancelTrappedTelegraphs()
 	}
 	for _, m := range g.turnOrder() {
 		a := monsterTelegraph(m)
@@ -336,7 +359,12 @@ func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.Telegr
 			}
 		}
 	}
-	if a.SustainPercent > 0 {
+	if m.Abilities.BellActions.Authored() {
+		g.cueBellFX(m, bellFXKnell)
+	}
+	if a.SharedCooldown {
+		g.releaseSharedTelegraph(m, a)
+	} else if a.SustainPercent > 0 {
 		s.Remaining = status.DualClock{}
 		s.Remaining.Arm(a.DurationSeconds, g.config.GetTPS())
 	}
@@ -412,10 +440,10 @@ func (g *MMGame) pushTelegraphParty(dir [2]int) {
 	g.forcePartyStep(x+dir[0], y+dir[1])
 }
 func (g *MMGame) monsterFieldExposures(turn bool) []environmentExposure {
-	var out []environmentExposure
 	if g.world == nil {
-		return out
+		return nil
 	}
+	out := g.sharedFieldExposures(turn)
 	x, y := g.GetPlayerTilePosition()
 	for _, m := range g.world.Monsters {
 		a := monsterTelegraph(m)
@@ -461,14 +489,13 @@ func (r *Renderer) collectMonsterTelegraphs() {
 			r.collectWarningEdges(w, ts, reach)
 			continue
 		}
-		m := w.actor
 		rgb := classicWarningColor
-		if !m.Telegraph.Warning.Active() {
+		if !w.state.Warning.Active() {
 			rgb = [3]int{255, 90, 30}
 		}
-		for _, tile := range m.Telegraph.Tiles {
+		for _, tile := range w.state.Tiles {
 			for _, d := range auraCardinalDirections {
-				if !fieldEdgeSkipped(d, w.mask.has(&m.Telegraph, tile[0]+d[0], tile[1]+d[1]), true) {
+				if !fieldEdgeSkipped(d, w.mask.has(w.state, tile[0]+d[0], tile[1]+d[1]), true) {
 					r.collectAuraEdge(tile[0], tile[1], d, ts, auraRiseFraction, density, alpha, reach, rgb)
 				}
 			}

@@ -257,7 +257,7 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 		return fmt.Errorf("map %s does not load: %w", key, wm.MapLoadError(key))
 	}
 	if hasSprite != nil {
-		if err := validateCrateIcons(hasSprite); err != nil {
+		if err := validateConsumableIcons(hasSprite); err != nil {
 			return err
 		}
 		if err := validateCampaignIllustrations(wm.MapConfigs, cfg.Display.Fonts, hasSprite); err != nil {

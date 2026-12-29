@@ -23,6 +23,7 @@ import (
 // combat consumer.
 type Abilities struct {
 	Telegraph    *TelegraphedAttack `yaml:"telegraph,omitempty"`
+	BellActions  BellActionsAbility `yaml:"bell_actions,omitempty"`
 	RootParty    TimedStatusAbility `yaml:"root_party,omitempty"`
 	RearBlink    RearBlinkAbility   `yaml:"rear_blink,omitempty"`
 	TrapVolley   TrapVolleyAbility  `yaml:"trap_volley,omitempty"`
@@ -300,6 +301,11 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 				return nil
 			},
 			lines: func() []EffectLine { return a.Telegraph.lines(d) },
+		},
+		{
+			kind: "bell_actions", present: a.BellActions.Authored(),
+			problems: func() []string { return a.BellActions.problems(d) },
+			lines:    func() []EffectLine { return a.BellActions.lines(d) },
 		},
 		{
 			kind: "root_party", present: set(a.RootParty),

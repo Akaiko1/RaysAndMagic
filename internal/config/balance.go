@@ -152,6 +152,29 @@ type CombatBalance struct {
 	TypeImmunities map[string][]string `yaml:"type_immunities"`
 	// SmartHealWoundedPct: Space heals an ally below this HP percent.
 	SmartHealWoundedPct int `yaml:"smart_heal_wounded_pct"`
+	// DragonBreath is the fan a dragon card releases (card_breath_pct).
+	DragonBreath DragonBreathBalance `yaml:"dragon_breath"`
+}
+
+// DragonBreathBalance is the shared shape, damage and recharge of every dragon
+// card's breath.
+type DragonBreathBalance struct {
+	Damage              int     `yaml:"damage"`
+	RangeTiles          float64 `yaml:"range_tiles"`
+	ConeDegrees         float64 `yaml:"cone_degrees"`
+	OriginTiles         float64 `yaml:"origin_tiles"`
+	FrontTilesPerSecond float64 `yaml:"front_tiles_per_second"`
+	OnsetSeconds        float64 `yaml:"onset_seconds"`
+	RechargeSeconds     int     `yaml:"recharge_seconds"`
+}
+
+// Radius is the length of the fan from its narrow end, in tiles.
+func (d DragonBreathBalance) Radius() float64 { return d.RangeTiles - d.OriginTiles }
+
+// Front is how far from the narrow end the front is, in tiles, that many
+// seconds after the release.
+func (d DragonBreathBalance) Front(seconds float64) float64 {
+	return (seconds - d.OnsetSeconds) * d.FrontTilesPerSecond
 }
 
 // CampBalance is the field rest: its food and the enemy-free radius camping
@@ -233,6 +256,11 @@ func TuneBalance(tune func(*BalanceConfig)) (restore func()) {
 // LoadBalance replaces the built-in balance with the asset directory's file.
 func LoadBalance(path string) error { return balance.load(path) }
 
+// breathCrossSeconds is the longest a dragon breath's front may take to cross
+// its range: card_dragon_breath.kage fades the burst soon after that, so a foe
+// reached later would be struck by nothing on the screen.
+const breathCrossSeconds = 1.
+
 // checkBalance holds the limits beyond "every number positive".
 func checkBalance(b *BalanceConfig) error {
 	t := b.Tempo
@@ -251,6 +279,10 @@ func checkBalance(b *BalanceConfig) error {
 		{"combat.armor needs elemental_cap_pct <= physical_cap_pct <= 100", b.Combat.Armor.ElementalCapPct <= b.Combat.Armor.PhysicalCapPct && b.Combat.Armor.PhysicalCapPct <= 100},
 		{"combat.ranged_off_tank_chance must lie in 0.01..0.99", b.Combat.RangedOffTankChance >= 0.01 && b.Combat.RangedOffTankChance <= 0.99},
 		{"combat.smart_heal_wounded_pct must be at most 100", b.Combat.SmartHealWoundedPct <= 100},
+		{"combat.dragon_breath.cone_degrees must be below 180", b.Combat.DragonBreath.ConeDegrees < 180},
+		{"combat.dragon_breath needs origin_tiles < range_tiles", b.Combat.DragonBreath.Radius() > 0},
+		{"combat.dragon_breath.recharge_seconds must be whole rounds", b.Combat.DragonBreath.RechargeSeconds%CombatRoundSeconds == 0},
+		{"combat.dragon_breath.front_tiles_per_second must cross range_tiles within a second of the release", b.Combat.DragonBreath.Front(breathCrossSeconds) >= b.Combat.DragonBreath.Radius()},
 	} {
 		if !rule.ok {
 			return fmt.Errorf("%s", rule.key)

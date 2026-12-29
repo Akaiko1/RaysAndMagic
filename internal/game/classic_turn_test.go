@@ -11,10 +11,13 @@ import (
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
+	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/game/keytracker"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
+	"ugataima/internal/status"
 	"ugataima/internal/world"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -32,8 +35,56 @@ func classicUntil(t *testing.T, gl *GameLoop, ready func() bool) {
 		g.tickStarRains()
 		gl.simulateMonsterFrame()
 		gl.updateProjectilesAndImpacts()
+		g.settleLateGuards()
 	}
 	t.Fatalf("turn stalled: turn=%d classic=%+v shots=%d", g.currentTurn, g.classic, g.projectileCount())
+}
+
+// In Fast the party's turn begins while the enemies' arrows still fly: a buff
+// that ran out with it guards against those arrows, not against a blow or an
+// arrow of the turns after.
+func TestPartyBuffMeetsTheShotsOfItsLastTurn(t *testing.T) {
+	var round status.DualClock
+	round.Arm(config.CombatRoundSeconds, config.GetTargetTPS())
+	for name, add := range map[string]func(*MMGame){
+		"combat buff": func(g *MMGame) { g.addCombatBuff(TimedCombatBuff{ID: "guard", Clock: round, DodgePct: 100}) },
+		"stat buff": func(g *MMGame) {
+			g.addStatBuff(TimedStatBuff{SpellID: "guard", Clock: round, Bonuses: character.StatBonuses{Luck: 1000}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g, gl, ts := tbBehaviorGame(t, 12, 12)
+			placePlayerAtTile(g, 5, 5, ts)
+			archer := spawnMonsterAtTile(g, "elf_archer", 8, 5, ts)
+			g.startPartyTurn(true)
+			noPartyDodge(t, g.combat)
+			add(g)
+			hp := func() int { return partyHPSum(g) }
+			handOver := func() {
+				g.forfeitPartyTurn()
+				classicUntil(t, gl, func() bool { return g.currentTurn == 0 })
+			}
+			handOver()
+			hero, before := g.party.Members[0], hp()
+			g.combat.monsterHitCharacter(archer, hero, "", monsterCharacterHit{Parts: damagecalc.Parts{Normal: 20}, DamageType: "physical", Melee: true})
+			if hp() >= before {
+				t.Fatal("the finished buff stopped a blow of the new turn")
+			}
+			handOver()
+			if len(g.arrows) != 2 {
+				t.Fatalf("fixture: %d arrows in the air, want one of each turn", len(g.arrows))
+			}
+			before = hp()
+			classicUntil(t, gl, func() bool { return len(g.arrows) == 1 })
+			if hp() != before {
+				t.Fatal("the arrow loosed under the buff hurt the party")
+			}
+			classicUntil(t, gl, func() bool { return len(g.arrows) == 0 })
+			if hp() >= before {
+				t.Fatal("the finished buff stopped an arrow loosed after it")
+			}
+		})
+	}
 }
 
 func TestClassicHeroHandoff(t *testing.T) {

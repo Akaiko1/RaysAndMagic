@@ -1683,11 +1683,16 @@ func (c *MMCharacter) SetArmorClassBonus() (bonus int) {
 	return
 }
 
-// SetWards reports the strongest personal and party wards on completed sets.
-func (c *MMCharacter) SetWards() (personal, allies int) {
+// SetWards are the completed sets with the strongest personal and party
+// wards; nil without one.
+func (c *MMCharacter) SetWards() (personal, allies *config.ItemSetConfig) {
 	c.forEachCompletedSet(func(set *config.ItemSetConfig) {
-		personal = max(personal, set.HeavyHitWard)
-		allies = max(allies, set.AllyOpenerWard)
+		if set.HeavyHitWard > 0 && (personal == nil || set.HeavyHitWard > personal.HeavyHitWard) {
+			personal = set
+		}
+		if set.AllyOpenerWard > 0 && (allies == nil || set.AllyOpenerWard > allies.AllyOpenerWard) {
+			allies = set
+		}
 	})
 	return
 }

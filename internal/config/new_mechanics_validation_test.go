@@ -151,16 +151,14 @@ func TestValidateItemConfigRejectsIncompleteNewMechanics(t *testing.T) {
 		{"status below floor", &ItemDefinitionConfig{StatusDurationPct: MinHostileStatusDurationPct - 1}},
 		{"scale stack without cap", &ItemDefinitionConfig{ScaleStackAC: 1}},
 		{"spell ward key on item", &ItemDefinitionConfig{Type: "consumable", DeprecatedResistBuffPct: 50}},
-		{"ward without school", &ItemDefinitionConfig{Type: "consumable", ResistBuffSchoolPct: 50, BuffDurationSeconds: 60, StatusIcon: "ward"}},
-		{"ward without duration", &ItemDefinitionConfig{Type: "consumable", ResistBuffSchool: "fire", ResistBuffSchoolPct: 50, StatusIcon: "ward"}},
-		{"ward without icon", &ItemDefinitionConfig{Type: "consumable", ResistBuffSchool: "fire", ResistBuffSchoolPct: 50, BuffDurationSeconds: 60}},
-		{"physical ward", &ItemDefinitionConfig{Type: "consumable", ResistBuffSchool: "physical", ResistBuffSchoolPct: 50, BuffDurationSeconds: 60, StatusIcon: "ward"}},
-		{"buff on armor", &ItemDefinitionConfig{Type: "armor", BuffArmorClass: 10, BuffDurationSeconds: 60, StatusIcon: "stone"}},
+		{"ward without school", &ItemDefinitionConfig{Type: "consumable", ResistBuffSchoolPct: 50, BuffDurationSeconds: 60}},
+		{"ward without duration", &ItemDefinitionConfig{Type: "consumable", ResistBuffSchool: "fire", ResistBuffSchoolPct: 50}},
+		{"physical ward", &ItemDefinitionConfig{Type: "consumable", ResistBuffSchool: "physical", ResistBuffSchoolPct: 50, BuffDurationSeconds: 60}},
+		{"buff on armor", &ItemDefinitionConfig{Type: "armor", BuffArmorClass: 10, BuffDurationSeconds: 60}},
 		{"negative HP regen", &ItemDefinitionConfig{BuffHPRegenPct: -1}},
 		{"mana regen over one hundred", &ItemDefinitionConfig{BuffManaRegenPct: 101}},
-		{"regen without duration", &ItemDefinitionConfig{Type: "consumable", BuffHPRegenPct: 3, StatusIcon: "regen"}},
-		{"regen without icon", &ItemDefinitionConfig{Type: "consumable", BuffManaRegenPct: 5, BuffDurationSeconds: 60}},
-		{"regen on armor", &ItemDefinitionConfig{Type: "armor", BuffHPRegenPct: 3, BuffDurationSeconds: 60, StatusIcon: "regen"}},
+		{"regen without duration", &ItemDefinitionConfig{Type: "consumable", BuffHPRegenPct: 3}},
+		{"regen on armor", &ItemDefinitionConfig{Type: "armor", BuffHPRegenPct: 3, BuffDurationSeconds: 60}},
 		{"debt on an item nobody wears", &ItemDefinitionConfig{Type: "quest", EquipSlot: "offhand", DeferDamagePct: 30, DeferDamageRounds: 1}},
 		{"rewind on an item nobody wears", &ItemDefinitionConfig{Type: "trinket", EquipSlot: "cloak", RewindCooldownSeconds: 30}},
 		{"base damage on an item nobody wears", &ItemDefinitionConfig{Type: "trinket", EquipSlot: "offhand", WeaponBaseDamageBonus: 15}},
@@ -191,13 +189,12 @@ func TestValidateItemConfigCanonicalizesTimedWard(t *testing.T) {
 		ResistBuffSchool:    " FIRE ",
 		ResistBuffSchoolPct: 50,
 		BuffDurationSeconds: 60,
-		StatusIcon:          " fire_shield ",
 	}
 	cfg := &ItemSystemConfig{Items: map[string]*ItemDefinitionConfig{"ward": item}}
 	if err := validateItemConfig(cfg); err != nil {
 		t.Fatalf("valid ward rejected: %v", err)
 	}
-	if item.ResistBuffSchool != "fire" || item.StatusIcon != "fire_shield" {
+	if item.ResistBuffSchool != "fire" {
 		t.Fatalf("ward metadata not canonicalized: %+v", item)
 	}
 }

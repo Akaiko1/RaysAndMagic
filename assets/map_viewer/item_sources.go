@@ -77,6 +77,9 @@ func (v *viewer) buildItemSources() itemSources {
 		for key := range kinds {
 			mobs.put(key, region)
 		}
+		if r := mc.ReturningEncounter(); r != nil {
+			mobs.put(r.Monster, fmt.Sprintf("%s (on entering the cleared map, level %d+, again %d days after its defeat)", region, r.MinPartyLevel, r.RespawnDays))
+		}
 		if mc != nil && mc.Duel != nil {
 			for key, d := range v.monsterCfg.Monsters {
 				if d.Champion != "" {

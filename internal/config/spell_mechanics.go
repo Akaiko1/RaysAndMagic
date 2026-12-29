@@ -485,11 +485,14 @@ func (def *SpellDefinitionConfig) validateStarfall() error {
 		return fmt.Errorf("starfall.aftermath_seconds must be positive")
 	case def.IsSpecial || def.MortarRangeTiles > 0 || !positive(def.AoeRadiusTiles):
 		return fmt.Errorf("starfall needs a projectile with aoe_radius_tiles and no mortar_range_tiles")
-	case def.StunChance > 0 || def.DisintegrateChance > 0 || def.BindUndead || def.Pacify || def.DealsNoDamage || def.Mechanic != nil:
+	case def.StunChance > 0 || def.DisintegrateChance > 0 || def.Controls() || def.DealsNoDamage || def.Mechanic != nil:
 		return fmt.Errorf("starfall excludes stun_chance, disintegrate_chance, bind_undead, pacify, deals_no_damage and mechanic: its bolt strikes nobody")
 	}
 	return nil
 }
+
+// Controls: the spell's bolt takes hold of its target instead of damaging it.
+func (def *SpellDefinitionConfig) Controls() bool { return def.BindUndead || def.Pacify }
 
 func (def *SpellDefinitionConfig) validateDelivery() error {
 	if err := def.validateStarfall(); err != nil {
@@ -499,7 +502,7 @@ func (def *SpellDefinitionConfig) validateDelivery() error {
 		return fmt.Errorf("bind_undead excludes pacify: a target is under one control")
 	}
 	if def.IsSpecial {
-		if def.BindUndead || def.Pacify {
+		if def.Controls() {
 			return fmt.Errorf("is_special excludes bind_undead and pacify: their bolt takes the control")
 		}
 		if def.Physics != nil || def.MortarRangeTiles > 0 || def.Graphics != nil && def.Graphics.ProjectileFx != "" {

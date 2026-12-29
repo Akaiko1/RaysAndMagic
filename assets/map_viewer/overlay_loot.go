@@ -319,7 +319,7 @@ func (v *viewer) crateFields(d *overlayDocument, c *config.CrateConfig) []overla
 	if b := c.Buff; b == nil {
 		fields = append(fields, d.change("+ Timed buff", "Configure regeneration.", func() { c.Buff = &config.CrateBuffConfig{} }))
 	} else {
-		fields = append(fields, overlayString("Buff name", &b.Name, "Name shown on the party."), overlayString("Buff icon", &b.StatusIcon, "Picture in the party's status bar: a status badge, or the icon of a technique, spell or item.", v.overlayCatalog("status_icons")...), overlayInt("Buff seconds", &b.DurationSeconds, "Duration in seconds."), overlayInt("HP regen (%)", &b.HPRegenPct, "0 to 100."), overlayInt("Mana regen (%)", &b.ManaRegenPct, "0 to 100."), d.change("Remove timed buff", "Remove this buff.", func() { c.Buff = nil }))
+		fields = append(fields, overlayString("Buff name", &b.Name, "Name shown on the party."), overlayInt("Buff seconds", &b.DurationSeconds, "Duration in seconds."), overlayInt("HP regen (%)", &b.HPRegenPct, "0 to 100."), overlayInt("Mana regen (%)", &b.ManaRegenPct, "0 to 100."), d.change("Remove timed buff", "Remove this buff.", func() { c.Buff = nil }))
 	}
 	return append(fields, crateTrapFields(c)...)
 }

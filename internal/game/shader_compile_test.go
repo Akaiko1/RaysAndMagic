@@ -98,6 +98,8 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"impact_material.kage":    {"kind": {"impactCloudHot"}, "marker": {"impactCloudHot"}},
 		"actor_spell.kage":        {"style": {"actorSpellMindWeb"}},
 		"collection_slot.kage":    {"Mode": {"collectionModeNiche"}},
+		"bell_wraith.kage":        {"Mode": {"bellFXWhisper"}},
+		"fallen_portrait.kage":    {"Mode": {"portraitAwake"}},
 		"water.kage":              {"kind": {"waterDry"}, "material": {"FlowWoodland"}},
 		portableFloor:             {"b": {"floorBlendHard"}, "a": {"floorOpenWater", "floorWaterGroupEdge", "floorSurfWater", "floorFrozenWater", "floorBlendBoundary", "floorBlendShore"}},
 		"standee_trilinear.kage":  {"surface": {"standeeLayerNearSticker"}},

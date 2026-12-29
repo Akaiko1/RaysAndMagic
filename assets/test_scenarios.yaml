@@ -229,3 +229,36 @@ scenarios:
   bench_newcomers_20: {bench_party: newcomers, level: 20}
   bench_newcomers_25: {bench_party: newcomers, level: 25}
   bench_newcomers_30: {bench_party: newcomers, level: 30}
+  # Return to the cleared nave, facing the east aisle. Walk forward to engage.
+  wraiths:
+    level: 23
+    clear_maps: [church]
+    reward_map_encounters: [church]
+    map: church
+    x: 15
+    y: 10
+    angle: 0
+    auto_stats: true
+    party:
+      - name: Celestine
+        class: cleric
+        schools: {spirit: master, light: master, body: master}
+        equipment: [morningstar, ringmail_hauberk, bell_of_the_departed]
+        action: ray_of_light
+        quick: [ray_of_light, spirit_lash, heal_other]
+      - name: Gareth
+        class: knight
+        skills: {sword: master}
+        equipment: [silver_sword, elven_shield, spectral_shroud]
+      - name: Lysander
+        class: sorcerer
+        schools: {fire: grandmaster, air: master}
+        equipment: [archmage_staff, archmage_robe]
+        action: firebolt
+        quick: [firebolt, lightning, inferno]
+      - name: Silvelyn
+        class: archer
+        skills: {bow: master}
+        equipment: [elven_bow, cogleather_jacket]
+    cards: [bell_wraith_card, golden_thief_bug_card, dragon_card, dragon_red_card, dragon_gold_card, dragon_green_card]
+    items: [mirage_salt, flame_ward_draught, vigil_wax, gloom_ward_draught, solstice_fire_advanced_ward, solstice_water_ward, ectoplasm, bitterroot, bitterroot, health_potion, mana_potion]

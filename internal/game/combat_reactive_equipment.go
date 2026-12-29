@@ -2,6 +2,7 @@ package game
 
 import (
 	"math/rand"
+	"slices"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -35,7 +36,11 @@ func (g *MMGame) normalizeReactiveCards() {
 		return
 	}
 	_, limit, step, _ := g.reactiveCardRules()
+	ghost := g.cardRule(config.CardGhostForm) != nil
 	for ch := range g.party.Heroes() {
+		if !ghost {
+			ch.RareClass.GhostForm.End()
+		}
 		ch.ReactiveCombat.DodgeCharges = min(max(0, ch.ReactiveCombat.DodgeCharges), limit)
 		if step == 0 {
 			ch.ReactiveCombat.LastAttackerID, ch.ReactiveCombat.RepeatedHits = "", 0
@@ -46,6 +51,39 @@ func (g *MMGame) normalizeReactiveCards() {
 func (g *MMGame) gainDodgeCharge(ch *character.MMCharacter) {
 	_, limit, _, _ := g.reactiveCardRules()
 	ch.ReactiveCombat.DodgeCharges = min(max(0, ch.ReactiveCombat.DodgeCharges)+1, limit)
+}
+
+// rollGhostForm is the Ghost Form roll of one combat action hero c paid for.
+// While an earlier form's clock runs, spent or not, nothing rolls.
+func (g *MMGame) rollGhostForm(c *character.MMCharacter) {
+	rule := g.cardRule(config.CardGhostForm)
+	if rule == nil || c == nil || !c.CanAct() || c.RareClass.GhostForm.Clock.Active() || !g.partyInCombat() ||
+		rand.Intn(100) >= rule.CardGhostFormPct {
+		return
+	}
+	c.RareClass.GhostForm.Clock.Arm(rule.CardGhostFormSeconds, g.config.GetTPS())
+	g.logCombatLine(logToneGood, uitext.Text("combat.ghost_form", logSlot), logHeroName(c))
+}
+
+// settleLateGuards ends what outlived its party turn for the shots loosed
+// before it - the shade, the party buffs, the Ghost Forms, the round a Chrono
+// Cape gives back - once those shots have landed.
+func (g *MMGame) settleLateGuards() {
+	over := func(turn int) bool { return turn > 0 && !g.enemyShotsBefore(turn) }
+	if over(g.wraithGear.Shade.Late) {
+		g.dropShade()
+	}
+	g.lateCombatBuffs = slices.DeleteFunc(g.lateCombatBuffs, func(b TimedCombatBuff) bool { return over(b.late) })
+	g.lateStatBuffs = slices.DeleteFunc(g.lateStatBuffs, func(b TimedStatBuff) bool { return over(b.late) })
+	for _, c := range g.party.Members {
+		if c == nil {
+			continue
+		}
+		c.RareClass.GhostForm.Late = slices.DeleteFunc(c.RareClass.GhostForm.Late, over)
+		if over(c.Clockwork.RewindLate) {
+			g.payRewind(c)
+		}
+	}
 }
 
 // consumeDodgeCharge touches only the hero's direct contact (heroContact):

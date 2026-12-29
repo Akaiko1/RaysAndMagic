@@ -141,7 +141,8 @@ func (g *MMGame) tickHeroDebts(turn bool) {
 
 // landHeroDebts lands debts that came due as one blow, whatever their
 // attackers and booking order (one Preservation check); the profile splits
-// its HP and knockout between the attackers. A hero already down owes nothing.
+// its HP and knockout between the attackers. A hero still down when they come
+// due is let off.
 func (g *MMGame) landHeroDebts(ch *character.MMCharacter, due []character.HeroDebt) {
 	if g.combat == nil || len(due) == 0 || ch.HitPoints <= 0 {
 		return

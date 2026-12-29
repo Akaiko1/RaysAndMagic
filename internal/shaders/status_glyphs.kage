@@ -12,19 +12,18 @@ const (
 	statusShapeFlame = 5
 	statusShapeHeat = 6
 	statusShapeStar = 7
-	statusShapeLinks = 8
-	statusShapeMelt = 9
-	statusShapeRoot = 10
-	statusShapeHourglass = 11
-	statusShapeHeart = 12
-	statusShapeChevron = 13
-	statusShapeSpore = 14
-	statusShapeSleep = 15
-	statusShapeBolt = 16
-	statusShapeFearEye = 17
-	statusShapeGroundRoot = 18
-	statusShapeEnrageArrow = 19
-	statusShapeStone = 20
+	statusShapeMelt = 8
+	statusShapeRoot = 9
+	statusShapeHourglass = 10
+	statusShapeHeart = 11
+	statusShapeChevron = 12
+	statusShapeSpore = 13
+	statusShapeSleep = 14
+	statusShapeBolt = 15
+	statusShapeFearEye = 16
+	statusShapeGroundRoot = 17
+	statusShapeEnrageArrow = 18
+	statusShapeStone = 19
 )
 
 //include basics.kageinc
@@ -137,15 +136,6 @@ func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 	} else if kind == statusShapeHeat {
 		d = max(abs(p.x),abs(p.y))-1
 		opacity *= smoothstep(-1,.99,p.y)
-	} else if kind == statusShapeLinks {
-		// The two existing turquoise rings pass over and under one another.
-		left := length(p+vec2(.224,0))-.32
-		right := length(p-vec2(.224,0))-.32
-		near := left
-		far := right
-		if p.y>0 {near,far=right,left}
-		d = min(abs(near)-.050,max(abs(far)-.050,.088-abs(near)))
-		paint *= .80+.38*(1-smoothstep(.008,.050,min(abs(near+.011),abs(far+.011))))
 	} else if kind == statusShapeBubble {
 		// A meniscus catches light on opposite edges of the rising drops.
 		// At subpixel radii the two reflections collapse to one bright seed.

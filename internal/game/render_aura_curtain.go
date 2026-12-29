@@ -260,8 +260,9 @@ func (r *Renderer) drawAuraCurtainShaderWarm(target *ebiten.Image) {
 	// Empty cast mask and offscreen bounds leave the warm-up pixel untouched.
 	floorOpts := &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{
 		"ScreenSize": []float32{1, 1}, "TileSize": float32(1), "Bounds": []float32{2, 2, 3, 3},
+		"Flow": []float32{0, 0, -9, -1}, // a breath whose front has not left
 	}}
-	for _, name := range []string{"ground_surface.kage", "telegraph_floor.kage"} {
+	for _, name := range []string{"ground_surface.kage", "telegraph_floor.kage", "card_dragon_breath.kage"} {
 		target.DrawTrianglesShader32(vertices, quadIndices32, shaderProgram(name), floorOpts)
 	}
 	op.Blend = additiveGlowBlend

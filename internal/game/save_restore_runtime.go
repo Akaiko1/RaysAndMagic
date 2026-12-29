@@ -21,6 +21,7 @@ func (g *MMGame) restoreSavedTurnState(save *GameSave) {
 	g.partyMoveClock.Restore(save.PartyMoveClock)
 	g.knockoutDebtsUsed = save.KnockoutDebtsUsed
 	g.encounterGear = save.EncounterGear.clone()
+	g.restoreWraithGear(save.WraithGear)
 	g.rareBookMessage = ""
 	g.brewAnimation = nil
 	g.turnBasedMode = save.TurnBased
@@ -65,6 +66,7 @@ func (g *MMGame) restoreSavedTurnState(save *GameSave) {
 func (g *MMGame) restoreSavedEffects(save *GameSave) {
 	// Restore utility/buff state
 	g.restoreCardSummonState(save.CardSummonClocks, save.CardSummonCooldowns, save.CardSummonCDFrames)
+	g.breathRecharge.Restore(save.BreathRecharge)
 	g.torchLightActive = save.TorchLightActive
 	g.torchLightClock = status.FromFrames(save.TorchLightDuration, g.config.GetTPS())
 	// Radius always follows the CURRENT spells.yaml (light_radius_tiles) -
@@ -106,6 +108,7 @@ func (g *MMGame) restoreSavedEffects(save *GameSave) {
 		}}
 	}
 	g.combatBuffs = restoreCombatBuffs(save.CombatBuffs)
+	g.applyPartyRegenBuffs()
 	g.celestialBuffSpellID = save.CelestialBuffSpellID
 	g.restoreCelestialProvidenceOwnership(save.TimedBuffSourceVersion)
 	g.persistentDamageZones = restorePersistentDamageZones(save.PersistentDamageZones, save.MapKey, g.party)

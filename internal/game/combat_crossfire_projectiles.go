@@ -113,6 +113,7 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 	var dmgTypeStr, spellID, sourceName string
 	var disintegrateChance, aoeRadiusTiles float64
 	var grazesDodge, crit bool
+	var loosed int
 	var weaponDef *config.WeaponDefinitionConfig
 	var srcMonster *monsterPkg.Monster3D
 	switch shot := projectile.(type) {
@@ -121,7 +122,7 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 			return
 		}
 		shot.Active = false
-		crit = shot.Crit
+		crit, loosed = shot.Crit, shot.loosed
 		parts = damagecalc.Parts{Normal: shot.Damage, True: shot.TrueDamage}
 		sourceName, spellID = shot.SourceName, shot.SpellType
 		disintegrateChance = shot.DisintegrateChance
@@ -135,7 +136,7 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 			return
 		}
 		shot.Active = false
-		crit = shot.Crit
+		crit, loosed = shot.Crit, shot.loosed
 		parts = damagecalc.Parts{Normal: shot.Damage, True: shot.TrueDamage}
 		sourceName = shot.SourceName
 		disintegrateChance = shot.DisintegrateChance
@@ -207,6 +208,7 @@ func (cs *CombatSystem) resolveMonsterProjectileVsMonster(projectile interface{}
 				GrazesDodge:    grazesDodge,
 				Spell:          weaponDef == nil, // a champion splash without a weapon behind it is a spell's
 				Projectile:     true,
+				Loosed:         loosed,
 			}
 			cs.monsterActionScope(srcMonster, target, func() bool {
 				cs.forEachDamageablePartyMember(func(_ int, member *character.MMCharacter) {

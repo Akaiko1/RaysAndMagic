@@ -55,23 +55,14 @@ func strongMagicPct(caster *character.MMCharacter, def spells.SpellDefinition) i
 	return config.Skills().StrongMagic.Pct.At(caster.SkillTier(character.SkillStrongMagic))
 }
 
-// applyStrongMagicBurn is Strong Magic's HP price, paid at the SAME site the
-// SP cost is paid (castResolvedSpell - the one payment point for offensive
-// casts): pct% of the paid cost rounded to the nearest HP, clamped so the
-// passive never takes the last hit point. The matching damage boost lives in spellDamageParts, so tooltips
-// and combat read one number.
+// applyStrongMagicBurn is Strong Magic's HP price of a cast that cost SP
+// (castSpell): pct% of the paid cost rounded to the nearest HP. The matching damage
+// boost lives in spellDamageParts, so tooltips and combat read one number.
 func (cs *CombatSystem) applyStrongMagicBurn(caster *character.MMCharacter, def spells.SpellDefinition, paidCost int) {
-	burn := character.StrongMagicHPCost(paidCost, strongMagicPct(caster, def))
+	burn := cs.game.payHP(caster, character.StrongMagicHPCost(paidCost, strongMagicPct(caster, def)))
 	if burn <= 0 {
 		return
 	}
-	if burn >= caster.HitPoints {
-		burn = caster.HitPoints - 1
-	}
-	if burn <= 0 {
-		return
-	}
-	caster.HitPoints -= burn
 	cs.game.reportDamage(logToneBad, damageLog{
 		Target: heroLogTarget(caster),
 		Amount: burn,

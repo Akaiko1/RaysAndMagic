@@ -47,26 +47,29 @@ func (v *viewer) ensureFXPage() {
 	}
 }
 
+// The filter lists the categories in this order.
+var fxCategories = [...]struct {
+	kind game.FxKind
+	tag  string
+}{
+	{game.FxSpell, "[spell]"},
+	{game.FxTechnique, "[technique]"},
+	{game.FxWeapon, "[weapon]"},
+	{game.FxFlask, "[flask]"},
+	{game.FxTrap, "[trap]"},
+	{game.FxTile, "[tile]"},
+	{game.FxAbyss, "[abyss]"},
+	{game.FxCard, "[card]"},
+	{game.FxStatus, "[status]"},
+	{game.FxMonster, "[monster]"},
+	{game.FxGear, "[gear]"},
+}
+
 func fxKindTag(k game.FxKind) string {
-	switch k {
-	case game.FxSpell:
-		return "[spell]"
-	case game.FxTechnique:
-		return "[technique]"
-	case game.FxWeapon:
-		return "[weapon]"
-	case game.FxTrap:
-		return "[trap]"
-	case game.FxTile:
-		return "[tile]"
-	case game.FxAbyss:
-		return "[abyss]"
-	case game.FxCard:
-		return "[card]"
-	case game.FxStatus:
-		return "[status]"
-	case game.FxFlask:
-		return "[flask]"
+	for _, category := range fxCategories {
+		if category.kind == k {
+			return category.tag
+		}
 	}
 	return "[?]"
 }

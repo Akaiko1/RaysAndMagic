@@ -17,6 +17,7 @@ type TimedStatBuff struct {
 	SourceID string           // optional owner for system-granted cleanup
 	Clock    status.DualClock // time remaining
 	Bonuses  character.StatBonuses
+	late     int // the party turn it ended at, see MMGame.lateStatBuffs
 }
 
 func (b TimedStatBuff) buffKey() string      { return b.SpellID }
@@ -26,6 +27,7 @@ func (b TimedStatBuff) buffSourceID() string { return b.SourceID }
 // the new aggregate onto the party.
 func (g *MMGame) addStatBuff(b TimedStatBuff) {
 	g.statBuffs = upsertBuff(g.statBuffs, b)
+	g.lateStatBuffs = withoutBuff(g.lateStatBuffs, b)
 	g.setBuffStatus(b.SpellID, b.Clock.Frames)
 	g.recomputeStatBonuses()
 }
@@ -47,14 +49,18 @@ func (g *MMGame) recomputeStatBonuses() {
 // advanceStatBuffs spends one tick of every stat buff, refreshes its HUD
 // status, and drops expired ones (re-deriving the aggregate).
 func (g *MMGame) advanceStatBuffs(turn bool) {
-	var expired bool
-	g.statBuffs, expired = tickBuffList(g, g.statBuffs, turn, func(b *TimedStatBuff, turn bool) int {
+	var ended []TimedStatBuff
+	g.statBuffs, ended = tickBuffList(g, g.statBuffs, turn, func(b *TimedStatBuff, turn bool) int {
 		g.tickBuffClock(b.SourceID, &b.Clock, turn)
 		return b.Clock.Frames
 	})
-	if expired {
-		g.recomputeStatBonuses()
+	if len(ended) == 0 {
+		return
 	}
+	if turn {
+		keepLate(g, &g.lateStatBuffs, ended, func(b *TimedStatBuff) { b.late = g.partyTurns })
+	}
+	g.recomputeStatBonuses()
 }
 
 // removeStatBuff drops a stat buff by ownership id and re-derives the aggregate.

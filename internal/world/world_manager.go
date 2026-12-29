@@ -93,6 +93,10 @@ func (wm *WorldManager) ParseMapConfigs(filename string, data []byte) error {
 		return fmt.Errorf("%s: %w", filename, err)
 	}
 
+	if err := mapConfigs.ValidateReturningEncounters(); err != nil {
+		return fmt.Errorf("%s: %w", filename, err)
+	}
+
 	// Store map configs
 	wm.MapConfigs = make(map[string]*config.MapConfig)
 	for key, mapConfig := range mapConfigs.Maps {

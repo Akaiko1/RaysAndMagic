@@ -511,9 +511,12 @@ func TestCrateTrapDealsItsAuthoredDamageType(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g := crateTestGame(t)
 			g.cardSlots = [MaxCardSlots]cardSlot{}
-			g.cardSlots[0].key = "golden_thief_bug_card"
+			// The card also guards against the party's own fire: a trap is not that.
+			for i := range g.cardSlots {
+				g.cardSlots[i].key = "golden_thief_bug_card"
+			}
 			if g.cardResistBonusFor("fire") < 100 || g.cardResistBonusFor("physical") >= 100 {
-				t.Fatal("fixture: golden_thief_bug_card must make the party fire-immune only")
+				t.Fatal("fixture: a full set of golden_thief_bug_card must make the party fire-immune only")
 			}
 			before := map[*character.MMCharacter]int{}
 			for _, member := range g.party.Members {

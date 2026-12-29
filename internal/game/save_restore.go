@@ -44,6 +44,8 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.restoreSavedParty(save)
 	g.updatePartyLevelUnlocks()
 	legacyRewards := g.restoreSavedMonsters(wm, save)
+	g.restoreReturningEncounters(wm, save)
+	g.sharedTelegraphs = mapSharedTelegraphs(save.SharedTelegraphs, wm.ProjectTile)
 	g.restoreSavedNPCs(wm, save)
 	g.restoreSavedTurnState(save)
 	g.restoreSavedEffects(save)

@@ -10,12 +10,22 @@
 #     same seal marks the foe a Sniper designated),
 #     dodge_charge (card dodge charges),
 #     repeated_hit (card ward against the same foe), scales (gear scale
-#     stacks), hit_shell (a weapon's hit shell), notes (study notes a Sage
-#     shared, by charges left), ward (a Sage's water ward, its pool on hover);
-#   - a monster stack: tinder (Tinder Dust a card lays on a monster);
+#     stacks), hit_shell (a weapon's hit shell and the wards of gear sets),
+#     notes (study notes a Sage shared, by charges left), ward (a Sage's water
+#     ward, its pool on hover), ghost_form (a card's one guaranteed Perfect
+#     Dodge), banked_ember (Fire a weapon stored from melee blows, its amount
+#     on hover), debt (damage put off to come due later), quick_draw (a set's
+#     first attack of a fight without recovery), pendulum (a set's free spell
+#     a round after a heal);
+#   - a monster stack: tinder (Tinder Dust a card lays on a monster),
+#     bell_stun (hits of a weapon that stuns by count), hour_strike (hits of
+#     a weapon that strikes the hour), toll_echo (hits still to ring again);
 #   - a monster mark, shown without a count: opening (a foe in the fight
 #     still open to the party's Assassin), study (a Sage's Field Study),
-#     prediction (a Sage's Prediction).
+#     prediction (a Sage's Prediction), bind (bound undead), expose_guard
+#     (open to another hero's weapon hit), jam (its next attack comes late,
+#     and more hits add nothing), second_toll and second_toll_charged (before
+#     and after the bell charges).
 # Every such stack needs a row; a row for anything else fails the boot.
 #
 # sprite: PNG basename under assets/sprites, 128x128 with alpha, no frame.
@@ -37,12 +47,25 @@ stack_badges:
   hit_shell: {sprite: badge_hit_shell, rim: [176, 160, 136]}
   notes: {rim: [156, 128, 84]}
   ward: {rim_school: water}
+  ghost_form: {sprite: badge_ghost_form, rim_school: spirit}
+  banked_ember: {sprite: badge_banked_ember, rim_school: fire}
+  debt: {sprite: badge_debt, rim: [178, 48, 44]}
+  quick_draw: {sprite: badge_quick_draw, rim: [186, 134, 78]}
+  pendulum: {sprite: badge_pendulum, rim: [142, 128, 206]}
 
   pressure: {sprite: badge_mark_pressure, rim_school: fire}
   anchor: {sprite: badge_mark_anchor, rim_school: earth}
   crosswind: {sprite: badge_mark_crosswind, rim_school: air}
 
   tinder: {sprite: badge_tinder, rim_school: fire}
+  bell_stun: {sprite: badge_bell_stun, rim: [196, 118, 62]}
+  hour_strike: {sprite: badge_hour_strike, rim: [214, 172, 84]}
+  toll_echo: {sprite: badge_toll_echo, rim: [170, 116, 66]}
+  jam: {sprite: badge_jam, rim: [136, 152, 168]}
   opening: {sprite: badge_opening, rim: [138, 92, 196]}
   study: {sprite: cursor_field_study, rim: [92, 150, 120]}
   prediction: {sprite: badge_prediction, rim: [196, 160, 84]}
+  bind: {sprite: badge_bind, rim: [116, 224, 208]}
+  expose_guard: {sprite: badge_expose_guard, rim: [122, 176, 92]}
+  second_toll: {sprite: badge_second_toll, rim: [158, 226, 214]}
+  second_toll_charged: {sprite: badge_second_toll_charged, rim: [255, 186, 55]}

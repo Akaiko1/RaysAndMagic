@@ -35,6 +35,11 @@ type TelegraphedAttack struct {
 	SustainPercent  int     `yaml:"sustain_percent,omitempty"` // a lingering field's damage per second, percent of the attack
 	Riders          Riders  `yaml:"riders,omitempty"`          // required on a damaging telegraph
 	BelowHPPercent  int     `yaml:"below_hp_percent,omitempty"`
+	// SharedCooldown: every monster of this kind on a map shares one warning,
+	// one field and one cooldown, which starts when the field fades or the
+	// warning is canceled. The field outlives its caster. The party always has a
+	// free tile to step to, or the attack does not start and a warning is dropped.
+	SharedCooldown bool `yaml:"shared_cooldown,omitempty"`
 }
 
 // MaxTelegraphRange bounds both authored reach and the renderer's tile mask.
@@ -112,6 +117,9 @@ func (a *TelegraphedAttack) validate() error {
 	}
 	if (a.Kind == TelegraphShield || a.Kind.Hinders() || a.SustainPercent > 0) && a.DurationSeconds <= 0 {
 		return fmt.Errorf("shield, slow, root and sustained fields need duration_seconds")
+	}
+	if a.SharedCooldown && (a.Kind != TelegraphStrike || a.Shape != TelegraphTarget || a.SustainPercent <= 0) {
+		return fmt.Errorf("shared_cooldown needs kind strike, shape target and sustain_percent")
 	}
 	if a.DurationSeconds > 0 {
 		check := config.ValidateEffectSeconds
@@ -217,6 +225,9 @@ func (a *TelegraphedAttack) lines(d MonsterDefinition) []EffectLine {
 			text += uitext.Text("monster.telegraph_sustain", a.SustainPercent)
 		}
 		add(text)
+	}
+	if a.SharedCooldown {
+		add(uitext.Text("monster.telegraph_shared"))
 	}
 	if a.BelowHPPercent > 0 {
 		out = append(out, EffectLine{Text: uitext.Text("monster.telegraph_below_hp", a.BelowHPPercent)})
