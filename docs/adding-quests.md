@@ -127,6 +127,7 @@ The load refuses these errands, which would leave a run stuck:
 - An NPC with `summons` needs a `dialogue`, and takes no choice there besides
   `leave`: its summons are its choices. The same goes for a locked door and its
   lock. A loot crate and a spell lectern open no dialog: no choices, no summons.
+  Each `statuette` is an item with `type: quest`.
 - Every tile a quest names (`from`, `to`, `marker_x` and `marker_y`,
   `on_complete_tiles` and both kinds of spawns) lies inside its own map. A tile
   it lays, a prop and a monster keep off the cells of doors, of buildings and of

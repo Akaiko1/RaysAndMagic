@@ -123,7 +123,7 @@ func (c *EcologyConfig) Validate() error {
 }
 
 // CaravanTradePool derives one entry per item, irrespective of how many mobs
-// drop it. Functional keys are trinkets too, but are not trade goods.
+// drop it. A trinket that works from the bag travels with no caravan.
 func CaravanTradePool() []string {
 	if GlobalLoots == nil {
 		return nil
@@ -137,7 +137,7 @@ func CaravanTradePool() []string {
 				continue
 			}
 			d, _ := GetItemDefinition(e.Key)
-			if d != nil && d.Type == "trinket" && d.Rarity != "legendary" && d.Value > 0 && d.DoorKey == 0 {
+			if d != nil && d.Type == "trinket" && d.Rarity != "legendary" && d.Value > 0 && !d.WorksWhenCarried() {
 				found[e.Key] = true
 			}
 		}

@@ -90,11 +90,19 @@ func (c contentCard) sourceGroup() string {
 func (v *viewer) refreshItemUses() {
 	for _, c := range v.pageCards[pageItems] {
 		if c.kind == cardItem && !slices.Equal(c.uses, character.ItemSubcategories(c.key)) {
-			cards := groupCardsBySection(buildItemsCards())
+			old, cards := v.pageCards[pageItems], groupCardsBySection(buildItemsCards())
+			moved := func(i int) int {
+				return slices.IndexFunc(cards, func(card contentCard) bool { return card.key == old[i].key })
+			}
 			sel := &v.itemPage.selection
-			if sel.group != "" && sel.index >= 0 && sel.index < len(v.pageCards[pageItems]) {
-				key := v.pageCards[pageItems][sel.index].key
-				sel.index = slices.IndexFunc(cards, func(card contentCard) bool { return card.key == key })
+			if sel.group != "" && sel.index >= 0 && sel.index < len(old) {
+				sel.index = moved(sel.index)
+			}
+			for i := range old {
+				if v.foundCard == &old[i] {
+					v.foundCard = &cards[moved(i)] // the same catalog, other sections
+					break
+				}
 			}
 			v.pageCards[pageItems] = cards
 			// Set membership is unchanged. Only replace the cached card pointers.

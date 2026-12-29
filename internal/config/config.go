@@ -4385,6 +4385,9 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 		if def.WeaponBaseDamageBonus < 0 || def.PersonalInventoryRegenPct < 0 || def.PersonalInventoryRegenPct > 100 {
 			return fmt.Errorf("item %q: weapon_base_damage_bonus must be nonnegative and personal_inventory_regen_pct must be 0..100", key)
 		}
+		if (def.OpensMap || def.PromotesLich) && def.Type != "quest" {
+			return fmt.Errorf("item %q: opens_map and promotes_lich work only on type quest", key)
+		}
 		if def.RewindCooldownSeconds != 0 {
 			if !def.Wearable() {
 				return fmt.Errorf("item %q: rewind_cooldown_seconds needs a worn item (armor or accessory with an equip_slot)", key)

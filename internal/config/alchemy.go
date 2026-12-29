@@ -164,7 +164,7 @@ func validateAlchemyConfig(c *AlchemyConfig) error {
 		categories[category.Key] = true
 		for _, key := range category.Items {
 			d, _ := GetItemDefinition(key)
-			if materials[key] || d == nil || d.Type != "trinket" || d.CraftedOnly || d.DoorKey != 0 {
+			if materials[key] || d == nil || d.Type != "trinket" || d.CraftedOnly || d.WorksWhenCarried() {
 				return fmt.Errorf("alchemy: invalid or multiply categorized material %q", key)
 			}
 			materials[key] = true
@@ -207,8 +207,7 @@ func validateAlchemyConfig(c *AlchemyConfig) error {
 					return fmt.Errorf("recipe %q: ingredient %q: an alternative without items", r.Key, g.Label)
 				}
 				for _, key := range a.Items {
-					d, _ := GetItemDefinition(key)
-					if groupKeys[key] || !materials[key] || d == nil || d.Type != "trinket" || d.CraftedOnly || d.DoorKey != 0 {
+					if groupKeys[key] || !materials[key] {
 						return fmt.Errorf("recipe %q: invalid ingredient %q", r.Key, key)
 					}
 					groupKeys[key] = true

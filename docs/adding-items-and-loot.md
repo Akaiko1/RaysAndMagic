@@ -17,7 +17,7 @@ Read [shared authoring rules](content-authoring.md) first. Items live in
 
 ## Define an item
 
-This example contains an accessory, a consumable, and a trade good:
+This example contains an accessory, a consumable, and a trinket to sell:
 
 ```yaml
 items:
@@ -55,6 +55,26 @@ See matching shipped draughts before adding one.
 
 `rarity` is one of `common`, `uncommon`, `rare`, `legendary` and `unique`, in
 lower case. Any other word stops the boot; without the field the item is common.
+
+A trinket's subcategory is not written anywhere: the card, the shops and the
+editor's Items page work it out from what uses the trinket.
+
+| Subcategory | The trinket |
+| --- | --- |
+| Alchemy Component | is an ingredient in `alchemy_recipes.yaml` |
+| Trade Good | pays for some ware in `npcs.yaml`, as a currency or in barter |
+| Key | has `door_key` or `master_key` above 0 |
+
+A price in gold, a merchant's special offer included, makes no Trade Good.
+
+A merchant's `Sell trinkets` button takes the trinkets without a subcategory that
+the merchant pays for: by `value`, or by a special offer. It also leaves those
+that a quest asks for, those that work from the bag
+(`personal_inventory_regen_pct`) and legendary ones, which have a place in the
+collection. Monster cards have `type: card` and are never part of that sale.
+
+An item that opens the world map (`opens_map`) or offers the path of the Lich
+(`promotes_lich`) must have `type: quest`; the boot refuses any other.
 
 Sets live in the same file under `item_sets`; pieces use `set: <key>`. Only
 armor, accessories and weapons can be pieces.

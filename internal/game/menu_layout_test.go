@@ -88,6 +88,7 @@ func TestMenuLayout_NoCollisions(t *testing.T) {
 		staticMenu("trainer-dialog", trainerDialogLayoutBoxes),
 		staticMenu("merchant-dialog", merchantDialogLayoutBoxes),
 		staticMenu("card-collector", cardCollectorLayoutBoxes),
+		staticMenu("trinket-sale", trinketSaleLayoutBoxes),
 		{
 			name: "stash",
 			build: func(w, h int) []func() (string, uiBox, []uiBox) {

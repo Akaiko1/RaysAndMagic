@@ -38,6 +38,9 @@ func (ui *UISystem) drawOverlayInterfaces(screen *ebiten.Image) {
 		if ui.game.pendingLesson != nil {
 			ui.drawOverlay(screen, ui.drawLessonPicker)
 		}
+		if ui.game.trinketSaleOpen {
+			ui.drawOverlay(screen, ui.drawTrinketSale)
+		}
 	}
 
 	if ui.game.mapOverlayOpen {

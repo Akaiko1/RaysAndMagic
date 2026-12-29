@@ -51,7 +51,7 @@ func rosterTestAnswer(t *testing.T, h *displayedModalHarness, confirm bool) {
 func TestRosterImportantItemsDisplayedConfirmation(t *testing.T) {
 	for _, quick := range []bool{false, true} {
 		for _, embedded := range []bool{false, true} {
-			for _, kind := range []string{"quest", "map", "phylactery", "key", "master key", "shop currency", "stock currency", "statuette", "ordinary", "empty", "shared", "restored"} {
+			for _, kind := range []string{"quest", "map", "phylactery", "key", "master key", "shop currency", "stock currency", "ordinary", "empty", "shared", "restored"} {
 				for _, confirm := range []bool{false, true} {
 					t.Run(fmt.Sprintf("embedded=%v/%s/confirm=%v/quick=%v", embedded, kind, confirm, quick), func(t *testing.T) {
 						h := newDisplayedModalHarness(t, 800, 680)
@@ -59,9 +59,8 @@ func TestRosterImportantItemsDisplayedConfirmation(t *testing.T) {
 						old := character.NPCConfigInstance
 						t.Cleanup(func() { character.NPCConfigInstance = old })
 						character.NPCConfigInstance = &character.NPCConfig{NPCs: map[string]*character.NPCData{
-							"shop":   {Currency: "item:wolf_pelt", Inventory: []*character.NPCItem{{}}},
-							"mixed":  {Inventory: []*character.NPCItem{{CurrencyItem: "spider_silk"}}},
-							"statue": {Summons: []*character.NPCSummon{{Statuette: "black_dragon_statuette"}}},
+							"shop":  {Currency: "item:wolf_pelt", Inventory: []*character.NPCItem{{}}},
+							"mixed": {Inventory: []*character.NPCItem{{CurrencyItem: "spider_silk"}}},
 						}}
 						hero := g.party.Members[0]
 						hero.Inventory = nil
@@ -74,15 +73,13 @@ func TestRosterImportantItemsDisplayedConfirmation(t *testing.T) {
 						case "phylactery":
 							it = items.CreateItemFromYAML("lich_phylactery")
 						case "key":
-							it.Type, it.Attributes = items.ItemTrinket, map[string]int{"door_key": 1}
+							it = items.CreateItemFromYAML("ordinary_key")
 						case "master key":
-							it.Type, it.Attributes = items.ItemTrinket, map[string]int{"master_key": 1}
+							it = items.CreateItemFromYAML("skeleton_key")
 						case "shop currency":
 							it = items.CreateItemFromYAML("wolf_pelt")
 						case "stock currency":
 							it = items.CreateItemFromYAML("spider_silk")
-						case "statuette":
-							it = items.CreateItemFromYAML("black_dragon_statuette")
 						case "ordinary":
 							it = items.CreateItemFromYAML("health_potion")
 						}
@@ -156,7 +153,7 @@ func TestRosterWarningInvalidation(t *testing.T) {
 				g.party.Reserve[0] = character.CreateCharacter("Another", character.ClassKnight, g.config)
 				rosterTestAnswer(t, h, true)
 			case "new item", "new quick item":
-				newKey := items.Item{Name: "New key", Attributes: map[string]int{"master_key": 1}}
+				newKey := items.CreateItemFromYAML("skeleton_key")
 				if change == "new quick item" {
 					carryInQuickSlot(t, g, 0, 4, newKey)
 				} else {

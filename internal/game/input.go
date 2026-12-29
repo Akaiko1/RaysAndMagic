@@ -306,11 +306,13 @@ func (ih *InputHandler) handleTopModalInput() bool {
 			}
 		}
 	case modalLayerNotice:
-		ih.handleIllustratedChoice(g.dismissNotice)
+		ih.handleYesNoKeys(g.dismissNotice)
 	case modalLayerWard:
-		ih.handleIllustratedChoice(g.resolveWard)
+		ih.handleYesNoKeys(g.resolveWard)
 	case modalLayerQuestOffer:
-		ih.handleIllustratedChoice(g.resolveQuestOffer)
+		ih.handleYesNoKeys(g.resolveQuestOffer)
+	case modalLayerTrinketSale:
+		ih.handleYesNoKeys(g.resolveTrinketSale)
 	case modalLayerCamp:
 		if ih.keys.Consume(ebiten.KeyEscape) {
 			g.resolveCampConfirmation(false)
@@ -333,7 +335,7 @@ func (ih *InputHandler) handleTopModalInput() bool {
 	return true
 }
 
-func (ih *InputHandler) handleIllustratedChoice(resolve func(bool)) {
+func (ih *InputHandler) handleYesNoKeys(resolve func(bool)) {
 	if ih.keys.Consume(ebiten.KeyEscape) || ih.keys.Consume(ebiten.KeyN) {
 		resolve(false)
 	} else if ih.keys.Consume(ebiten.KeyY) || ih.consumeEnter() {

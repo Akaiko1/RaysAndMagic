@@ -69,6 +69,8 @@ type dialogState struct {
 	merchantBuyCategory  int
 	merchantSellCategory int
 	merchantStockView    merchantStockView
+	trinketSaleOpen      bool // the window listing what "Sell trinkets" would sell
+	trinketSalePage      int
 	spellTraderPage      int
 	cardCollectorInvPage int
 	device               deviceState

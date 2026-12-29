@@ -14,6 +14,7 @@ import (
 	"ugataima/internal/game/keytracker"
 	"ugataima/internal/graphics"
 	"ugataima/internal/items"
+	"ugataima/internal/quests"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -271,6 +272,106 @@ func TestSellInventoryUnitsPartialAndFull(t *testing.T) {
 	}
 	if g.sellInventoryUnits(0, 1) {
 		t.Fatal("selling from an empty bag succeeded")
+	}
+}
+
+// "Sell trinkets" turns into gold only what has no use but its price, after the
+// window that lists it; leaving the window changes nothing.
+func TestTrinketSaleTakesOnlyGoodsWithoutAUse(t *testing.T) {
+	h := newDisplayedModalHarness(t, 1280, 720)
+	g := h.g
+	if err := character.LoadNPCConfig("../../assets/npcs.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	g.questManager = quests.NewQuestManager(&quests.QuestConfig{Quests: map[string]*quests.QuestDefinition{
+		"amber_errand": {Type: quests.QuestTypeCollect, TargetCount: 1, TargetItems: []string{"raw_amber"}},
+	}})
+	// Nothing on its card may promise a use the sale does not know of.
+	for key, def := range config.GlobalItems.Items {
+		if def.Type != "trinket" || len(def.EffectLinesWithoutRecovery())+len(def.TooltipUsage) == 0 {
+			continue
+		}
+		if g.onlyForSale(items.CreateItemFromYAML(key)) {
+			t.Errorf("%s says what it is for, yet counts as only for sale", key)
+		}
+	}
+	useful := []string{
+		"dust_slime_card", "solstice_rain_pearl", "clock_hand", "ordinary_key", "skeleton_key",
+		"personal_medical_kit", "raw_amber", "health_potion",
+	}
+	wares := map[string]int{"golden_idol": 2, "tribal_mask": 1}
+	fill := func(keys ...string) {
+		g.party.Inventory = nil
+		for _, key := range keys {
+			it, err := items.TryCreateItemFromYAML(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			it.Quantity = max(1, wares[key])
+			g.party.Inventory = append(g.party.Inventory, it)
+		}
+	}
+	bag := func() string {
+		var held []string
+		for _, it := range g.party.Inventory {
+			held = append(held, fmt.Sprintf("%s x%d", it.Key, it.Count()))
+		}
+		return strings.Join(held, ", ")
+	}
+	press := func(key ebiten.Key) {
+		h.loop.inputHandler.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return k == key })
+		h.clicks(false, 0, 0, 0)
+		h.loop.inputHandler.keys = keytracker.NewWithSource(func(ebiten.Key) bool { return false })
+	}
+	g.dialogActive, g.party.Gold = true, 0
+	dlg := npcDialogLayout(g)
+	_, rightX, gridTop, _ := merchantGridLayout(dlg.x, dlg.y)
+	button := merchantSellTrinketsRect(rightX, gridTop)
+	open := func() bool {
+		h.clicks(false, button.x+5, button.y+5, 1)
+		return h.ui.topModalLayer() == modalLayerTrinketSale
+	}
+
+	fill(useful...)
+	if kept := bag(); open() || bag() != kept {
+		t.Fatalf("a bag of useful things opened the sale: %s", bag())
+	}
+
+	// The wares lie between the rest, so a wrong position would sell a neighbour.
+	fill(slices.Concat([]string{"golden_idol"}, useful[:4], []string{"tribal_mask"}, useful[4:])...)
+	full := bag()
+	for _, key := range []ebiten.Key{ebiten.KeyEscape, ebiten.KeyN} {
+		if !open() {
+			t.Fatal("the button did not open the sale")
+		}
+		press(key)
+		if h.ui.topModalLayer() != modalLayerDialog || bag() != full || g.party.Gold != 0 {
+			t.Fatalf("%v left layer %d, %d gold and %s", key, h.ui.topModalLayer(), g.party.Gold, bag())
+		}
+	}
+	till := g.dialogNPC.Currency
+	g.dialogNPC.Currency = character.CurrencyArenaPoints
+	if open() {
+		t.Fatal("a merchant who pays no coin opened the sale")
+	}
+	g.dialogNPC.Currency = till
+
+	if !open() {
+		t.Fatal("the button did not open the sale")
+	}
+	press(ebiten.KeyEnter)
+	want := 0
+	for key, n := range wares {
+		def, ok := config.GetItemDefinition(key)
+		if !ok || def.Value <= 0 {
+			t.Fatalf("setup: %s has no price", key)
+		}
+		want += n * def.Value
+	}
+	sold := bag()
+	fill(useful...)
+	if h.ui.topModalLayer() != modalLayerDialog || g.party.Gold != want || sold != bag() {
+		t.Fatalf("the sale left layer %d, %d gold of %d and %s", h.ui.topModalLayer(), g.party.Gold, want, sold)
 	}
 }
 

@@ -424,8 +424,7 @@ func (ui *UISystem) drawStackSplitPicker(screen *ebiten.Image) {
 	case stackSplitPickerMerchantSell:
 		confirmLabel = "Sell"
 		quantityText = fmt.Sprintf("x%d/%d", ui.stackSplitPicker.quantity, ui.stackSplitMaxQuantity(item))
-		unit, _ := g.merchantUnitSellPrice(item)
-		priceLine = fmt.Sprintf("%d gold", unit*ui.stackSplitPicker.quantity)
+		priceLine = fmt.Sprintf("%d gold", g.merchantUnitsSellPrice(item, ui.stackSplitPicker.quantity))
 	case stackSplitPickerMerchantBuy:
 		confirmLabel = "Buy"
 		if entry := ui.stackSplitStockEntry(); entry != nil && entry.RewardKey != "" {

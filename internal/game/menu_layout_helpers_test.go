@@ -286,6 +286,7 @@ func merchantDialogLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 		namedLayoutBox("title", l.title), namedLayoutBox("balance", l.balance), namedLayoutBox("greeting", l.greeting),
 		textLineBox("buy-heading", "For Sale", leftX, gridTop-72),
 		textLineBox("sell-heading", "Your Items", rightX, gridTop-72),
+		namedLayoutBox("sell-trinkets", merchantSellTrinketsRect(rightX, gridTop)),
 		{"buy-grid", leftX, gridTop, merchantGridW, gridH},
 		{"sell-grid", rightX, gridTop, merchantGridW, gridH},
 		{"buy-pager", leftX, pagerY, merchantGridW, pagerBtnH},
@@ -306,6 +307,21 @@ func merchantDialogLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
 	// rectangle. Check against the complete visible region, not just its body.
 	display := merchantDisplayRect(dialog)
 	return namedLayoutBox("merchant-dialog", layoutRect{dialog.x, display.y, dialog.w, dialog.bottom() - display.y}), boxes
+}
+
+// trinketSaleLayoutBoxes is the sale window at its tallest: a full page and a pager.
+func trinketSaleLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {
+	l := layoutTrinketSale(screenW, screenH, trinketSaleRows+1, 2)
+	boxes := []uiBox{
+		namedLayoutBox("title", l.title), namedLayoutBox("close", l.close), namedLayoutBox("pager", l.pager),
+		namedLayoutBox("total", l.total), namedLayoutBox("note", l.note),
+		namedLayoutBox("sell", l.sell), namedLayoutBox("cancel", l.cancel),
+	}
+	for n := range trinketSaleRows {
+		_, icon, name := l.row(n)
+		boxes = append(boxes, namedLayoutBox(fmt.Sprintf("icon-%d", n), icon), namedLayoutBox(fmt.Sprintf("name-%d", n), name))
+	}
+	return namedLayoutBox("trinket-sale", l.panel), boxes
 }
 
 func cardCollectorLayoutBoxes(screenW, screenH int) (uiBox, []uiBox) {

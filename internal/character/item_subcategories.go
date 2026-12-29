@@ -12,7 +12,7 @@ import (
 // Uses are independent of acquisition and of each other. Spell and craft
 // inputs remain empty until their cost tables exist.
 type itemUses struct {
-	alchemy, spell, craft, trade bool
+	alchemy, spell, craft, trade, key bool
 }
 
 func (u itemUses) labels() []string {
@@ -29,11 +29,15 @@ func (u itemUses) labels() []string {
 	if u.trade {
 		labels = append(labels, uitext.Text("item.trade_good"))
 	}
+	if u.key {
+		labels = append(labels, uitext.Text("item.door_key"))
+	}
 	return labels
 }
 
-// itemRoles holds every item's uses, worked out from one pair of catalogs. A
-// catalog that changes is replaced whole: another pointer is another catalog.
+// itemRoles holds what recipes and traders take, worked out from one pair of
+// catalogs. A catalog that changes is replaced whole: another pointer is another
+// catalog.
 type itemRoles struct {
 	npcs    *NPCConfig
 	recipes *config.AlchemyConfig
@@ -58,15 +62,26 @@ func newItemRoles(npcs *NPCConfig, recipes *config.AlchemyConfig) *itemRoles {
 	return r
 }
 
-// ItemSubcategories derives every applicable role from the consuming rules.
-func ItemSubcategories(key string) []string {
+// itemUsesOf answers from the current catalogs; a key says so itself.
+func itemUsesOf(key string) itemUses {
 	r := itemRoleIndex.Load()
 	if r == nil || r.npcs != NPCConfigInstance || r.recipes != config.GlobalAlchemy {
 		r = newItemRoles(NPCConfigInstance, config.GlobalAlchemy)
 		itemRoleIndex.Store(r)
 	}
-	return r.uses[key].labels()
+	u := r.uses[key]
+	if def, ok := config.GetItemDefinition(key); ok && def != nil {
+		u.key = def.OpensDoors()
+	}
+	return u
 }
+
+// ItemSubcategories names an item's subcategories, in the order a card shows them.
+func ItemSubcategories(key string) []string { return itemUsesOf(key).labels() }
+
+// ItemHasUse reports an item with a subcategory: a recipe or a trader takes it,
+// or it opens doors.
+func ItemHasUse(key string) bool { return itemUsesOf(key) != itemUses{} }
 
 func (entry *NPCItem) paymentItem(currency string) (string, bool) {
 	stock := MerchantStockItem{CurrencyItem: entry.CurrencyItem}

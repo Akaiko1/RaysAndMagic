@@ -22,24 +22,11 @@ func rosterImportantItems(hero *character.MMCharacter) []string {
 		return nil
 	}
 	currencies := character.ItemCurrencyMerchants(character.NPCConfigInstance)
-	statuettes := map[string]bool{}
-	if catalog := character.NPCConfigInstance; catalog != nil {
-		for _, npc := range catalog.NPCs {
-			if npc == nil {
-				continue
-			}
-			for _, summon := range npc.Summons {
-				if summon != nil {
-					statuettes[summon.Statuette] = true
-				}
-			}
-		}
-	}
 	var names []string
 	for it := range hero.PersonalItems() {
-		_, key, _ := config.ItemDefOf(it)
+		def, key, ok := config.ItemDefOf(it)
 		_, currency := currencies[key]
-		if it.Type == items.ItemQuest || it.Attributes["door_key"] > 0 || it.Attributes["master_key"] > 0 || currency || statuettes[key] {
+		if it.Type == items.ItemQuest || currency || ok && def.OpensDoors() {
 			names = append(names, it.Name)
 		}
 	}

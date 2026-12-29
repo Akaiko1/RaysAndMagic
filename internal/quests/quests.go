@@ -739,6 +739,23 @@ func (qm *QuestManager) Definitions() map[string]*QuestDefinition {
 	return qm.config.Quests
 }
 
+// WantsItem reports an item some quest gathers or takes delivery of, whether or
+// not the party has met that quest yet.
+func (qm *QuestManager) WantsItem(key string) bool {
+	for _, d := range qm.Definitions() {
+		if d == nil {
+			continue
+		}
+		if slices.Contains(d.TargetItems, key) {
+			return true
+		}
+		if d.Activity != nil && slices.ContainsFunc(d.Activity.Objectives, func(o ActivityObjective) bool { return o.Item == key }) {
+			return true
+		}
+	}
+	return false
+}
+
 // Gate milestones. A repeatable quest leaves the journal when it refreshes,
 // so content gates never point at one (validated at load).
 

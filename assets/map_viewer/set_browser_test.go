@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"ugataima/internal/character"
 	"ugataima/internal/config"
 )
 
@@ -36,9 +37,10 @@ func TestItemSetsAndUses(t *testing.T) {
 	v.itemControls()[itemSourcesTab].action()
 	cards := v.pageCards[pageItems]
 	for key, want := range map[string][]string{
-		"bitterroot":  {"Alchemy Component", "Trade Good"},
-		"clock_hand":  {"Trade Good"},
-		"natron_cake": nil,
+		"bitterroot":   {"Alchemy Component", "Trade Good"},
+		"clock_hand":   {"Trade Good"},
+		"skeleton_key": {"Key"},
+		"natron_cake":  nil,
 	} {
 		i := slices.IndexFunc(cards, func(c contentCard) bool { return c.key == key })
 		if i < 0 || !slices.Equal(cards[i].uses, want) {
@@ -51,10 +53,18 @@ func TestItemSetsAndUses(t *testing.T) {
 				t.Errorf("%s missing from %s", key, filter)
 			}
 		}
-		for _, use := range want {
-			if !strings.Contains(c.tooltipRows.String(), use) {
-				t.Errorf("%s tooltip missing %s", key, use)
+		section, category := "Trinkets", 1 // the card's type and rarity
+		if len(want) > 0 {
+			section, category = "Trinkets - "+strings.Join(want, " / "), 2
+		}
+		var lines []string
+		for _, r := range c.tooltipRows {
+			if r.Kind == character.CardRowCategory {
+				lines = append(lines, r.Text)
 			}
+		}
+		if len(lines) != category || category == 2 && lines[1] != strings.Join(want, " / ") || c.section != section {
+			t.Errorf("%s: category lines %q in section %q, want %q", key, lines, c.section, want)
 		}
 	}
 }

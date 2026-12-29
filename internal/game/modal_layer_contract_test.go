@@ -49,6 +49,9 @@ func TestTopModalLayerIdentifiesEveryLayer(t *testing.T) {
 		{name: "lesson", want: modalLayerLesson, set: func(g *MMGame, _ *UISystem) {
 			g.dialogActive, g.pendingLesson = true, &character.NPCDialogueChoice{}
 		}, covers: false},
+		{name: "trinket sale", want: modalLayerTrinketSale, set: func(g *MMGame, _ *UISystem) {
+			g.dialogActive, g.trinketSaleOpen = true, true
+		}, covers: false},
 		{name: "map", want: modalLayerMap, set: func(g *MMGame, _ *UISystem) { g.mapOverlayOpen = true }, covers: true},
 		{name: "combat log", want: modalLayerCombatLog, set: func(g *MMGame, _ *UISystem) { g.combatLogOpen = true }, covers: true},
 		{name: "victory", want: modalLayerVictory, set: func(g *MMGame, _ *UISystem) { g.gameVictory = true }, covers: true},

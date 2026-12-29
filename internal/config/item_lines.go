@@ -25,6 +25,15 @@ func nonPhysicalDamageSchools() []damagecalc.Type {
 	return out
 }
 
+// OpensDoors reports a key, spent on a lock or kept.
+func (d *ItemDefinitionConfig) OpensDoors() bool { return d.DoorKey > 0 || d.MasterKey > 0 }
+
+// WorksWhenCarried reports an item that does something from the bag: it opens
+// doors or tends its carrier. Recipes, caravans and the trinket sale leave it.
+func (d *ItemDefinitionConfig) WorksWhenCarried() bool {
+	return d.OpensDoors() || d.PersonalInventoryRegenPct != 0
+}
+
 // StatBonusLines lists the item's flat stat bonuses and scaling-divisor
 // bonuses (divisors are STAT bonuses computed from the base stat - they feed
 // everything the stat feeds).

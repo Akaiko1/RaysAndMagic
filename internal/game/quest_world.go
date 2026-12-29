@@ -1797,8 +1797,10 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 				if summon == nil {
 					return fmt.Errorf("NPC %q summons[%d] has empty definition", npcKey, i)
 				}
-				if _, ok := config.GetItemDefinition(summon.Statuette); !ok {
+				if def, ok := config.GetItemDefinition(summon.Statuette); !ok {
 					return fmt.Errorf("NPC %q summons[%d] references unknown statuette %q", npcKey, i, summon.Statuette)
+				} else if def.Type != "quest" {
+					return fmt.Errorf("NPC %q summons[%d]: statuette %q must be an item of type quest", npcKey, i, summon.Statuette)
 				}
 				if monster.MonsterConfig != nil {
 					if _, ok := monster.MonsterConfig.Monsters[summon.Monster]; !ok {

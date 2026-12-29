@@ -248,6 +248,7 @@ const (
 	modalLayerQuestOffer
 	modalLayerSkillTrainer
 	modalLayerLesson
+	modalLayerTrinketSale
 	modalLayerMap
 	modalLayerCombatLog
 	modalLayerVictory
@@ -283,7 +284,7 @@ func (id modalLayerID) pausesWorld() bool { return id != modalLayerNone }
 // conversation layers, under which a quest turn-in still banners.
 func (id modalLayerID) coversScene() bool {
 	switch id {
-	case modalLayerNone, modalLayerDialog, modalLayerSkillTrainer, modalLayerLesson, modalLayerQuestOffer:
+	case modalLayerNone, modalLayerDialog, modalLayerSkillTrainer, modalLayerLesson, modalLayerQuestOffer, modalLayerTrinketSale:
 		return false
 	}
 	return true
@@ -340,6 +341,8 @@ func topModalLayerFor(g *MMGame, stackSplitOpen bool) modalLayerID {
 		return modalLayerQuestOffer
 	case g.dialogActive && g.pendingLesson != nil:
 		return modalLayerLesson
+	case g.dialogActive && g.trinketSaleOpen:
+		return modalLayerTrinketSale
 	case g.dialogActive && g.skillTrainerPopup:
 		return modalLayerSkillTrainer
 	case g.dialogActive:
@@ -440,6 +443,9 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 	case modalLayerLesson:
 		s.dialogNPC = g.dialogNPC
 		s.dialogNode = g.pendingLesson
+	case modalLayerTrinketSale:
+		s.dialogNPC = g.dialogNPC
+		s.state[0] = g.trinketSalePage
 	case modalLayerMainMenu:
 		s.state[0] = int(g.mainMenuMode)
 		s.state[1] = g.mainMenuSelection
@@ -522,7 +528,7 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 
 func isOverlayModalLayer(layer modalLayerID) bool {
 	switch layer {
-	case modalLayerMainMenu, modalLayerSaveRename, modalLayerDialog, modalLayerSkillTrainer, modalLayerLesson, modalLayerQuestOffer, modalLayerMap:
+	case modalLayerMainMenu, modalLayerSaveRename, modalLayerDialog, modalLayerSkillTrainer, modalLayerLesson, modalLayerTrinketSale, modalLayerQuestOffer, modalLayerMap:
 		return true
 	default:
 		return false

@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"image"
+	"slices"
 	"strings"
 	uitext "ugataima/assets/text"
 
@@ -303,12 +304,11 @@ func (g *MMGame) sellInventoryUnits(idx, n int) bool {
 		return false
 	}
 	item := g.party.Inventory[idx]
-	unit, _ := g.merchantUnitSellPrice(item)
-	if unit <= 0 {
+	price := g.merchantUnitsSellPrice(item, n)
+	if price <= 0 {
 		g.AddCombatMessage(uitext.Text("combat.this_item_has_no_value"))
 		return false
 	}
-	price := unit * n
 	if !g.party.ConsumeUnitsAt(idx, n) {
 		return false
 	}
@@ -319,6 +319,81 @@ func (g *MMGame) sellInventoryUnits(idx, n int) bool {
 		g.AddCombatMessage(uitext.Text("combat.sold_x_for_gold", item.Name, n, price))
 	}
 	return true
+}
+
+// onlyForSale reports a trinket with no use but its price: it does not work from
+// the bag, no recipe, trader or quest takes it, and the legendary showcase has no
+// place for it. A monster card is an item type of its own, so it is never one.
+func (g *MMGame) onlyForSale(item items.Item) bool {
+	if item.Type != items.ItemTrinket {
+		return false
+	}
+	def, key, ok := config.ItemDefOf(item)
+	return ok && !def.WorksWhenCarried() && !character.ItemHasUse(key) && legendaryStampKey(item) == "" &&
+		(g.questManager == nil || !g.questManager.WantsItem(key))
+}
+
+// trinketSalePrice is what the open merchant pays for a whole stack in the
+// trinket sale, 0 for a stack the sale leaves alone.
+func (g *MMGame) trinketSalePrice(item items.Item) int {
+	if !g.onlyForSale(item) {
+		return 0
+	}
+	return g.merchantUnitsSellPrice(item, item.Count())
+}
+
+// hasTrinketsToSell reports whether the sale would have anything on its list.
+func (g *MMGame) hasTrinketsToSell() bool {
+	return slices.ContainsFunc(g.party.Inventory, func(it items.Item) bool { return g.trinketSalePrice(it) > 0 })
+}
+
+// trinketSale is the list the open merchant takes in one deal.
+type trinketSale struct {
+	stacks      []int // positions in party.Inventory, ascending
+	units, gold int
+}
+
+func (g *MMGame) trinketSale() trinketSale {
+	var sale trinketSale
+	if !g.merchantSellsHere() {
+		return sale
+	}
+	for i, item := range g.party.Inventory {
+		if price := g.trinketSalePrice(item); price > 0 {
+			sale.stacks = append(sale.stacks, i)
+			sale.units += item.Count()
+			sale.gold += price
+		}
+	}
+	return sale
+}
+
+func (g *MMGame) openTrinketSale() {
+	g.resetDialogClickTracker()
+	g.trinketSaleOpen, g.trinketSalePage = true, 0
+}
+
+// resolveTrinketSale answers the sale window: everything on the list goes for
+// one payment and one line in the log, or nothing changes.
+func (g *MMGame) resolveTrinketSale(confirmed bool) {
+	g.trinketSaleOpen = false
+	if !confirmed {
+		return
+	}
+	sale := g.trinketSale()
+	if len(sale.stacks) == 1 {
+		idx := sale.stacks[0]
+		g.sellInventoryUnits(idx, g.party.Inventory[idx].Count())
+		return
+	}
+	if len(sale.stacks) == 0 {
+		return
+	}
+	for _, idx := range slices.Backward(sale.stacks) {
+		g.party.ConsumeUnitsAt(idx, g.party.Inventory[idx].Count())
+	}
+	g.awardGold(sale.gold)
+	g.AddCombatMessage(uitext.Text("combat.sold_trinkets_for_gold", sale.units, sale.gold))
 }
 
 // merchantBuys is the merchant's authored special offers (item key -> gold
@@ -347,6 +422,12 @@ func (g *MMGame) merchantUnitSellPrice(item items.Item) (price int, special bool
 		return g.merchantSellPrice(base), false
 	}
 	return 0, false
+}
+
+// merchantUnitsSellPrice is what the open merchant pays for n units of a stack.
+func (g *MMGame) merchantUnitsSellPrice(item items.Item, n int) int {
+	unit, _ := g.merchantUnitSellPrice(item)
+	return unit * n
 }
 
 // merchantDragOpen reports a merchant dialog whose grids accept a drag - the

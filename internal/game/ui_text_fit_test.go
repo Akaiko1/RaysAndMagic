@@ -11,6 +11,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
+	"ugataima/internal/items"
 	"ugataima/internal/quests"
 	"ugataima/internal/spells"
 	"ugataima/internal/status"
@@ -125,6 +126,24 @@ func TestShippedDialogLinesFit(t *testing.T) {
 		for _, line := range popup.hintLines {
 			requireWholeText(t, "lesson list hint", line, popup.hint.w, 1)
 		}
+		// The trinket sale: its button beside the bag's heading, and every
+		// trinket on the list, a stack of 99, beside its price.
+		if heading, button := uiTextWidth(merchantBagHeaderLabel(nil, true)), merchantSellTrinketsRect(0, 0); heading+8 > button.x {
+			t.Errorf("the bag's heading takes %d px, the sale button starts at %d", heading, button.x)
+		}
+		listed := 0
+		_, _, name := layoutTrinketSale(1280, 720, 1, 2).row(0)
+		for key, def := range config.GlobalItems.Items {
+			if it := (items.Item{Key: key, Name: def.Name, Type: items.ItemTrinket, Quantity: 99}); def.Type == "trinket" && g.onlyForSale(it) {
+				listed++
+				price := uitext.Text("dialog.gold_price_short", 99*def.Value)
+				requireWholeText(t, "trinket sale", it.CountedName(), name.w-uiTextWidth(price)-8, 1)
+			}
+		}
+		if listed < 10 {
+			t.Fatalf("setup: only %d trinkets are for sale alone", listed)
+		}
+		requireWholeText(t, "trinket sale", uitext.Text("dialog.sell_trinkets_note"), trinketSaleW-2*trinketSaleInset, 2)
 		footer := computeNPCDialogSectionLayout(layoutRect{0, 0, npcDialogWidth, npcDialogHeight}, true).footer[1]
 		if need := coloredTextWidth(spellTraderLegend()); need > footer.w {
 			t.Errorf("the spell trader's legend needs %d px of %d", need, footer.w)

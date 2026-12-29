@@ -57,6 +57,9 @@ func (v *viewer) loadOverlayCatalogs() {
 		if def.FitsCrateItem() {
 			catalogs["crate_items"] = append(catalogs["crate_items"], key)
 		}
+		if def.Type == "quest" {
+			catalogs["quest_items"] = append(catalogs["quest_items"], key)
+		}
 		if slot := def.CrateEquipmentSlot(); slot != "" {
 			slots[slot] = true
 		}
@@ -104,7 +107,8 @@ func (v *viewer) loadOverlayCatalogs() {
 
 // overlayCatalog is the sorted keys of a startup catalog: spells, items or
 // loots; or of the weapons and the items (grants) a chest may hold, the items it
-// may not (gathered) and the ones a shop may take for money (currencies).
+// may not (gathered), the ones a shop may take for money (currencies) and the
+// ones a statue may take (quest_items).
 func (v *viewer) overlayCatalog(file string) []string {
 	return v.overlay.catalogs[file]
 }

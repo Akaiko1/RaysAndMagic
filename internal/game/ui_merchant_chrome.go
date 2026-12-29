@@ -24,6 +24,9 @@ func computeMerchantDialogSectionLayout(panel layoutRect) npcDialogSectionLayout
 // icon and stays off the rail, which stands on the dialog's text column.
 const merchantShelfPad = 12
 
+// merchantShelfTone is the warm recess goods lie in at a shop.
+var merchantShelfTone = color.RGBA{27, 24, 20, 255}
+
 // merchantShelfRects are the recessed surfaces of the stock and of the party's
 // goods, from the shelf's heading down to its pager.
 func merchantShelfRects(panel layoutRect) [2]layoutRect {
@@ -81,7 +84,7 @@ func (ui *UISystem) drawMerchantDisplay(screen *ebiten.Image, panel layoutRect) 
 	for _, shelf := range merchantShelfRects(panel) {
 		// Shared warm recessed surfaces keep prices and categories above the
 		// decoration.
-		drawFilledRect(screen, shelf.x, shelf.y, shelf.w, shelf.h, color.RGBA{27, 24, 20, 255})
+		drawFilledRect(screen, shelf.x, shelf.y, shelf.w, shelf.h, merchantShelfTone)
 		drawThinRail(screen, shelf, ui.metal)
 	}
 }

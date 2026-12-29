@@ -1523,10 +1523,14 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 		header += " - " + inventoryTabs[ui.game.merchantBuyCategory].label
 	}
 	drawUIText(screen, clipUIText(header, merchantGridW), leftX, gridTop-72)
+	categoryInteractive := merchantInteractive && !ui.game.stashDrag.active && !ui.game.stashDragPickedUp
+	buysGoods, headerW := ui.game.merchantSellsHere(), merchantGridW
+	if buysGoods {
+		headerW = ui.drawSellTrinketsButton(screen, rightX, gridTop, categoryInteractive)
+	}
 	// The bag header doubles as the drag-to-buy hint at a shop that pays no
 	// coin: a separate line under it would sit on the first row of icons.
-	drawUIText(screen, clipUIText(merchantBagHeaderLabel(ui.game.dialogNPC, ui.game.merchantSellsHere()), merchantGridW), rightX, gridTop-72)
-	categoryInteractive := merchantInteractive && !ui.game.stashDrag.active && !ui.game.stashDragPickedUp
+	drawUIText(screen, clipUIText(merchantBagHeaderLabel(ui.game.dialogNPC, buysGoods), headerW), rightX, gridTop-72)
 	ui.drawItemCategoryTabs(screen, leftX, gridTop-48, merchantGridW, ui.game.merchantBuyCategory, categoryInteractive,
 		func(tab int) { ui.game.setMerchantCategory(true, tab) })
 	ui.drawItemCategoryTabs(screen, rightX, gridTop-48, merchantGridW, ui.game.merchantSellCategory, categoryInteractive,
@@ -1589,12 +1593,11 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 			drawCenteredLines(screen, priceText, line, priceColor)
 		}
 	}
-	ui.drawPager(screen, leftX, pagerY, merchantGridW, &ui.game.merchantBuyPage, buyPages, true, ui.game.resetDialogClickTracker)
+	ui.drawPager(screen, leftX, pagerY, merchantGridW, &ui.game.merchantBuyPage, buyPages, merchantInteractive, ui.game.resetDialogClickTracker)
 
 	// Bag grid (right): the party's own goods. It is ALWAYS drawn - even at a
 	// shop that pays no coin - because it is the drop target of a drag-to-buy.
 	// Only the sale half (drag sources, sell prices) needs a coin till.
-	buysGoods := ui.game.merchantSellsHere()
 	{
 		inv := ui.game.merchantBagItems()
 		view := ui.game.merchantBagViewIndices()
@@ -1643,9 +1646,7 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 				drawCenteredUIText(screen, priceText, line.x, line.y, line.w, line.h)
 			}
 		}
-		ui.drawPager(screen, rightX, pagerY, merchantGridW, &ui.game.merchantSellPage, sellPages, true, func() {
-			ui.game.resetDialogClickTracker()
-		})
+		ui.drawPager(screen, rightX, pagerY, merchantGridW, &ui.game.merchantSellPage, sellPages, merchantInteractive, ui.game.resetDialogClickTracker)
 	}
 	// A page flip is a navigation action between item clicks - break any in-flight
 	// double-click so the same absolute index across pages can't buy/sell by surprise.

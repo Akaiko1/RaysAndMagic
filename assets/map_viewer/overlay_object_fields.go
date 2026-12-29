@@ -994,7 +994,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 				continue
 			}
 			label := fmt.Sprintf("Summon %d", i+1)
-			add(nested(overlayString(label+" statuette", &s.Statuette, "Item placed on the statue.", items...)),
+			add(nested(overlayString(label+" statuette", &s.Statuette, "Quest item placed on the statue.", v.overlayCatalog("quest_items")...)),
 				nested(overlayString(label+" monster", &s.Monster, "Creature that answers.", monsters...)),
 				nested(overlayString(label+" choice text", &s.Label, "Dialog choice for this summon.")),
 				nested(overlayString(label+" quest", &s.QuestID, "Optional quest that must be active.", quests...)),
