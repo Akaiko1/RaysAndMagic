@@ -88,21 +88,54 @@ func assertSharedTooltipLayout(t *testing.T, ui *UISystem) {
 			if w != layout.w || h != layout.h || w > cap || h > size[1]-2*tooltipScreenMargin {
 				t.Fatalf("%v/icon%v: card %dx%d does not fit or differs from renderer", size, hasIcon, w, h)
 			}
-			reconstructed := make([]string, len(ui.tooltipLines))
-			for _, row := range layout.rows {
-				if uiTextWidth(row.text) > row.w || row.x+row.w > w-6 || row.y+layout.lineHeight > h-6 {
-					t.Fatalf("row outside measured bounds: %+v", row)
+			assertCardLayout(t, fmt.Sprintf("%v/icon%v", size, hasIcon), ui.mainTooltipRows(), hasIcon, layout)
+		}
+	}
+}
+
+// assertCardLayout: every word of rows is laid out once, in reading order (one
+// column, or the left one and then the right one), inside the card and clear
+// of its picture.
+func assertCardLayout(t *testing.T, name string, rows character.CardRows, hasIcon bool, layout tooltipGeometry) {
+	t.Helper()
+	shown := make([]string, len(rows))
+	columns, sectionsTop := 1, layout.h
+	for i, row := range layout.rows {
+		section := rows[row.source].Section
+		if layout.twoColumns && row.w < tooltipMinColumn {
+			t.Fatalf("%s: folded row is too narrow to read: %+v", name, row)
+		}
+		if uiTextWidth(row.text) > row.w || row.x+row.w > layout.w-6 || row.y+layout.lineHeight > layout.h-6 {
+			t.Fatalf("%s: row leaves the card: %+v", name, row)
+		}
+		if hasIcon && row.y < 6+tooltipIconSize+tooltipIconGap && row.x+row.w > layout.w-tooltipIconSize-tooltipIconGap-6 {
+			t.Fatalf("%s: text overlaps the picture: %+v", name, row)
+		}
+		if i > 0 {
+			prev := layout.rows[i-1]
+			if row.x > prev.x+prev.w {
+				columns++
+				if row.y < sectionsTop || section != "" && section == rows[prev.source].Section {
+					t.Fatalf("%s: the right column starts beside the name or inside a section: %+v", name, row)
 				}
-				if hasIcon && row.y < 6+tooltipIconSize+tooltipIconGap && row.x+row.w > w-tooltipIconSize-tooltipIconGap-6 {
-					t.Fatal("text overlaps icon")
-				}
-				reconstructed[row.source] += row.text
+			} else if row.x != prev.x || row.y < prev.y+layout.lineHeight {
+				t.Fatalf("%s: row %+v is laid over %+v", name, row, prev)
 			}
-			for i, line := range ui.tooltipLines {
-				if strings.Join(strings.Fields(line), "") != strings.Join(strings.Fields(reconstructed[i]), "") {
-					t.Fatalf("layout lost text from %q", line)
-				}
+			if row.source < prev.source {
+				t.Fatalf("%s: row %+v is read after %+v", name, row, prev)
 			}
+		}
+		if section != "" {
+			sectionsTop = min(sectionsTop, row.y)
+		}
+		shown[row.source] += row.text
+	}
+	if folded := columns == 2; columns > 2 || folded != layout.twoColumns {
+		t.Fatalf("%s: %d columns, folded %v", name, columns, layout.twoColumns)
+	}
+	for i, row := range rows {
+		if strings.Join(strings.Fields(row.Text), "") != strings.Join(strings.Fields(shown[i]), "") {
+			t.Fatalf("%s: layout lost text from %q", name, row.Text)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package game
 import (
 	"hash/maphash"
 	"image/color"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/character"
@@ -16,10 +17,20 @@ type tooltipLayoutRow struct {
 	source  int
 }
 
+const (
+	tooltipPad = 6 // card edge to text
+	// tooltipMinColumn is the narrowest readable column of a card: a
+	// comparison beside a long card, or one of a card's own two.
+	tooltipMinColumn  = 224
+	tooltipColumnGap  = 16
+	tooltipIconBottom = tooltipPad + tooltipIconSize + tooltipIconGap // rows above it run beside the picture
+)
+
 type tooltipGeometry struct {
 	rows       []tooltipLayoutRow
 	w, h       int
 	lineHeight int
+	twoColumns bool                       // the sections are folded into two columns
 	tinted     [][]styledRun[color.Color] // each laid row's runs in their school tints; nil = untinted
 	tintsDone  bool                       // tinted is worked out: the card was drawn (drawnCardTooltip)
 }
@@ -120,6 +131,8 @@ func cardRowsHash(rows character.CardRows) uint64 {
 	for _, row := range rows {
 		h.WriteString(row.Text)
 		h.WriteByte(0)
+		h.WriteString(row.Section)
+		h.WriteByte(0)
 		h.WriteByte(byte(row.Kind))
 		for _, run := range row.Runs {
 			h.WriteString(run.Text)
@@ -136,58 +149,127 @@ func cardRowsHash(rows character.CardRows) uint64 {
 }
 
 func fitCardTooltip(rows character.CardRows, hasIcon bool, maxWidth, screenH int) tooltipGeometry {
-	// Prefer a readable column, widening before tightening the line spacing.
+	// Prefer a readable column, widening before tightening the line spacing;
+	// a card still too tall puts its sections in two columns, equal ones first.
 	if len(rows) == 0 {
 		return tooltipGeometry{}
 	}
 	naturalWidth, structured := 0, false
 	for _, row := range rows {
 		line := row.Text
-		naturalWidth = max(naturalWidth, uiTextWidth(line)+12+tooltipTextOffset(hasIcon))
+		naturalWidth = max(naturalWidth, uiTextWidth(line)+2*tooltipPad+tooltipTextOffset(hasIcon))
 		structured = structured || row.Kind == character.CardRowSection
 	}
 	width := min(560, naturalWidth, maxWidth)
 	if structured {
 		width = min(560, maxWidth)
 	}
-	for _, spacing := range []int{16, 14} {
-		for w := width; ; w = min(w+56, maxWidth) {
-			layout := tooltipLayoutRows(rows, hasIcon, w, spacing)
-			if layout.h <= screenH-2*tooltipScreenMargin || (w == maxWidth && spacing == 14) {
-				return layout
-			}
-			if w == maxWidth {
-				break
+	shortest := tooltipGeometry{}
+	for _, columns := range []func(character.CardRows, bool, int, int) tooltipGeometry{tooltipLayoutRows, tooltipLayoutTwoColumns, tooltipLayoutWideLeft} {
+		for _, spacing := range []int{16, 14} {
+			for w := width; ; w = min(w+56, maxWidth) {
+				layout := columns(rows, hasIcon, w, spacing)
+				if layout.h > 0 && layout.h <= screenH-2*tooltipScreenMargin {
+					return layout
+				}
+				if layout.h > 0 && (shortest.h == 0 || layout.h < shortest.h) {
+					shortest = layout
+				}
+				if w == maxWidth {
+					break
+				}
 			}
 		}
 	}
-	return tooltipGeometry{}
+	return shortest
 }
 
 func tooltipLayoutRows(rows character.CardRows, hasIcon bool, width, spacing int) tooltipGeometry {
 	layout := tooltipGeometry{w: width, lineHeight: spacing}
-	y := 6
-	for i, row := range rows {
-		if row.Kind == character.CardRowSpacer {
+	return layout.closed(layout.flow(rows, 0, len(rows), tooltipPad, tooltipPad, width-2*tooltipPad, hasIcon), hasIcon)
+}
+
+// tooltipLayoutTwoColumns folds the card into two equal columns.
+func tooltipLayoutTwoColumns(rows character.CardRows, hasIcon bool, width, spacing int) tooltipGeometry {
+	column := (width - 2*tooltipPad - tooltipColumnGap) / 2
+	return tooltipLayoutColumns(rows, hasIcon, width, spacing, column, column)
+}
+
+// tooltipLayoutWideLeft gives the left column, where the long damage section
+// stands, room from the right one in 28 px steps and keeps the shortest card.
+func tooltipLayoutWideLeft(rows character.CardRows, hasIcon bool, width, spacing int) tooltipGeometry {
+	var best tooltipGeometry
+	both := width - 2*tooltipPad - tooltipColumnGap
+	for right := both/2 - 28; right >= tooltipMinColumn; right -= 28 {
+		layout := tooltipLayoutColumns(rows, hasIcon, width, spacing, both-right, right)
+		if best.h == 0 || layout.h > 0 && layout.h < best.h {
+			best = layout
+		}
+	}
+	return best
+}
+
+// tooltipLayoutColumns lays the card's sections in two columns under its name,
+// read down the left one and then the right one. Every section stays whole; the
+// cut between them is the one that leaves the card shortest. A card with
+// nothing after its first section, or one too narrow for two readable columns,
+// has no such layout (zero height).
+func tooltipLayoutColumns(rows character.CardRows, hasIcon bool, width, spacing, leftW, rightW int) tooltipGeometry {
+	head := slices.IndexFunc(rows, func(r character.CardRow) bool { return r.Kind == character.CardRowSection })
+	if rightW < tooltipMinColumn || head < 0 {
+		return tooltipGeometry{}
+	}
+	var best tooltipGeometry
+	for cut := head + 1; cut < len(rows); cut++ {
+		if rows[cut].Kind != character.CardRowSpacer || rows[cut].Section != "" {
+			continue // not a gap between sections
+		}
+		layout := tooltipGeometry{w: width, lineHeight: spacing, twoColumns: true}
+		top := layout.flow(rows, 0, head, tooltipPad, tooltipPad, width-2*tooltipPad, hasIcon)
+		left := layout.flow(rows, head, cut, tooltipPad, top, leftW, false)
+		// The picture hangs over the right column: its rows run beside it
+		// while that leaves a readable width, else they start below it.
+		if hasIcon && rightW-tooltipTextOffset(hasIcon) < tooltipMinColumn {
+			top = max(top, tooltipIconBottom)
+		}
+		right := layout.flow(rows, cut+1, len(rows), width-tooltipPad-rightW, top, rightW, hasIcon)
+		layout = layout.closed(max(left, right), hasIcon)
+		if best.h == 0 || layout.h < best.h {
+			best = layout
+		}
+	}
+	return best
+}
+
+// flow lays rows[from:to] down one column at x and returns the y below them.
+// Lines beside the picture leave it room.
+func (l *tooltipGeometry) flow(rows character.CardRows, from, to, x, y, width int, hasIcon bool) int {
+	for i := from; i < to; i++ {
+		if rows[i].Kind == character.CardRowSpacer {
 			y += 6
 			continue
 		}
-		for words := row.Words(); len(words) > 0; {
-			x, available := 6, width-12
-			if hasIcon && y < 6+tooltipIconSize+tooltipIconGap {
-				available -= tooltipIconSize + tooltipIconGap
+		for words := rows[i].Words(); len(words) > 0; {
+			available := width
+			if hasIcon && y < tooltipIconBottom {
+				available -= tooltipTextOffset(hasIcon)
 			}
 			var fragment string
 			fragment, words = firstUIWordsLine(words, max(uiTextCharWidth, available))
-			layout.rows = append(layout.rows, tooltipLayoutRow{fragment, x, y, available, i})
-			y += spacing
+			l.rows = append(l.rows, tooltipLayoutRow{fragment, x, y, available, i})
+			y += l.lineHeight
 		}
 	}
-	layout.h = y + 6
+	return y
+}
+
+// closed is the card with its height settled: the text and the picture inside.
+func (l tooltipGeometry) closed(bottom int, hasIcon bool) tooltipGeometry {
+	l.h = bottom + tooltipPad
 	if hasIcon {
-		layout.h = max(layout.h, tooltipIconSize+12)
+		l.h = max(l.h, tooltipIconSize+2*tooltipPad)
 	}
-	return layout
+	return l
 }
 
 func (ui *UISystem) drawTooltipLayout(screen *ebiten.Image, rows character.CardRows, colors []color.Color, plate, title color.Color, icon string, x, y int, layout tooltipGeometry) {
@@ -198,7 +280,7 @@ func (ui *UISystem) drawTooltipLayout(screen *ebiten.Image, rows character.CardR
 	}
 	if icon != "" && ui.game.sprites != nil {
 		pic := ui.devices.ItemIcon(ui.game.sprites.PreviewIcon(icon), icon, ui.game.uiSeconds())
-		drawContentIcon(screen, pic, layoutRect{x + layout.w - tooltipIconSize - 6, y + 6, tooltipIconSize, tooltipIconSize}, nil)
+		drawContentIcon(screen, pic, layoutRect{x + layout.w - tooltipIconSize - tooltipPad, y + tooltipPad, tooltipIconSize, tooltipIconSize}, nil)
 	}
 	for i, row := range layout.rows {
 		kind := rows[row.source].Kind
@@ -311,7 +393,7 @@ func (ui *UISystem) queuedTooltipPairLayout(screenW, screenH int) tooltipPairGeo
 	mainCap := tooltipColumnWidth(screenW, 2)
 	main, compare := ui.mainTooltipRows(), ui.compareTooltipRows()
 	mainHash, compareHash := cardRowsHash(main), cardRowsHash(compare)
-	var best tooltipPairGeometry
+	var best, folded tooltipPairGeometry
 	for {
 		pair := tooltipPairGeometry{mainCap: mainCap, compareCap: available - mainCap}
 		mainLayout, _ := memoHashedCardTooltip(mainHash, main, ui.tooltipIcon != "", pair.mainCap, screenH)
@@ -322,14 +404,23 @@ func (ui *UISystem) queuedTooltipPairLayout(screenW, screenH int) tooltipPairGeo
 			best = pair
 		}
 		if max(pair.mainH, pair.compareH) <= screenH-2*tooltipScreenMargin {
-			return pair
+			if !mainLayout.twoColumns && !compareLayout.twoColumns {
+				return pair
+			}
+			if folded.mainW == 0 {
+				folded = pair
+			}
 		}
 		// Long cards can borrow width from a shorter comparison, while
 		// retaining a readable comparison column and the normal screen margins.
-		if mainCap >= available-224 {
+		// Two columns are for a pair no width can hold in one.
+		if mainCap >= available-tooltipMinColumn {
+			if folded.mainW > 0 {
+				return folded
+			}
 			return best
 		}
-		mainCap = min(mainCap+28, available-224)
+		mainCap = min(mainCap+28, available-tooltipMinColumn)
 	}
 }
 

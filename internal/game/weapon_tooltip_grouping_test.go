@@ -41,7 +41,6 @@ func TestWeaponTooltipMechanicGroups(t *testing.T) {
 					}
 					typed := GetItemTooltipRows(it, bearer, cs, full)
 					card := typed.String()
-					lines := strings.Split(card, "\n")
 					group := ""
 					for _, row := range typed {
 						line := row.Text
@@ -104,21 +103,7 @@ func TestWeaponTooltipMechanicGroups(t *testing.T) {
 								if w != layout.w || h != layout.h || w > cap || h > size[1]-2*tooltipScreenMargin {
 									t.Fatalf("%v/columns%d/icon%v: card %dx%d exceeds viewport or differs from renderer", size, columns, icon, w, h)
 								}
-								reconstructed := make([]string, len(lines))
-								for _, row := range layout.rows {
-									if uiTextWidth(row.text) > row.w || row.x+row.w > w-6 || row.y+layout.lineHeight > h-6 {
-										t.Fatalf("painted row leaves its measured bounds: %+v", row)
-									}
-									if icon && row.y < 6+tooltipIconSize+tooltipIconGap && row.x+row.w > w-tooltipIconSize-tooltipIconGap-6 {
-										t.Fatal("text overlaps the icon")
-									}
-									reconstructed[row.source] += row.text
-								}
-								for i, line := range lines {
-									if strings.Join(strings.Fields(line), "") != strings.Join(strings.Fields(reconstructed[i]), "") {
-										t.Fatalf("layout lost text from %q", line)
-									}
-								}
+								assertCardLayout(t, fmt.Sprintf("%v/columns%d/icon%v", size, columns, icon), ui.mainTooltipRows(), icon, layout)
 							}
 						}
 					}
