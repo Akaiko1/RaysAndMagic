@@ -2,6 +2,7 @@
 # is the skill key used in config.yaml class kits; weapon_mastery,
 # armor_mastery and magic_mastery are shared by every weapon, armor and magic
 # school skill. Combat, tooltips and the editor all read this file.
+# reference_groups holds no numbers: it sorts the map editor's Skills page.
 #
 # A ladder lists Novice, Expert, Master, Grandmaster. A "per_tier" value is
 # added once per tier above Novice: Novice 0, Expert 1x, Master 2x,
@@ -12,6 +13,35 @@
 # A share that cuts or moves part of a quantity (a graze, a pierce, a cost,
 # price, cooldown or poison cut, a redirected hit) is at most 100 at
 # Grandmaster; the load refuses more.
+
+# Headings of the map editor's Skills page, top to bottom, with the skills under
+# each. Every skill stands in exactly one group, and each group has a name of its
+# own. "Magic Schools" and "Stats" are taken: the page adds them at the end.
+reference_groups:
+  - name: Weapon Skills
+    skills: [sword, dagger, axe, spear, bow, mace, staff, martial_arts, blaster]
+  - name: Weapon Techniques
+    skills: [arms_master, dual_wielding, flowing_staff, knife_work, jewelers_eye, crosscut, second_wind]
+  - name: Marksmanship
+    skills: [ballistics, designate_target, overwatch]
+  - name: Armor Skills
+    skills: [leather, chain, plate, shield]
+  - name: Defense and Protection
+    skills: [bodybuilding, iron_body, impenetrable_defense, sacrifice]
+  - name: Spellcasting and Summoning
+    skills: [meditation, elemental_mastery, spiritual_training, strong_magic, spell_absorption, animal_bonding]
+  - name: Alchemy and Healing
+    skills: [alchemy, bomb_throwing, pharmacology, field_medicine, natural_healer]
+  - name: Thievery and Traps
+    skills: [trapper, disarm_trap, sleight_of_hand, lockpicking]
+  - name: Trade and Equipment
+    skills: [merchant, repair, identify_item]
+  - name: Travel
+    skills: [pathfinding, translocation]
+  - name: Knowledge and Research
+    skills: [learning, fieldcraft, bestiary, read_the_signs, field_ink]
+  - name: Racial Traits
+    skills: [celestial_providence, halfling_guile, dark_elf_binding, orcish_fury]
 
 weapon_mastery:
   # True damage per tier with the mastered weapon (resistance applies; armor,
@@ -32,6 +62,9 @@ armor_mastery:
 magic_mastery:
   # Flat spell damage and healing per tier of the school.
   effect_per_tier: 5
+  # Party elemental schools also add this percent per tier above Novice
+  # of the spell's combined stat contribution, not of its base damage.
+  elemental_stat_pct_per_tier: 10
   # A Grandmaster Body, Mind or Spirit caster's damaging spells ignore this
   # share of the matching resistance (elemental schools use elemental_mastery).
   self_magic_grandmaster_resist_pierce_pct: 50
@@ -80,8 +113,9 @@ trapper:
 sleight_of_hand:
   # Pickpocket chance on each melee hit.
   chance_pct: [10, 20, 30, 40]
-  # Gold when the pick succeeds but the loot roll misses: gold_high_level from
-  # a victim above level high_level_threshold, else gold_low.
+  # A successful pick takes a full roll of the victim's loot table. Gold only when
+  # that roll gives nothing: gold_high_level from a victim above level
+  # high_level_threshold, else gold_low.
   gold_high_level: 35
   gold_low: 5
   high_level_threshold: 5

@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"image/color"
-	"math"
 	"sort"
 	"strings"
 
@@ -47,7 +46,7 @@ var mobsPage struct {
 	scroll     int
 	initErr    string
 	infoOffset float64    // retain fractional wheel deltas between frames
-	info       []infoLine // flowing stat+drop lines for the selected mob
+	info       []infoLine // flowing stat lines for the selected mob
 }
 
 // Meaning tints for the stat sheet (school/rarity tints come from the game).
@@ -172,8 +171,8 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 
 	addHeader("IDENTITY")
 	add("%s  (key: %s)", def.Name, key)
-	if def.Type != "" {
-		add("Type: %s", def.Type)
+	if kind := def.TypeLine(); kind != "" {
+		add("%s", kind)
 	}
 	if def.Disposition != "" {
 		add("Disposition: %s", def.Disposition)
@@ -317,8 +316,12 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 
 	// Resistances: one line per school in the school's tint, sorted for a
 	// stable sheet.
-	if len(resistances) > 0 {
+	immune := def.ImmunityLine()
+	if len(resistances) > 0 || immune != "" {
 		addHeader("RESISTS")
+		if immune != "" {
+			add("  %s", immune)
+		}
 		resKeys := make([]string, 0, len(resistances))
 		for r := range resistances {
 			resKeys = append(resKeys, r)
@@ -338,65 +341,6 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 	}
 	add("Letter '%s'   sprite %s   size %.1f", def.Letter, def.Sprite, def.GetSizeGameMultiplier())
 
-	// Drop table: each entry tinted by its rarity (metal tiers render as the
-	// game's gradient).
-	addHeader("DROPS")
-	if gold, ok := config.MonsterGold(key); ok {
-		addc(mobStatGold, "Gold %s", config.SpanText(gold.Min, gold.Max))
-	}
-	entries := config.GetLootTable(key, def.Boss)
-	if len(entries) == 0 {
-		addc(mobStatHeader, "(no item drops)")
-	}
-	var addDrops func(entries []config.LootEntry, indent string, ordered bool)
-	addDrops = func(entries []config.LootEntry, indent string, ordered bool) {
-		// In a first_of group a later entry lands only when every earlier one
-		// missed, so each row shows its real per-kill chance.
-		reach := 1.0
-		for _, e := range entries {
-			rolls := ""
-			if e.RollCount() > 1 {
-				rolls = fmt.Sprintf(" x%d rolls", e.RollCount())
-			}
-			if e.Type == "first_of" {
-				addc(mobStatHeader, "%sAt most one of%s:", indent, rolls)
-				addDrops(e.Of, indent+"  ", true)
-				continue
-			}
-			name, rarity, kind := e.Key, "", e.Type
-			switch e.Type {
-			case "item", "harvest":
-				if d, ok := config.GetItemDefinition(e.Key); ok && d != nil {
-					name, rarity = d.Name, d.Rarity
-				}
-			case "weapon":
-				if d, ok := config.GetWeaponDefinition(e.Key); ok && d != nil {
-					name, rarity = d.Name, d.Rarity
-				}
-			case "set":
-				kind = "set piece"
-				if set := config.GetItemSet(e.Key); set != nil {
-					name = set.Name
-				}
-				if pieces := config.ItemSetPieces(e.Key); len(pieces) > 0 {
-					if d, ok := config.GetItemDefinition(pieces[0]); ok && d != nil {
-						rarity = d.Rarity
-					}
-				}
-			}
-			chance := e.Chance
-			if ordered {
-				chance = reach * (1 - math.Pow(1-e.Chance, float64(e.RollCount())))
-				reach -= chance
-				rolls = ""
-			}
-			if e.Max > 1 {
-				name += " x" + config.SpanText(e.Min, e.Max)
-			}
-			addc(game.RarityColor(rarity), "%s%4.1f%%%s  %s (%s)", indent, chance*100, rolls, name, kind)
-		}
-	}
-	addDrops(entries, "", false)
 	return out
 }
 

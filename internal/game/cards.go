@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"maps"
+	"math"
 	"math/rand"
 	"reflect"
 	"slices"
@@ -255,6 +256,11 @@ func (g *MMGame) cardCollectionEffectLines() []string {
 	agg.CardSummonLimit = 0
 	agg.CardSummonMonster = ""
 	agg.CardSummonCDSeconds = 0
+	// Copies multiply (1.25 twice is 1.5625): the sum of the collection reads in whole percents.
+	agg.CardBonusVsStunned = wholePercent(agg.CardBonusVsStunned)
+	for target, mult := range agg.CardBonusVs {
+		agg.CardBonusVs[target] = wholePercent(mult)
+	}
 	lines := agg.CardEffectLines()
 	for _, source := range g.cardSummonSources() {
 		summonOnly := &config.ItemDefinitionConfig{
@@ -270,15 +276,14 @@ func (g *MMGame) cardCollectionEffectLines() []string {
 	return lines
 }
 
-// ValidateCardDrops checks loots.yaml card_drop_chance against the monster
+func wholePercent(mult float64) float64 { return math.Round(mult*100) / 100 }
+
+// validateCardDrops checks loots.yaml card_drop_chance against the monster
 // catalog: a card is its own monster's drop (never boss_loot or a first_of
 // rung), an override names a boss, and every monster that drops a card has a
 // rate. It also checks that every random-card item has cards to draw.
-func ValidateCardDrops() error {
+func validateCardDrops() error {
 	loots := config.GlobalLoots
-	if loots == nil || monsterPkg.MonsterConfig == nil {
-		return nil
-	}
 	rule := loots.CardDropChance
 	// A card is one monster's drop at its own rate: the table every boss
 	// shares holds none, so cardPools reads the boss cards off the bosses.
@@ -321,8 +326,7 @@ func monsterKeyIsBoss(key string) bool {
 
 // cardPools splits every monster card by the card_drop_chance rule: a card a
 // boss: true monster drops is a boss card, every other card is ordinary.
-// Kill-only trophies count too: the album may hand one out. Sorted by key so
-// a draw depends only on the roll.
+// Sorted by key so a draw depends only on the roll.
 func cardPools() (ordinary, boss []string) {
 	if config.GlobalItems == nil {
 		return nil, nil

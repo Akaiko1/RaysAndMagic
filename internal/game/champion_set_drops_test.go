@@ -12,8 +12,7 @@ import (
 
 // The champion trophy is an ordinary loot table: a first_of group rolls its
 // set entries in order and keeps the first success, so a kill yields at most
-// ONE set piece and the authored order decides which. A pickpocket gets the
-// consolation gold only - the trophy is the victory's.
+// ONE set piece and the authored order decides which. A successful theft rolls the same table.
 func TestChampionTrophyFirstSuccessOnePieceMax(t *testing.T) {
 	g, thief := newThiefTestGame(t)
 	previousLoots := config.GlobalLoots
@@ -43,7 +42,7 @@ func TestChampionTrophyFirstSuccessOnePieceMax(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			load(t, tc.group)
-			drops := g.combat.checkMonsterLootDrop(champion)
+			drops := g.combat.rollMonsterLoot(champion)
 			if tc.wantSet == "" {
 				if len(drops) != 0 {
 					t.Fatalf("drops = %v, want none", drops)
@@ -65,8 +64,8 @@ func TestChampionTrophyFirstSuccessOnePieceMax(t *testing.T) {
 	if !champion.Pilfered {
 		t.Fatal("GM sleight did not land in 500 attempts")
 	}
-	if len(g.party.Inventory) != startItems || g.party.Gold <= startGold {
-		t.Fatalf("pickpocketing a champion: items %d -> %d, gold %d -> %d; want gold only",
+	if len(g.party.Inventory) != startItems+1 || g.party.Gold != startGold || g.party.Inventory[startItems].Set != "padded" {
+		t.Fatalf("pickpocketing a champion: items %d -> %d, gold %d -> %d; want one padded piece",
 			startItems, len(g.party.Inventory), startGold, g.party.Gold)
 	}
 }

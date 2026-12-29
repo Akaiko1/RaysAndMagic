@@ -238,12 +238,12 @@ func talismanBaseDamageBonus(t *testing.T) int {
 }
 
 // The castle armour sets are named by exactly one crate source with a real
-// chance and stay out of the generated pools (a no_loot_too source aside).
+// chance and belong to the discovery group.
 func TestOutdoorExclusiveSources(t *testing.T) {
 	g := crateTestGame(t)
 	for _, key := range []string{"scarlet_crane_do", "night_heron_do", "jade_tortoise_do", "white_fox_do"} {
 		d, ok := config.GetItemDefinition(key)
-		if !ok || !d.NoLoot {
+		if !ok || d.CatalogGroup != "discovery" {
 			t.Fatal("exclusive armour escaped into generated loot pools", key)
 		}
 		count := 0

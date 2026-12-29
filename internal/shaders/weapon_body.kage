@@ -46,7 +46,10 @@ func stoneRune(p vec2) float {
 func Fragment(dst vec4, p vec2, color vec4, c vec4) vec4 {
  // Derivatives stay outside divergent depth clipping. Ordinary melee leaves
  // DepthStage zero and uses its original material path.
- pageAA := max(abs(dfdx(p.y))+abs(dfdy(p.y)),.001)
+ footprint := abs(dfdx(p))+abs(dfdy(p))
+ pageAA := max(footprint.y,.001)
+ aa := max(footprint.x,pageAA)
+ detail := 1.0-smoothstep(.009,.030,aa)
  if DepthStage != depthStageOff {
   depth := volumeDepth(c.w)
   high := floor(depth/256.0)
@@ -137,6 +140,93 @@ func Fragment(dst vec4, p vec2, color vec4, c vec4) vec4 {
   iron += vec3(.24,.10,.08)*spec
   tint = mix(iron,mix(vec3(.85,.045,.003),vec3(1,.61,.075),heat),molten)
   tint += vec3(.42,.035,.002)*edgeGlow
+ } else if material >= meshBurnished {
+  // An elongated sky reflection and a darker ground return move with
+  // the bevel. The grain, inlays and deposits stay in rest coordinates.
+  ref := reflect(vec3(0,0,1),n)
+  band := .5+.5*cos(3.5*ref.y-2.1*ref.x+2.8*p.x+1.2*p.y)
+  rim := 1.0-abs(n.z)
+  streak := smoothstep(.84,1.0,band)
+  gleam := mix(color.rgb,vec3(1),.57)
+  sheen := color.rgb*(.39+.52*light+.17*band)+gleam*(.52*spec+.20*streak+.19*rim*rim)
+  if material == meshBurnished {
+   tint = sheen
+  } else if material == meshHaft {
+   grain := sin(p.y*77.0+4.5*fxNoise(vec2(p.x*2.5,p.y*12.0))+p.x*1.8)
+   tint = color.rgb*(.43+.65*light+.11*grain*detail)+vec3(.14,.09,.06)*spec
+  } else if material == meshGranite {
+   rock := fxNoise(p*6.0+vec2(p.y,-p.x)*3.0)
+   chip := fxNoise(p*17.0)
+   moss := smoothstep(.675,.88,rock+.145*chip-.18*p.y)*(.93-smoothstep(.50,1.09,p.y)*.93)
+   tint = mix(color.rgb*(.61+.65*chip),vec3(.32,.41,.045)*(.46+.92*chip),moss)
+   tint *= .44+.74*light+.18*detail*(chip-.5)
+   tint += vec3(.31,.29,.23)*smoothstep(.78,.92,chip)*detail
+  } else if material == meshBraid {
+   twist := sin(69.0*p.y+48.0*p.x)
+   tint = color.rgb*(.45+.62*light+.15*detail*twist)+.09*spec
+  } else if material == meshEnamel {
+   // Light collects under the curved glaze opposite the surface glint.
+   pool := smoothstep(.1,.9,ref.y+.26*ref.x)
+   tint = color.rgb*(.45+.65*light+.62*pool)+gleam*(.18*rim+.5*spec+.16*streak)
+  } else if material == meshVane {
+   filaments := sin(53.0*p.x-37.0*abs(p.y))
+   tint = color.rgb*(.51+.58*light+.12*band+.145*detail*filaments)+gleam*(.12*spec+.08*streak)
+   midrib := 1.0-smoothstep(.003,.009+aa*.45,abs(p.y))
+   tint += gleam*.32*midrib*detail
+  } else if material == meshOil || material == meshFang {
+   // The iron around the wick is solid. Only the incised faces and
+   // the ceramic tooth's branching fracture carry light.
+   q := vec2(p.x*5.8,p.y*8.0)
+   split := fxNoise(q)
+   line := abs(p.y+.064*(split-.5)+.018*sin(17.0*p.x))
+   if material == meshFang {
+    branch := abs(p.y-.18*sin(6.0*p.x)-.041)
+    line = min(line,branch*1.8+.038*smoothstep(.04,.19,abs(p.y)))
+   } else {
+    line *= .62
+   }
+   core := 1.0-smoothstep(.006,.024+aa*.35,line)
+   heat := .68+.32*sin(4.0*Time+9.0*split+p.x*3.0)
+   tint = sheen*.67+vec3(1.0,.19,.009)*(1.0-smoothstep(.01,.10,line))*heat+vec3(1,.74,.21)*core
+  } else if material == meshFlint || material == meshOxide {
+   vein := fxNoise(p*vec2(9,13))
+   tint = sheen*(.70+.41*vein)+gleam*(smoothstep(.68,.87,vein)*.24)
+   if material == meshOxide {tint = mix(sheen,tint,.34)+vec3(.07,.031,.009)*detail*smoothstep(.66,.87,vein)}
+  } else if material == meshClockFace {
+   // Radial brushing changes direction around the pendulum axle.
+   radial := p/max(.02,length(p))
+   flash := pow(abs(dot(radial,normalize(vec2(.76,.65)+ref.xy*.59))),6)
+   tint = sheen*.85+gleam*(.4*flash+.045*detail*sin(length(p)*98.0))
+  } else if material == meshJaguar {
+   q := p*vec2(6,6.8)
+   q.x += .24*sin(q.y*2.3)
+   cell := floor(q)
+   seed := fxHash(cell)
+   uv := fract(q)-.5+vec2(.11,.094)*sin(cell*4.0)
+   mark := length(uv*vec2(.96,1.13))+.035*sin(uv.x*13.0+seed*15.0)
+   gap := smoothstep(.18,.31,dot(uv,vec2(sin(30.0*seed),cos(30.0*seed))))
+   hole := smoothstep(.035,.15,mark+seed*.08)
+   rosette := (1.0-gap)*hole*(1.0-smoothstep(.265,.36,mark))
+   tint = mix(sheen,vec3(.13,.055,.011),rosette*.97)
+  } else if material == meshScales {
+   // The staggered rows run down the dart, even as it banks.
+   q := vec2(3.8*p.x,4.8*p.y+.5)
+   row := floor(q.y)
+   side := abs(fract(q.y)-.5)
+   lip := fract(q.x+.5*row+.46*side+1.16*side*side)
+   arc := (.19+.74*lip)*(1.0-.79*side)
+   scute := color.rgb*arc+gleam*(.12+.18*band)*smoothstep(.78,.99,lip)
+   tint = mix(sheen,scute*(.67+.53*light)+spec*.21,1.0-smoothstep(.019,.062,aa))
+  } else if material == meshCrystal {
+   glass := abs(n.z)
+   back := smoothstep(-.3,.94,n.y-.32*n.x)
+   caustic := smoothstep(.47,.95,back+.28*streak)
+   tint = color.rgb*(.36+.55*glass+.32*light)+gleam*(.32*caustic+.17*streak+.77*spec)
+   tint = mix(tint,color.rgb*.24+.11*gleam,smoothstep(.48,.93,rim))
+  } else if material == meshCeramic {
+   crack := abs(fxNoise(p*9.0)-.54)
+   tint = color.rgb*(.65+.38*light-.21*detail*(1.0-smoothstep(.0,.043,crack)))+.24*spec
+  }
  }
  return vec4(tint*color.a,color.a)
 }

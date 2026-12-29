@@ -503,15 +503,14 @@ func SpellRules(def spells.SpellDefinition) []SpellRule {
 		}
 		if MagicSchoolID(def.School).IsElemental() {
 			add(SpellRuleMasteryPolicy, elementalPierceLine(school))
-			// A spell whose damage is an authored per-tier ladder gets no mastery
-			// add-ons at all - the ladder IS the payload (same exclusion Inferno
-			// earns through mastery_damage_per_tier), so no GM true-damage split.
-			if len(def.DamageByMastery) != 4 {
-				add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_grandmaster_damage", magicSchool, config.Skills().MagicMastery.EffectPerTier.At(int(MasteryGrandMaster)), school))
-			}
 		} else {
 			add(SpellRuleMasteryPolicy, uitext.Text("spell.self_grandmaster_pierce", magicSchool, config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce, school))
 		}
+	}
+	// Direct hits use the same rule as bolts and ticks. A ladder or nova
+	// has its own damage, without a standard school bonus to convert.
+	if f := PartySpellDamageFormula(def, nil); f.MasteryStatPctPerTier > 0 {
+		add(SpellRuleMasteryPolicy, uitext.Text("spell.elemental_grandmaster_damage", magicSchool, school))
 	}
 	// Novas, zone ticks and special kinds never crit (spells.DamageClass).
 	class := def.DamageClass()

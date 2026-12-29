@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"reflect"
+	"strings"
 
 	uitext "ugataima/assets/text"
 )
@@ -171,15 +173,35 @@ func (d *ItemDefinitionConfig) CardRuleLines() []string {
 }
 
 func (d *ItemDefinitionConfig) validateCardRules() error {
+	if field := d.cardFieldOffCard(); field != "" {
+		return fmt.Errorf("%s works only on type card", field)
+	}
 	for _, r := range CardRules {
 		if !r.authors(d) {
 			continue
 		}
-		if d.Type != "card" || !r.Validate(d) {
-			return fmt.Errorf("%s need type card and every field in range", r.Fields)
+		if !r.Validate(d) {
+			return fmt.Errorf("%s need every field in range", r.Fields)
 		}
 	}
 	return nil
+}
+
+// cardFieldOffCard names an authored card_ field on an item that is no card:
+// only the collection reads them.
+func (d *ItemDefinitionConfig) cardFieldOffCard() string {
+	if d.Type == "card" {
+		return ""
+	}
+	v := reflect.ValueOf(d).Elem()
+	for i := range v.NumField() {
+		f := v.Field(i)
+		key, _, _ := strings.Cut(v.Type().Field(i).Tag.Get("yaml"), ",")
+		if strings.HasPrefix(key, "card_") && !f.IsZero() && (f.Kind() != reflect.Map || f.Len() > 0) {
+			return key
+		}
+	}
+	return ""
 }
 
 // CrumblingArmorCapPercent is the highest erosion cap any card authors, 0

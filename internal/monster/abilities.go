@@ -33,6 +33,7 @@ type Abilities struct {
 	Stun         TimedStatusAbility `yaml:"stun,omitempty"`
 	Dispel       ChanceAbility      `yaml:"dispel,omitempty"`
 	MeltArmor    ChanceAbility      `yaml:"melt_armor,omitempty"`
+	ResistPierce PercentAbility     `yaml:"resist_pierce,omitempty"`
 	PartyAttacks []PartyAttack      `yaml:"party_attacks,omitempty"`
 	Toll         TollAbility        `yaml:"toll,omitempty"`
 	Judgment     JudgmentAbility    `yaml:"judgment,omitempty"`
@@ -121,6 +122,11 @@ func ScaleDamageBand(lo, hi int, ratio float64) (int, int) {
 // ChanceAbility is a bare on-hit roll (dispel, melt_armor).
 type ChanceAbility struct {
 	Chance float64 `yaml:"chance"`
+}
+
+// PercentAbility is a share that always works, without a roll (resist_pierce).
+type PercentAbility struct {
+	Percent int `yaml:"percent"`
 }
 
 // DoTAbility is an on-hit damage-over-time rider (poison, ignite).
@@ -388,6 +394,15 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 			lines: func() []EffectLine {
 				return line(uitext.Text("monster.ability.melt_armor",
 					a.MeltArmor.Chance*100, config.Balance().Combat.Armor.ElementalCapPct, config.DurationText(config.ArmorMeltSeconds())))
+			},
+		},
+		{
+			kind: "resist_pierce", present: set(a.ResistPierce),
+			problems: func() []string {
+				return need(a.ResistPierce.Percent > 0 && a.ResistPierce.Percent <= 100, "resist_pierce needs percent in 1..100")
+			},
+			lines: func() []EffectLine {
+				return line(uitext.Text("monster.ability.resist_pierce", a.ResistPierce.Percent))
 			},
 		},
 		{

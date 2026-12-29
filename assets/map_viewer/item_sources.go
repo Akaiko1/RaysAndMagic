@@ -49,6 +49,11 @@ func (m sourcePlaces) list(k string) string {
 // current brush, the selected map alone, or uncommitted terrain as a loot pool.
 func (v *viewer) buildItemSources() itemSources {
 	s := itemSources{}
+	var containers []containerRecord
+	record := func(region, key, kind, title, detail string, loot game.EditorLoot) {
+		s.addOdds(loot.Odds, kind, title, detail)
+		containers = append(containers, containerRecord{region: region, key: key, kind: kind, name: title, detail: detail, loot: loot})
+	}
 	v.refreshSavedGrids(false)
 	regions := map[string]*config.MapConfig{}
 	for key, m := range v.diskSettings.maps {
@@ -124,7 +129,7 @@ func (v *viewer) buildItemSources() itemSources {
 				}
 				_ = n.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
 					if c.Prop != nil && c.Prop.LootTable != "" {
-						s.addOdds(game.EditorTableOdds(c.Prop.LootTable), "Interaction", n.Name, where+" / "+c.Prop.LootTable)
+						record(region, key, "Interaction", n.Name, where+" / "+c.Prop.LootTable, game.EditorTable(c.Prop.LootTable))
 					}
 					return nil
 				})
@@ -132,19 +137,23 @@ func (v *viewer) buildItemSources() itemSources {
 			if c := config.GetCrateConfig(key); c != nil && n.Type == character.NPCTypeLootCrate {
 				label := c.LootTable
 				if label == "" {
-					label = "1 roll"
-					if c.Rolls != 1 {
+					switch c.Rolls {
+					case 0:
+						label = "No item rolls"
+					case 1:
+						label = "1 roll"
+					default:
 						label = fmt.Sprintf("%d rolls", c.Rolls)
 					}
 				}
-				s.addOdds(game.EditorCrateOdds(c, kinds), "Crate", n.Name, where+" / "+label)
+				record(region, key, "Crate", n.Name, where+" / "+label, game.EditorCrate(c, kinds))
 			}
 			if n.Trades() {
 				s.addStock(key, n, where)
 			}
 		}
 	}
-	game.EditorRewardChests(npcs, regions, func(key, home string, c *monster.TreasureChestReward, odds game.ItemOdds) {
+	game.EditorRewardChests(npcs, regions, func(key, home string, c *monster.TreasureChestReward, loot game.EditorLoot) {
 		title := home + " clear"
 		if key != "" {
 			if len(hosts[key]) == 0 {
@@ -156,8 +165,9 @@ func (v *viewer) buildItemSources() itemSources {
 		if c.Map != "" {
 			home = c.Map
 		}
-		s.addOdds(odds, "Reward chest", title, strings.TrimSpace(fmt.Sprintf("%s (%d,%d) / %s %s", home, c.TileX, c.TileY, c.ID, c.LootTable)))
+		record(home, c.ID, "Reward chest", title, strings.TrimSpace(fmt.Sprintf("%s (%d,%d) / %s %s", home, c.TileX, c.TileY, c.ID, c.LootTable)), loot)
 	})
+	v.indexContainers(containers)
 	for key, q := range defs {
 		detail := strings.TrimSpace(key + "  " + givers.list(key))
 		odds := game.ItemOdds{}
@@ -308,7 +318,7 @@ func (s itemSources) addMonsterSources(v *viewer, places, hosts sourcePlaces) {
 	}
 	places.addSummons(v.monsterCfg)
 	for key, d := range v.monsterCfg.Monsters {
-		kill, pocket := game.EditorMonsterOdds(key, d)
+		kill := game.EditorMonsterOdds(key, d)
 		location := places.list(key)
 		if location == "" {
 			continue
@@ -322,7 +332,7 @@ func (s itemSources) addMonsterSources(v *viewer, places, hosts sourcePlaces) {
 			continue
 		}
 		s.addOdds(kill, "Monster", d.Name, where)
-		for k, p := range pocket {
+		for k, p := range kill {
 			var tierOdds []string
 			for _, pct := range config.Skills().SleightOfHand.ChancePct {
 				tierOdds = append(tierOdds, uitext.Chance(p*float64(pct)/100))

@@ -2945,8 +2945,9 @@ npcs:
     currency: "arena_points"
     arena_board: true
     stock_weapons_rarity: "uncommon"
-    stock_weapons_cost: 750
+    stock_weapons_cost: &arena_weapon_price 750
     inventory: &arena_shop # quantity -1 = unlimited stock (never sells out)
+      - {key: obsidian_spear, cost: *arena_weapon_price, quantity: -1}
       - key: health_potion
         cost: 250
         quantity: -1
@@ -3079,7 +3080,7 @@ npcs:
     currency: "arena_points"
     arena_board: true
     stock_weapons_rarity: "uncommon"
-    stock_weapons_cost: 750
+    stock_weapons_cost: *arena_weapon_price
     inventory: *arena_shop
     dialogue:
       greeting: "'Choose your stakes. One fight at each wager until the next dawn or dusk; the arena chooses your opponent. Once you enter, the gates stay shut until the fight is over. Still interested?' The duel master lifts her pen."

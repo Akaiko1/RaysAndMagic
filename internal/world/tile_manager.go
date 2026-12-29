@@ -169,10 +169,8 @@ func (tm *TileManager) validateTileConfiguration() error {
 				return fmt.Errorf("tile %q night_motes require non-zero glow_color and core_color", key)
 			}
 			for _, color := range [][3]int{nightMotes.GlowColor, nightMotes.CoreColor} {
-				for _, channel := range color {
-					if channel < 0 || channel > 255 {
-						return fmt.Errorf("tile %q night_motes color channel %d is outside 0..255", key, channel)
-					}
+				if !config.IsRGB(color[:]) {
+					return fmt.Errorf("tile %q night_motes color %v is outside 0..255", key, color)
 				}
 			}
 		}

@@ -194,11 +194,11 @@ func TestSpellCardsStateAuditedMechanics(t *testing.T) {
 			return []string{fmt.Sprintf("Stuns every monster within %.1f tiles for %s", e.def.StunRadiusTiles, e.stunSpan())}, nil
 		}},
 		{id: "charm", derive: func(e spellCardEnv) ([]string, []string) {
-			return []string{fmt.Sprintf("Pacifies a living target, not a boss, for %ds", e.def.PacifyDurationSeconds)}, nil
+			return []string{fmt.Sprintf("Pacifies a target, not a boss, for %ds", e.def.PacifyDurationSeconds)}, nil
 		}},
 		{id: "bind_undead", want: []string{"Your attacks and area spells still hit it", "crumbles if you leave the map"},
 			derive: func(e spellCardEnv) ([]string, []string) {
-				return []string{fmt.Sprintf("undead target for %ds", e.def.BindDurationSeconds)}, nil
+				return []string{fmt.Sprintf("undead target, not a boss, for %ds", e.def.BindDurationSeconds)}, nil
 			}},
 		{id: "summon_ice_elemental", want: []string{"It stays until killed and vanishes when you leave the map"},
 			derive: func(e spellCardEnv) ([]string, []string) {

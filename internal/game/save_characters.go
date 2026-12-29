@@ -224,6 +224,7 @@ func restoreCharacterSave(cs CharacterSave) *character.MMCharacter {
 	m.ArmorMelt.Restore(cs.ArmorMelt)
 	m.ActionsRemaining = cs.ActionsRemaining
 	m.ActorID, m.ReactiveCombat, m.Clockwork = cs.ActorID, cs.ReactiveCombat, cs.Clockwork
+	m.ScaleStacks = max(0, cs.ScaleStacks)
 	// A fallen hero has 0 HP and no charge protection, whatever an older save
 	// kept; Eradicate owns the rest of an eradicated hero's state (a lesser
 	// fall or a burn beside it).
@@ -253,6 +254,7 @@ func buildCharacterSave(m *character.MMCharacter) CharacterSave {
 	cs := CharacterSave{
 		ActorID:          relicActorID(m),
 		ReactiveCombat:   m.ReactiveCombat,
+		ScaleStacks:      m.ScaleStacks,
 		Clockwork:        m.Clockwork,
 		Name:             m.Name,
 		AdventureXP:      maps.Clone(m.AdventureXP),

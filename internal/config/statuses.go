@@ -266,6 +266,9 @@ func (d *StatusDefinition) numbers() map[string]string {
 // derived are the placeholder values computed from a row's numbers.
 func (d *StatusDefinition) derived() map[string]string {
 	out := map[string]string{"armor_cap_percent": strconv.Itoa(Balance().Combat.Armor.ElementalCapPct)}
+	for _, effect := range immunityKinds {
+		out["immune_to_"+effect] = ImmuneTypesText(effect)
+	}
 	if d.PercentPerSecond > 0 {
 		out["percent_per_round"] = strconv.Itoa(d.PercentPerSecond * CombatRoundSeconds)
 		out["minimum_per_round"] = strconv.Itoa(d.MinimumDamage * CombatRoundSeconds)

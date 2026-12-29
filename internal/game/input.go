@@ -2923,18 +2923,11 @@ func (ih *InputHandler) handleQuestPropInteract(questID string, words *character
 		if gold > 0 {
 			g.awardGold(gold)
 		}
-		parts := make([]string, 0, len(loot)+1)
-		if gold > 0 {
-			parts = append(parts, fmt.Sprintf("%d gold", gold))
-		}
-		for _, it := range loot {
-			parts = append(parts, it.Name)
-		}
 		for _, it := range loot {
 			g.party.AddItem(it)
 		}
-		if len(parts) > 0 && words.LootLine != "" {
-			g.AddCombatMessage(fmt.Sprintf(words.LootLine, strings.Join(parts, ", ")))
+		if found := lootListText(loot, gold); found != "" && words.LootLine != "" {
+			g.AddCombatMessage(fmt.Sprintf(words.LootLine, found))
 		}
 		g.announceLegendaryDrops(loot)
 	}

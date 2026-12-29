@@ -458,7 +458,7 @@ func TestRareRulesCatalogEligibility(t *testing.T) {
 		}
 		t.Run(key, func(t *testing.T) {
 			config.GlobalItems = &config.ItemSystemConfig{Items: map[string]*config.ItemDefinitionConfig{key: def}}
-			own := config.CatalogFilter{ItemType: def.Type, Tiers: exactRarity(def.Rarity)}
+			own := config.CatalogFilter{ItemType: def.Type, Group: def.CatalogGroup, Tiers: exactRarity(def.Rarity)}
 			_, ok := rollCatalogItem(own)
 			if ok != want || own.MatchesItem(key) != want {
 				t.Fatal("runtime and validation eligibility disagree")

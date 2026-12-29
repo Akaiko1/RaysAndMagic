@@ -142,6 +142,7 @@ func TestDamageSchoolValidationCanonicalizesRuntimeValues(t *testing.T) {
 	}
 
 	item := &ItemDefinitionConfig{
+		Type:            "card",
 		Resistances:     map[string]int{" FIRE ": 25},
 		CardResistBonus: map[string]int{" DARK ": 50},
 	}

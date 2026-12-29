@@ -26,11 +26,12 @@ func (term ScalingTerm) Evaluate(value int) Contribution {
 // Formula describes the terms that actually participate in a calculation.
 // A mastery ladder replaces all other terms; it is not an additional bonus.
 type Formula struct {
-	Base           int
-	Terms          []ScalingTerm
-	MasteryPerTier int
-	MasteryLadder  []int
-	Divisor        int // Applied once to the complete sum; zero means no division.
+	Base                  int
+	Terms                 []ScalingTerm
+	MasteryPerTier        int
+	MasteryStatPctPerTier int
+	MasteryLadder         []int
+	Divisor               int // Applied once to the complete sum; zero means no division.
 }
 
 type Breakdown struct {
@@ -39,6 +40,12 @@ type Breakdown struct {
 	StatBonus int
 	Mastery   int
 	Total     int
+}
+
+// MasteryShare is the mastery part of the final hit. A divided spell
+// rounds it down separately, leaving any spare point in normal damage.
+func (f Formula) MasteryShare(b Breakdown) int {
+	return min(b.Total, b.Mastery/max(1, f.Divisor))
 }
 
 // MasteryStep is THE per-tier rule: step added once per tier above Novice
@@ -56,6 +63,9 @@ func (f Formula) Evaluate(values StatBonuses, tier int) Breakdown {
 		out.Terms = append(out.Terms, part)
 		out.StatBonus += part.Bonus
 	}
+	// Round once on the combined stat contribution. This is mastery, not
+	// extra attributes, and participates in the same final divisor.
+	out.Mastery += out.StatBonus * MasteryStep(f.MasteryStatPctPerTier, tier) / 100
 	out.Total = out.Base + out.StatBonus + out.Mastery
 	if f.Divisor > 1 {
 		out.Total /= f.Divisor

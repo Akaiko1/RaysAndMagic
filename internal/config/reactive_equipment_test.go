@@ -31,7 +31,6 @@ func TestReactiveEquipmentValidation(t *testing.T) {
 		{"none", ItemDefinitionConfig{}, true},
 		{"dodge", ItemDefinitionConfig{Type: "card", CardDodgeChargePct: 25, CardDodgeChargeLimit: 4}, true},
 		{"no_limit", ItemDefinitionConfig{Type: "card", CardDodgeChargePct: 25}, false},
-		{"wrong_type", ItemDefinitionConfig{Type: "trinket", CardHealingCleanse: true}, false},
 		{"reduction", ItemDefinitionConfig{Type: "card", CardRepeatedHitReductionPct: 5, CardRepeatedHitReductionCap: 30}, true},
 		{"overflow", ItemDefinitionConfig{Type: "card", CardRepeatedHitReductionPct: 5, CardRepeatedHitReductionCap: 101}, false},
 	} {

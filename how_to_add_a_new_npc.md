@@ -172,7 +172,7 @@ implemented handler; arbitrary action names do not create mechanics.
 
 `stock_refresh_weeks` refills authored finite stock on the calendar schedule.
 `stock_weapons_rarity` with positive `stock_weapons_cost` supplies a generated
-weapon rack; weapons with `no_loot` are excluded. Non-gold merchants cannot set
+weapon rack from the `general` catalog group. Non-gold merchants cannot set
 `sell_available: true`.
 
 A coin shop that buys from the party may pay a flat offer for chosen goods:

@@ -20,6 +20,7 @@ func (g *MMGame) restoreSavedTurnState(save *GameSave) {
 	g.openerCooldown.Restore(save.OpenerCooldown)
 	g.partyMoveClock.Restore(save.PartyMoveClock)
 	g.knockoutDebtsUsed = save.KnockoutDebtsUsed
+	g.encounterGear = save.EncounterGear.clone()
 	g.rareBookMessage = ""
 	g.brewAnimation = nil
 	g.turnBasedMode = save.TurnBased

@@ -25,13 +25,16 @@ import (
 
 // contentCard is a single entry on the Items & Spells page.
 type contentCard struct {
-	kind     contentKind
-	section  string // section header this card belongs under
-	key      string // YAML key (used to resolve icon filename)
-	name     string
-	summary  []string // visible lines, wrapped once for the fixed card width
-	subtitle string   // short stat line shown on the card
-	rarity   string   // item/weapon rarity - tints the name on the card and in the tooltip
+	kind        contentKind
+	section     string // section header this card belongs under
+	key         string // YAML key (used to resolve icon filename)
+	name        string
+	summary     []string // visible lines, wrapped once for the fixed card width
+	subtitle    string   // short stat line shown on the card
+	itemKind    string   // displayed equipment slot or item type
+	baseSection string   // filter by the whole type even when the catalog splits it by use
+	uses        []string // overlapping roles, independent of the drop pool
+	rarity      string   // item/weapon rarity - tints the name on the card and in the tooltip
 
 	// Tooltip-only fields (full data).
 	description string
@@ -58,7 +61,7 @@ const (
 // both the sections' and the cards' first-appearance order. The page draws a
 // header whenever the section changes, so a section that reappears later in the
 // source order (a skill appended late in the save-pinned SkillType enum lands
-// after the Misc block) would otherwise print its header twice.
+// after the weapon block) would otherwise print its header twice.
 func groupCardsBySection(cards []contentCard) []contentCard {
 	order := make([]string, 0, len(cards))
 	bySection := make(map[string][]contentCard, len(cards))
@@ -76,8 +79,36 @@ func groupCardsBySection(cards []contentCard) []contentCard {
 	return out
 }
 
+func (c contentCard) sourceGroup() string {
+	if c.baseSection != "" {
+		return c.baseSection
+	}
+	return c.section
+}
+
+// Overlay can change barter and merchant currencies without a restart.
+func (v *viewer) refreshItemUses() {
+	for _, c := range v.pageCards[pageItems] {
+		if c.kind == cardItem && !slices.Equal(c.uses, character.ItemSubcategories(c.key)) {
+			cards := groupCardsBySection(buildItemsCards())
+			sel := &v.itemPage.selection
+			if sel.group != "" && sel.index >= 0 && sel.index < len(v.pageCards[pageItems]) {
+				key := v.pageCards[pageItems][sel.index].key
+				sel.index = slices.IndexFunc(cards, func(card contentCard) bool { return card.key == key })
+			}
+			v.pageCards[pageItems] = cards
+			// Set membership is unchanged. Only replace the cached card pointers.
+			if b := &v.itemPage.sets; b.records != nil {
+				b.catalog = v.dropCatalog()
+				b.table.valid = false
+			}
+			return
+		}
+	}
+}
+
 // buildItemsCards assembles the Items page: weapons (by category) followed by
-// items (armor/accessory/consumable/quest). Runs once at startup.
+// items (armor/accessory/consumable/quest).
 func buildItemsCards() []contentCard {
 	var cards []contentCard
 	cards = append(cards, buildWeaponCards()...)
@@ -364,6 +395,16 @@ func weaponCard(section, key string, def *config.WeaponDefinitionConfig) content
 func itemCard(section, key string, def *config.ItemDefinitionConfig) contentCard {
 	subtitle := itemSubtitle(def)
 	it := items.CreateItemFromYAML(key)
+	baseSection, kind := section, it.DisplayKind()
+	uses := character.ItemSubcategories(key)
+	if len(uses) > 0 {
+		label := strings.Join(uses, " / ")
+		kind += " / " + label
+		subtitle = strings.TrimSpace(label + "  " + subtitle)
+		if it.Type == items.ItemTrinket && section != "" {
+			section += " - " + label
+		}
+	}
 	if it.Type == items.ItemArmor || it.Type == items.ItemAccessory {
 		// Surface the slot on the card itself, not only in the tooltip.
 		subtitle = strings.TrimSpace(it.DisplayKind() + "  " + subtitle)
@@ -372,6 +413,9 @@ func itemCard(section, key string, def *config.ItemDefinitionConfig) contentCard
 	rows := game.GetItemTooltipRows(it, nil, nil, true)
 	return contentCard{
 		kind:        cardItem,
+		uses:        uses,
+		baseSection: baseSection,
+		itemKind:    kind,
 		section:     section,
 		key:         key,
 		name:        def.Name,
@@ -454,15 +498,22 @@ func spellDisplayName(key string) string {
 // --- Skills page -------------------------------------------------------------
 
 // buildSkillCards renders every skill straight from the shared character
-// catalog (character.AllSkills + SkillType.Category/Description), so the editor
+// catalog (character.AllSkills + SkillType.ReferenceGroup/Description), so the editor
 // never maintains its own copy of the list or the descriptions.
 func buildSkillCards() []contentCard {
 	var cards []contentCard
-	for _, st := range character.AllSkills {
+	skills := slices.Clone(character.AllSkills)
+	slices.SortStableFunc(skills, func(a, b character.SkillType) int {
+		i, _ := a.ReferenceGroup()
+		j, _ := b.ReferenceGroup()
+		return i - j
+	})
+	for _, st := range skills {
+		_, group := st.ReferenceGroup()
 		cards = append(cards, contentCard{
 			kind:        cardSkill,
-			section:     st.Category() + " Skills",
-			key:         strings.ToLower(strings.ReplaceAll(st.String(), " ", "_")),
+			section:     group,
+			key:         st.Key(),
 			name:        st.String(),
 			description: st.Description(),
 		})
@@ -472,7 +523,7 @@ func buildSkillCards() []contentCard {
 	for _, school := range character.AllMagicSchools {
 		cards = append(cards, contentCard{
 			kind:        cardSkill,
-			section:     "Magic",
+			section:     character.ReferenceMagicSchools,
 			key:         school.String() + "_magic",
 			name:        school.DisplayName() + " Magic",
 			description: character.MagicMasteryDescription(school),
@@ -481,7 +532,7 @@ func buildSkillCards() []contentCard {
 	for _, statName := range stats.Names {
 		cards = append(cards, contentCard{
 			kind:        cardSkill,
-			section:     "Stats",
+			section:     character.ReferenceStats,
 			key:         statName,
 			name:        titleCase(statName),
 			description: character.StatDescription(statName),

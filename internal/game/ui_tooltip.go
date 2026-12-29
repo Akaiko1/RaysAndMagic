@@ -369,9 +369,6 @@ func GetSpellTooltipRows(spellID spells.SpellID, char *character.MMCharacter, co
 // school when there is no character to ask. A dual-school page must not be
 // scored - or labelled - against a school its caster never opened.
 func spellSchoolForChar(char *character.MMCharacter, def spells.SpellDefinition) string {
-	if char == nil {
-		return def.School
-	}
 	return string(char.SpellSchoolFor(def))
 }
 

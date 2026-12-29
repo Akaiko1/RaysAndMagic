@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/damage"
 	"ugataima/internal/stats"
@@ -52,6 +53,10 @@ func (v *viewer) lootFields(d *overlayDocument, section string, e *sharedEntry) 
 		return v.weightedFields(d, e.Pool)
 	case "crates":
 		return v.crateFields(d, e.Crate)
+	case "boss_drop_caps":
+		return []overlayField{overlayNote("Per item per kill, including repeated rolls. Guaranteed materials and currency are exempt."),
+			overlaySignedFloat("Item limit", &e.Caps.Item, "Highest chance, above 0 and not above the material limit.", 0.001, e.Caps.Material),
+			overlaySignedFloat("Material limit", &e.Caps.Material, "Highest chance, from the item limit to 1.", e.Caps.Item, 1)}
 	case "card_drop_chance":
 		r := e.Rates
 		out := []overlayField{chance("Normal monsters", &r.Monster), chance("Bosses", &r.Boss)}
@@ -129,7 +134,11 @@ func (v *viewer) dropFields(d *overlayDocument, section string, entries *[]confi
 		}
 		fields = append(fields, overlayHeading(fmt.Sprintf("%d. %s %s", i+1, row.Type, row.Key)), kind)
 		if row.Type != "gold" {
-			key := overlayString("Drop key", &row.Key, "Select the source.", v.grantKeys(row.Type)...)
+			keys := v.grantKeys(row.Type)
+			if section == "boss_loot" { // a card drops from its own monster's table
+				keys = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return config.LootEntry{Type: row.Type, Key: k}.IsCard() })
+			}
+			key := overlayString("Drop key", &row.Key, "Select the source.", keys...)
 			key.apply = func(s string) error {
 				row.Key = s
 				if section == "loots" && row.IsCard() {
@@ -137,7 +146,7 @@ func (v *viewer) dropFields(d *overlayDocument, section string, entries *[]confi
 				}
 				return nil
 			}
-			fields = append(fields, key, overlayBool("Kill only", &row.KillOnly, "Exclude from theft and map loot."))
+			fields = append(fields, key)
 			if row.IsCard() && section == "loots" {
 				fields = append(fields, overlayNote("Chance comes from Card drop chances."))
 			} else {
@@ -172,7 +181,7 @@ func (v *viewer) weightedFields(d *overlayDocument, t *config.WeightedLootTable)
 	}
 	for i := range t.Entries {
 		x := &t.Entries[i]
-		out = append(out, overlayHeading(fmt.Sprintf("%d. %s %s   %s", i+1, x.Type, x.Key+x.Rarity, lootShare(x.Weight, total))), overlayInt("Weight", &x.Weight, "Relative weight, not a percentage. Must be positive."))
+		out = append(out, overlayHeading(fmt.Sprintf("%d. %s %s   %s", i+1, x.Type, x.Key+x.Rarity, uitext.Chance(float64(x.Weight)/float64(max(1, total))))), overlayInt("Weight", &x.Weight, "Relative weight, not a percentage. Must be positive."))
 		useFilter := x.Rarity != ""
 		filter := overlayBool("Pick by rarity", &useFilter, "Instead of a fixed key, draw from the catalog. Switching clears this entry's selection.")
 		filter.apply = func(s string) error {
@@ -184,14 +193,14 @@ func (v *viewer) weightedFields(d *overlayDocument, t *config.WeightedLootTable)
 				x.Rarity = "common"
 				x.Type = "any"
 			} else {
-				x.Rarity = ""
+				x.Rarity, x.Group = "", ""
 				x.Type = "item"
 			}
 			return nil
 		}
 		out = append(out, filter)
 		if useFilter {
-			out = append(out, overlayString("Catalog type", &x.Type, "Allowed category.", config.CatalogItemTypes()...), overlayString("Rarity", &x.Rarity, "A tier, range or minimum: rare, common-uncommon, rare+."))
+			out = append(out, catalogGroupField(&x.Group), overlayString("Catalog type", &x.Type, "Allowed category.", config.CatalogItemTypes()...), overlayString("Rarity", &x.Rarity, "A tier, range or minimum: rare, common-uncommon, rare+."))
 		} else {
 			kind := overlayString("Type", &x.Type, "Choose a specific grant.", "item", "weapon", "set")
 			kind.apply = func(s string) error {
@@ -208,9 +217,25 @@ func (v *viewer) weightedFields(d *overlayDocument, t *config.WeightedLootTable)
 	return out
 }
 
+// draftDrawn is the consumables last drawn from a crate's sources, and which.
+type draftDrawn struct {
+	game    *config.LootTablesConfig
+	sources []config.CrateRollSource
+	keys    map[string]bool
+}
+
+// drawnConsumables keeps config.DrawnConsumables for the crate on the page: it
+// scans the item catalogs, and the page asks on every frame.
+func (d *overlayDocument) drawnConsumables(sources []config.CrateRollSource) map[string]bool {
+	if c := &d.drawn; c.game != config.GlobalLoots || !slices.Equal(c.sources, sources) {
+		*c = draftDrawn{config.GlobalLoots, slices.Clone(sources), config.DrawnConsumables(sources)}
+	}
+	return maps.Clone(d.drawn.keys)
+}
+
 func (v *viewer) crateFields(d *overlayDocument, c *config.CrateConfig) []overlayField {
 	tables := append([]string{""}, v.poolKeys(d)...)
-	fields := []overlayField{overlayString("Loot table", &c.LootTable, "Overrides individual sources. Clear pack overrides before assigning a table.", tables...)}
+	fields := []overlayField{overlayString("Loot table", &c.LootTable, "Rolls this table instead of the crate's own sources. Set Rolls to 0 and remove the sources and packs first.", tables...)}
 	if c.LootTable != "" {
 		fields = append(fields, v.sharedLink(d, "Edit shared table", "loot_tables", c.LootTable))
 	} else {
@@ -239,7 +264,7 @@ func (v *viewer) crateFields(d *overlayDocument, c *config.CrateConfig) []overla
 			case "loot_table":
 				fields = append(fields, overlayString("Source table", &r.LootTable, "Roll this pool.", v.poolKeys(d)...))
 			case "catalog":
-				fields = append(fields, overlayString("Category", &r.ItemType, "Category to draw from.", config.CatalogItemTypes()...), overlayBool("Include excluded loot", &r.NoLootToo, "Include goods marked no_loot."))
+				fields = append(fields, overlayString("Category", &r.ItemType, "Category to draw from.", config.CatalogItemTypes()...), catalogGroupField(&r.Group))
 			case "gold", "arena_points":
 				fields = append(fields, overlayInt("Amount", &r.Amount, "Fixed amount awarded."))
 			}
@@ -249,7 +274,14 @@ func (v *viewer) crateFields(d *overlayDocument, c *config.CrateConfig) []overla
 			fields = append(fields, d.change(fmt.Sprintf("Remove source %d", i+1), "Remove this roll source.", func() { c.RollSources = slices.Delete(c.RollSources, i, i+1) }))
 		}
 	}
-	fields = append(fields, overlayHeading("Consumable packs"))
+	unsized := map[string]bool{}
+	if c.LootTable == "" {
+		unsized = d.drawnConsumables(c.RollSources)
+		maps.DeleteFunc(unsized, func(k string, _ bool) bool { return c.ConsumablePacks[k] > 0 })
+	}
+	if len(c.ConsumablePacks)+len(unsized) > 0 {
+		fields = append(fields, overlayHeading("Consumable packs"))
+	}
 	for _, k := range slices.Sorted(maps.Keys(c.ConsumablePacks)) {
 		n := c.ConsumablePacks[k]
 		f := overlayInt(k, &n, "Stack size. Set to zero to remove this override.")
@@ -267,16 +299,18 @@ func (v *viewer) crateFields(d *overlayDocument, c *config.CrateConfig) []overla
 		}
 		fields = append(fields, f)
 	}
-	if c.LootTable == "" {
+	if len(unsized) > 0 {
+		choices := slices.Sorted(maps.Keys(unsized))
+		if _, set := c.ConsumablePacks[config.DefaultPack]; !set {
+			choices = append([]string{config.DefaultPack}, choices...)
+		}
 		name := ""
-		add := overlayString("+ Pack size", &name, "Select a consumable or default.", append([]string{"default"}, v.overlayCatalog("consumables")...)...)
+		add := overlayString("+ Pack size", &name, "A consumable these sources give, or default for all the others.", choices...)
 		add.apply = func(k string) error {
 			if c.ConsumablePacks == nil {
 				c.ConsumablePacks = config.ConsumablePacks{}
 			}
-			if _, ok := c.ConsumablePacks[k]; !ok {
-				c.ConsumablePacks[k] = 1
-			}
+			c.ConsumablePacks[k] = 1
 			return nil
 		}
 		fields = append(fields, add)
@@ -287,14 +321,46 @@ func (v *viewer) crateFields(d *overlayDocument, c *config.CrateConfig) []overla
 	} else {
 		fields = append(fields, overlayString("Buff name", &b.Name, "Name shown on the party."), overlayString("Buff icon", &b.StatusIcon, "Picture in the party's status bar: a status badge, or the icon of a technique, spell or item.", v.overlayCatalog("status_icons")...), overlayInt("Buff seconds", &b.DurationSeconds, "Duration in seconds."), overlayInt("HP regen (%)", &b.HPRegenPct, "0 to 100."), overlayInt("Mana regen (%)", &b.ManaRegenPct, "0 to 100."), d.change("Remove timed buff", "Remove this buff.", func() { c.Buff = nil }))
 	}
-	ignite := overlayInt("Burn seconds", &c.TrapIgniteSeconds, "0 disables ignition.")
-	set := ignite.apply
-	ignite.apply = func(s string) error {
-		if err := set(s); err != nil {
-			return err
+	return append(fields, crateTrapFields(c)...)
+}
+
+// crateTrapFields offers one trap, as the loader takes it: a blast or a burn.
+// A field that holds a value stays, so a mixed pair can be taken apart.
+func crateTrapFields(c *config.CrateConfig) []overlayField {
+	fields := []overlayField{overlayHeading("Trap")}
+	burns := c.TrapIgnite || c.TrapIgniteSeconds != 0
+	if !burns || c.TrapDamage != 0 {
+		blast := overlayInt("Trap damage", &c.TrapDamage, "Damage to the party on opening. 0 disables it.")
+		set := blast.apply
+		blast.apply = func(s string) error {
+			if err := set(s); err != nil {
+				return err
+			}
+			if c.TrapDamage == 0 {
+				c.TrapDamageTypes = nil
+			}
+			return nil
 		}
-		c.TrapIgnite = c.TrapIgniteSeconds > 0
-		return nil
+		fields = append(fields, blast)
 	}
-	return append(fields, overlayHeading("Trap"), overlayInt("Trap damage", &c.TrapDamage, "Damage to the party on opening."), overlaySequence("Damage types", &c.TrapDamageTypes, "One at random. Empty means physical.", config.KindNames(damage.Types())), ignite)
+	if c.TrapDamage != 0 || len(c.TrapDamageTypes) > 0 {
+		fields = append(fields, overlaySequence("Damage types", &c.TrapDamageTypes, "One at random. Empty means physical.", config.KindNames(damage.Types())))
+	}
+	if burns || c.TrapDamage == 0 {
+		ignite := overlayInt("Burn seconds", &c.TrapIgniteSeconds, "Sets the party on fire on opening. 0 disables it.")
+		set := ignite.apply
+		ignite.apply = func(s string) error {
+			if err := set(s); err != nil {
+				return err
+			}
+			c.TrapIgnite = c.TrapIgniteSeconds > 0
+			return nil
+		}
+		fields = append(fields, ignite)
+	}
+	return fields
+}
+
+func catalogGroupField(group *string) overlayField {
+	return overlayString("Group", group, "Blank uses general. Select a single group per roll source.", append([]string{""}, config.CatalogGroups()...)...)
 }

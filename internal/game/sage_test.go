@@ -1069,10 +1069,10 @@ func TestCirculationShieldAbsorbsBlows(t *testing.T) {
 	if got := g.combat.previewHeroHitDamage(m, h, pool+5, true); got != 5 || h.RareClass.Ward.Absorb != pool {
 		t.Fatalf("preview: %d through, pool %d; want 5 and an untouched %d", got, h.RareClass.Ward.Absorb, pool)
 	}
-	if got := g.combat.resolveHeroHitDamage(nil, h, 10, false); got != 10 || h.RareClass.Ward.Absorb != pool {
+	if got := g.combat.resolveIncomingDamage(nil, h, 10, false, false); got != 10 || h.RareClass.Ward.Absorb != pool {
 		t.Fatal("a sourceless hit drew on the ward")
 	}
-	if got := g.combat.resolveHeroHitDamage(m, h, 10, false); got != 10 || h.RareClass.Ward.Absorb != pool {
+	if got := g.combat.resolveIncomingDamage(m, h, 10, false, false); got != 10 || h.RareClass.Ward.Absorb != pool {
 		t.Fatal("a hit that is no blow drew on the ward")
 	}
 	// The same through the sinks: a hazard and a field's school damage pass
@@ -1094,7 +1094,7 @@ func TestCirculationShieldAbsorbsBlows(t *testing.T) {
 	if h.RareClass.Ward.Absorb != pool {
 		t.Fatalf("recast left %d, want a fresh pool of %d", h.RareClass.Ward.Absorb, pool)
 	}
-	if got := g.combat.resolveHeroHitDamage(m, h, pool-3, true); got != 0 || h.RareClass.Ward.Absorb != 3 {
+	if got := g.combat.resolveIncomingDamage(m, h, pool-3, true, true); got != 0 || h.RareClass.Ward.Absorb != 3 {
 		t.Fatalf("first blow: %d through, %d left; want 0 and 3", got, h.RareClass.Ward.Absorb)
 	}
 	// Ten seconds and five party turns leave the pool as it was.
@@ -1111,14 +1111,14 @@ func TestCirculationShieldAbsorbsBlows(t *testing.T) {
 		t.Fatalf("expected a shield badge with 3 damage left, got %+v", badges)
 	}
 	g.ToggleTurnBasedMode()
-	if got := g.combat.resolveHeroHitDamage(m, h, 3, true); got != 0 || h.RareClass.Ward != (character.WardPool{}) {
+	if got := g.combat.resolveIncomingDamage(m, h, 3, true, true); got != 0 || h.RareClass.Ward != (character.WardPool{}) {
 		t.Fatalf("exact depletion: %d through, ward %+v", got, h.RareClass.Ward)
 	}
 	if slices.ContainsFunc(g.heroStackBadges(nil, h, nil), ward) {
 		t.Fatal("shield badge remained after depletion")
 	}
 	cast()
-	if got := g.combat.resolveHeroHitDamage(m, h, pool+7, true); got != 7 || h.RareClass.Ward != (character.WardPool{}) {
+	if got := g.combat.resolveIncomingDamage(m, h, pool+7, true, true); got != 7 || h.RareClass.Ward != (character.WardPool{}) {
 		t.Fatalf("a blow past the pool: %d through, ward %+v; want 7 and none", got, h.RareClass.Ward)
 	}
 	// A weaker recast replaces a stronger pool instead of keeping the larger.

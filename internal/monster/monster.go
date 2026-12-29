@@ -83,7 +83,6 @@ type TreasureChestReward struct {
 	TileY             int      `yaml:"tile_y"`
 	Sprite            string   `yaml:"sprite,omitempty"`
 	SizeTiles         float64  `yaml:"size_tiles,omitempty"`
-	RandomWeaponCount int      `yaml:"random_weapon_count,omitempty"`
 	Items             []string `yaml:"items,omitempty"`
 	Weapons           []string `yaml:"weapons,omitempty"`
 	Gold              int      `yaml:"gold,omitempty"`
@@ -816,6 +815,8 @@ func (m *Monster3D) IsBoss() bool { return m != nil && m.Boss }
 // the game before this boundary; the monster owns resistance, one shared flat
 // soak, HP mutation and attacked-state bookkeeping.
 type DamageComponent struct {
+	// NormalCap limits only this component after resistance and amplification.
+	NormalCap       int
 	Parts           damagecalc.Parts
 	DamageType      DamageType
 	ResistPiercePct int
@@ -865,6 +866,9 @@ func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
 		resisted := component.Parts.Resisted(component.Parts.Normal > 0, resistance, component.ResistPiercePct)
 		if component.DamageType == DamageFire {
 			resisted = resisted.Amplified(m.Relics.TinderPct()) // after resistance: an immune target stays immune
+		}
+		if component.NormalCap > 0 {
+			resisted.Normal = min(resisted.Normal, component.NormalCap)
 		}
 		dealt.Shares = append(dealt.Shares, DamageShare{component.DamageType, resisted})
 	}
@@ -950,7 +954,7 @@ func (m *Monster3D) TakeDamageEvents() []DamageEvent {
 // here so every current and future poison source follows the same rule.
 // Refreshing never shortens an existing, longer poison.
 func (m *Monster3D) ApplyPoison(frames int, by uint64) bool {
-	if m == nil || frames <= 0 || m.MonsterType == TypeUndead {
+	if m == nil || frames <= 0 || config.TypeImmune(m.MonsterType, config.ImmunePoison) {
 		return false
 	}
 	return refreshDoT(&m.PoisonedFramesRemaining, &m.PoisonBy, frames, by)

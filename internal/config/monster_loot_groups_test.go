@@ -7,11 +7,14 @@ import (
 )
 
 func TestMonsterLootGroupsValidateBeforePublication(t *testing.T) {
+	loots, weapons, goods := GlobalLoots, GlobalWeapons, GlobalItems
+	t.Cleanup(func() { GlobalLoots, GlobalWeapons, GlobalItems = loots, weapons, goods })
+	if _, err := LoadWeaponConfig("../../assets/weapons.yaml"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := LoadItemConfig("../../assets/items.yaml"); err != nil {
 		t.Fatal(err)
 	}
-	prior := GlobalLoots
-	t.Cleanup(func() { GlobalLoots = prior })
 	nested := func(t *testing.T, got *LootTablesConfig) {
 		entries := got.Loots["strong"]
 		if len(entries) != 2 || entries[0].RollCount() != 5 || entries[1].Type != "harvest" {
@@ -43,12 +46,6 @@ func TestMonsterLootGroupsValidateBeforePublication(t *testing.T) {
 			t.Fatalf("first_of table = %+v", a)
 		}
 	}
-	// A kill_only reference makes every drop it brings a kill trophy.
-	killOnly := func(t *testing.T, got *LootTablesConfig) {
-		if a := got.Loots["a"]; len(a) != 2 || !a[0].KillOnly || !a[1].KillOnly {
-			t.Fatalf("trophies = %+v", a)
-		}
-	}
 	// A card names no chance: every reader gets its card_drop_chance rate.
 	cardRule := "card_drop_chance: {monster: 0.25, boss: 0.5, boss_overrides: {b: 0.75}}\n"
 	card := func(t *testing.T, got *LootTablesConfig) {
@@ -78,7 +75,7 @@ func TestMonsterLootGroupsValidateBeforePublication(t *testing.T) {
 		{"card with a chance", cardRule + "loots:\n  a: [{type: item, key: goblin_card, chance: 0.25}]\n", false, nil},
 		{"card with rolls", cardRule + "loots:\n  a: [{type: item, key: goblin_card, rolls: 2}]\n", false, nil},
 		{"card with a quantity", cardRule + "loots:\n  a: [{type: item, key: goblin_card, min: 1, max: 2}]\n", false, nil},
-		{"kill_only table reference", "loots:\n  a: [{type: table, key: g, kill_only: true}]\nloot_groups:\n  g: [{type: item, key: wolf_pelt, chance: 1}, {type: set, key: padded, chance: 0.1}]\n", true, killOnly},
+		{"kill_only table reference", "loots:\n  a: [{type: table, key: g, kill_only: true}]\nloot_groups:\n  g: [{type: item, key: wolf_pelt, chance: 1}, {type: set, key: padded, chance: 0.1}]\n", false, nil},
 		{"kill_only gold", "loots:\n  a: [{type: gold, min: 1, max: 2, kill_only: true}]\n", false, nil},
 		{"nested", "loots:\n  wolf: [{type: item, key: wolf_pelt, chance: 1}]\n  strong: [{type: table, key: wolf, rolls: 5}, {type: table, key: herbs}]\nloot_groups:\n  herbs: [{type: harvest, key: mooncap, chance: 0.06}]\n", true, nested},
 		{"gold", "loots:\n  wolf: [{type: gold, min: 2, max: 5}, {type: item, key: wolf_pelt, chance: 1}]\n  strong: [{type: table, key: wolf}]\n", true, gold},
@@ -90,6 +87,7 @@ func TestMonsterLootGroupsValidateBeforePublication(t *testing.T) {
 		{"gold in boss loot", "boss_loot: [{type: gold, min: 1, max: 2}]\n", false, nil},
 		{"first_of", "loots:\n  a: [{type: first_of, key: g}]\nloot_groups:\n  g: [{type: set, key: padded, chance: 0.1}, {type: table, key: herbs}]\n  herbs: [{type: harvest, key: mooncap, chance: 0.06}]\n", true, firstOf},
 		{"unknown set", "loots:\n  a: [{type: set, key: absent, chance: 1}]\n", false, nil},
+		{"set with a weapon", "loots:\n  a: [{type: set, key: dragon_hoard, chance: 1}]\n", false, nil},
 		{"item quantity", "loots:\n  a: [{type: item, key: wolf_pelt, chance: 1, min: 2, max: 4}]\n", true, quantity},
 		{"quantity max below min", "loots:\n  a: [{type: item, key: wolf_pelt, chance: 1, min: 4, max: 2}]\n", false, nil},
 		{"quantity without min", "loots:\n  a: [{type: item, key: wolf_pelt, chance: 1, max: 3}]\n", false, nil},

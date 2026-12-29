@@ -7,7 +7,439 @@
 #   hitbox: standard | wide - closed set; sizes live in config.yaml world.projectile_hitboxes
 
 weapons:
+  drowned_boatswains_gaff:
+    name: Drowned Boatswain's Gaff
+    catalog_group: monster
+    description: A bronze hook bent round a snapped oar, with three red suction marks on the grip.
+    rarity: uncommon
+    value: 300
+    category: spear
+    damage: 14
+    range: 2
+    bonus_stat: Might
+    damage_type: physical
+    crit_chance: 10
+    melee: {arc_type: 1}
+    graphics:
+      slash_lift_ratio: 0.143
+      slash_color: [221, 176, 102]
+    reach_pin_seconds: 3
+
+  lamplighter:
+    name: Lamplighter
+    catalog_group: monster
+    description: The aliens light the seabed lamps with it. It does worse to anything that is not a lamp.
+    rarity: uncommon
+    value: 290
+    category: blaster
+    damage: 9
+    range: 5
+    bonus_stat: Intellect
+    damage_type: dark
+    crit_chance: 8
+    cooldown_multiplier: 1
+    physics: {speed_tiles: 12, range_tiles: 5, hitbox: standard}
+    graphics:
+      projectile_fx: lamplighter
+      max_size: 24
+      min_size: 3
+      base_size: 10
+      color: [158, 90, 251]
+      held_model: lamplighter
+
+  windgate_recurve:
+    name: Windgate Recurve
+    catalog_group: monster
+    description: Wind-pine braced with two ribs from a gold dragon. The ribs flex a moment before the string does.
+    rarity: uncommon
+    value: 365
+    category: bow
+    damage: 11
+    range: 8
+    bonus_stat: Accuracy
+    damage_type: physical
+    crit_chance: 12
+    physics: {speed_tiles: 12, range_tiles: 8, hitbox: standard}
+    graphics:
+      projectile_fx: windgate_recurve
+      max_size: 24
+      min_size: 3
+      base_size: 10
+      color: [245, 197, 69]
+      held_model: windgate_recurve
+    fork_shot: {radius_tiles: 2, damage_pct: 50}
+
+  scale_song:
+    name: Scale Song
+    catalog_group: monster
+    description: A green dragon's scale ground to a gold edge. The vent slits whistle when it flies.
+    rarity: uncommon
+    value: 350
+    category: dagger
+    damage: 4
+    range: 4
+    bonus_stat: Intellect
+    damage_type: physical
+    crit_chance: 8
+    bonus_stat_secondary: Personality
+    cooldown_multiplier: 0.65
+    physics: {speed_tiles: 12, range_tiles: 4, hitbox: standard}
+    graphics:
+      projectile_fx: scale_song
+      max_size: 67
+      min_size: 8
+      base_size: 40
+      color: [112, 207, 65]
+
+  trollgate_breaker:
+    name: Trollgate Breaker
+    catalog_group: monster
+    description: The keystone of a bridge, roped to a pine bough. The bridge has not been seen since.
+    rarity: rare
+    value: 435
+    category: mace
+    damage: 17
+    range: 1
+    bonus_stat: Might
+    damage_type: physical
+    crit_chance: 8
+    melee: {arc_type: 2}
+    graphics:
+      slash_lift_ratio: 0.144
+      slash_color: [242, 128, 49]
+    banked_ember: {hp_lost_pct: 50, target_max_hp_cap_pct: 3}
+
+  wakefire_brand:
+    name: Wakefire Brand
+    catalog_group: monster
+    description: Mourners carried it lit at the head of a funeral. The oil in the groove has never gone out.
+    rarity: uncommon
+    value: 340
+    category: sword
+    damage: 9
+    range: 1
+    bonus_stat: Might
+    damage_type: fire
+    crit_chance: 10
+    melee: {arc_type: 2}
+    graphics:
+      slash_lift_ratio: 0.148
+      slash_color: [249, 90, 33]
+
+  daybreak_khopesh:
+    name: Daybreak Khopesh
+    catalog_group: monster
+    description: A temple blade with a hooked silver edge. The priests drew it at dawn, when the dead are slowest.
+    rarity: rare
+    value: 310
+    category: sword
+    damage: 8
+    range: 1
+    bonus_stat: Might
+    damage_type: light
+    crit_chance: 9
+    melee: {arc_type: 2}
+    graphics:
+      slash_lift_ratio: 0.14
+      slash_color: [255, 226, 151]
+    bonus_vs: {undead: 1.25}
+
+  scribe_of_the_sun:
+    name: Scribe of the Sun
+    catalog_group: monster
+    description: A gold sun between blue wings. The scribes read the tomb walls by its light, and cleared the tombs with it.
+    rarity: rare
+    value: 310
+    category: staff
+    damage: 10
+    range: 6
+    bonus_stat: Intellect
+    damage_type: light
+    crit_chance: 8
+    projectile_school: light
+    physics: {speed_tiles: 9, range_tiles: 6, hitbox: standard}
+    graphics:
+      projectile_fx: scribe_of_the_sun
+      max_size: 32
+      min_size: 3
+      base_size: 15
+      color: [255, 240, 174]
+      held_model: scribe_of_the_sun
+
+  embalmers_crook:
+    name: Embalmer's Crook
+    catalog_group: monster
+    description: The embalmers tapped each jar with it to hear what was left inside.
+    rarity: uncommon
+    value: 165
+    category: mace
+    damage: 7
+    range: 1
+    bonus_stat: Might
+    damage_type: physical
+    crit_chance: 8
+    melee: {arc_type: 2}
+    graphics:
+      slash_lift_ratio: 0.15
+      slash_color: [239, 189, 76]
+    first_hit_sp: 50
+
+  last_amen:
+    name: Last Amen
+    catalog_group: monster
+    description: A narrow eating knife with a notched bone handle and the remains of an engraved prayer.
+    rarity: uncommon
+    value: 100
+    category: dagger
+    damage: 5
+    range: 1
+    bonus_stat: Accuracy
+    damage_type: physical
+    crit_chance: 12
+    melee: {arc_type: 1}
+    graphics:
+      slash_lift_ratio: 0.051
+      slash_color: [255, 244, 200]
+    bonus_vs: {undead: 1.5, formless: 1.5}
+
+  red_margin:
+    name: Red Margin
+    catalog_group: monster
+    description: A brass pointer for following the lines of a book. It burns out the ones it disagrees with.
+    rarity: rare
+    value: 640
+    category: staff
+    damage: 17
+    range: 6
+    bonus_stat: Intellect
+    damage_type: fire
+    crit_chance: 10
+    projectile_school: fire
+    physics: {speed_tiles: 9.5, range_tiles: 6, hitbox: standard}
+    graphics:
+      projectile_fx: red_margin
+      max_size: 32
+      min_size: 3
+      base_size: 15
+      color: [255, 81, 34]
+      held_model: red_margin
+
+  pendulum_maul:
+    name: Pendulum Maul
+    catalog_group: monster
+    description: The pendulum of a Grandfather Clock, with a wedge of walnut in the neck. It keeps time on whatever it hits.
+    rarity: rare
+    value: 680
+    category: mace
+    damage: 20
+    range: 1
+    bonus_stat: Might
+    damage_type: physical
+    crit_chance: 9
+    melee: {arc_type: 2}
+    graphics:
+      slash_lift_ratio: 0.15
+      slash_color: [232, 174, 69]
+    bell_stun: {hits: 3, seconds: 3}
+
+  ford_knife:
+    name: Ford Knife
+    catalog_group: monster
+    description: Chipped stone lashed to river wood. Goblins use it on the fish at the ford, and on whoever comes for the fish.
+    rarity: uncommon
+    value: 255
+    category: dagger
+    damage: 8
+    range: 1
+    bonus_stat: Accuracy
+    damage_type: physical
+    crit_chance: 14
+    melee: {arc_type: 1}
+    graphics:
+      slash_lift_ratio: 0.052
+      slash_color: [168, 194, 100]
+    expose_guard: {bonus_pct: 50, limit: 12}
+
+  riverblind:
+    name: Riverblind
+    catalog_group: monster
+    description: A short river bow dressed in leaves. From the far bank it is a branch, until it moves.
+    rarity: rare
+    value: 500
+    set: riverblind
+    category: bow
+    damage: 16
+    range: 8
+    bonus_stat: Accuracy
+    damage_type: physical
+    crit_chance: 16
+    physics: {speed_tiles: 12, range_tiles: 8, hitbox: standard}
+    graphics:
+      projectile_fx: riverblind
+      max_size: 24
+      min_size: 3
+      base_size: 10
+      color: [110, 206, 65]
+      held_model: riverblind
+
+  red_quill:
+    name: Red Quill
+    catalog_group: monster
+    description: A red feather from a hunting mask steadies the long black point.
+    rarity: uncommon
+    value: 315
+    category: dagger
+    damage: 3
+    range: 5
+    bonus_stat: Intellect
+    damage_type: physical
+    crit_chance: 5
+    bonus_stat_secondary: Luck
+    physics: {speed_tiles: 12, range_tiles: 5, hitbox: standard}
+    graphics:
+      projectile_fx: red_quill
+      max_size: 67
+      min_size: 8
+      base_size: 40
+      color: [207, 25, 52]
+
+  surveyors_square:
+    name: Surveyor's Square
+    catalog_group: monster
+    description: The builders checked their automatons against this jade square. It still finds the weak corner.
+    rarity: rare
+    value: 620
+    category: axe
+    damage: 19
+    range: 1
+    bonus_stat: Might
+    damage_type: physical
+    crit_chance: 12
+    melee: {arc_type: 3}
+    graphics:
+      slash_lift_ratio: 0.139
+      slash_color: [98, 202, 139]
+    bonus_vs: {solstice_kiln_automaton: 1.4, solstice_anchor_automaton: 1.4, solstice_flow_automaton: 1.4, solstice_transfer_automaton: 1.4}
+
+  furnace_tooth:
+    name: Furnace Tooth
+    catalog_group: monster
+    description: A cinder hound's canine in a ceramic grip. The leather one burned through on the first day.
+    rarity: rare
+    value: 650
+    category: dagger
+    damage: 11
+    range: 1
+    bonus_stat: Accuracy
+    damage_type: fire
+    crit_chance: 17
+    melee: {arc_type: 1}
+    graphics:
+      slash_lift_ratio: 0.056
+      slash_color: [247, 75, 16]
+
+  undertow_reed:
+    name: Undertow Reed
+    catalog_group: monster
+    description: A blue reed that grew under running water. It leans against the current even in dry air.
+    rarity: rare
+    value: 630
+    category: staff
+    damage: 19
+    range: 6
+    bonus_stat: Intellect
+    damage_type: water
+    crit_chance: 12
+    projectile_school: water
+    physics: {speed_tiles: 9.5, range_tiles: 6, hitbox: standard}
+    graphics:
+      projectile_fx: undertow_reed
+      max_size: 32
+      min_size: 3
+      base_size: 15
+      color: [70, 158, 255]
+      held_model: undertow_reed
+
+  shard_saw:
+    name: Shard Saw
+    catalog_group: monster
+    description: A strip of burrower shell with the teeth left uneven. It sticks halfway and comes out worse.
+    rarity: uncommon
+    value: 350
+    category: sword
+    damage: 13
+    range: 1
+    bonus_stat: Might
+    damage_type: physical
+    crit_chance: 9
+    melee: {arc_type: 2}
+    graphics:
+      slash_lift_ratio: 0.149
+      slash_color: [219, 100, 62]
+
+  load_wedge:
+    name: Load Wedge
+    catalog_group: monster
+    description: Anchor automatons drive it in to stop a wall from moving. It stops most other things too.
+    rarity: rare
+    value: 700
+    category: mace
+    damage: 21
+    range: 1
+    bonus_stat: Might
+    damage_type: earth
+    crit_chance: 9
+    melee: {arc_type: 2}
+    graphics:
+      slash_lift_ratio: 0.149
+      slash_color: [198, 166, 98]
+    break_telegraph: true
+
+  crosswind:
+    name: Crosswind
+    catalog_group: monster
+    description: Two storm kite feathers on a grip of white bone. The string is tight even when nobody draws it.
+    rarity: rare
+    value: 675
+    category: bow
+    damage: 15
+    range: 9
+    bonus_stat: Accuracy
+    damage_type: air
+    crit_chance: 14
+    physics: {speed_tiles: 13, range_tiles: 9, hitbox: standard}
+    graphics:
+      projectile_fx: crosswind
+      max_size: 24
+      min_size: 3
+      base_size: 10
+      color: [125, 214, 255]
+      held_model: crosswind
+
+  sky_cantor:
+    name: Sky Cantor
+    catalog_group: monster
+    description: Three brass hoops around a blue spark. It answers to a strong voice better than to a steady hand.
+    rarity: uncommon
+    value: 395
+    category: blaster
+    damage: 10
+    range: 6
+    bonus_stat: Personality
+    damage_type: air
+    crit_chance: 10
+    cooldown_multiplier: 1.15
+    physics: {speed_tiles: 14, range_tiles: 6, hitbox: standard}
+    graphics:
+      projectile_fx: sky_cantor
+      max_size: 24
+      min_size: 3
+      base_size: 10
+      color: [70, 191, 255]
+      held_model: sky_cantor
+
   solstice_sun_crucible:
+    catalog_group: trophy
     name: "Sun Crucible"
     description: "Three bronze ribs cradle a captive sun above a black segmented shaft."
     category: staff
@@ -19,7 +451,6 @@ weapons:
     cooldown_multiplier: 0.9
     rarity: legendary
     value: 7500
-    no_loot: true
     projectile_school: fire
     signature:
       kind: solar_flare
@@ -38,6 +469,7 @@ weapons:
     graphics: {held_model: solstice_sun_crucible, impact_flame_scale: 0.9, projectile_fx: solstice_sun_crucible, max_size: 32, min_size: 4, base_size: 16, color: [255, 143, 41]}
 
   solstice_stone_script:
+    catalog_group: trophy
     name: "Stone Script"
     description: "A long faceted jade blade carries three bronze runes above a hooked crossguard."
     category: sword
@@ -49,12 +481,12 @@ weapons:
     cooldown_multiplier: 1
     rarity: legendary
     value: 7500
-    no_loot: true
     signature: {kind: rune_discharge, damage: 30, scaling_stat: Intellect, stat_divisor: 2, school: earth, sp_cost: 3}
     melee: {arc_type: 3}
-    graphics: {slash_fx: solstice_stone_script, slash_color: [67, 203, 143], slash_width: 30, slash_length: 70}
+    graphics: {slash_fx: solstice_stone_script, slash_color: [67, 203, 143]}
 
   solstice_returning_gale:
+    catalog_group: trophy
     name: "Returning Gale"
     description: "A slender recurved silver-blue dagger returns along the wind, bronze ring singing."
     category: dagger
@@ -67,7 +499,6 @@ weapons:
     cooldown_multiplier: 0.6
     rarity: legendary
     value: 7500
-    no_loot: true
     signature: {kind: returning, return_damage_percent: 50}
     physics: {speed_tiles: 12, range_tiles: 8, hitbox: standard}
     graphics: {projectile_fx: solstice_returning_gale, max_size: 160, min_size: 16, base_size: 96, color: [145, 203, 247]}
@@ -98,7 +529,7 @@ weapons:
     value: 320
     hit_shell_absorption: 15
     melee: {arc_type: 3}
-    graphics: {slash_fx: shellknocker, slash_color: [190, 155, 70], slash_width: 38, slash_length: 60}
+    graphics: {slash_fx: shellknocker, slash_color: [190, 155, 70]}
 
   rainfang:
     name: "Rainfang"
@@ -112,9 +543,10 @@ weapons:
     value: 320
     attack_zone_proc: {spell: hot_steam, chance_pct: 3, intellect: 50}
     melee: {arc_type: 1}
-    graphics: {slash_fx: rainfang, slash_color: [125, 205, 215], slash_width: 24, slash_length: 38}
+    graphics: {slash_fx: rainfang, slash_color: [125, 205, 215]}
 
   solstice_thermal_lance:
+    catalog_group: reward
     name: "Thermal Lance"
     description: "The obsidian point drives heat into its target; the bronze collar vents on the third strike."
     category: "spear"
@@ -125,17 +557,15 @@ weapons:
     crit_chance: 10
     rarity: "rare"
     value: 2500
-    no_loot: true
     elemental_ability: {kind: pressure, damage: 24, duration_seconds: 9, hits: 3, scaling_stat: Speed, stat_divisor: 3}
     melee:
       arc_type: 2
     graphics:
       slash_fx: "solstice_thermal"
       slash_color: [210, 105, 45]
-      slash_width: 32
-      slash_length: 48
 
   solstice_flowstaff:
+    catalog_group: reward
     name: "Flowstaff"
     description: "A caged blue reservoir releases a restless current that leaps between nearby foes."
     category: "staff"
@@ -146,7 +576,6 @@ weapons:
     crit_chance: 10
     rarity: "rare"
     value: 2500
-    no_loot: true
     elemental_ability: {kind: backwash, damage: 12, range_tiles: 2, hits_per_target: 2, scaling_stat: Intellect, stat_divisor: 3}
     projectile_school: "water"
     physics:
@@ -162,6 +591,7 @@ weapons:
       color: [65, 155, 170]
 
   solstice_anchor_hammer:
+    catalog_group: reward
     name: "Anchor Hammer"
     description: "Each blow of the squared jade head weighs more heavily on the same foe."
     category: "mace"
@@ -172,7 +602,6 @@ weapons:
     crit_chance: 10
     rarity: "rare"
     value: 2500
-    no_loot: true
     elemental_ability: {kind: anchor, damage: 12, duration_seconds: 9, max_stacks: 10}
     melee:
       arc_type: 2
@@ -180,10 +609,9 @@ weapons:
       slash_lift_ratio: 0.067
       slash_fx: "solstice_anchor"
       slash_color: [140, 155, 80]
-      slash_width: 32
-      slash_length: 48
 
   solstice_transfer_blade:
+    catalog_group: reward
     name: "Transfer Blade"
     description: "The bronze collar stores three strikes, then hurls the foe away in a burst of force."
     category: "sword"
@@ -194,15 +622,12 @@ weapons:
     crit_chance: 10
     rarity: "rare"
     value: 2500
-    no_loot: true
     elemental_ability: {kind: crosswind, damage: 90, duration_seconds: 9, hits: 3, range_tiles: 3}
     melee:
       arc_type: 2
     graphics:
       slash_fx: "solstice_transfer"
       slash_color: [155, 195, 215]
-      slash_width: 32
-      slash_length: 48
 
   iron_sword:
     # Basic weapon properties
@@ -223,8 +648,6 @@ weapons:
     # Visual effects for slash animation
     graphics:
       slash_color: [255, 255, 255]  # White flash
-      slash_width: 32
-      slash_length: 48
 
   magic_dagger:
     name: "Magic Dagger"
@@ -245,8 +668,6 @@ weapons:
     # Visual effects for slash animation
     graphics:
       slash_color: [100, 255, 200]  # Magic green flash
-      slash_width: 24
-      slash_length: 32
 
   throwing_knife:
     name: "Throwing Knife"
@@ -292,8 +713,6 @@ weapons:
     graphics:
       slash_lift_ratio: 0.114
       slash_color: [255, 255, 100]  # Holy golden flash
-      slash_width: 40
-      slash_length: 56
 
   steel_mace:
     name: "Steel Mace"
@@ -316,8 +735,6 @@ weapons:
     graphics:
       slash_lift_ratio: 0.114
       slash_color: [200, 200, 200]  # Steel flash
-      slash_width: 40
-      slash_length: 56
 
   hunting_bow:
     name: "Hunting Bow"
@@ -344,6 +761,7 @@ weapons:
       color: [180, 140, 100]
 
   surveyors_rifle:
+    catalog_group: personal
     name: "Surveyor's Rifle"
     description: "A long rifle with a brass sight, built for careful shots"
     category: "blaster"
@@ -354,7 +772,6 @@ weapons:
     cooldown_multiplier: 1.6
     rarity: "uncommon"
     value: 180
-    no_loot: true
     physics:
       speed_tiles: 14.0
       range_tiles: 9.0
@@ -367,6 +784,7 @@ weapons:
       color: [225, 185, 110]
 
   minigun:
+    catalog_group: monster
     name: "Minigun"
     description: "A ship turret cut down to fit a human grip. The sight flickers from foe to foe."
     category: blaster
@@ -376,7 +794,6 @@ weapons:
     crit_chance: 10
     rarity: unique
     value: 12000
-    no_loot: true
     volley: 4
     random_volley_seconds: 0.09
     physics:
@@ -392,6 +809,7 @@ weapons:
       projectile_fx: tech_suppressor
 
   advanced_alien_blaster:
+    catalog_group: monster
     name: "Advanced Alien Blaster"
     description: "A crimson core burns between two rails. Its shadow points toward the light."
     category: blaster
@@ -401,7 +819,6 @@ weapons:
     crit_chance: 10
     rarity: unique
     value: 12000
-    no_loot: true
     damage_type: dark
     split_school: fire
     shot_true_proc: {chance_pct: 3, damage: 1000}
@@ -487,8 +904,6 @@ weapons:
     # Visual effects for slash animation
     graphics:
       slash_color: [220, 220, 255]  # Silver-blue flash
-      slash_width: 36
-      slash_length: 52
       slash_fx: silver_sword
 
   iron_spear:
@@ -509,8 +924,6 @@ weapons:
     # Visual effects for thrust animation
     graphics:
       slash_color: [140, 100, 60]  # Brown steel flash
-      slash_width: 20
-      slash_length: 80  # Long thrust line
 
   # --- Culverts (Seabright sewers) spears ---
   culvert_pike:
@@ -528,8 +941,6 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [120, 110, 70]
-      slash_width: 18
-      slash_length: 80
 
   chitin_spear:
     name: "Chitin Spear"
@@ -547,8 +958,6 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [150, 130, 60]
-      slash_width: 18
-      slash_length: 84
 
   gold_sword:
     name: "Gold Sword"
@@ -569,8 +978,6 @@ weapons:
     # Visual effects for slash animation
     graphics:
       slash_color: [255, 215, 0]  # Golden flash
-      slash_width: 40
-      slash_length: 56
       slash_fx: gold_sword
 
   steel_axe:
@@ -592,8 +999,6 @@ weapons:
     # Visual effects for slash animation
     graphics:
       slash_color: [180, 120, 80]  # Steel brown flash
-      slash_width: 48
-      slash_length: 64
 
   elven_bow:
     name: "Elven Bow"
@@ -691,8 +1096,6 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [120, 200, 140]  # green agile flash
-      slash_width: 16
-      slash_length: 60
       slash_fx: agility_katar
 
   long_bow:
@@ -790,8 +1193,6 @@ weapons:
     # Visual effects for slash animation
     graphics:
       slash_color: [205, 150, 70]  # Bronze flash
-      slash_width: 46
-      slash_length: 60
 
   gorehorn_greataxe:
     name: "Gorehorn Greataxe"
@@ -812,12 +1213,11 @@ weapons:
     # Visual effects for slash animation
     graphics:
       slash_color: [150, 40, 40]  # Dark red gore flash
-      slash_width: 52
-      slash_length: 70
       slash_fx: gorehorn
 
   # --- Japanese Castle (eastern islands) - uniques (boss drops) ---
   muramasa:
+    catalog_group: trophy
     name: "Muramasa, the Thirsting Edge"
     description: "A cursed katana that grows keener with every life it takes"
     category: "sword"
@@ -834,11 +1234,10 @@ weapons:
       arc_type: 3
     graphics:
       slash_color: [200, 40, 40]
-      slash_width: 36
-      slash_length: 56
       slash_fx: muramasa
 
   tonbogiri:
+    catalog_group: trophy
     name: "Tonbogiri, the Dragonfly Spear"
     description: "A legendary spear so keen a dragonfly landing on it was cut in two"
     category: "spear"
@@ -855,11 +1254,10 @@ weapons:
       arc_type: 2
     graphics:
       slash_color: [120, 200, 140]
-      slash_width: 22
-      slash_length: 88
       slash_fx: tonbogiri
 
   kage_kunai:
+    catalog_group: trophy
     name: "Kage-kunai, the Twin Shadows"
     description: "Paired shadow-forged blades that strike between heartbeats"
     category: "dagger"
@@ -878,11 +1276,10 @@ weapons:
       arc_type: 2
     graphics:
       slash_color: [120, 60, 180]
-      slash_width: 22
-      slash_length: 34
       slash_fx: kage_kunai
 
   inazuma_matchlock:
+    catalog_group: trophy
     name: "Inazuma Tanegashima"
     description: "A heavy matchlock that fires a single thunderous ball"
     category: "blaster"
@@ -924,8 +1321,6 @@ weapons:
     graphics:
       slash_fx: katana
       slash_color: [220, 230, 235]
-      slash_width: 34
-      slash_length: 52
 
   wakizashi:
     name: "Wakizashi"
@@ -942,8 +1337,6 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [220, 225, 230]
-      slash_width: 24
-      slash_length: 36
 
   yari:
     name: "Yari"
@@ -960,8 +1353,6 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [180, 180, 190]
-      slash_width: 18
-      slash_length: 82
 
   naginata:
     name: "Naginata"
@@ -978,8 +1369,6 @@ weapons:
       arc_type: 3
     graphics:
       slash_color: [200, 210, 200]
-      slash_width: 30
-      slash_length: 78
       slash_fx: naginata
 
   tanegashima:
@@ -1023,8 +1412,6 @@ weapons:
     graphics:
       slash_lift_ratio: 0.086
       slash_color: [170, 150, 120]
-      slash_width: 42
-      slash_length: 56
 
   # --- Sakura Garden zone weapons (mob drops) ---
   gale_war_fan:
@@ -1046,10 +1433,9 @@ weapons:
     graphics:
       slash_fx: war_fan
       slash_color: [190, 220, 230]
-      slash_width: 30
-      slash_length: 44
 
   widow_hairpin:
+    catalog_group: trophy
     name: "Widow Hairpin"
     description: "A long lacquered pin from the spider bride's own hair"
     category: "dagger"
@@ -1067,8 +1453,6 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [160, 60, 80]
-      slash_width: 20
-      slash_length: 34
 
   # --- Deep Jungle (Amazon) zone weapons ---
   jungle_machete:
@@ -1087,10 +1471,9 @@ weapons:
       arc_type: 2
     graphics:
       slash_color: [200, 210, 180]
-      slash_width: 32
-      slash_length: 54
 
   obsidian_spear:
+    catalog_group: trophy
     name: "Obsidian Spear"
     description: "A long shaft tipped with knapped volcanic glass"
     category: "spear"
@@ -1106,8 +1489,6 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [80, 70, 90]
-      slash_width: 20
-      slash_length: 84
 
   bone_warclub:
     name: "Bone War-Club"
@@ -1125,8 +1506,6 @@ weapons:
     graphics:
       slash_lift_ratio: 0.114
       slash_color: [210, 200, 170]
-      slash_width: 40
-      slash_length: 52
 
   blowgun:
     name: "Blowgun"
@@ -1169,11 +1548,10 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [140, 200, 120]
-      slash_width: 22
-      slash_length: 40
       slash_fx: serpent_fang
 
   idol_breakers_maul:
+    catalog_group: trophy
     name: "Idol-Breaker, the Warlord's Maul"
     description: "The warlord's great maul, hafted to shatter stone idols and ribs alike"
     category: "mace"
@@ -1191,13 +1569,12 @@ weapons:
     graphics:
       slash_lift_ratio: 0.156
       slash_color: [220, 180, 90]
-      slash_width: 46
-      slash_length: 58
       slash_fx: idol_breaker
 
   # --- Arena unique tier (emerald): sold ONLY for arena points, one copy each.
   # Every weapon carries a signature rider no other tier has.
   gladius:
+    catalog_group: arena
     name: "Gladius"
     description: "The pit blade - it finishes what a stun begins"
     category: "sword"
@@ -1213,11 +1590,10 @@ weapons:
       arc_type: 2
     graphics:
       slash_color: [230, 225, 215]
-      slash_width: 34
-      slash_length: 50
       slash_fx: arena_gladius
 
   arena_labrys:
+    catalog_group: arena
     name: "Pit Labrys"
     description: "A double-bitted axe that hacks armor apart piece by piece"
     category: "axe"
@@ -1234,11 +1610,10 @@ weapons:
       arc_type: 3
     graphics:
       slash_color: [210, 190, 130]
-      slash_width: 48
-      slash_length: 64
       slash_fx: arena_labrys
 
   morningstar:
+    catalog_group: arena
     name: "Morningstar"
     description: "A spiked ball on an iron haft, built to ring skulls like bells"
     category: "mace"
@@ -1255,11 +1630,10 @@ weapons:
       arc_type: 2
     graphics:
       slash_color: [200, 200, 210]
-      slash_width: 42
-      slash_length: 56
       slash_fx: arena_morningstar
 
   hasta:
+    catalog_group: arena
     name: "Hasta"
     description: "A legion thrusting spear; held right, it is a wall"
     category: "spear"
@@ -1275,11 +1649,10 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [190, 180, 170]
-      slash_width: 20
-      slash_length: 84
       slash_fx: arena_hasta
 
   trident:
+    catalog_group: arena
     name: "Retiarius Trident"
     description: "Three points and a fisherman's patience - the catch rarely walks away"
     category: "spear"
@@ -1297,11 +1670,10 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [180, 200, 210]
-      slash_width: 22
-      slash_length: 86
       slash_fx: arena_trident
 
   parry_dagger:
+    catalog_group: arena
     name: "Parrying Dagger"
     description: "A duelist's off-blade that answers every blow in kind"
     category: "dagger"
@@ -1318,11 +1690,10 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [220, 220, 235]
-      slash_width: 22
-      slash_length: 36
       slash_fx: arena_parry
 
   lion_warhammer:
+    catalog_group: arena
     name: "Lion-Crest Warhammer"
     description: "A crested maul that treats armor as a suggestion"
     category: "mace"
@@ -1339,11 +1710,10 @@ weapons:
       arc_type: 2
     graphics:
       slash_color: [220, 205, 160]
-      slash_width: 46
-      slash_length: 58
       slash_fx: arena_lion
 
   arena_shortbow:
+    catalog_group: arena
     name: "Skirmisher Recurve"
     description: "A short horn-bow made for loosing on the move, faster than any bow strung"
     category: "bow"
@@ -1351,7 +1721,7 @@ weapons:
     range: 7
     bonus_stat: "Accuracy"
     crit_chance: 33
-    cooldown_multiplier: 0.6    # a third faster than the bow baseline (1.2) - the 5000-point prize shoots like it
+    cooldown_multiplier: 0.6    # half the bow baseline (1.2): shoots twice as fast
     rarity: "unique"
     value: 1500
     flavor: "Loose, step, loose - the sand never sees you plant your feet."
@@ -1369,6 +1739,7 @@ weapons:
       projectile_fx: arena_recurve
 
   arbalest:
+    catalog_group: arena
     name: "Arena Arbalest"
     description: "A windlass crossbow whose bolt goes through the first man to reach the second"
     category: "bow"
@@ -1394,6 +1765,7 @@ weapons:
       projectile_fx: arena_arbalest
 
   lanista_scepter:
+    catalog_group: arena
     name: "Lanista's Scepter"
     description: "The fight-master's rod of office; it argues in searing light"
     category: "staff"
@@ -1421,6 +1793,7 @@ weapons:
       projectile_fx: arena_lanista
 
   bronze_cesti:
+    catalog_group: arena
     name: "Bronze Cesti"
     description: "Paired bronze-plated battle gloves"
     category: "dagger"
@@ -1438,8 +1811,6 @@ weapons:
       arc_type: 1
     graphics:
       slash_color: [210, 160, 110]
-      slash_width: 24
-      slash_length: 34
       slash_fx: arena_cesti
 
   monk_fists:
@@ -1464,12 +1835,11 @@ weapons:
 
     graphics:
       slash_color: [255, 220, 180]
-      slash_width: 24
-      slash_length: 32
 
 
   # --- Clock Tower (2026-07-16): the Clockmaker's stock, traded for clock hands ---
   cogfang_blade:
+    catalog_group: specialist
     name: "Cogfang Blade"
     description: "A gear-hilted sword whose teeth chew straight through plate"
     category: "sword"
@@ -1479,7 +1849,6 @@ weapons:
     crit_chance: 18
     jam_seconds: 1              # teeth in the works: the target's next attack comes late
     rarity: "unique"
-    no_loot: true  # Clockmaker stock and the clock_tower_gear table only: no random loot or rarity racks
     value: 1500
     flavor: "Every parry loses the other blade a tooth."
     melee:
@@ -1487,10 +1856,9 @@ weapons:
     graphics:
       slash_color: [200, 220, 245]
       slash_fx: "clock_cogfang"
-      slash_width: 36
-      slash_length: 52
 
   chime_maul:
+    catalog_group: specialist
     name: "Chime Maul"
     description: "A clockfaced hammer that rings skulls like the noon bell"
     category: "mace"
@@ -1501,7 +1869,6 @@ weapons:
     toll_echo_pct: 50           # the toll rings again on the target a round later
     cooldown_multiplier: 1.40
     rarity: "unique"
-    no_loot: true  # Clockmaker stock and the clock_tower_gear table only: no random loot or rarity racks
     value: 1600
     flavor: "For whom does it toll? Whoever stands closest."
     melee:
@@ -1510,10 +1877,9 @@ weapons:
       slash_lift_ratio: 0.074
       slash_color: [235, 215, 160]
       slash_fx: "clock_chime"
-      slash_width: 44
-      slash_length: 56
 
   minute_hand:
+    catalog_group: specialist
     name: "Minute Hand"
     description: "A needle rapier ground from a tower clock's own hand"
     category: "dagger"
@@ -1526,7 +1892,6 @@ weapons:
     hour_strike_marks: 12       # every twelfth hit on one target strikes the hour
     hour_strike_multiplier: 3
     rarity: "unique"
-    no_loot: true  # Clockmaker stock and the clock_tower_gear table only: no random loot or rarity racks
     value: 1500
     flavor: "Sixty stabs an hour, on the hour, every hour."
     melee:
@@ -1534,10 +1899,9 @@ weapons:
     graphics:
       slash_color: [220, 228, 240]
       slash_fx: "clock_minute"
-      slash_width: 20
-      slash_length: 44
 
   mainspring_pike:
+    catalog_group: specialist
     name: "Mainspring Pike"
     description: "A coiled-steel pike that strikes with unwound fury"
     category: "spear"
@@ -1548,7 +1912,6 @@ weapons:
     fresh_target_min_hp_pct: 90  # the wound spring lets go into a fresh target
     fresh_target_multiplier: 5
     rarity: "unique"
-    no_loot: true  # Clockmaker stock and the clock_tower_gear table only: no random loot or rarity racks
     value: 1500
     flavor: "Wound in 1602. Still furious."
     melee:
@@ -1556,10 +1919,9 @@ weapons:
     graphics:
       slash_color: [200, 195, 185]
       slash_fx: "clock_mainspring"
-      slash_width: 22
-      slash_length: 80
 
   escapement_staff:
+    catalog_group: specialist
     name: "Escapement Staff"
     legacy_names: ["Escapement Mace"]  # it was a mace once; saved copies become the staff
     description: "A tower clock's escapement on a brass staff, ticking out the time of every blessing"
@@ -1571,7 +1933,6 @@ weapons:
     crit_chance: 14
     buff_duration_pct: 50       # the escapement lets the clock run longer
     rarity: "unique"
-    no_loot: true  # Clockmaker stock and the clock_tower_gear table only: no random loot or rarity racks
     value: 1500
     projectile_school: "spirit"
     flavor: "Tick: one more minute. Tock: one more."
@@ -1588,6 +1949,7 @@ weapons:
       projectile_fx: clock_escapement
 
   clockwork_pistol:
+    catalog_group: specialist
     name: "Clockwork Pistol"
     description: "A spring-driven pistol that never waits on powder"
     category: "blaster"
@@ -1597,7 +1959,6 @@ weapons:
     crit_chance: 20
     cooldown_multiplier: 1.30
     rarity: "unique"
-    no_loot: true  # Clockmaker stock and the clock_tower_gear table only: no random loot or rarity racks
     value: 1600
     flavor: "Wind, aim, and the mechanism does the rest."
     signature: {kind: wind_up, charge_limit: 3}  # a spring per round without firing
@@ -1621,12 +1982,12 @@ weapons:
 # `cooldown_multiplier`.
   # ================= DRAKEFORGED TIER =================
   # Endgame smith-tier traded by the Scalewright at Coldbrook. Exact scale
-  # counts and gold surcharges live only in npcs.yaml. Legendary, no_loot:
-  # never joins rarity racks, and only a no_loot_too source (the Captain's
-  # Strongbox) rolls it. Every piece carries a signature rider no arena or
+  # counts and gold surcharges live only in npcs.yaml. The Strongbox draws
+  # these legendary weapons from the specialist group. Every piece carries a signature rider no arena or
   # clock-tower weapon has.
 
   drakefang_blade:
+    catalog_group: specialist
     name: "Drakefang, the Broodmother's Tooth"
     description: "A sword of layered black scale that remembers the fire it grew in"
     category: "sword"
@@ -1639,17 +2000,15 @@ weapons:
     ignite_seconds: 12
     rarity: "legendary"
     value: 5000
-    no_loot: true
     flavor: "What it bites, it brands."
     melee:
       arc_type: 2
     graphics:
       slash_color: [235, 120, 60]
-      slash_width: 44
-      slash_length: 62
       slash_fx: dragon_fang
 
   sandglass_khopesh:
+    catalog_group: trophy
     name: "Sandglass Khopesh"
     description: "A hooked bronze blade with a channel of running sand along its spine"
     category: "sword"
@@ -1660,16 +2019,14 @@ weapons:
     target_hp_damage_pct: 100   # x2 on a full-HP target, x1.5 at half
     rarity: "legendary"
     value: 5500
-    no_loot: true
     flavor: "The sand runs toward whoever has more to lose."
     melee:
       arc_type: 2
     graphics:
       slash_color: [235, 200, 120]
-      slash_width: 38
-      slash_length: 56
 
   wyrmcleaver:
+    catalog_group: specialist
     name: "Wyrmcleaver, the Closing Jaws"
     description: "A greataxe of fused jawbone and scale; the wounded should not be near it"
     category: "axe"
@@ -1681,17 +2038,15 @@ weapons:
     execute_below_pct: 15
     rarity: "legendary"
     value: 5500
-    no_loot: true
     flavor: "It does not finish fights. It swallows them."
     melee:
       arc_type: 3
     graphics:
       slash_color: [200, 70, 50]
-      slash_width: 52
-      slash_length: 68
       slash_fx: dragon_jaws
 
   ember_egg_mace:
+    catalog_group: specialist
     name: "Ember Egg"
     description: "A spiked mace around a core that never cooled; whatever it kills goes off"
     category: "mace"
@@ -1705,17 +2060,15 @@ weapons:
     death_burst_radius_tiles: 2.0
     rarity: "legendary"
     value: 5000
-    no_loot: true
     flavor: "Hatch, little one."
     melee:
       arc_type: 2
     graphics:
       slash_color: [255, 140, 40]
-      slash_width: 46
-      slash_length: 58
       slash_fx: dragon_ember_egg
 
   broodspike:
+    catalog_group: specialist
     name: "Broodspike"
     description: "A lance ground from a wing-spur; no scale ever forged keeps it out"
     category: "spear"
@@ -1726,17 +2079,15 @@ weapons:
     true_damage_pct: 33
     rarity: "legendary"
     value: 5000
-    no_loot: true
     flavor: "Armor is a rumor it declines to believe."
     melee:
       arc_type: 1
     graphics:
       slash_color: [180, 200, 210]
-      slash_width: 30
-      slash_length: 84
       slash_fx: dragon_broodspike
 
   tarn_trident:
+    catalog_group: specialist
     name: "Tarn Trident"
     description: "Three tines of drowned bronze; the silt it carries never washes off"
     category: "spear"
@@ -1748,17 +2099,15 @@ weapons:
     slow_seconds: 9
     rarity: "legendary"
     value: 5000
-    no_loot: true
     flavor: "The tarn keeps what slows down."
     melee:
       arc_type: 1
     graphics:
       slash_color: [90, 160, 150]
-      slash_width: 34
-      slash_length: 80
       slash_fx: dragon_tarn
 
   hatchling_fang:
+    catalog_group: specialist
     name: "Hatchling Fang"
     description: "A green-glassed dagger milked from the brood's first venom"
     category: "dagger"
@@ -1772,17 +2121,15 @@ weapons:
     poison_seconds: 30
     rarity: "legendary"
     value: 4500
-    no_loot: true
     flavor: "Small teeth teach long lessons."
     melee:
       arc_type: 1
     graphics:
       slash_color: [120, 220, 90]
-      slash_width: 24
-      slash_length: 48
       slash_fx: dragon_hatchling
 
   scalebreaker_maul:
+    catalog_group: specialist
     name: "Scalebreaker, the Sundering Roar"
     description: "A warhammer with a dragon's cry caught in the head; what it hits swings softer"
     category: "mace"
@@ -1794,17 +2141,15 @@ weapons:
     weaken_seconds: 12
     rarity: "legendary"
     value: 5500
-    no_loot: true
     flavor: "The roar breaks what the steel forgives."
     melee:
       arc_type: 2
     graphics:
       slash_color: [200, 170, 120]
-      slash_width: 50
-      slash_length: 60
       slash_fx: dragon_roar
 
   nightbriar:
+    catalog_group: monster
     name: "Nightbriar"
     description: "Red thornwood woven through leaves as dark as the forest at midnight."
     category: "bow"
@@ -1816,7 +2161,6 @@ weapons:
     hit_burst: {school: dark, chance_pct: 20, radius_tiles: 2}
     rarity: "unique"
     value: 8000
-    no_loot: true
     flavor: "Where the arrow lands, the shadows bite."
     physics:
       speed_tiles: 14.0
@@ -1831,6 +2175,7 @@ weapons:
       projectile_fx: nightbriar
 
   sunbough:
+    catalog_group: monster
     name: "Sunbough"
     description: "Living green leaves unfurl along two braided boughs of gold."
     category: "bow"
@@ -1842,7 +2187,6 @@ weapons:
     attack_buff_proc: {spell: day_of_the_gods, mastery: expert, chance_pct: 5}
     rarity: "legendary"
     value: 5500
-    no_loot: true
     flavor: "On the darkest trail, one leaf still turns toward the sun."
     physics:
       speed_tiles: 14.0
@@ -1857,6 +2201,7 @@ weapons:
       projectile_fx: sunbough
 
   wyrmspine_bow:
+    catalog_group: specialist
     name: "Wyrmspine Wing"
     description: "A bow strung on wing-tendon; the whole line moves like it is airborne"
     category: "bow"
@@ -1868,7 +2213,6 @@ weapons:
     party_fire_while_running: true
     rarity: "legendary"
     value: 5500
-    no_loot: true
     flavor: "Feet on the ground is a suggestion."
     physics:
       speed_tiles: 15.0
@@ -1883,6 +2227,7 @@ weapons:
       projectile_fx: dragon_wing
 
   nest_arbalest:
+    catalog_group: specialist
     name: "Nest Arbalest"
     description: "A scaled crossbow whose bolts hunt the clutch, not the line"
     category: "bow"
@@ -1895,7 +2240,6 @@ weapons:
     ricochet_range_tiles: 6.0
     rarity: "legendary"
     value: 5500
-    no_loot: true
     flavor: "The first kill is just the introduction."
     physics:
       speed_tiles: 16.0
@@ -1910,6 +2254,7 @@ weapons:
       projectile_fx: dragon_nest
 
   verdant_eye_scepter:
+    catalog_group: specialist
     name: "Verdant Eye"
     description: "A scepter around a green dragon's lens; it watches your casting and approves"
     category: "staff"
@@ -1924,7 +2269,6 @@ weapons:
     spell_echo_pct: 15
     rarity: "legendary"
     value: 5500
-    no_loot: true
     flavor: "Say it again. The eye liked it."
     physics:
       speed_tiles: 10.0
@@ -2014,6 +2358,7 @@ weapons:
       projectile_fx: tech_longlance
 
   vibro_blade:
+    catalog_group: trophy
     name: "Vibroblade"
     description: "A humming edge that treats plate like an opinion"
     category: "sword"
@@ -2030,11 +2375,10 @@ weapons:
       arc_type: 2
     graphics:
       slash_color: [130, 235, 235]
-      slash_width: 40
-      slash_length: 60
       slash_fx: tech_vibro
 
   compound_bow:
+    catalog_group: trophy
     name: "Tidehunter Compound Bow"
     description: "A cam-drawn bow of grey alloy; the sea sent it hunting inland"
     category: "bow"

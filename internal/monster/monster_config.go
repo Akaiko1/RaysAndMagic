@@ -2,6 +2,7 @@ package monster
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 	"os"
 	"slices"
@@ -209,8 +210,7 @@ func validateMonsterConfiguration(config *MonsterYAMLConfig) error {
 		config.Monsters[key] = monster
 	}
 	for key, monster := range config.Monsters {
-		// Formless is a boss-only type: it shields a boss from type-keyed
-		// control (Bind Undead, Charm) and nothing else uses it.
+		// Formless is a boss-only type: it stands for having no body to hold.
 		if monster.Type == TypeFormless && !monster.Boss {
 			conflicts = append(conflicts, fmt.Sprintf("monster %q: type %q is reserved for bosses", key, TypeFormless))
 		}
@@ -464,7 +464,7 @@ func (c *MonsterYAMLConfig) waveCycle(key string) []string {
 }
 
 // ValidateCatalogReferences checks monster links that can only resolve after
-// the spell, weapon and loot catalogs have loaded.
+// the spell, weapon and item catalogs have loaded.
 func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.Config) error {
 	if monsters == nil {
 		return fmt.Errorf("monster catalog is nil")
@@ -490,13 +490,39 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 		return err
 	}
 	// A balance row that names a creature type must name one the catalog uses.
-	for _, t := range config.Balance().Combat.DisintegrateImmuneTypes {
-		used := false
-		for _, def := range monsters.Monsters {
-			used = used || def.Type == t
+	types := map[string]bool{}
+	for _, def := range monsters.Monsters {
+		types[def.Type] = true
+	}
+	for t := range config.Balance().Combat.TypeImmunities {
+		if !types[t] {
+			return fmt.Errorf("%s: combat.type_immunities: no monster has type %q", config.BalancePath, t)
 		}
-		if !used {
-			return fmt.Errorf("%s: combat.disintegrate_immune_types: no monster has type %q", config.BalancePath, t)
+	}
+	// A bonus against a creature nobody meets is a typo: it would never apply.
+	checkTargets := func(where string, bonusVs map[string]float64) error {
+		for selector, mult := range bonusVs {
+			if !(mult > 0) || math.IsInf(mult, 1) {
+				return fmt.Errorf("%s: %q multiplies damage by %g; it needs a number above 0", where, selector, mult)
+			}
+			known := false
+			for key, def := range monsters.Monsters {
+				known = known || BonusTargets(selector, def.Name, key, def.Type)
+			}
+			if !known {
+				return fmt.Errorf("%s: %q is no monster's name, key or type", where, selector)
+			}
+		}
+		return nil
+	}
+	if config.GlobalWeapons != nil {
+		for key, weapon := range config.GlobalWeapons.Weapons {
+			if weapon == nil {
+				continue
+			}
+			if err := checkTargets(fmt.Sprintf("weapon %q bonus_vs", key), weapon.BonusVs); err != nil {
+				return err
+			}
 		}
 	}
 	// Catalog entries that spawn a monster by key: a typo would otherwise panic
@@ -513,7 +539,13 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 	}
 	if config.GlobalItems != nil {
 		for key, item := range config.GlobalItems.Items {
-			if item == nil || item.CardSummonMonster == "" {
+			if item == nil {
+				continue
+			}
+			if err := checkTargets(fmt.Sprintf("item %q card_bonus_vs", key), item.CardBonusVs); err != nil {
+				return err
+			}
+			if item.CardSummonMonster == "" {
 				continue
 			}
 			if _, known := monsters.Monsters[item.CardSummonMonster]; !known {
@@ -570,13 +602,6 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 			}
 		}
 	}
-	if config.GlobalLoots != nil {
-		for monsterKey := range config.GlobalLoots.Loots {
-			if _, ok := monsters.Monsters[monsterKey]; !ok {
-				return fmt.Errorf("loots.%s has no matching monster definition", monsterKey)
-			}
-		}
-	}
 	return nil
 }
 
@@ -601,6 +626,7 @@ func LoadMonsterConfig(filename string) (*MonsterYAMLConfig, error) {
 
 	// Set global config for easy access
 	MonsterConfig = &config
+	installMonsterNames(&config)
 
 	return &config, nil
 }
@@ -635,6 +661,18 @@ func (c *MonsterYAMLConfig) GetMonsterByKey(key string) (*MonsterDefinition, err
 		return nil, fmt.Errorf("monster with key '%s' not found", key)
 	}
 	return &monster, nil
+}
+
+// installMonsterNames hands the catalog's names to the item lines, which look
+// a bonus_vs selector up in lower case.
+func installMonsterNames(c *MonsterYAMLConfig) {
+	config.MonsterNames = make(map[string]string, len(c.Monsters))
+	for key, def := range c.Monsters {
+		config.MonsterNames[strings.ToLower(key)] = def.Name
+	}
+	for _, def := range c.Monsters {
+		delete(config.MonsterNames, strings.ToLower(def.Type))
+	}
 }
 
 // MonsterNameOf is the display name of a monster key in the loaded catalog,
@@ -673,6 +711,16 @@ func monsterSupportsBiome(biomes []string, biome string) bool {
 		}
 	}
 	return false
+}
+
+// ResistPiercePct is abilities.resist_pierce: it belongs to the attacker, not
+// to its weapon or spell. A hit without a monster source (terrain, friendly
+// splash) has no pierce.
+func (m *Monster3D) ResistPiercePct() int {
+	if m == nil {
+		return 0
+	}
+	return m.Abilities.ResistPierce.Percent
 }
 
 // SetupMonsterFromConfig configures a monster from YAML definition

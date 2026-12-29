@@ -2,7 +2,6 @@ package game
 
 import (
 	"math/rand"
-	"strings"
 
 	"ugataima/internal/config"
 	monsterPkg "ugataima/internal/monster"
@@ -81,8 +80,5 @@ func withInstakillSear(attack partyMonsterAttack, boss *monsterPkg.Monster3D) pa
 // monsterMatchesBonusTarget is shared by weapon and card bonus_vs selectors.
 // A selector matches once even when name, key and type describe the same family.
 func monsterMatchesBonusTarget(target *monsterPkg.Monster3D, selector string) bool {
-	return target != nil && selector != "" &&
-		(strings.EqualFold(selector, target.Name) ||
-			strings.EqualFold(selector, target.Key) ||
-			strings.EqualFold(selector, target.MonsterType))
+	return target != nil && monsterPkg.BonusTargets(selector, target.Name, target.Key, target.MonsterType)
 }

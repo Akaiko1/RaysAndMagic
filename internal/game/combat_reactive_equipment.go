@@ -106,10 +106,14 @@ func (cs *CombatSystem) heroHitDefenses(source *monsterPkg.Monster3D, target *ch
 	return cs.game.reactiveHitReduction(source, reactive, amount)
 }
 
-// Resolve one landed hit before HP loss, regardless of its attack dispatcher;
-// blow: the hit is a foe's attack, not a field or hazard.
-func (cs *CombatSystem) resolveHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int, blow bool) int {
+// resolveIncomingDamage settles one landed hit before HP loss, whatever dealt
+// it. blow: the hit is a foe's attack, not a field or hazard; direct: it is
+// aimed at the hero (directHeroHit), so the set wards meet it.
+func (cs *CombatSystem) resolveIncomingDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int, blow, direct bool) int {
 	amount = cs.heroHitDefenses(source, target, amount, blow, cs.game.absorbCelestialDamage, &target.RareClass.Ward, &target.ReactiveCombat)
+	if direct && source != nil {
+		amount = cs.game.blockWithGear(target, amount, true)
+	}
 	amount = cs.shareCappedHit(source, target, cs.redirectDamageThroughSacrifice(target, amount))
 	return cs.game.deferKnockout(source, target, cs.game.deferHitShare(source, target, amount))
 }
@@ -119,7 +123,11 @@ func (cs *CombatSystem) resolveHeroHitDamage(source *monsterPkg.Monster3D, targe
 // cap and the debts move or delay a landed hit, so a preview leaves them out.
 func (cs *CombatSystem) previewHeroHitDamage(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int, blow bool) int {
 	preview, ward := target.ReactiveCombat, target.RareClass.Ward
-	return cs.heroHitDefenses(source, target, amount, blow, func(a int) int { return a - cs.game.celestialAbsorb(a) }, &ward, &preview)
+	amount = cs.heroHitDefenses(source, target, amount, blow, func(a int) int { return a - cs.game.celestialAbsorb(a) }, &ward, &preview)
+	if blow && source != nil {
+		amount = cs.game.blockWithGear(target, amount, false)
+	}
+	return amount
 }
 
 func (cs *CombatSystem) tryAttackZoneProc(def *config.WeaponDefinitionConfig, owner *character.MMCharacter) {

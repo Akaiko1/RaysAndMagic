@@ -160,25 +160,29 @@ func TestBlasterRequiresAndUsesBlasterMastery(t *testing.T) {
 func TestElementalGMConvertsOnlySchoolMasteryBonusToTrueDamage(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	caster := character.CreateCharacter("Sorcerer", character.ClassSorcerer, cs.game.config)
-	wantTrue := int(character.MasteryGrandMaster) * int(config.Skills().MagicMastery.EffectPerTier)
+	isolateTrueDamageMember(caster, 0)
+	caster.Intellect, caster.Personality = 150, 30
 	cases := []struct {
-		school character.MagicSchoolID
-		spell  spells.SpellID
+		school             character.MagicSchoolID
+		spell              spells.SpellID
+		normal, trueDamage int
 	}{
-		{character.MagicSchoolFire, "firebolt"},
-		{character.MagicSchoolWater, "ice_bolt"},
-		{character.MagicSchoolAir, "lightning"},
-		{character.MagicSchoolEarth, "rock_blast"},
-		{character.MagicSchoolLight, "ray_of_light"},
-		{character.MagicSchoolDark, "darkbolt"},
+		{character.MagicSchoolFire, "firebolt", 59, 30},
+		{character.MagicSchoolWater, "ice_bolt", 56, 30},
+		{character.MagicSchoolWater, "hot_steam", 53, 30},
+		{character.MagicSchoolAir, "lightning", 74, 30},
+		{character.MagicSchoolEarth, "rock_blast", 65, 30},
+		{character.MagicSchoolLight, "ray_of_light", 108, 33},
+		{character.MagicSchoolLight, "prismatic_light", 54, 16},
+		{character.MagicSchoolDark, "darkbolt", 59, 30},
+		{character.MagicSchoolDark, "shrapmetal", 62, 30},
 	}
 	for _, tc := range cases {
-		t.Run(tc.school.String(), func(t *testing.T) {
+		t.Run(string(tc.spell), func(t *testing.T) {
 			caster.MagicSchools[tc.school] = &character.MagicSkill{Mastery: character.MasteryGrandMaster}
-			_, _, total := cs.CalculateSpellDamage(tc.spell, caster)
 			parts := cs.spellHitParts(spellDef(t, tc.spell), caster)
-			if parts.True != wantTrue || parts.Normal != total-wantTrue {
-				t.Fatalf("GM %s parts = %+v, total %d, want true %d", tc.school, parts, total, wantTrue)
+			if parts.Normal != tc.normal || parts.True != tc.trueDamage {
+				t.Fatalf("GM %s parts = %+v, want %d normal + %d true", tc.school, parts, tc.normal, tc.trueDamage)
 			}
 		})
 	}
@@ -202,24 +206,30 @@ func TestElementalGMConvertsOnlySchoolMasteryBonusToTrueDamage(t *testing.T) {
 
 func TestElementalSpellTrueDamageReachesPrimaryAndAoeTargets(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
-	caster := character.CreateCharacter("Sorcerer", character.ClassSorcerer, cs.game.config)
+	caster := cs.game.party.Members[0]
+	isolateTrueDamageMember(caster, 0)
+	equipSpellAndPrepareCaster(t, cs, "fireball", 100, 150)
 	caster.MagicSchools[character.MagicSchoolFire].Mastery = character.MasteryGrandMaster
 
 	primary := mkTestMonster("Primary", 100)
 	secondary := mkTestMonster("Secondary", 100)
 	primary.X, primary.Y = 64, 64
 	secondary.X, secondary.Y = 96, 64
+	// Soak removes the normal hit, not mastery. Fire resistance still
+	// reduces the true share on each individual target.
+	primary.ApplySoak(200, 600, 3)
+	secondary.ApplySoak(200, 600, 3)
+	secondary.Resistances[monsterPkg.DamageFire] = 50
 	cs.game.world.Monsters = []*monsterPkg.Monster3D{primary, secondary}
 
-	projectile := &MagicProjectile{
-		Active: true, LifeTime: 1,
-		Damage: 0, TrueDamage: 15,
-		SpellType: "fireball", Attacker: caster,
+	if !cs.CastEquippedSpell() || len(cs.game.magicProjectiles) != 1 {
+		t.Fatal("expected one Fireball")
 	}
-	cs.applyProjectileDamage(projectile, primary, "elemental-true-test")
+	projectile := &cs.game.magicProjectiles[0]
+	cs.applyProjectileDamage(projectile, primary, projectile.ID)
 
-	if got := 100 - primary.HitPoints; got != 15 {
-		t.Fatalf("primary received %d typed true damage, want 15", got)
+	if got := 100 - primary.HitPoints; got != 30 {
+		t.Fatalf("primary received %d typed true damage, want 30", got)
 	}
 	if got := 100 - secondary.HitPoints; got != 15 {
 		t.Fatalf("AoE target received %d typed true damage, want 15", got)

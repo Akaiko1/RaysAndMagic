@@ -21,6 +21,8 @@ const (
 	heldGun
 	heldBook
 	heldBlowgun
+	heldPistol    // slides straight back over its grip
+	heldAirPistol // lifts and rolls over its grip
 )
 
 // category is the weapon category a held kind serves.
@@ -30,7 +32,7 @@ func (k rangedHeldKind) category() string {
 		return "staff"
 	case heldBow, heldCrossbow, heldBlowgun:
 		return "bow"
-	case heldGun:
+	case heldGun, heldPistol, heldAirPistol:
 		return "blaster"
 	}
 	return ""
@@ -48,6 +50,14 @@ type rangedHeldAsset struct {
 // weapons.yaml (held_model) and must match the weapon's category; projectile
 // styles stay independent. The asset key also keys its compiled rest model.
 var rangedHeldAssets = map[string]rangedHeldAsset{
+	"windgate_recurve":       windgateRecurve(),
+	"riverblind":             riverblind(),
+	"crosswind":              crosswindBow(),
+	"scribe_of_the_sun":      focusStaff(.151, 1.08, scribeOfTheSun),
+	"red_margin":             focusStaff(.162, .956, redMargin),
+	"undertow_reed":          focusStaff(.142, 1.08, undertowReed),
+	"lamplighter":            {heldPistol, .223, 0, onePart(lamplighter), nil, false},
+	"sky_cantor":             {heldAirPistol, .223, 0, onePart(skyCantor), nil, false},
 	"oak_staff":              {heldStaff, .155, .94, onePart(buildOakHeldModel), nil, false},
 	"hunting_bow":            {heldBow, .192, 0, onePart(buildBowHeldModel), bowLimbs(1.67, [3]float64{1.67, -.16, 0}, [3]int{199, 172, 112}), false},
 	"duskneedle":             {heldBow, .192, 0, onePart(buildDuskHeldModel), bowLimbs(1.77, [3]float64{1.77, -.06, 0}, [3]int{130, 125, 135}), false},
@@ -101,6 +111,7 @@ type rangedHeldAnimation struct {
 	glow          [3]int
 	charged       bool
 	release       rangedRelease // a bow's screen point and aim at the shot
+	shot          int           // projectileLaunch.release of what it fired
 	// The camera angle at release: a held model keeps its aim relative to it,
 	// so turning never swivels the weapon.
 	sourceAngle float64
@@ -130,7 +141,7 @@ func (cs *CombatSystem) presentRangedShot(hero *character.MMCharacter, def *conf
 	}
 	timing := g.config.Graphics.RangedHeld
 	cooldown := cs.weaponCooldownBreakdown(hero, def).TotalFrames
-	fx := rangedHeldAnimation{hero: hero, hand: hand, model: def.Graphics.HeldModel, duration: max(1, min(g.framesForSeconds(timing.MaxDurationSeconds), int(timing.CooldownFraction*float64(cooldown)))), angle: launch.angle, glow: def.Graphics.Color, charged: charged, sourceAngle: g.camera.Angle}
+	fx := rangedHeldAnimation{hero: hero, hand: hand, model: def.Graphics.HeldModel, duration: max(1, min(g.framesForSeconds(timing.MaxDurationSeconds), int(timing.CooldownFraction*float64(cooldown)))), angle: launch.angle, shot: launch.release, glow: def.Graphics.Color, charged: charged, sourceAngle: g.camera.Angle}
 	if round != nil {
 		fx.turn, fx.cadence = round.turn, round.cadence
 	}
@@ -171,6 +182,15 @@ func (t *volumeTransform) tilt(angle float64) {
 	}
 }
 
+func (g *MMGame) staffCrown(side, retreat float64) (float64, float64) {
+	w, h := float64(g.worldWidth()), float64(g.worldHeight())
+	return w*(.5+side*.06) + side*w*.17*retreat, g.viewHorizon() + h*.53*retreat
+}
+
+func (fx rangedHeldAnimation) retreat() float64 {
+	return mathutil.SmoothStep((float64(fx.age)/float64(fx.duration) - .38) / .62)
+}
+
 func (r *Renderer) drawRangedHeld(dst *ebiten.Image) {
 	previous := activeWorldRaster
 	activeWorldRaster = nil
@@ -183,7 +203,7 @@ func (r *Renderer) drawRangedHeld(dst *ebiten.Image) {
 			kick = min(1, float64(fx.age)/float64(fx.cadence))
 		}
 		p := float64(fx.age) / float64(fx.duration)
-		retreat := mathutil.SmoothStep((p - .38) / .62)
+		retreat := fx.retreat()
 		fade := 1 - mathutil.SmoothStep((p-.75)/.25)
 		aim := fx.aim()
 		side := 1.0
@@ -202,6 +222,21 @@ func (r *Renderer) drawRangedHeld(dst *ebiten.Image) {
 			tr = rangedBowTransform(-aim+.42*retreat*side, side*(.12+.08*retreat))
 			tr.tilt(-pitch)
 			x, y = x+side*w*.07*retreat, y+h*.60*retreat
+		case heldPistol, heldAirPistol:
+			// Recoil starts at the released muzzle.
+			kick := math.Sin(math.Pi * min(1, p/.18))
+			yaw, cant, tilt := .35+.15*mathutil.SmoothStep(p/.36), .07*retreat, .16+.043*kick
+			dx, dy := .085*kick+.19*retreat, .023*kick+.51*retreat
+			if a.kind == heldAirPistol {
+				rise := math.Sin(math.Pi * min(1, p/.53))
+				yaw = .35 + .31*rise
+				cant = .52*rise - .36*retreat
+				tilt = .16 + .51*rise
+				dx, dy = .055*rise-.12*retreat, -.083*rise+.47*retreat
+			}
+			tr = rangedBowTransform(yaw*side-aim, math.Pi/2+side*cant)
+			tr.tilt(tilt)
+			x, y = w*(.5+side*.13)+side*h*dx, h*(.64+dy)
 		case heldCrossbow, heldGun, heldBlowgun:
 			// +Y is the bore/rail; +X is horizontal, +Z is vertical. Unlike a bow,
 			// the prod lies across the stock, never upright beside it.
@@ -242,7 +277,7 @@ func (r *Renderer) drawRangedHeld(dst *ebiten.Image) {
 			cx, cy, focal := r.cameraVolumeProjection(dst.Bounds(), true)
 			lx, ly, lz := a.crown*tr.rotation[0][0], a.crown*tr.rotation[1][0], a.crown*tr.rotation[2][0]
 			q := 1 / (1 + lz*size/focal)
-			gx, gy = w*(.5+side*.06)+side*w*.17*retreat, r.game.viewHorizon()+h*.53*retreat
+			gx, gy = r.game.staffCrown(side, retreat)
 			x = cx + (gx-cx)/q - lx*size
 			y = cy + (gy-cy)/q - ly*size
 			if a.flame && fx.charged {

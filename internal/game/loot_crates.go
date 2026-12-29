@@ -1,17 +1,15 @@
 package game
 
 import (
-	"fmt"
+	"math"
 	"math/rand"
 	"slices"
-	"sort"
 	"strings"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
-	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 	"ugataima/internal/world"
 )
@@ -162,20 +160,18 @@ func (g *MMGame) springCrateTrap(npc *character.NPC, crate *config.CrateConfig) 
 		})
 		return
 	}
-	damageType := monsterPkg.DamagePhysical.String()
-	if len(crate.TrapDamageTypes) > 0 {
-		damageType = crate.TrapDamageTypes[rand.Intn(len(crate.TrapDamageTypes))]
-	}
+	schools := crate.TrapSchools()
+	damageType := schools[rand.Intn(len(schools))]
 	damageLabel := uitext.Capitalize(damageType)
 	g.AddColoredCombatMessage(uitext.Text("combat.the_detonates_a_hidden_charge", npc.Name, damageLabel), combatMessageOrange)
 	g.combat.blastParty(damageLog{Source: logAbility(npc.Name), School: damageType}, func(int, *character.MMCharacter) int { return crate.TrapDamage })
 }
 
 // rollCratePool rolls the crate's non-authored loot: each of `rolls` slots
-// picks one roll_sources entry by CrateSourceWeights and draws from it (see
+// picks one roll_sources entry by crateSourceWeights and draws from it (see
 // config.CrateRollSource for the pools).
 func (g *MMGame) rollCratePool(crate *config.CrateConfig) ([]items.Item, int, int) {
-	weights := CrateSourceWeights(crate, g.mapLootKeys())
+	weights := crateSourceWeights(config.GlobalLoots, crate, g.mapLootKeys())
 	var out []items.Item
 	gold, arenaPoints := 0, 0
 	for i := 0; i < crate.Rolls; i++ {
@@ -231,13 +227,13 @@ func weightedPick(n int, weight func(i int) int) int {
 	return -1
 }
 
-// CrateSourceWeights are the roll weights of crate's roll_sources, by authored
+// crateSourceWeights are the roll weights of crate's roll_sources, by authored
 // index, on a map whose monster kinds are keys. A map source with nothing in its
 // rarity span there weighs zero, so its share falls to the rest.
-func CrateSourceWeights(crate *config.CrateConfig, keys map[string]struct{}) []int {
+func crateSourceWeights(loots *config.LootTablesConfig, crate *config.CrateConfig, keys map[string]struct{}) []int {
 	out := make([]int, len(crate.RollSources))
 	for i, src := range crate.RollSources {
-		if src.Pool != "map" || len(mapLootPoolFor(keys, src.RarityTiers())) > 0 {
+		if src.Pool != "map" || len(mapLootPoolFor(loots, keys, src.RarityTiers())) > 0 {
 			out[i] = src.PerMille()
 		}
 	}
@@ -311,32 +307,25 @@ func (g *MMGame) mapLootKeys() map[string]struct{} {
 	return g.world.InitialMonsterKeys
 }
 
-// mapLootPoolFor is the union of the loot tables of the monster kinds keys,
-// each entry weighted by its drop chance and gated by tiers.
-func mapLootPoolFor(keys map[string]struct{}, tiers config.RarityRange) []mapLootEntry {
-	keyList := make([]string, 0, len(keys))
-	for key := range keys {
-		keyList = append(keyList, key)
-	}
-	sort.Strings(keyList)
+// Local drops use only non-boss tables. A shared item keeps the weight
+// contributed by ordinary monsters, even if a boss drops it too.
+func mapLootPoolFor(loots *config.LootTablesConfig, keys map[string]struct{}, tiers config.RarityRange) []mapLootEntry {
 	var pool []mapLootEntry
-	for _, key := range keyList {
-		isBoss := false
-		if monsterPkg.MonsterConfig != nil {
-			if def, err := monsterPkg.MonsterConfig.GetMonsterByKey(key); err == nil {
-				isBoss = def.Boss
-			}
+	for _, key := range sortedMapKeys(keys) {
+		if monsterKeyIsBoss(key) {
+			continue
 		}
-		for _, e := range nonKillLoot(config.GetLootTable(key, isBoss)) {
-			// Crates draw ordinary items and weapons; set and first_of drops
-			// stay with the kill.
+		for _, e := range loots.MonsterTable(key, false) {
+			// Local chests draw individual items and weapons. Sets and
+			// ordered trials belong to the monster roll.
 			if e.Type != "item" && e.Type != "weapon" || config.ValidateOrdinaryItemGrant(e.Key) != nil {
 				continue
 			}
 			if !tiers.Contains(rarityTier(lootEntryRarity(e))) {
 				continue
 			}
-			if w := int(e.Chance*1000) * e.RollCount(); w > 0 {
+			// Millionths keep the rarest authored chance in the pool.
+			if w := int(math.Round(e.Chance*1e6)) * e.RollCount(); w > 0 {
 				pool = append(pool, mapLootEntry{e, w})
 			}
 		}
@@ -346,7 +335,7 @@ func mapLootPoolFor(keys map[string]struct{}, tiers config.RarityRange) []mapLoo
 
 // rollMapLootEntry picks one mapLootPoolFor entry by weight and drops its units.
 func (g *MMGame) rollMapLootEntry(tiers config.RarityRange) ([]items.Item, bool) {
-	pool := mapLootPoolFor(g.mapLootKeys(), tiers)
+	pool := mapLootPoolFor(config.GlobalLoots, g.mapLootKeys(), tiers)
 	i := weightedPick(len(pool), func(i int) int { return pool[i].weight })
 	if i < 0 {
 		return nil, false
@@ -394,12 +383,8 @@ func (g *MMGame) grantCrateLoot(npc *character.NPC, loot []items.Item, gold, are
 	crate := config.GetCrateConfig(npc.Key)
 	g.recordProfileLootSource(loot, crate != nil && crate.TreasureChest)
 	for _, it := range loot {
-		label := it.Name
-		if n := it.Count(); n > 1 {
-			label = fmt.Sprintf("%s x%d", it.Name, n) // the merchant's stack wording
-		}
 		g.party.AddItem(it)
-		g.AddColoredCombatMessage(uitext.Text("combat.found_item", label), lootMessageColor([]items.Item{it}))
+		g.AddColoredCombatMessage(uitext.Text("combat.found_item", it.CountedName()), lootMessageColor([]items.Item{it}))
 	}
 	g.announceLegendaryDrops(loot)
 	if gold > 0 {
@@ -464,23 +449,4 @@ func (g *MMGame) lecternPupil(id string) (*character.MMCharacter, spells.SpellDe
 		}
 	}
 	return nil, def, false
-}
-
-// nonKillLoot is a loot table without its kill_only trophies, also inside
-// first_of groups: what theft and map caches may draw.
-func nonKillLoot(entries []config.LootEntry) []config.LootEntry {
-	var result []config.LootEntry
-	for _, e := range entries {
-		if e.KillOnly {
-			continue
-		}
-		if e.Type == "first_of" {
-			e.Of = nonKillLoot(e.Of)
-			if len(e.Of) == 0 {
-				continue
-			}
-		}
-		result = append(result, e)
-	}
-	return result
 }

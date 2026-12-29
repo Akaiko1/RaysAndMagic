@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"ugataima/assets"
+	uitext "ugataima/assets/text"
 )
 
 // BalancePath is the balance file in the asset directory.
@@ -14,12 +15,11 @@ const BalancePath = "assets/balance.yaml"
 // BalanceConfig is assets/balance.yaml: the rules' numbers that belong to no
 // single item, spell or monster. The file documents each key.
 type BalanceConfig struct {
-	AI      AIBalance      `yaml:"ai"`
-	Boss    BossBalance    `yaml:"boss"`
-	Tempo   TempoBalance   `yaml:"tempo"`
-	Tactics TacticsBalance `yaml:"tactics"`
-	Combat  CombatBalance  `yaml:"combat"`
-	Camp    CampBalance    `yaml:"camp"`
+	AI     AIBalance     `yaml:"ai"`
+	Boss   BossBalance   `yaml:"boss"`
+	Tempo  TempoBalance  `yaml:"tempo"`
+	Combat CombatBalance `yaml:"combat"`
+	Camp   CampBalance   `yaml:"camp"`
 }
 
 type AIBalance struct {
@@ -140,10 +140,6 @@ func (t *TempoBalance) AttackCooldownSpeedSlope() float64 {
 	return (c.InterceptSeconds - c.MinSeconds) / c.CapSpeed
 }
 
-type TacticsBalance struct {
-	BuffResistCapPct int `yaml:"buff_resist_cap_pct"`
-}
-
 type CombatBalance struct {
 	CritDamageMultiplier int `yaml:"crit_damage_multiplier"`
 	Armor                struct {
@@ -151,8 +147,9 @@ type CombatBalance struct {
 		PhysicalCapPct  int `yaml:"physical_cap_pct"`
 		ElementalCapPct int `yaml:"elemental_cap_pct"`
 	} `yaml:"armor"`
-	RangedOffTankChance     float64  `yaml:"ranged_off_tank_chance"`
-	DisintegrateImmuneTypes []string `yaml:"disintegrate_immune_types"`
+	RangedOffTankChance float64 `yaml:"ranged_off_tank_chance"`
+	// TypeImmunities lists the effects (Immune*) each creature type never takes.
+	TypeImmunities map[string][]string `yaml:"type_immunities"`
 	// SmartHealWoundedPct: Space heals an ally below this HP percent.
 	SmartHealWoundedPct int `yaml:"smart_heal_wounded_pct"`
 }
@@ -164,10 +161,56 @@ type CampBalance struct {
 	EnemyRadiusTiles int `yaml:"enemy_radius_tiles"`
 }
 
-// DisintegrateImmuneText names the monster types a disintegrate never erases,
-// for the tooltips: "undead, dragon".
-func DisintegrateImmuneText() string {
-	return strings.Join(Balance().Combat.DisintegrateImmuneTypes, ", ")
+// The effects combat.type_immunities can name.
+const (
+	ImmunePoison         = "poison"
+	ImmuneDisintegrate   = "disintegrate"
+	ImmuneCharm          = "charm"
+	ImmuneDarkElfBinding = "dark_elf_binding"
+)
+
+// HoldEffects take a creature under the party's will. A boss and a creature
+// that never walks refuse them whatever their type (monster.BeyondHold).
+var HoldEffects = []string{ImmuneCharm, ImmuneDarkElfBinding}
+
+// TypeImmune reports whether creatures of the type never take the effect.
+func TypeImmune(creatureType, effect string) bool {
+	return slices.Contains(Balance().Combat.TypeImmunities[creatureType], effect)
+}
+
+// ImmuneTypesText names the creature types immune to the effect, for the
+// tooltips: "dragon, undead", or "none".
+func ImmuneTypesText(effect string) string {
+	var types []string
+	for t := range Balance().Combat.TypeImmunities {
+		if TypeImmune(t, effect) {
+			types = append(types, t)
+		}
+	}
+	if len(types) == 0 {
+		return uitext.Text("monster.immune_none")
+	}
+	slices.Sort(types)
+	return strings.Join(types, ", ")
+}
+
+var immunityKinds = []string{ImmunePoison, ImmuneDisintegrate, ImmuneCharm, ImmuneDarkElfBinding}
+
+func checkTypeImmunities(byType map[string][]string) error {
+	for t, effects := range byType {
+		if t == "" {
+			return fmt.Errorf("combat.type_immunities has a row without a creature type")
+		}
+		for i, effect := range effects {
+			if !slices.Contains(immunityKinds, effect) {
+				return fmt.Errorf("combat.type_immunities.%s: unknown effect %q, want one of %s", t, effect, strings.Join(immunityKinds, ", "))
+			}
+			if slices.Contains(effects[:i], effect) {
+				return fmt.Errorf("combat.type_immunities.%s names %q twice", t, effect)
+			}
+		}
+	}
+	return nil
 }
 
 var balance = newRuleFile(BalancePath, assets.BalanceYAML, checkBalance)
@@ -205,7 +248,6 @@ func checkBalance(b *BalanceConfig) error {
 		{"tempo.attack_cooldown needs min_seconds < intercept_seconds and min_seconds <= max_seconds", t.AttackCooldown.MinSeconds < t.AttackCooldown.InterceptSeconds && t.AttackCooldown.MinSeconds <= t.AttackCooldown.MaxSeconds},
 		{"tempo.rt_cooldown needs min_seconds <= max_seconds", t.RTCooldown.MinSeconds <= t.RTCooldown.MaxSeconds},
 		{"tempo.action_cooldown_speed needs factor_min <= 1 <= factor_max", t.ActionCooldownSpeed.FactorMin <= 1 && t.ActionCooldownSpeed.FactorMax >= 1},
-		{"tactics.buff_resist_cap_pct must be at most 100", b.Tactics.BuffResistCapPct <= 100},
 		{"combat.armor needs elemental_cap_pct <= physical_cap_pct <= 100", b.Combat.Armor.ElementalCapPct <= b.Combat.Armor.PhysicalCapPct && b.Combat.Armor.PhysicalCapPct <= 100},
 		{"combat.ranged_off_tank_chance must lie in 0.01..0.99", b.Combat.RangedOffTankChance >= 0.01 && b.Combat.RangedOffTankChance <= 0.99},
 		{"combat.smart_heal_wounded_pct must be at most 100", b.Combat.SmartHealWoundedPct <= 100},
@@ -214,5 +256,5 @@ func checkBalance(b *BalanceConfig) error {
 			return fmt.Errorf("%s", rule.key)
 		}
 	}
-	return nil
+	return checkTypeImmunities(b.Combat.TypeImmunities)
 }

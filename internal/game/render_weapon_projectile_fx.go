@@ -39,7 +39,17 @@ var weaponProjectileFxStyles = map[string]weaponProjectileFxStyle{
 	"nightbriar":              branchArrowFX([3]int{225, 36, 72}, [3]int{132, 83, 245}),
 	"sunbough":                branchArrowFX([3]int{255, 205, 56}, [3]int{106, 236, 68}),
 	"solstice_sun_crucible":   {side: (*Renderer).drawSunCrucibleCorona, headOn: (*Renderer).drawSunCrucibleCoronaHeadOn},
-	"solstice_returning_gale": {volume: (*Renderer).drawReturningGaleProjectile},
+	"solstice_returning_gale": thrownWeaponFX(relicReturningGale),
+	"scale_song":              thrownWeaponFX(relicScaleSong),
+	"red_quill":               thrownWeaponFX(relicRedQuill),
+	"windgate_recurve":        flightAccent((*Renderer).windgateFlight),
+	"riverblind":              flightAccent((*Renderer).riverblindFlight),
+	"crosswind":               flightAccent((*Renderer).crosswindFlight),
+	"lamplighter":             flightAccent((*Renderer).lampFlight),
+	"sky_cantor":              flightAccent((*Renderer).cantorFlight),
+	"scribe_of_the_sun":       {volume: (*Renderer).scribeFlight},
+	"red_margin":              flightAccent((*Renderer).marginFlight),
+	"undertow_reed":           flightAccent((*Renderer).undertowFlight),
 	"duskneedle":              {side: (*Renderer).drawWeaponProjectileFxDuskneedle, headOn: (*Renderer).drawWeaponProjectileFxDuskneedleHeadOn, incoming: (*Renderer).drawWeaponProjectileFxDuskneedleIncoming},
 	"solstice_flow":           {side: (*Renderer).drawWeaponProjectileFxSolsticeFlow, headOn: (*Renderer).drawWeaponProjectileFxSolsticeFlowHeadOn},
 	"arena_recurve": {
@@ -105,11 +115,8 @@ func (r *Renderer) drawWeaponProjectileFx(style string, screen *ebiten.Image, cx
 }
 
 // Fade authored projections without changing their critical size or thickness.
+// A style with a volume is drawn by drawArrow itself.
 func (r *Renderer) drawWeaponProjectileFxForView(style string, screen *ebiten.Image, cx, cy, size float64, view projectileView, critBoost float64, id int) {
-	if draw := weaponProjectileFxStyles[style].volume; draw != nil {
-		draw(r, screen, cx, cy, size, view, critBoost, 0, id)
-		return
-	}
 	if weaponProjectileFxStyles[style].viewIndependent {
 		r.drawWeaponProjectileFxHeadOn(style, screen, cx, cy, size, critBoost, 1, id)
 		return

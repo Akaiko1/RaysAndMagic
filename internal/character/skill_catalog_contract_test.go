@@ -47,10 +47,10 @@ func TestSkillCatalogProgressionsWithoutGlobalConfig(t *testing.T) {
 	}
 }
 
-// Every skills.yaml section is a skill key, or a section all weapon, armor
-// or magic school skills share.
+// Every skills.yaml section is a skill key, a section all weapon, armor or
+// magic school skills share, or the order of the editor's skill page.
 func TestSkillsFileSectionsAreSkills(t *testing.T) {
-	shared := map[string]bool{"weapon_mastery": true, "armor_mastery": true, "magic_mastery": true}
+	shared := map[string]bool{"weapon_mastery": true, "armor_mastery": true, "magic_mastery": true, "reference_groups": true}
 	typ := reflect.TypeFor[config.SkillsConfig]()
 	for i := range typ.NumField() {
 		key := typ.Field(i).Tag.Get("yaml")

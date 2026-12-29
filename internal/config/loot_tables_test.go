@@ -14,7 +14,7 @@ func TestWeightedLootPacksAndCatalog(t *testing.T) {
 		"drink": {Type: "consumable"}, "belt": {Type: "accessory"},
 	}}
 	GlobalWeapons = &WeaponSystemConfig{Weapons: map[string]*WeaponDefinitionConfig{
-		"axe": {Rarity: "uncommon"}, "kit": {Rarity: "rare", NoLoot: true},
+		"axe": {Rarity: "uncommon"}, "kit": {Rarity: "rare", CatalogGroup: "specialist"},
 	}}
 	path := filepath.Join(t.TempDir(), "loot.yaml")
 	for _, tc := range []struct {
@@ -25,6 +25,9 @@ func TestWeightedLootPacksAndCatalog(t *testing.T) {
 		{"key: axe", "items: [drink], quantities: [2]", true},
 		{"rarity: ' '", "items: [drink], quantities: [2]", false},
 		{"key: axe, rarity: ' '", "items: [drink], quantities: [2]", false},
+		{"rarity: rare, group: specialist", "items: [drink], quantities: [2]", true},
+		{"rarity: rare, group: unknown", "items: [drink], quantities: [2]", false},
+		{"key: axe, group: general", "items: [drink], quantities: [2]", false},
 		{"rarity: rare", "items: [drink], quantities: [2]", false},
 		{"rarity: uncommon, key: axe", "items: [drink], quantities: [2]", false},
 		{"key: axe", "items: [belt], quantities: [2]", false},

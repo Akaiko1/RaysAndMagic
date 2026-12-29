@@ -108,6 +108,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 		log.Fatalf("Monster catalog links: %v", err)
 	}
 	character.MustLoadNPCConfig("assets/npcs.yaml")
+	if err := game.ValidateDrops(character.NPCConfigInstance); err != nil {
+		log.Fatalf("Monster drops: %v", err)
+	}
 	spritePaths, _ := spritecatalog.BuildIndex()
 	if err := game.ValidateMonsterAnimations(monsterCfg, spritePaths); err != nil {
 		log.Fatalf("Monster animation sheets: %v", err)
@@ -126,6 +129,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	}
 	if err := character.ValidateSkillWeapons(); err != nil {
 		log.Fatalf("Skill weapons: %v", err)
+	}
+	if err := character.ValidateSkillGroups(); err != nil {
+		log.Fatalf("Skill groups: %v", err)
 	}
 	if err := character.ValidateRaceSkills(cfg); err != nil {
 		log.Fatalf("Race skills: %v", err)

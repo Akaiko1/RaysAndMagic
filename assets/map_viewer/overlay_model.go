@@ -32,6 +32,9 @@ type overlayDocument struct {
 	water                        overlayWater
 	sharedSource                 map[string]*sharedEntry
 	sharedBase                   map[string][]byte
+	drops, loot                  draftLoot // the monster tables alone; every edit of loots.yaml
+	crate                        draftCrate
+	drawn                        draftDrawn
 	originalNPCs                 map[string]*character.NPCData
 	writtenNPCs                  map[string]*character.NPCData // as this draft's last save of each key left it; nil: removed
 	authoredNPCs                 map[string]*character.NPCData // npcs.yaml as written, before load-time backfill
@@ -154,9 +157,9 @@ func (d *overlayDocument) addEffect(kind config.EffectKind, box [4]int) int {
 	return len(d.state.Adventure.Effects) - 1
 }
 
-// npcChanges are the definitions this draft's save writes, by key; nil removes
-// the entry. An override undone after a save writes its original back.
-func (d *overlayDocument) npcChanges() map[string]*character.NPCData {
+// npcDraft are the definitions this draft holds, by key; nil has none. An
+// override undone after a save has its original back.
+func (d *overlayDocument) npcDraft() map[string]*character.NPCData {
 	out := maps.Clone(d.state.NPCs)
 	if out == nil {
 		out = map[string]*character.NPCData{}
@@ -166,6 +169,13 @@ func (d *overlayDocument) npcChanges() map[string]*character.NPCData {
 			out[key] = d.originalNPCs[key]
 		}
 	}
+	return out
+}
+
+// npcChanges are the definitions this draft's save writes, by key; nil removes
+// the entry.
+func (d *overlayDocument) npcChanges() map[string]*character.NPCData {
+	out := d.npcDraft()
 	for key, next := range out {
 		previous, savedOverride := d.saved.NPCs[key]
 		if !savedOverride {
@@ -186,14 +196,20 @@ func (d *overlayDocument) catalog() (map[string]*character.NPCData, error) {
 		return map[string]*character.NPCData{}, err
 	}
 	out, err := overlayDecodeNPCs(raw)
-	for key, n := range d.npcChanges() {
+	return withNPCs(out, d.npcChanges()), err
+}
+
+// withNPCs is a catalog with these definitions put in; nil removes the entry.
+func withNPCs(catalog, changed map[string]*character.NPCData) map[string]*character.NPCData {
+	out := maps.Clone(catalog)
+	for key, n := range changed {
 		if n == nil {
 			delete(out, key)
 		} else {
 			out[key] = n
 		}
 	}
-	return out, err
+	return out
 }
 
 // readCatalog takes npcs.yaml as it is now.

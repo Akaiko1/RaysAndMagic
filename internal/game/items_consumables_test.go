@@ -304,7 +304,7 @@ func TestLostCollectorsAlbumDrawsOneCard(t *testing.T) {
 		}
 		config.GlobalLoots = &edited
 		def.RandomCardBossPct = shippedPct
-		if err := ValidateCardDrops(); err == nil {
+		if err := validateCardDrops(); err == nil {
 			t.Fatal("boot accepted an album whose boss share has no boss card")
 		}
 		def.RandomCardBossPct = 100

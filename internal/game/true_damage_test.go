@@ -131,6 +131,132 @@ func TestAreaHitSkipsHeroFelledEarlierInIt(t *testing.T) {
 	}
 }
 
+func TestMonsterResistancePierce(t *testing.T) {
+	factory := newTestCombatFactory(t)
+	previous := monsterPkg.MonsterConfig
+	t.Cleanup(func() { monsterPkg.MonsterConfig = previous })
+	loadTestMonsters(t, config.GlobalConfig)
+
+	// Hit a capped hero with each shipped boss and each dragon's own breath.
+	// Ordinary dragons remain a control even though they share the ability.
+	for _, key := range catalogMonsterKeys() {
+		def := monsterPkg.MonsterConfig.Monsters[key]
+		elder := false
+		switch key {
+		case "elder_dragon", "elder_dragon_red", "elder_dragon_green", "elder_dragon_gold":
+			elder = true
+		}
+		if !def.Boss && !elder && def.Abilities.PartyAttackByKey("dragon_breath") == nil {
+			continue
+		}
+		t.Run(key, func(t *testing.T) {
+			cs := factory(t)
+			g := cs.game
+			g.party.Members = g.party.Members[:1]
+			hero := g.party.Members[0]
+			isolateTrueDamageMember(hero, 170)
+			hero.HitPoints, hero.MaxHitPoints = 500, 500
+			m := monsterPkg.NewMonster3DFromConfig(64, 64, key, g.config)
+			want := 0
+			if def.Boss || elder {
+				want = 33
+			}
+			if breath := m.Abilities.PartyAttackByKey("dragon_breath"); breath != nil {
+				m.DamageMin, m.DamageMax, m.TrueDamage = 100, 100, 0
+				hero.Equipment[items.SlotRing1] = items.Item{Attributes: map[string]int{"resist_" + breath.School.String(): 135}}
+				cs.landPartyAttack(m, breath, g.party.Members)
+			} else {
+				cs.monsterHitCharacter(m, hero, m.Name, monsterCharacterHit{
+					Parts: damagecalc.Parts{Normal: 100}, DamageType: "physical", Melee: true, NoRiders: true,
+				})
+			}
+			if got := 500 - hero.HitPoints; got != want {
+				t.Fatalf("100 damage against capped resistance dealt %d, want %d", got, want)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name         string
+		resist, want int
+	}{
+		{"projectile", 50, 67}, // floor(50 * 0.67) = 33 resistance
+		{"vulnerability", -20, 120},
+		{"no resistance", 0, 100},
+		{"true through dodge", 100, 33},
+		{"monster field", 135, 33},
+		{"terrain", 135, 0},
+		{"summon", 100, 33},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cs := factory(t)
+			g := cs.game
+			g.party.Members = g.party.Members[:1]
+			h := g.party.Members[0]
+			isolateTrueDamageMember(h, tc.resist)
+			h.HitPoints, h.MaxHitPoints = 500, 500
+			m := monsterPkg.NewMonster3DFromConfig(64, 64, "old_tally", g.config)
+			hit := monsterCharacterHit{Parts: damagecalc.Parts{Normal: 100}, DamageType: "physical", NoRiders: true}
+			hp := &h.HitPoints
+			switch tc.name {
+			case "monster field":
+				g.burnTelegraphFieldParty(m, m.Name, hit.DamageType, hit.Parts)
+			case "terrain":
+				g.damageEnvironment(config.EnvironmentEffect{School: hit.DamageType, Damage: hit.Parts.Normal}, 1)
+			case "summon":
+				foe := mkTestMonster("Summon", 500)
+				foe.Bound = true
+				foe.Resistances[monsterPkg.DamagePhysical] = tc.resist
+				cs.strikeMonsterFor(m, foe, hit, nil, false)
+				hp = &foe.HitPoints
+			default:
+				if tc.name == "true through dodge" {
+					h.Luck = 100 * LuckToDodgeDivisor
+					hit.Parts.True = 100
+				}
+				hit.Projectile = true
+				cs.applyMonsterProjectileDamage(m, m.Name, hit)
+			}
+			if got := 500 - *hp; got != tc.want {
+				t.Fatalf("damage at %d%% resistance = %d, want %d", tc.resist, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMonsterResistancePierceAfterLoad(t *testing.T) {
+	previous := monsterPkg.MonsterConfig
+	t.Cleanup(func() { monsterPkg.MonsterConfig = previous })
+	cfg := loadTestConfig(t)
+	g := newTestGame(cfg, newTestWorld(cfg))
+	g.world.Monsters = []*monsterPkg.Monster3D{monsterPkg.NewMonster3DFromConfig(32, 32, "elder_dragon", cfg)}
+	// The current catalog, not a saved pierce value, governs both modes.
+	dragon := monsterPkg.MonsterConfig.Monsters["elder_dragon"]
+	dragon.Abilities.ResistPierce.Percent = 50
+	monsterPkg.MonsterConfig.Monsters["elder_dragon"] = dragon
+	g = reloadIntoFreshGame(t, g, "forest", newTestWorld(cfg), nil)
+	if len(g.world.Monsters) != 1 || g.world.Monsters[0].Key != "elder_dragon" {
+		t.Fatal("lost the Elder Dragon on load")
+	}
+	g.combat = NewCombatSystem(g)
+	m := g.world.Monsters[0]
+	h := g.party.Members[0]
+	isolateTrueDamageMember(h, 135)
+	h.HitPoints, h.MaxHitPoints = 500, 500
+	for _, tb := range []bool{false, true, false} {
+		if g.turnBasedMode != tb {
+			g.ToggleTurnBasedMode()
+		}
+		before := h.HitPoints
+		g.combat.monsterHitCharacter(m, h, m.Name, monsterCharacterHit{
+			Parts: damagecalc.Parts{Normal: 100}, DamageType: "physical", Melee: true, NoRiders: true,
+		})
+		if got := before - h.HitPoints; got != 50 || g.turnBasedMode != tb {
+			t.Fatalf("after load: TB=%t, damage=%d, want TB=%t, damage=50", g.turnBasedMode, got, tb)
+		}
+	}
+}
+
 func TestMonsterTrueDamage_LandsThroughPartyDodgeButUsesResistance(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	member := cs.game.party.Members[0]

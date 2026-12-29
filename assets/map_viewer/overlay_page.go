@@ -28,8 +28,9 @@ type overlayPage struct {
 	epoch                     time.Time
 	plates                    []string
 	catalogs                  map[string][]string // loadOverlayCatalogs
-	questIDs                  []string            // sorted keys of questDefs
-	gateQuestIDs              []string            // those a gate can wait on
+	weaponRarities            catalogCache[*config.WeaponSystemConfig, []string]
+	questIDs                  []string // sorted keys of questDefs
+	gateQuestIDs              []string // those a gate can wait on
 	questDefs                 map[string]*quests.QuestDefinition
 	questObjects              map[string]bool // objects of quest layouts: the load refuses them on a map
 	pendingNPC, pendingPicker string
@@ -1182,8 +1183,12 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 			status = "UNSAVED - " + status
 		}
 	}
-	if d.err != "" {
+	problem := d.err != ""
+	if problem {
 		status = "ERROR: " + d.err
+	} else if err := d.lootProblem(); err != nil {
+		problem = true
+		status = "Save will refuse this: " + err.Error()
 	}
 	if p.tool != "" {
 		instruction := map[string]string{"water-add": "Click one tile in the new body of water.", "water-move": "Click another tile in this body of water.", "duel-party": "Click the party's starting tile.", "duel-champion": "Click the champion's starting tile.", "boss-lane": "Draw an attack lane to add it to the default boss rotation.", "boss-place": "Click empty ground to place or move this boss.", "object-new": "Click empty ground to place this object.", "object-move": "Click empty ground to move the selected object.", "special-new": "Click empty ground to place this special tile.", "special-move": "Click empty ground to move the selected tile.", "laid-move": "Click an empty cell to move what the quest puts here.", "healing-control": "Click empty ground to place a regeneration switch.", "receiver": "Click a safe receiving tile outside all traps, hazards and transfer zones.", "new-control": "Click empty walkable ground to place a new switch.", "switch": "Click empty walkable ground to move this switch.", "tile-change": "Click the terrain cell this switch will change.", "link-new": "Click the launch tile, then a landing tile two cells away.", "link-redraw": "Click the launch tile, then a landing tile two cells away."}[p.tool]
@@ -1240,6 +1245,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 		}
 	}
 	if p.section == "preview" && d.err == "" {
+		problem = false
 		status = "TEST SCENE    Bright zones are active. Dim zones are inactive. Gold marks used switches. Esc returns to editing."
 	}
 	for i, line := range wrapTooltipLines(help, game.ShadedTextColumns(g.width-30)) {
@@ -1256,7 +1262,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 			break
 		}
 		game.DrawShadedText(screen, line, 12, g.height-30+i*14, func() color.RGBA {
-			if d.err != "" {
+			if problem {
 				return color.RGBA{255, 142, 132, 255}
 			}
 			return overlayAccent

@@ -379,7 +379,7 @@ func TestBossLootUsesTheSameTableForDeathAndSleightOfHand(t *testing.T) {
 		}
 		return false
 	}
-	if !containsSkeletonKey(g.combat.checkMonsterLootDrop(boss)) {
+	if !containsSkeletonKey(g.combat.rollMonsterLoot(boss)) {
 		t.Fatal("boss death loot did not include Skeleton Key from the normal table")
 	}
 

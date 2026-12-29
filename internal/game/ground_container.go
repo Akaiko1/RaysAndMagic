@@ -168,7 +168,7 @@ func (g *MMGame) addLootBagDrop(x, y float64, drops []items.Item, gold int) {
 }
 
 // addTreasureChestFromReward spawns an encounter-clear chest from its YAML
-// reward definition, rolling random weapons into it at spawn time.
+// reward definition, rolling its loot table at spawn time.
 func (g *MMGame) addTreasureChestFromReward(reward *monster.TreasureChestReward) {
 	if g == nil || reward == nil {
 		return
@@ -186,8 +186,7 @@ func (g *MMGame) addTreasureChestFromReward(reward *monster.TreasureChestReward)
 	chestTX, chestTY := projectTileToCurrentWorld(chestMap, reward.TileX, reward.TileY)
 	x, y := TileCenterFromTile(chestTX, chestTY, tileSize)
 
-	chestItems := randomWeaponRewards(reward.RandomWeaponCount)
-	chestItems = append(chestItems, fixedWeaponRewards(reward.Weapons)...)
+	chestItems := fixedWeaponRewards(reward.Weapons)
 	chestItems = append(chestItems, fixedItemRewards(reward.Items)...)
 	chestGold := reward.Gold
 	if reward.LootTable != "" {
@@ -270,10 +269,10 @@ func ValidateRewardChests(npcs map[string]*character.NPCData, wm *world.WorldMan
 }
 
 func validateRewardChestContents(c *monster.TreasureChestReward) error {
-	if c.Gold < 0 || c.RandomWeaponCount < 0 {
+	if c.Gold < 0 {
 		return fmt.Errorf("cannot hold a negative amount")
 	}
-	if c.Gold == 0 && c.RandomWeaponCount == 0 && c.LootTable == "" && len(c.Items) == 0 && len(c.Weapons) == 0 {
+	if c.Gold == 0 && c.LootTable == "" && len(c.Items) == 0 && len(c.Weapons) == 0 {
 		return fmt.Errorf("is empty and would never appear; give it gold, items, weapons or a loot table")
 	}
 	if _, ok := config.GetWeightedLootTable(c.LootTable); !ok && c.LootTable != "" {
@@ -299,6 +298,23 @@ func RewardChestIDs(npcs map[string]*character.NPCData, maps map[string]*config.
 		return nil
 	})
 	return used
+}
+
+// authoredRewardChest is the reward chest the loaded data authors under id, on
+// the map it appears on; nil when no chest carries the id.
+func authoredRewardChest(id string) (found *monster.TreasureChestReward) {
+	if id == "" || character.NPCConfigInstance == nil || world.GlobalWorldManager == nil {
+		return nil
+	}
+	_ = forEachRewardChest(character.NPCConfigInstance.NPCs, world.GlobalWorldManager.MapConfigs, func(_, home string, c *monster.TreasureChestReward) error {
+		if c.ID == id {
+			chest := *c
+			chest.Map = cmp.Or(c.Map, home)
+			found = &chest
+		}
+		return nil
+	})
+	return found
 }
 
 // forEachRewardChest visits every reward chest, singular and list fields alike:
@@ -346,30 +362,6 @@ func forEachRewardChest(npcs map[string]*character.NPCData, maps map[string]*con
 		}
 	}
 	return nil
-}
-
-// randomWeaponRewards rolls `count` different weapons of any rarity uniformly,
-// for an encounter chest.
-func randomWeaponRewards(count int) []items.Item {
-	if count <= 0 {
-		return nil
-	}
-	keys := config.GeneratedWeaponKeys("")
-	if len(keys) == 0 {
-		fmt.Printf("[WARN] randomWeaponRewards: no weapons loaded; chest will receive none\n")
-		return nil
-	}
-
-	weapons := make([]items.Item, 0, count)
-	for i := 0; i < count && len(keys) > 0; i++ {
-		idx := rand.Intn(len(keys))
-		weapon, err := items.TryCreateWeaponFromYAML(keys[idx])
-		if err == nil {
-			weapons = append(weapons, weapon)
-		}
-		keys = append(keys[:idx], keys[idx+1:]...)
-	}
-	return weapons
 }
 
 // fixedRewards turns an explicit list of YAML keys into items via the given
@@ -455,11 +447,11 @@ func rollWeightedEntry(e config.WeightedLootEntry) (items.Item, error) {
 	if e.Rarity == "" {
 		return createLootItem(e.Type, e.Key)
 	}
-	tiers, err := config.ParseRarityRange(e.Rarity)
+	filter, err := e.Catalog()
 	if err != nil {
 		return items.Item{}, err
 	}
-	it, ok := rollCatalogItem(config.CatalogFilter{ItemType: e.Type, Tiers: tiers})
+	it, ok := rollCatalogItem(filter)
 	if !ok {
 		return items.Item{}, fmt.Errorf("no %s in catalog for rarity %q", e.Type, e.Rarity)
 	}
@@ -606,6 +598,18 @@ func (g *MMGame) findGroundContainerIndex(maxDist float64, accept func(c *Ground
 	return bestIdx
 }
 
+// lootListText names gold and items found together in one message.
+func lootListText(loot []items.Item, gold int) string {
+	parts := make([]string, 0, len(loot)+1)
+	if gold > 0 {
+		parts = append(parts, fmt.Sprintf("%d gold", gold))
+	}
+	for _, it := range loot {
+		parts = append(parts, it.CountedName())
+	}
+	return strings.Join(parts, ", ")
+}
+
 // pickupGroundContainerAt removes the container at the given index, transfers
 // its gold and items to the party, and emits the appropriate combat message
 // for its Kind.
@@ -651,16 +655,9 @@ func (g *MMGame) pickupGroundContainerAt(index int) {
 	case c.Kind == ContainerKindLootBag && len(c.Items) == 0 && c.Gold > 0:
 		g.AddCombatMessage(uitext.Text("combat.picked_up_gold", c.Gold))
 	case c.Kind == ContainerKindLootBag && len(c.Items) == 1 && c.Gold <= 0:
-		g.AddColoredCombatMessage(uitext.Text("combat.picked_up", c.Items[0].Name), lootMessageColor(c.Items))
+		g.AddColoredCombatMessage(uitext.Text("combat.picked_up", c.Items[0].CountedName()), lootMessageColor(c.Items))
 	default:
-		parts := make([]string, 0, len(c.Items)+1)
-		if c.Gold > 0 {
-			parts = append(parts, fmt.Sprintf("%d gold", c.Gold))
-		}
-		for _, it := range c.Items {
-			parts = append(parts, it.Name)
-		}
-		message := fmt.Sprintf("%s: %s.", defaults.openMessage, strings.Join(parts, ", "))
+		message := fmt.Sprintf("%s: %s.", defaults.openMessage, lootListText(c.Items, c.Gold))
 		if len(c.Items) > 0 {
 			g.AddColoredCombatMessage(message, lootMessageColor(c.Items))
 		} else {

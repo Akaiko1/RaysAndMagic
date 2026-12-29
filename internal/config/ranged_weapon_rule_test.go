@@ -40,7 +40,7 @@ func TestRangedWeaponRuleIsOnePredicate(t *testing.T) {
 func TestWeaponClassMinimums(t *testing.T) {
 	melee := func(category string, rangeTiles, arc int) *WeaponDefinitionConfig {
 		return &WeaponDefinitionConfig{Category: category, Range: rangeTiles, Melee: &MeleeAttackConfig{ArcType: arc},
-			Graphics: &WeaponGraphicsConfig{SlashWidth: 1, SlashLength: 1}}
+			Graphics: &WeaponGraphicsConfig{SlashColor: [3]int{200, 200, 200}}}
 	}
 	for _, tc := range []struct {
 		def    *WeaponDefinitionConfig

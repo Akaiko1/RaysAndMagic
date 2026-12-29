@@ -146,17 +146,18 @@ func overlayDoorKeys() []string {
 	return keys
 }
 
-func overlayWeaponRarities() []string {
-	out := []string{""}
-	if config.GlobalWeapons != nil {
-		for _, w := range config.GlobalWeapons.Weapons {
-			if w != nil && w.Rarity != "" && !slices.Contains(out, w.Rarity) {
+// overlayWeaponRarities are the rarities a shop's general weapon rack can hold.
+func (v *viewer) overlayWeaponRarities() []string {
+	return v.overlay.weaponRarities.get(config.GlobalWeapons, func() []string {
+		out := []string{""}
+		for _, key := range config.GeneratedWeaponKeys("") {
+			if w, _ := config.GetWeaponDefinition(key); w.Rarity != "" && !slices.Contains(out, w.Rarity) {
 				out = append(out, w.Rarity)
 			}
 		}
-	}
-	sort.Strings(out[1:])
-	return out
+		sort.Strings(out)
+		return out
+	})
 }
 
 // overlayEncounterMonsters are the monsters a fight group may name.
@@ -826,7 +827,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		// The rack is priced and untabbed: it goes with no tab and no barter.
 		apart := slices.ContainsFunc(n.Inventory, func(it *character.NPCItem) bool { return it != nil && (it.Tab != "" || len(it.Barter) > 0) })
 		if n.StockWeaponsRarity != "" || !apart {
-			add(overlayString("Also sell every weapon of rarity", &n.StockWeaponsRarity, "Adds the weapons of this rarity that monsters can drop, at the price below. Not for a shop with tabs or barter.", overlayWeaponRarities()...),
+			add(overlayString("General weapons by rarity", &n.StockWeaponsRarity, "Also sells the weapons of this rarity from the general catalog group, at the price below. Not for a shop with tabs or barter.", v.overlayWeaponRarities()...),
 				overlayInt("Price of those weapons", &n.StockWeaponsCost, "Required with a rarity."))
 		}
 		for i, it := range n.Inventory {
@@ -1108,7 +1109,6 @@ func (v *viewer) chestFields(d *overlayDocument, label string, c *config.MapTrea
 		nested(overlayInt(label+" gold", &c.Gold, "Gold inside.")),
 		nested(overlaySequence(label+" items", &c.Items, "Item keys inside.", items)),
 		nested(overlaySequence(label+" weapons", &c.Weapons, "Weapon keys inside.", weapons)),
-		nested(overlayInt(label+" random weapons", &c.RandomWeaponCount, "Extra random weapons.")),
 		nested(overlayString(label+" loot table", &c.LootTable, "Optional loot table rolled into the chest.", tables...)),
 		nested(overlayString(label+" message", &c.CompletionMessage, "Shown when the chest appears.")),
 	}

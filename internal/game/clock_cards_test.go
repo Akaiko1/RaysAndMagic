@@ -170,7 +170,7 @@ func TestHeavyPendulumStunnedBonus(t *testing.T) {
 			}
 			// The Cards tab states the bonus a stunned enemy's hit got.
 			tab := g.cardCollectionEffectLines()
-			if line := uitext.Text("item.card_stunned_damage", float64(tc.want-100)); tc.cards > 0 && tc.stunned && !slices.Contains(tab, line) {
+			if line := uitext.Text("item.card_stunned_damage", fmt.Sprintf("+%d", tc.want-100)); tc.cards > 0 && tc.stunned && !slices.Contains(tab, line) {
 				t.Fatalf("Cards tab %q lacks %q", tab, line)
 			}
 			before = other.HitPoints

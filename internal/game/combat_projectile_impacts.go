@@ -362,8 +362,8 @@ func (cs *CombatSystem) applyMonsterProjectileDamageToChar(src *monsterPkg.Monst
 	if currentChar == nil {
 		return
 	}
-	// The projectile carries its immutable damage/dodge packet; src remains only
-	// for authored status riders and kill attribution.
+	// The projectile carries its immutable damage/dodge packet. Its source
+	// identifies innate resistance pierce, status riders and kill attribution.
 	cs.monsterHitCharacter(src, currentChar, sourceName, hit)
 }
 
@@ -825,18 +825,14 @@ func (cs *CombatSystem) spawnArrowContinuation(cont Arrow, weaponDef *config.Wea
 	}
 	cont.ID = cs.game.GenerateProjectileID("arrow")
 	cont.Active = true
-	collisionSize := cs.game.config.ProjectileHitboxTiles(weaponDef.Physics) * cs.game.config.GetTileSize()
-	cs.game.arrows = append(cs.game.arrows, cont)
-	entity := collision.NewEntity(
-		cont.ID,
-		cont.X,
-		cont.Y,
-		collisionSize,
-		collisionSize,
-		collision.CollisionTypeProjectile,
-		false,
-	)
-	cs.game.collisionSystem.RegisterEntity(entity)
+	cs.addArrow(cont, weaponDef.Physics)
+}
+
+// addArrow puts a shot into play: into the list and the collision world.
+func (cs *CombatSystem) addArrow(ar Arrow, physics *config.ProjectilePhysicsConfig) {
+	size := cs.game.config.ProjectileHitboxTiles(physics) * cs.game.config.GetTileSize()
+	cs.game.arrows = append(cs.game.arrows, ar)
+	cs.game.collisionSystem.RegisterEntity(collision.NewEntity(ar.ID, ar.X, ar.Y, size, size, collision.CollisionTypeProjectile, false))
 }
 
 // trySpawnArrowRicochet creates the re-aimed Nest Arbalest leg after the
@@ -850,21 +846,20 @@ func (cs *CombatSystem) trySpawnArrowRicochet(ar *Arrow, victim *monsterPkg.Mons
 	if next == nil {
 		return
 	}
-	speed := math.Hypot(ar.VelX, ar.VelY)
-	dist := math.Hypot(next.X-victim.X, next.Y-victim.Y)
-	if speed <= 0 || dist <= 0 {
-		return
+	launch := cs.continuationLaunch(victim, next) // a new ray from the struck actor
+	vx, vy := launch.steer(ar.VelX, ar.VelY)
+	if vx == 0 && vy == 0 {
+		return // the shot stood still, or both actors stand on one spot
 	}
 	cont := *ar
 	cont.RicochetLeft--
-	cont.Launch = cs.continuationLaunch(victim, next) // a new ray from the struck actor
+	cont.Launch, cont.VelX, cont.VelY = launch, vx, vy
+	cont.RenderAngleSet = false // drawn along the new ray from the first frame
 	cont.SkipMonster = victim
 	cont.X, cont.Y = victim.X, victim.Y
 	// Each leg receives the YAML-authored lifetime. The parent may have spent
 	// nearly all of its own lifetime reaching the first victim.
 	cont.LifeTime = weaponDef.Physics.GetLifetimeFrames()
-	cont.VelX = (next.X - victim.X) / dist * speed
-	cont.VelY = (next.Y - victim.Y) / dist * speed
 	cs.spawnArrowContinuation(cont, weaponDef)
 }
 

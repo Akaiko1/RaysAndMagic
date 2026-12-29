@@ -37,6 +37,9 @@ type projectileLaunch struct {
 	// shot's path, so the shot flies on level at its body height and can
 	// still catch it instead of sinking to the floor.
 	level bool
+	// release ties a shot from the party to the held model it left. Shots that
+	// leave together share it; a queued round of a burst gets its own.
+	release int
 }
 
 // lobHandTiles is the throwing hand's height above the floor.
@@ -100,6 +103,12 @@ func (p projectileLaunch) piercing(cs *CombatSystem, victim *monster.Monster3D) 
 // from a struck actor, and from a monster's or a reflected shot.
 func (p *MagicProjectile) leavesHand() bool {
 	return p.Owner == ProjectileOwnerPlayer && p.Launch.lobApex == 0 && p.Launch.startAnchor.sizeTiles <= 0
+}
+
+// steer turns a shot's velocity along the launch line and keeps its speed.
+func (p projectileLaunch) steer(vx, vy float64) (float64, float64) {
+	speed := math.Hypot(vx, vy)
+	return p.dx * speed, p.dy * speed
 }
 
 // travel is how far along the launch line (x, y) lies, negative behind it.
@@ -178,7 +187,8 @@ func (cs *CombatSystem) partyProjectileLaunch(angle, maxRange float64, explicit 
 
 func (cs *CombatSystem) aimedLaunch(angle, maxRange float64, best *monster.Monster3D) projectileLaunch {
 	x, y := cs.game.partyPos()
-	launch := projectileLaunch{valid: true, x: x, y: y, angle: angle, distance: maxRange, cone: cs.assistHalfAngle()}
+	cs.releases++
+	launch := projectileLaunch{valid: true, x: x, y: y, angle: angle, distance: maxRange, cone: cs.assistHalfAngle(), release: cs.releases}
 	if best != nil {
 		d := math.Hypot(best.X-x, best.Y-y)
 		if d > 0 {
@@ -294,10 +304,9 @@ func (cs *CombatSystem) advanceBurstRound(a *Arrow) {
 // with its own recoil and report.
 func (cs *CombatSystem) releaseBurstRound(a *Arrow) {
 	def := lookupWeaponConfigByKey(a.BowKey)
-	speed := math.Hypot(a.VelX, a.VelY)
 	a.Launch = cs.burstLaunch(a.Burst)
 	a.X, a.Y = a.Launch.x, a.Launch.y
-	a.VelX, a.VelY = a.Launch.dx*speed, a.Launch.dy*speed
+	a.VelX, a.VelY = a.Launch.steer(a.VelX, a.VelY)
 	cs.game.collisionSystem.UpdateEntity(a.ID, a.X, a.Y)
 	cs.presentRangedShot(a.Attacker, def, a.Burst.slot, a.Launch, false, a.Burst)
 	cs.game.playRangedWeaponAttackSound(def)

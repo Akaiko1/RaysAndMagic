@@ -9,9 +9,12 @@ import (
 	"slices"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/game"
 	"ugataima/internal/quests"
+
+	"gopkg.in/yaml.v3"
 )
 
 const overlayLootPath = "assets/loots.yaml"
@@ -23,6 +26,7 @@ type sharedEntry struct {
 	Crate *config.CrateConfig
 	Drops []config.LootEntry
 	Rates *config.CardDropChance
+	Caps  *config.BossDropCaps
 	Quest *quests.QuestDefinition
 }
 
@@ -32,6 +36,8 @@ func (e *sharedEntry) value(section string) any {
 		return e.Pool
 	case "crates":
 		return e.Crate
+	case "boss_drop_caps":
+		return e.Caps
 	case "card_drop_chance":
 		return e.Rates
 	case "quests":
@@ -146,6 +152,8 @@ func readShared(raw []byte, path []string) (*sharedEntry, error) {
 		target = &e.Crate
 	case "quests":
 		target = &e.Quest
+	case "boss_drop_caps":
+		target = &e.Caps
 	case "card_drop_chance":
 		target = &e.Rates
 	default:
@@ -214,7 +222,7 @@ func (d *overlayDocument) takeWritten(key string, raw []byte, path []string) {
 // reopenShared takes an entry afresh from its file, past edits and their undo
 // included; false when the draft holds an unsaved edit of it.
 func (d *overlayDocument) reopenShared(key string, raw []byte, path []string) bool {
-	if !sameShared(d.state.Shared[key], d.saved.Shared[key]) {
+	if d.sharedChanged(key) {
 		return false
 	}
 	e, err := readShared(raw, path)
@@ -281,7 +289,7 @@ func (v *viewer) catalogFields(d *overlayDocument) []overlayField {
 		pick("Containers", "crates", slices.Sorted(maps.Keys(c.Crates)))
 		pick("Monster drops", "loots", slices.Sorted(maps.Keys(c.Loots)))
 		pick("Drop groups", "loot_groups", slices.Sorted(maps.Keys(c.LootGroups)))
-		out = append(out, v.sharedLink(d, "All boss drops", "boss_loot", ""), v.sharedLink(d, "Card drop chances", "card_drop_chance", ""))
+		out = append(out, v.sharedLink(d, "All boss drops", "boss_loot", ""), v.sharedLink(d, "Boss drop limits", "boss_drop_caps", ""), v.sharedLink(d, "Card drop chances", "card_drop_chance", ""))
 	}
 	return out
 }
@@ -327,13 +335,151 @@ func (v *viewer) sharedFields(d *overlayDocument) []overlayField {
 	return append([]overlayField{overlayAction("< Shared catalogs", "Return to definitions.", func() { v.overlaySelect("catalogs", 0) })}, v.objectSections(fields)...)
 }
 
+func (d *overlayDocument) sharedChanged(key string) bool {
+	return !sameShared(d.saved.Shared[key], d.state.Shared[key])
+}
+
+// changedShared is the entry the next save of this draft would write under key,
+// after an undo past the last save too; nil when it would write none.
+func (d *overlayDocument) changedShared(key string) *sharedEntry {
+	if !d.sharedChanged(key) {
+		return nil
+	}
+	return d.shared(key)
+}
+
 func (d *overlayDocument) sharedChanges() []string {
 	keys := maps.Clone(d.state.Shared)
 	if keys == nil {
 		keys = map[string]*sharedEntry{}
 	}
 	maps.Copy(keys, d.saved.Shared)
-	return slices.DeleteFunc(slices.Sorted(maps.Keys(keys)), func(k string) bool { return sameShared(d.saved.Shared[k], d.state.Shared[k]) })
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(keys)), func(k string) bool { return !d.sharedChanged(k) })
+}
+
+// draftTables is what a draft's loot is worked out from: the game's tables and
+// the draft's edits of them (immutable, so another pointer is another edit).
+type draftTables struct {
+	game  *config.LootTablesConfig
+	edits map[string]*sharedEntry
+}
+
+func (t draftTables) same(o draftTables) bool {
+	return t.game == o.game && maps.Equal(t.edits, o.edits)
+}
+
+// draftLoot is loots.yaml as last worked out for a draft, from what, and why a
+// save would refuse it: the drops, or what merchants take as payment.
+type draftLoot struct {
+	from  draftTables
+	npcs  *character.NPCConfig
+	trade map[string][2]bool
+	loots *config.LootTablesConfig
+	err   error
+}
+
+// lootEdits are the draft's changes of loots.yaml in these sections; every
+// section when none is named.
+func (d *overlayDocument) lootEdits(sections ...string) map[string]*sharedEntry {
+	edits := map[string]*sharedEntry{}
+	for _, key := range d.sharedChanges() {
+		file, path := sharedPath(key)
+		if file == overlayLootPath && (len(sections) == 0 || slices.Contains(sections, path[0])) {
+			edits[key] = d.state.Shared[key]
+		}
+	}
+	return edits
+}
+
+// tradeChanges are the payments, "merchant/item", this draft adds or takes away:
+// whether a merchant takes the item in the game now, and in the draft.
+func (d *overlayDocument) tradeChanges() map[string][2]bool {
+	draft, loaded := d.npcDraft(), map[string]*character.NPCData{}
+	if catalog := character.NPCConfigInstance; catalog != nil {
+		for key := range draft {
+			loaded[key] = catalog.NPCs[key]
+		}
+	}
+	out := map[string][2]bool{}
+	for i, npcs := range []map[string]*character.NPCData{loaded, draft} {
+		(&character.NPCConfig{NPCs: npcs}).EachTradeGood(func(merchant, item string, _ bool) {
+			taken := out[merchant+"/"+item]
+			taken[i] = true
+			out[merchant+"/"+item] = taken
+		})
+	}
+	maps.DeleteFunc(out, func(_ string, taken [2]bool) bool { return taken[0] == taken[1] })
+	return out
+}
+
+// work holds the loot of these edits, worked out anew only when they, the
+// draft's payments or the game's own data change.
+func (c *draftLoot) work(d *overlayDocument, edits map[string]*sharedEntry) *draftLoot {
+	from, npcs, trade := draftTables{config.GlobalLoots, edits}, character.NPCConfigInstance, d.tradeChanges()
+	if !c.from.same(from) || c.npcs != npcs || !maps.Equal(c.trade, trade) {
+		*c = draftLoot{from: from, npcs: npcs, trade: trade, loots: from.game}
+		if _, loots, err := d.patchedLoot(slices.Sorted(maps.Keys(edits))); err != nil {
+			c.err = err
+		} else {
+			c.loots, c.err = loots, d.checkLoot(loots)
+		}
+	}
+	return c
+}
+
+// checkLoot asks the rules of the monster tables about loots, with the
+// merchants as this draft has them.
+func (d *overlayDocument) checkLoot(loots *config.LootTablesConfig) error {
+	old := config.GlobalLoots
+	config.GlobalLoots = loots
+	defer func() { config.GlobalLoots = old }()
+	npcs := character.NPCConfigInstance
+	if npcs != nil {
+		npcs = &character.NPCConfig{NPCs: withNPCs(npcs.NPCs, d.npcDraft())}
+	}
+	return game.ValidateDrops(npcs)
+}
+
+// lootProblem is why a save would refuse the drops with this draft's edits of
+// loots.yaml and of its merchants.
+func (d *overlayDocument) lootProblem() error {
+	edits := d.lootEdits()
+	if len(edits) == 0 && len(d.tradeChanges()) == 0 {
+		return nil
+	}
+	return d.loot.work(d, edits).err
+}
+
+// monsterDrops holds the monster tables as this draft writes them, also when a
+// save would refuse a chance in them. While they do not read, they stay as the
+// game has them.
+func (d *overlayDocument) monsterDrops() *config.LootTablesConfig {
+	edits := d.lootEdits("loots", "loot_groups", "card_drop_chance")
+	if len(edits) == 0 {
+		return config.GlobalLoots
+	}
+	if len(edits) == len(d.lootEdits()) {
+		return d.loot.work(d, edits).loots // nothing else is changed: the save's own file
+	}
+	return d.drops.work(d, edits).loots
+}
+
+// patchedLoot is loots.yaml with the draft's changed entries, checked and not
+// published.
+func (d *overlayDocument) patchedLoot(changed []string) (*overlayWrite, *config.LootTablesConfig, error) {
+	now, err := os.ReadFile(overlayLootPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	next, err := d.patchShared(changed, overlayLootPath, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	loots, err := config.ParseLootTables(next)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &overlayWrite{overlayLootPath, now, next}, loots, nil
 }
 
 // Scope conflicts to one definition, including anything it inherits.

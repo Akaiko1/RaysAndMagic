@@ -347,7 +347,7 @@ func (d SpellDefinition) effectLinesAtMastery(view effectView, tier int) []strin
 		out = append(out, uitext.Text("spell.teleports_the_party_tiles_straight_ahead_refused", d.JumpTiles))
 	}
 	if d.DisintegrateChance > 0 {
-		out = append(out, uitext.Text("spell.disintegrate_chance_to_instantly_kill_on_hit", d.DisintegrateChance*100, config.DisintegrateImmuneText(), config.InstakillSearMaxHPPct))
+		out = append(out, uitext.Text("spell.disintegrate_chance_to_instantly_kill_on_hit", d.DisintegrateChance*100, config.ImmuneTypesText(config.ImmuneDisintegrate), config.InstakillSearMaxHPPct))
 	}
 	if d.StunChance > 0 {
 		line := uitext.Text("spell.stun_chance_on_hit", d.StunChance*100)
@@ -366,7 +366,7 @@ func (d SpellDefinition) effectLinesAtMastery(view effectView, tier int) []strin
 		out = append(out, uitext.Text("spell.binds_an_undead_target_for_s_it", d.BindDurationSeconds), uitext.Text("spell.bound_undead_still_takes_party_hits"))
 	}
 	if d.Pacify {
-		out = append(out, uitext.Text("spell.pacifies_a_living_target_for_s_stops", d.PacifyDurationSeconds))
+		out = append(out, uitext.Text("spell.pacifies_a_target_for_s_stops", d.PacifyDurationSeconds, config.ImmuneTypesText(config.ImmuneCharm)))
 	}
 	if includeStructured && d.PartyAoeRadiusTiles > 0 {
 		minDamage := d.DamageForMastery(0)

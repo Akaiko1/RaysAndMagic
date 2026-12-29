@@ -138,10 +138,6 @@ tempo:
   # party in turn.
   rt_action_stagger_seconds: 0.07
 
-tactics:
-  # Cap on the summed percent damage reduction of party buffs.
-  buff_resist_cap_pct: 90
-
 combat:
   # Final damage multiplier of a critical hit: weapons and spells alike.
   crit_damage_multiplier: 2
@@ -151,8 +147,12 @@ combat:
   # Share of single-target ranged hits that pass the front slot, for an
   # all-human party: 0.01..0.99, read in whole percents.
   ranged_off_tank_chance: 0.30
-  # Monster types a disintegrate never erases.
-  disintegrate_immune_types: [undead, dragon]
+  # What a creature type is immune to, shown on the monster's card. Kinds:
+  # poison, disintegrate, charm, dark_elf_binding. A boss and a creature that
+  # never walks refuse charm and dark_elf_binding whatever their type.
+  type_immunities:
+    undead: [poison, disintegrate, charm, dark_elf_binding]
+    dragon: [disintegrate]
   # Space heals an ally whose HP is below this percent of the maximum (at most
   # 100) when the hero knows a heal; a healthier party attacks.
   smart_heal_wounded_pct: 60

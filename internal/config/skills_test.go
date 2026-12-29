@@ -35,6 +35,8 @@ func TestSkillsRejectBadValues(t *testing.T) {
 	shipped := string(assets.SkillsYAML)
 	for _, tc := range []struct{ name, from, to, key string }{
 		{"zero scalar", "true_damage_per_tier: 3", "true_damage_per_tier: 0", "weapon_mastery.true_damage_per_tier"},
+		{"missing elemental scaling", "  elemental_stat_pct_per_tier: 10\n", "", "magic_mastery.elemental_stat_pct_per_tier"},
+		{"elemental scaling over 100 at Grandmaster", "elemental_stat_pct_per_tier: 10", "elemental_stat_pct_per_tier: 34", "magic_mastery.elemental_stat_pct_per_tier"},
 		{"missing scalar", "  intellect_divisor: 3\n", "", "bomb_throwing.intellect_divisor"},
 		{"short ladder", "pierce_pct: [10, 20, 35, 50]", "pierce_pct: [10, 20, 35]", "elemental_mastery.pierce_pct"},
 		{"falling ladder", "chance_pct: [20, 35, 50, 60]", "chance_pct: [20, 35, 60, 50]", "lockpicking.chance_pct"},

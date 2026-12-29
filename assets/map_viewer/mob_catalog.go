@@ -161,10 +161,8 @@ func (v *viewer) mobDetailRows() []infoLine {
 		switch tab {
 		case "Abilities":
 			include = mobAbilityTabSections[section]
-		case "Drops":
-			include = section == "DROPS"
 		default:
-			include = !mobAbilityTabSections[section] && section != "DROPS"
+			include = !mobAbilityTabSections[section]
 		}
 		if include {
 			if !row.header {
@@ -257,6 +255,12 @@ func (v *viewer) updateMobsPage() {
 	rows := v.mobCatalogRows()
 	in := readCatalogListInput()
 	v.updateCatalogList("mobs:list", l.list, rows, &mobsPage.scroll, &v.browser.mobSelection, mobsPage.selIdx, in, v.selectMob)
+	if v.browser.mobTab == "Drops" {
+		t := v.mobDropTable(l.details.w)
+		mobsPage.infoOffset = float64(v.updateDropTable("mobs:drops", l.details, t, int(mobsPage.infoOffset), in))
+		mobsPage.preview.Step()
+		return
+	}
 	details := v.visibleMobDetails(l.details.w)
 	capacity := max(1, l.details.h/22)
 	infoWheel := 0.0
@@ -301,6 +305,11 @@ func (v *viewer) drawMobsPage(screen *ebiten.Image) {
 	key := mobsPage.keys[mobsPage.selIdx]
 	d := v.monsterCfg.Monsters[key]
 	v.drawStage(screen, l.stage, mobsPage.preview.Scene(), d.Name, key, "LIVE / animation and AI")
+	game.DrawEditorText(screen, fmt.Sprintf("%d monsters   |   Arrow keys: select   |   Wheel: scroll hovered pane", len(mobsPage.keys)), 16, h-20, overlayMuted)
+	if v.browser.mobTab == "Drops" {
+		v.drawMobDrops(screen, l.details)
+		return
+	}
 	details := v.visibleMobDetails(l.details.w)
 	clip := catalogClip(screen, l.details)
 	offset := int(mobsPage.infoOffset)
@@ -317,5 +326,4 @@ func (v *viewer) drawMobsPage(screen *ebiten.Image) {
 		tab = "Overview"
 	}
 	game.DrawEditorText(screen, strings.ToUpper(tab)+" / click headings to fold", l.details.x, 120, overlayAccent)
-	game.DrawEditorText(screen, fmt.Sprintf("%d monsters   |   Arrow keys: select   |   Wheel: scroll hovered pane", len(mobsPage.keys)), 16, h-20, overlayMuted)
 }

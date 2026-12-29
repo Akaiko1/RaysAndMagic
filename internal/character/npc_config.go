@@ -119,8 +119,8 @@ type NPCData struct {
 	// arena gladiators). Authored explicitly - a shop+choices combo alone must
 	// not leak the arena board onto unrelated NPCs.
 	ArenaBoard bool `yaml:"arena_board,omitempty"`
-	// StockWeaponsRarity + StockWeaponsCost auto-append EVERY weapons.yaml
-	// weapon of that rarity to the stock at that price (unlimited) - the
+	// StockWeaponsRarity + StockWeaponsCost add every weapon of that rarity in
+	// the general catalog group to the stock at that price (unlimited): the
 	// arena quartermaster's uncommon-weapon rack stays in sync with content.
 	StockWeaponsRarity string        `yaml:"stock_weapons_rarity,omitempty"`
 	StockWeaponsCost   int           `yaml:"stock_weapons_cost,omitempty"`
@@ -905,7 +905,7 @@ func groupMerchantWeapons(stock []*MerchantStockItem) {
 	})
 }
 
-// buildRarityWeaponStock lists every weapons.yaml weapon of the given rarity
+// buildRarityWeaponStock lists every general-group weapon of the given rarity
 // as UNLIMITED stock (quantity -1) at one flat price, sorted by name so the
 // rack renders stably.
 func buildRarityWeaponStock(rarity string, cost int) []*MerchantStockItem {

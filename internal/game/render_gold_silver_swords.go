@@ -24,27 +24,19 @@ func (m *weaponMeshBuilder) goldOrSilverSword(body meleeBody) {
 		rows = [][2]float64{{guardX, .20}, {-3.03, .23}, {-2.98, .17}, {-2.82, .18}, {-2.69, .265}, {-2.60, .21}, {-2.42, .175}, {-.46, .15}, {0, 0}}
 		profile = [][2]float64{{-1, 0}, {-.83, .025}, {0, .095}, {.83, .025}, {1, 0}}
 	}
-	for i := 1; i < len(rows); i++ {
-		for j := 1; j < len(profile); j++ {
-			col := metal
-			if gold && j == 3 {
-				col = [3]int{195, 121, 37}
-			}
-			if !gold && j == 3 {
-				col = [3]int{104, 116, 136}
-			}
-			for _, side := range []float64{-1, 1} {
-				point := func(row, rail [2]float64) [3]float64 {
-					return [3]float64{row[0], row[1] * rail[0], side * rail[1] * min(1, -row[0]/.48)}
-				}
-				a, b := point(rows[i-1], profile[j-1]), point(rows[i-1], profile[j])
-				c, d := point(rows[i], profile[j-1]), point(rows[i], profile[j])
-				o := [3]float64{(a[0] + d[0]) / 2, (a[1] + d[1]) / 2, -side}
-				m.triangle(a, b, c, o, col, meshMetal)
-				m.triangle(c, b, d, o, col, meshMetal)
-			}
-		}
+	sections := make([]bladeSection, len(rows))
+	for i, row := range rows { // the rails keep their height up to the last .48
+		sections[i] = bladeSection{row[0], 0, row[1], min(1, -row[0]/.48)}
 	}
+	m.loftBlade(sections, profile, func(j int) ([3]int, int) {
+		if j != 3 {
+			return metal, meshMetal
+		}
+		if gold {
+			return [3]int{195, 121, 37}, meshMetal
+		}
+		return [3]int{104, 116, 136}, meshMetal
+	})
 	for _, side := range []float64{-1, 1} {
 		if gold {
 			// A tapered quillon turns back upon itself at its tip. The hook is

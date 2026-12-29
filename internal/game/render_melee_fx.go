@@ -146,6 +146,10 @@ func (r *Renderer) drawMeleeParticles(screen *ebiten.Image, s SlashEffect, cx, c
 		r.drawSignatureSilhouette(screen, s, cx, cy, screenH)
 		return
 	}
+	if body, ok := weaponBodyModels[s.WeaponKey]; ok && body.family() == familyEncounter {
+		r.drawEncounterSwing(screen, s, cx, cy, screenH, body)
+		return
+	}
 	if s.WeaponKey == meleeBodies[bodySandglassKhopesh].key {
 		r.drawSandglassSwing(screen, s, cx, cy, screenH)
 		return
@@ -160,9 +164,6 @@ func (r *Renderer) drawMeleeParticles(screen *ebiten.Image, s SlashEffect, cx, c
 	}
 	seed := seedFromID(s.ID)
 	col := s.Color
-	if col == [3]int{} {
-		col = [3]int{210, 225, 240}
-	}
 	edge := [3]int{240, 247, 255}
 	h := screenH * meleeSizeScale
 	if s.Crit {

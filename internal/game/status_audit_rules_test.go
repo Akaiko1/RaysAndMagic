@@ -370,7 +370,7 @@ func TestEradicationClearsAfflictionClocks(t *testing.T) {
 	}
 }
 
-// Charm takes hold of living, non-formless targets that can walk; undead
+// Charm takes hold of living targets that can walk, never of a boss; undead
 // answer to Bind Undead instead.
 func TestCharmTargetEligibility(t *testing.T) {
 	for _, tc := range []struct {
@@ -379,14 +379,14 @@ func TestCharmTargetEligibility(t *testing.T) {
 	}{
 		{"living", "goblin", true},
 		{"undead", "skeleton", false},
-		{"formless_boss", "golden_thief_bug", false},
+		{"boss", "old_tally", false},
 		{"fixed_gun", "ship_turret", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			g, _, _ := tbBehaviorGame(t, 20, 20)
 			m := monster.NewMonster3DFromConfig(400, 400, tc.key, g.config)
-			if (m.MonsterType == "formless") != strings.HasPrefix(tc.name, "formless") || (m.MonsterType == "undead") != (tc.name == "undead") {
-				t.Fatalf("setup: %s has type %q", tc.key, m.MonsterType)
+			if m.IsBoss() != (tc.name == "boss") || (m.MonsterType == "undead") != (tc.name == "undead") {
+				t.Fatalf("setup: %s has type %q, boss=%v", tc.key, m.MonsterType, m.IsBoss())
 			}
 			m.WasAttacked = true
 			g.combat.applyPacify(m, 60, "Charm")
@@ -400,8 +400,9 @@ func TestCharmTargetEligibility(t *testing.T) {
 	}
 }
 
-// A save from before fixed guns could not be charmed or bound: loading frees
-// them, while the party's own rooted summons and whatever walks stay held.
+// A save from before fixed guns and bosses could not be charmed or bound:
+// loading frees them, while the party's own rooted summons and whatever else
+// walks stay held.
 func TestLoadFreesWhatNeverMoves(t *testing.T) {
 	g, wm, ts := travelFixture(t)
 	held := func(key, owner string, charm bool) *monster.Monster3D {
@@ -413,6 +414,7 @@ func TestLoadFreesWhatNeverMoves(t *testing.T) {
 	want := map[string]bool{
 		held("ship_turret", "", false).ID:                            false,
 		held("ship_turret", "", true).ID:                             false,
+		held("old_tally", "", true).ID:                               false,
 		held("skeleton", "", false).ID:                               true,
 		held("goblin", "", true).ID:                                  true,
 		held("ship_turret", spellSummonOwnerPrefix+"test", false).ID: true,

@@ -291,10 +291,9 @@ func (g *MMGame) takeMerchantUnits(entry *character.MerchantStockItem, n int) {
 }
 
 func merchantUnitsLabel(entry *character.MerchantStockItem, n int) string {
-	if n == 1 {
-		return entry.Item.Name
-	}
-	return fmt.Sprintf("%s x%d", entry.Item.Name, n)
+	units := entry.Item
+	units.Quantity = n
+	return units.CountedName()
 }
 
 // sellInventoryUnits sells n units of bag entry idx to the open merchant at the

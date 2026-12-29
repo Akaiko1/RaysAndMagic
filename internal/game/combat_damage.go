@@ -115,12 +115,16 @@ func (p monsterDamagePacket) loggedSchool() string {
 }
 
 type monsterDamageOptions struct {
-	Critical    bool
-	Projectile  bool // a projectile hit (or its splash): may pierce armor (physicalProjectilePierces)
-	IgnoreArmor bool
+	contactBonus contactBonus
+	Critical     bool
+	Projectile   bool // a projectile hit (or its splash): may pierce armor (physicalProjectilePierces)
+	IgnoreArmor  bool
 	// ArmorPiercePcts: each ignores its share of the armor the one before
 	// left - the weapon's own, then Jeweler's Eye (damage step 13b).
 	ArmorPiercePcts [2]int
+	// Monster attacks carry one pierce value across schools. Hero attacks
+	// carry their own per-component pierce instead.
+	MonsterResistPiercePct int
 	// PostArmorNormal preserves the established combat order: armor first,
 	// source/target multipliers second, resistance and one shared soak last.
 	PostArmorNormal func(int) int
@@ -156,9 +160,10 @@ func (cs *CombatSystem) applyMonsterDamagePacket(target *monsterPkg.Monster3D, p
 		components = append(components, monsterPkg.DamageComponent{
 			Parts:           parts,
 			DamageType:      component.School,
-			ResistPiercePct: component.ResistPiercePct,
+			ResistPiercePct: max(component.ResistPiercePct, options.MonsterResistPiercePct),
 		})
 	}
+	components = options.contactBonus.apply(components)
 	// Input may cross a region seam and hit before the serial AI pre-pass.
 
 	dealt := target.TakeDamagePacket(components)
@@ -526,7 +531,16 @@ func (cs *CombatSystem) applyPartyMonsterAttack(target *monsterPkg.Monster3D, at
 // (noteBossBlow).
 func (cs *CombatSystem) landPartyPacket(target *monsterPkg.Monster3D, attack partyMonsterAttack, packet monsterDamagePacket) monsterPkg.DealtDamage {
 	study, notes := cs.game.studyMultiplier(attack, target)
-	dealt := cs.applyMonsterDamagePacket(target, packet, cs.partyMonsterDamageOptions(attack, target, study))
+	options := cs.partyMonsterDamageOptions(attack, target, study)
+	contact := attack.heroContact() && !target.IsPartyControlled()
+	main := contact && (!attack.IsMelee || cs.swingTarget == nil || cs.swingTarget == target)
+	if main {
+		options.contactBonus = cs.game.encounterGear.bonus(attack.Attacker, attack.WeaponDef, target)
+	}
+	dealt := cs.applyMonsterDamagePacket(target, packet, options)
+	if contact && dealt.HPLost > 0 {
+		cs.encounterContact(target, attack, main, options.contactBonus)
+	}
 	// Study boosts only normal damage. True damage through a dodge does
 	// not spend a charge when the boosted part missed or was fully soaked.
 	if notes != nil && dealt.HPLost > 0 && dealt.Normal > 0 {

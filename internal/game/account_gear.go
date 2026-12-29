@@ -10,7 +10,7 @@ import (
 // Gear of the two account bosses (Old Tally, Sekhat the Weigher): damage put
 // off as a debt, a per-hit cap shared out over the party, a guard on the
 // weakest hero and knockouts put on the tally a few times a fight. Every rule sits
-// in resolveHeroHitDamage, so it meets enemy hits only (source != nil).
+// in resolveIncomingDamage, so it meets enemy hits only (source != nil).
 
 // lowestHPGuardReduction is the Sekhat Weigher Card: an enemy hit on the hero
 // with the lowest HP share (ties all count) loses the card's share.

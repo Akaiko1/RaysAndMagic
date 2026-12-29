@@ -31,7 +31,7 @@ func TestCardDropsFollowTheRule(t *testing.T) {
 	cfg := monster.MustLoadMonsterConfig("../../assets/monsters.yaml")
 	shipped := config.GlobalLoots
 	t.Cleanup(func() { config.GlobalLoots = shipped })
-	if err := ValidateCardDrops(); err != nil {
+	if err := validateCardDrops(); err != nil {
 		t.Fatalf("shipped loot breaks the card rule: %v", err)
 	}
 	rule := shipped.CardDropChance
@@ -75,14 +75,14 @@ func TestCardDropsFollowTheRule(t *testing.T) {
 	edited := *shipped
 	edited.CardDropChance.Monster = 0
 	config.GlobalLoots = &edited
-	if ValidateCardDrops() == nil {
+	if validateCardDrops() == nil {
 		t.Fatal("ordinary cards passed without a card_drop_chance.monster rate")
 	}
 	// A card at the right rate is still its own roll, never a first_of rung.
 	edited = *shipped
 	edited.Loots = map[string][]config.LootEntry{"goblin": {{Type: "first_of", Key: "g", Of: []config.LootEntry{{Type: "item", Key: "goblin_card", Chance: rule.Monster}}}}}
 	config.GlobalLoots = &edited
-	if ValidateCardDrops() == nil {
+	if validateCardDrops() == nil {
 		t.Fatal("a card inside a first_of group passed the card rule")
 	}
 	// The loader holds the rate and the one roll: no NaN rate, no card twice.
@@ -109,7 +109,7 @@ func TestCardDropsFollowTheRule(t *testing.T) {
 	edited = *shipped
 	edited.BossLoot = append(slices.Clone(shipped.BossLoot), config.LootEntry{Type: "item", Key: "goblin_card", Chance: rule.Boss})
 	config.GlobalLoots = &edited
-	if ValidateCardDrops() == nil {
+	if validateCardDrops() == nil {
 		t.Fatal("a card in boss_loot passed the card rule")
 	}
 }

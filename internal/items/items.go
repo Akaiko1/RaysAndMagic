@@ -140,6 +140,14 @@ func (it Item) Count() int {
 	return it.Quantity
 }
 
+// CountedName is how a message names the item: a stack with its size.
+func (it Item) CountedName() string {
+	if n := it.Count(); n > 1 {
+		return fmt.Sprintf("%s x%d", it.Name, n)
+	}
+	return it.Name
+}
+
 // Stackable reports whether copies of this item merge into one inventory
 // stack. Only fungible pocket goods stack: gear carries per-instance identity
 // (equip state), quest items are unique, cards live in the collection.

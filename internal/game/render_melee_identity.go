@@ -18,9 +18,6 @@ func (r *Renderer) drawIdentityStrike(dst *ebiten.Image, s SlashEffect, cx, cy, 
 		h *= 1.2
 	}
 	col := s.Color
-	if col == [3]int{} {
-		col = [3]int{185, 211, 228}
-	}
 	count := 1
 	if style == "kage_kunai" || style == "agility_katar" {
 		count = 2

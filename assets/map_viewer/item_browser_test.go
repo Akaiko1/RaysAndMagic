@@ -60,7 +60,7 @@ func TestItemBrowserSources(t *testing.T) {
 	v.switchPage(pageItems)
 	v.itemControls()[1].action()
 	b := &v.itemPage
-	if !b.sources || len(b.index) == 0 {
+	if b.tab != itemSourcesTab || len(b.index) == 0 {
 		t.Fatal("Sources did not open")
 	}
 	seen := map[string]bool{}
@@ -91,7 +91,7 @@ func TestItemBrowserSources(t *testing.T) {
 		{"nightbriar", "Monster", "spider / forest", .002},
 		{"sunbough", "Monster", "forest_spider / forest", .002},
 		{"spider_card", "Theft", "spider / forest", config.GlobalLoots.CardDropChance.For("spider", false)},
-		{"feather_of_the_weigher", "Monster", "sekhat_weigher", 1},
+		{"feather_of_the_weigher", "Monster", "sekhat_weigher", .33},
 		{"flame_ward_draught", "Quest", "lake_spiders", 1 / float64(len(v.overlayQuestDefs()["lake_spiders"].Rewards.ItemPool))},
 		{"world_map", "Starting gear", "Every new party", 1},
 	} {
@@ -101,18 +101,18 @@ func TestItemBrowserSources(t *testing.T) {
 			t.Errorf("missing %+v in %v", x, b.index[x.key])
 		}
 	}
-	for key, count := range map[string]int{"tide_heart": 1, "sky_heart": 1, "minigun": 1, "advanced_alien_blaster": 2} {
-		if got := b.index[key]; len(got) != count {
-			t.Errorf("unexpected ship drops for %s: %+v", key, got)
+	for _, key := range []string{"tide_heart", "sky_heart", "minigun", "advanced_alien_blaster", "nightbriar", "sunbough"} {
+		rows := b.index[key]
+		if !slices.ContainsFunc(rows, func(r itemSource) bool { return r.kind == "Theft" }) {
+			t.Errorf("%s missing theft", key)
+		}
+		inLocker := key == "minigun" || key == "advanced_alien_blaster"
+		if slices.ContainsFunc(rows, func(r itemSource) bool { return r.kind == "Crate" && strings.Contains(r.detail, "ship_locker") }) != inLocker {
+			t.Errorf("%s wrong local drops %v", key, rows)
 		}
 	}
-	if len(b.index["nightbriar"]) != 1 || uitext.Chance(b.index["nightbriar"][0].chance) != "0.2%" {
-		t.Error("exclusive drop", b.index["nightbriar"])
-	}
-	for _, s := range b.index["sunbough"] {
-		if s.kind == "Theft" {
-			t.Fatal("kill-only drop leaked into pockets")
-		}
+	if uitext.Chance(b.index["nightbriar"][0].chance) != "0.2%" {
+		t.Fatal("wrong spider bow rate")
 	}
 	for _, size := range [][2]int{{1200, 800}, {1600, 960}, {1920, 1080}} {
 		v.Layout(size[0], size[1])
@@ -143,7 +143,7 @@ func TestItemBrowserSources(t *testing.T) {
 		}
 	}
 	v.foldCatalogGroups(v.sourceRows())
-	v.ensureSourceSelection()
+	b.ensure(v.sourceRows())
 	if b.selection.index != -1 || !v.catalogAllFolded(v.sourceRows()) {
 		t.Fatal("folded rows still active")
 	}
@@ -154,7 +154,7 @@ func TestItemBrowserSources(t *testing.T) {
 	}
 	b.filter = sourceFilters{query: "NightBriar"}
 	v.resetSourceList()
-	if b.selection.index < 0 || len(v.sourceRows()) != 2 || len(v.sourceTable(700).rows) != 1 {
+	if b.selection.index < 0 || len(v.sourceRows()) != 2 || len(v.sourceTable(700).rows) != 2 {
 		t.Fatal("item lookup")
 	}
 	// Re-entering re-reads current authored data, including map-independent rates.
@@ -175,7 +175,7 @@ func TestItemBrowserSources(t *testing.T) {
 func TestItemCatalogFoldAndJump(t *testing.T) {
 	v := &viewer{page: pageItems, pageScroll: map[int]int{}, pageCards: map[int][]contentCard{pageItems: {{section: "Armor", key: "a", name: "A"}, {section: "Armor", key: "b", name: "B"}, {section: "Boots", key: "c", name: "C"}}}}
 	x, y, _, _ := v.contentArea()
-	if !v.toggleItemHeader(x+5, y+4) {
+	if !v.toggleGridHeader(x+5, y+4) {
 		t.Fatal("missed header")
 	}
 	v.layoutCards(func(c catalogCell) {
@@ -184,7 +184,7 @@ func TestItemCatalogFoldAndJump(t *testing.T) {
 		}
 	})
 	v.openReferenceJump("Find item", false)
-	if err := v.overlay.modal.apply("B  /  Armor  /  b"); err != nil || v.foundCard != &v.pageCards[pageItems][1] || v.browser.closed[itemGridGroup+"Armor"] {
+	if err := v.overlay.modal.apply("B  /  Armor  /  b"); err != nil || v.foundCard != &v.pageCards[pageItems][1] || v.browser.closed[v.gridGroup("Armor")] {
 		t.Fatal("jump did not open matching group")
 	}
 }

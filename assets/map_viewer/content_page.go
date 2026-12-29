@@ -5,6 +5,7 @@ package main
 
 import (
 	"image/color"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -81,6 +82,53 @@ func (v *viewer) handlePageBarClick() {
 	v.leavingPage()
 }
 
+// A school and an item or skill section can have the same title.
+func (v *viewer) gridGroup(section string) string {
+	return "grid/" + strconv.Itoa(v.page) + "/" + section
+}
+
+func (v *viewer) gridFoldControl(r rect) catalogControl {
+	c := v.catalogFoldControl(r, "", v.gridSections)
+	if toggle := c.action; toggle != nil {
+		c.action = func() { toggle(); v.pageScroll[v.page] = 0 }
+	}
+	return c
+}
+
+func (v *viewer) gridSections() []catalogEntryRow {
+	return v.gridSectionRows.get([2]int{v.page, v.browser.revision}, func() []catalogEntryRow {
+		var out []catalogEntryRow
+		last := ""
+		for _, c := range v.pageCards[v.page] {
+			if c.section != last {
+				last = c.section
+				out = append(out, catalogEntryRow{index: -1, group: v.gridGroup(last)})
+			}
+		}
+		return out
+	})
+}
+
+func (v *viewer) toggleGridHeader(x, y int) bool {
+	left, top, w, h := v.contentArea()
+	if !pointInRect(x, y, left, top, w, h) {
+		return false
+	}
+	y += v.pageScroll[v.page] - top
+	group := ""
+	v.layoutCards(func(cell catalogCell) {
+		if cell.header && cell.box.contains(x, y) {
+			group = v.gridGroup(v.pageCards[v.page][cell.index].section)
+		}
+	})
+	if group == "" {
+		return false
+	}
+	v.toggleCatalogSection(group)
+	v.pageScroll[v.page] = min(v.pageScroll[v.page], v.contentLimit())
+	return true
+}
+
 // The index borrows positions from the live page layout. A resize while
 // the picker is open can change the number of columns or wrap a hero's story.
 func (v *viewer) referenceControls() []catalogControl {
@@ -100,6 +148,9 @@ func (v *viewer) referenceControls() []catalogControl {
 		r.w = 168
 		const title = "Jump to category"
 		out = append(out, catalogControl{r: r, label: title, style: picker, action: func() { v.openReferenceJump(title, true) }})
+		if v.page != pageItems {
+			out = append(out, v.gridFoldControl(rect{r.x + r.w + 8, r.y, 124, r.h}))
+		}
 	}
 	return out
 }
@@ -141,9 +192,7 @@ func (v *viewer) openReferenceJump(title string, categories bool) {
 			}
 		} else {
 			v.foundCard = nil
-			if v.page == pageItems {
-				delete(v.browser.closed, itemGridGroup+v.pageCards[v.page][target].section)
-			}
+			delete(v.browser.closed, v.gridGroup(v.pageCards[v.page][target].section))
 			sectionY := 0
 			v.layoutCards(func(c catalogCell) {
 				if c.header {
@@ -169,7 +218,7 @@ func (v *viewer) openReferenceJump(title string, categories bool) {
 func (v *viewer) drawReferenceBar(dst *ebiten.Image) {
 	var end rect
 	for _, c := range v.referenceControls() {
-		v.drawCommand(dst, c.r, c.label, c.style, false, true)
+		v.drawCommand(dst, c.r, c.label, c.style, false, c.action != nil)
 		end = c.r
 	}
 	hint := "Search by name or key   |   Hover for details"
@@ -217,6 +266,7 @@ func (v *viewer) layoutCards(visit func(catalogCell)) int {
 	columns := max(1, (w+contentCardGap)/(contentCardW+contentCardGap))
 	y, col := 0, 0
 	section := ""
+	folded := false
 	cards := v.pageCards[v.page]
 	for i := range cards {
 		card := &cards[i]
@@ -233,8 +283,9 @@ func (v *viewer) layoutCards(visit func(catalogCell)) int {
 			}
 			y += contentSectionH + contentSectionMarginBot
 			section = card.section
+			folded = v.browser.closed[v.gridGroup(section)]
 		}
-		if v.page == pageItems && v.browser.closed[itemGridGroup+section] {
+		if folded {
 			continue
 		}
 		if visit != nil {
@@ -271,15 +322,11 @@ func (v *viewer) drawContentPage(screen *ebiten.Image) {
 		}
 		c := &cards[cell.index]
 		if cell.header {
-			title := c.section
-			if v.page == pageItems {
-				mark := "- "
-				if v.browser.closed[itemGridGroup+c.section] {
-					mark = "+ "
-				}
-				title = mark + title
+			mark := "- "
+			if v.browser.closed[v.gridGroup(c.section)] {
+				mark = "+ "
 			}
-			v.section(clip, r, title)
+			v.section(clip, r, mark+c.section)
 			return
 		}
 		hover := inside && r.hovered()

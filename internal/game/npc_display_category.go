@@ -125,10 +125,8 @@ func ValidateNPCVisualSizes(npcs map[string]*character.NPCData, classes map[stri
 						return fmt.Errorf("NPC %q crystal_shimmer extends outside its sprite", key)
 					}
 				}
-				for _, channel := range c.Color {
-					if channel < 0 || channel > 255 {
-						return fmt.Errorf("NPC %q crystal_shimmer has invalid color", key)
-					}
+				if !config.IsRGB(c.Color[:]) {
+					return fmt.Errorf("NPC %q crystal_shimmer has invalid color", key)
 				}
 			}
 		}

@@ -102,6 +102,7 @@ var balanceAbilities = append(partyAttackBalanceAbilities(), []balanceAbility{
 	{name: "death_rally", authored: func(d monster.MonsterDefinition) bool { return d.DeathRalliesType != "" },
 		foeLine: foePrefix("<foe> falls - its retainers turn on you")},
 	{name: "enrage"},
+	{name: "resist_pierce"},
 }...)
 
 // balanceCoverage collects, over a sweep, which authored monster abilities

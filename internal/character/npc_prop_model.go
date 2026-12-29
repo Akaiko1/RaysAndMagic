@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"ugataima/internal/config"
 	"ugataima/internal/strictyaml"
 
 	"gopkg.in/yaml.v3"
@@ -172,10 +173,8 @@ func validateNPCPropModel(key string, npc *NPCData) error {
 		return fmt.Errorf("NPC %q: prop_model light requires a finite positive radius in tiles and intensity in (0,1], or both zero", key)
 	}
 	for _, rgb := range [][3]int{p.Body, p.Trim} {
-		for _, c := range rgb {
-			if c < 0 || c > 255 {
-				return fmt.Errorf("NPC %q: prop_model colors must be RGB bytes", key)
-			}
+		if !config.IsRGB(rgb[:]) {
+			return fmt.Errorf("NPC %q: prop_model colors must be RGB bytes", key)
 		}
 	}
 	return nil

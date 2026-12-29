@@ -331,6 +331,9 @@ func ValidateOrdinaryItemGrant(key string) error {
 	if d, _ := GetItemDefinition(key); d != nil && d.HarvestSprite != "" {
 		return fmt.Errorf("harvest-only item %q cannot be granted by this source", key)
 	}
+	if d, _ := GetItemDefinition(key); d != nil && d.Internal() {
+		return fmt.Errorf("internal item %q cannot be granted by this source", key)
+	}
 	return nil
 }
 

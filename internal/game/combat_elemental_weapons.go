@@ -134,13 +134,17 @@ func (cs *CombatSystem) launchGuidedArrow(from, next *monster.Monster3D, def *co
 	g := cs.game
 	flight := config.ProjectilePhysicsConfig{RangeTiles: tiles, SpeedTiles: def.Physics.SpeedTiles}
 	speed := flight.GetSpeedPixels(g.config.GetTileSize())
-	angle := math.Atan2(next.Y-from.Y, next.X-from.X)
+	launch := cs.continuationLaunch(from, next)
+	vx, vy := launch.steer(speed, 0)
+	if vx == 0 && vy == 0 {
+		vx = speed // both stand on one spot: any way out of it meets next
+	}
 	cs.spawnArrowContinuation(Arrow{
-		X: from.X, Y: from.Y, VelX: math.Cos(angle) * speed, VelY: math.Sin(angle) * speed,
+		X: from.X, Y: from.Y, VelX: vx, VelY: vy,
 		LifeTime: flight.GetLifetimeFrames(),
 		BowKey:   shot.BowKey, Label: label, DamageType: school,
 		ElementalAbilityDamage: damage, Attacker: shot.Attacker, claim: shot.claim,
-		Owner: ProjectileOwnerPlayer, SkipMonster: from, Launch: cs.continuationLaunch(from, next),
+		Owner: ProjectileOwnerPlayer, SkipMonster: from, Launch: launch,
 		Guided: &guidedCharge{Speed: speed, Hits: hits, Target: next, OriginX: from.X, OriginY: from.Y},
 	}, def)
 }

@@ -1,6 +1,6 @@
 # Loot data, top to bottom:
-#   loots:       per-monster drop tables (kills, Sleight of Hand, and the
-#                "map" pool of every chest on that monster's map)
+#   loots:       per-monster drop tables for kills and Sleight of Hand.
+#                Only non-boss tables contribute to a chest's "map" pool.
 #   boss_loot:   appended to the table of every boss: true monster
 #   crates:      placed chests and props (npcs.yaml loot_crate NPCs, by key)
 #   loot_tables: named weighted pools (sword racks, encounter reward chests,
@@ -16,42 +16,119 @@
 
 # The one drop rate of monster cards: a card entry in a monster's table
 # carries no chance of its own (the load rejects one) and rolls once at this
-# rate. Named boss overrides replace the ordinary boss rate; kill_only
-# trophies never enter theft or map-cache pools.
+# rate. Named boss overrides replace the ordinary boss rate.
 card_drop_chance:
   boss: 0.03
   monster: 0.01
   boss_overrides: {solstice_aureth: 0.01, solstice_neressa: 0.01, solstice_talura: 0.01, solstice_vaelith: 0.01}
 
+# Maximum chance of at least one copy per credited kill, after all rolls.
+# Guaranteed materials and currency are exempt. Gold has its own min/max.
+boss_drop_caps: {item: 0.33, material: 0.60}
+
 loots:
-  solstice_ember_elemental: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_living_ember", "chance": 0.4}]
-  solstice_cinder_hound: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_heat_resistant_fang", "chance": 0.4}]
-  solstice_kiln_automaton: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_furnace_ceramic", "chance": 0.4}]
+  solstice_ember_elemental:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_living_ember", "chance": 0.4}
+    - {type: item, key: coalheart_gorget, chance: 0.025}
+    - {type: item, key: fire_watch_veil, chance: 0.05}
+    - {type: item, key: glow_coal, chance: 0.15}
+    - {type: item, key: fired_glaze, chance: 0.08}
+  solstice_cinder_hound:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_heat_resistant_fang", "chance": 0.4}
+    - {type: weapon, key: furnace_tooth, chance: 0.03}
+    - {type: item, key: coalrunner_boots, chance: 0.05}
+    - {type: item, key: charred_claw, chance: 0.14}
+    - {type: item, key: cinder_pelt, chance: 0.07}
+  solstice_kiln_automaton:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_furnace_ceramic", "chance": 0.4}
+    - {type: item, key: kiln_door, chance: 0.03}
+    - {type: item, key: emergency_coolant, chance: 0.06}
+    - {type: item, key: firebrick, chance: 0.16}
+    - {type: item, key: furnace_plug, chance: 0.08}
   solstice_aureth:
     - {type: gold, min: 15, max: 40}
-    - {type: item, key: solstice_aureth_card, kill_only: true}
-    - {type: weapon, key: &aureth_relic solstice_sun_crucible, chance: 0.03, kill_only: true}
-  solstice_tide_elemental: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_condensed_tideglass", "chance": 0.4}]
-  solstice_cistern_eel: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_coldwater_gland", "chance": 0.4}]
-  solstice_flow_automaton: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_circulation_membrane", "chance": 0.4}]
+    - {type: item, key: solstice_aureth_card}
+    - {type: weapon, key: &aureth_relic solstice_sun_crucible, chance: 0.03}
+  solstice_tide_elemental:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_condensed_tideglass", "chance": 0.4}
+    - {type: weapon, key: undertow_reed, chance: 0.03}
+    - {type: item, key: sluice_mantle, chance: 0.05}
+    - {type: item, key: wave_glass, chance: 0.15}
+    - {type: item, key: foam_pearl, chance: 0.08}
+  solstice_cistern_eel:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_coldwater_gland", "chance": 0.4}
+    - {type: item, key: frost_coil, chance: 0.025}
+    - {type: item, key: coilskin_sash, chance: 0.05}
+    - {type: item, key: cistern_tonic, chance: 0.06}
+    - {type: item, key: ice_barb, chance: 0.14}
+    - {type: item, key: eel_whorl, chance: 0.07}
+  solstice_flow_automaton:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_circulation_membrane", "chance": 0.4}
+    - {type: item, key: return_prism, chance: 0.03}
+    - {type: item, key: pipe_elbow, chance: 0.16}
+    - {type: item, key: turquoise_valve, chance: 0.08}
   solstice_neressa:
     - {type: gold, min: 15, max: 40}
-    - {type: item, key: solstice_neressa_card, kill_only: true}
-    - {type: item, key: &neressa_relic solstice_everflow_retort, chance: 0.03, kill_only: true}
-  solstice_jade_elemental: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_anchor_crystal", "chance": 0.4}]
-  solstice_shardback_burrower: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_mineral_plate", "chance": 0.4}]
-  solstice_anchor_automaton: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_petrified_conductor", "chance": 0.4}]
+    - {type: item, key: solstice_neressa_card}
+    - {type: item, key: &neressa_relic solstice_everflow_retort, chance: 0.03}
+  solstice_jade_elemental:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_anchor_crystal", "chance": 0.4}
+    - {type: item, key: anchor_belt, chance: 0.025}
+    - {type: item, key: rootbound_comb, chance: 0.05}
+    - {type: item, key: brace_paste, chance: 0.06}
+    - {type: item, key: stone_seed, chance: 0.15}
+    - {type: item, key: jade_rosette, chance: 0.08}
+  solstice_shardback_burrower:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_mineral_plate", "chance": 0.4}
+    - {type: item, key: seamplate, chance: 0.03}
+    - {type: weapon, key: shard_saw, chance: 0.05}
+    - {type: item, key: burrower_tooth, chance: 0.14}
+    - {type: item, key: red_shale, chance: 0.07}
+  solstice_anchor_automaton:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_petrified_conductor", "chance": 0.4}
+    - {type: weapon, key: load_wedge, chance: 0.03}
+    - {type: item, key: brace_pin, chance: 0.16}
+    - {type: item, key: balance_weight, chance: 0.08}
   solstice_talura:
     - {type: gold, min: 15, max: 40}
-    - {type: item, key: solstice_talura_card, kill_only: true}
-    - {type: weapon, key: &talura_relic solstice_stone_script, chance: 0.03, kill_only: true}
-  solstice_gale_elemental: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_bound_breath", "chance": 0.4}]
-  solstice_storm_kite: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_charged_quill", "chance": 0.4}]
-  solstice_transfer_automaton: [{type: gold, min: 15, max: 40}, {"type": "item", "key": "solstice_resonance_coil", "chance": 0.4}]
+    - {type: item, key: solstice_talura_card}
+    - {type: weapon, key: &talura_relic solstice_stone_script, chance: 0.03}
+  solstice_gale_elemental:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_bound_breath", "chance": 0.4}
+    - {type: item, key: wind_reader, chance: 0.025}
+    - {type: item, key: pressure_shawl, chance: 0.05}
+    - {type: item, key: still_air, chance: 0.06}
+    - {type: item, key: cloud_lace, chance: 0.15}
+    - {type: item, key: vortex_glass, chance: 0.08}
+  solstice_storm_kite:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_charged_quill", "chance": 0.4}
+    - {type: weapon, key: crosswind, chance: 0.03}
+    - {type: item, key: dive_braces, chance: 0.05}
+    - {type: item, key: kite_talon, chance: 0.14}
+    - {type: item, key: blue_pinion, chance: 0.07}
+  solstice_transfer_automaton:
+    - {type: gold, min: 15, max: 40}
+    - {"type": "item", "key": "solstice_resonance_coil", "chance": 0.4}
+    - {type: item, key: free_gyroscope, chance: 0.03}
+    - {type: item, key: wind_dial, chance: 0.04}
+    - {type: weapon, key: sky_cantor, chance: 0.04}
+    - {type: item, key: coil_cap, chance: 0.16}
+    - {type: item, key: rotor_fork, chance: 0.08}
   solstice_vaelith:
     - {type: gold, min: 15, max: 40}
-    - {type: item, key: solstice_vaelith_card, kill_only: true}
-    - {type: weapon, key: &vaelith_relic solstice_returning_gale, chance: 0.03, kill_only: true}
+    - {type: item, key: solstice_vaelith_card}
+    - {type: weapon, key: &vaelith_relic solstice_returning_gale, chance: 0.03}
 
   solstice_sunscarab:
     - {type: gold, min: 10, max: 25}
@@ -60,6 +137,10 @@ loots:
     - {type: item, key: scarab_serrated_chitin, chance: 0.23}
     - {type: weapon, key: shellknocker, chance: 0.04}
     - {type: item, key: sunscarab_card}
+    - {type: item, key: meridian_shield, chance: 0.025}
+    - {type: item, key: noon_clasp, chance: 0.05}
+    - {type: item, key: sun_dial_pin, chance: 0.12}
+    - {type: item, key: amber_socket, chance: 0.06}
 
   solstice_rain_serpent:
     - {type: gold, min: 10, max: 25}
@@ -68,7 +149,16 @@ loots:
     - {type: item, key: serpent_crystal_fang, chance: 0.23}
     - {type: weapon, key: rainfang, chance: 0.04}
     - {type: item, key: rain_serpent_card}
-  solstice_rootbound_sentinel: [{type: gold, min: 10, max: 25}, {"type": "harvest", "key": "solstice_calendar_jade", "chance": 0.45}]
+    - {type: item, key: plumb_line, chance: 0.03}
+    - {type: item, key: rain_whistle, chance: 0.12}
+    - {type: item, key: jade_fin, chance: 0.06}
+  solstice_rootbound_sentinel:
+    - {type: gold, min: 10, max: 25}
+    - {"type": "harvest", "key": "solstice_calendar_jade", "chance": 0.45}
+    - {type: weapon, key: surveyors_square, chance: 0.03}
+    - {type: item, key: root_salve, chance: 0.06}
+    - {type: item, key: survey_peg, chance: 0.15}
+    - {type: item, key: root_cog, chance: 0.08}
 
   solstice_dusk_moth:
     - {type: gold, min: 10, max: 25}
@@ -77,6 +167,10 @@ loots:
     - {type: item, key: moth_wing_dust, chance: 0.23}
     - {type: weapon, key: duskneedle, chance: 0.04}
     - {type: item, key: dusk_moth_card}
+    - {type: item, key: duskwing_cape, chance: 0.025}
+    - {type: item, key: night_survey_hood, chance: 0.05}
+    - {type: item, key: pearl_antenna, chance: 0.12}
+    - {type: item, key: wing_mirror, chance: 0.06}
 
   common_carp:
     - {type: item, key: carp_scale, chance: 1}
@@ -229,7 +323,7 @@ loots:
       key: "goblin_card"
 
   spider:
-    - {type: weapon, key: nightbriar, chance: 0.002, kill_only: true}
+    - {type: weapon, key: nightbriar, chance: 0.002}
     - {type: gold, min: 0, max: 5}
     - {type: table, key: spider_material}
     - {type: harvest, key: mooncap, chance: 0.23}
@@ -277,9 +371,15 @@ loots:
       chance: 0.06
     - type: "item"
       key: "alien_card"
+    - {type: item, key: tideclasp_bulwark, chance: 0.016}
+    - {type: item, key: sounding_visor, chance: 0.04}
+    - {type: item, key: seafloor_lens, chance: 0.04}
+    - {type: weapon, key: lamplighter, chance: 0.03}
+    - {type: item, key: lamp_contact, chance: 0.14}
+    - {type: item, key: violet_husk, chance: 0.07}
 
   forest_spider:
-    - {type: weapon, key: sunbough, chance: 0.002, kill_only: true}
+    - {type: weapon, key: sunbough, chance: 0.002}
     - {type: gold, min: 1, max: 9}
     - {type: table, key: spider_material}
     - {type: harvest, key: mooncap, chance: 0.23}
@@ -293,6 +393,12 @@ loots:
     - type: "item"
       key: "serpentscale_gauntlets"
       chance: 0.05
+    - {type: item, key: tideclasp_crown, chance: 0.015}
+    - {type: item, key: stormbell_veil, chance: 0.03}
+    - {type: item, key: blue_current, chance: 0.03}
+    - {type: item, key: tideclasp_treads, chance: 0.03}
+    - {type: item, key: bell_gel, chance: 0.08}
+    - {type: item, key: glass_filament, chance: 0.04}
 
   octopus:
     - {type: gold, min: 20, max: 65}
@@ -304,6 +410,11 @@ loots:
       chance: 0.05
     - type: "item"
       key: "octopus_card"
+    - {type: item, key: tideclasp_hauberk, chance: 0.02}
+    - {type: weapon, key: drowned_boatswains_gaff, chance: 0.05}
+    - {type: item, key: inkbladder_flask, chance: 0.04}
+    - {type: item, key: sucker_rosette, chance: 0.08}
+    - {type: item, key: lost_oarlock, chance: 0.04}
 
   skeleton:
     - {type: gold, min: 2, max: 10}
@@ -318,6 +429,14 @@ loots:
       chance: 0.07
     - type: "item"
       key: "skeleton_card"
+    - {type: item, key: vestry_mantle, chance: 0.006}
+    - {type: item, key: bell_rope, chance: 0.015}
+    - {type: weapon, key: last_amen, chance: 0.015}
+    - {type: item, key: votive_wick, chance: 0.03}
+    - {type: item, key: bread_of_the_watch, chance: 0.03}
+    - {type: item, key: vergers_gloves, chance: 0.02}
+    - {type: item, key: pewter_prayer_bead, chance: 0.14}
+    - {type: item, key: broken_reliquary, chance: 0.06}
 
   # Culverts (Seabright sewers) mobs.
   rat:
@@ -390,6 +509,17 @@ loots:
       chance: 0.04
     - type: "item"
       key: "mummy_card"
+    - {type: item, key: sun_court_pectoral, chance: 0.005}
+    - {type: weapon, key: daybreak_khopesh, chance: 0.005}
+    - {type: weapon, key: scribe_of_the_sun, chance: 0.005}
+    - {type: weapon, key: embalmers_crook, chance: 0.02}
+    - {type: item, key: serdab_sash, chance: 0.02}
+    - {type: item, key: turquoise_browband, chance: 0.02}
+    - {type: item, key: canopic_balm, chance: 0.03}
+    - {type: item, key: procession_sandals, chance: 0.02}
+    - {type: item, key: offering_of_dates, chance: 0.04}
+    - {type: item, key: natron_cake, chance: 0.1}
+    - {type: item, key: lapis_inlay, chance: 0.05}
 
   minotaur:
     - {type: gold, min: 60, max: 160}
@@ -430,6 +560,13 @@ loots:
       chance: 0.04
     - type: "item"
       key: "revenant_card"
+    - {type: item, key: heralds_cuirass, chance: 0.015}
+    - {type: item, key: heralds_targe, chance: 0.04}
+    - {type: weapon, key: wakefire_brand, chance: 0.03}
+    - {type: item, key: ossuary_treads, chance: 0.03}
+    - {type: item, key: vigil_wax, chance: 0.04}
+    - {type: item, key: horn_tip, chance: 0.09}
+    - {type: item, key: funeral_rivet, chance: 0.05}
 
   lich_king:
     - {type: gold, min: 400, max: 900}
@@ -444,6 +581,9 @@ loots:
       chance: 0.03
     - type: "item"
       key: "lich_king_card"
+    - {type: item, key: crown_of_vespers, chance: 0.05}
+    - {type: item, key: throne_tassel, chance: 0.09}
+    - {type: item, key: frosted_cameo, chance: 0.04}
 
   # Highlands mid-tier mobs (L6-12) - gear + monster-trophy cards.
   puma:
@@ -501,6 +641,9 @@ loots:
       chance: 0.06
     - type: "item"
       key: "mountain_troll_card"
+    - {type: weapon, key: trollgate_breaker, chance: 0.015}
+    - {type: item, key: mossy_knuckle, chance: 0.12}
+    - {type: item, key: veined_geode, chance: 0.06}
 
   archmage:
     - {type: gold, min: 100, max: 250}
@@ -515,6 +658,9 @@ loots:
       chance: 0.03
     - type: "item"
       key: "archmage_card"
+    - {type: item, key: ember_rite_stole, chance: 0.015}
+    - {type: item, key: ashen_feather, chance: 0.09}
+    - {type: item, key: rite_quill, chance: 0.05}
 
   lich:
     - {type: gold, min: 200, max: 500}
@@ -529,6 +675,11 @@ loots:
       chance: 0.03
     - type: "item"
       key: "lich_card"
+    - {type: item, key: gallery_lamp, chance: 0.015}
+    - {type: item, key: violet_index, chance: 0.05}
+    - {type: item, key: last_verse, chance: 0.04}
+    - {type: item, key: empty_phial, chance: 0.08}
+    - {type: item, key: chapel_seal, chance: 0.04}
 
   # Elemental dragons - each hoards a signature gem (base dragon: ruby, above).
   dragon_red:
@@ -570,6 +721,13 @@ loots:
       chance: 0.01
     - type: "item"
       key: "dragon_green_card"
+    - {type: item, key: windgate_helm, chance: 0.02}
+    - {type: item, key: ventplate_buckler, chance: 0.02}
+    - {type: item, key: bitter_coolant, chance: 0.025}
+    - {type: item, key: cinder_steps, chance: 0.02}
+    - {type: weapon, key: scale_song, chance: 0.025}
+    - {type: item, key: shed_vane, chance: 0.07}
+    - {type: item, key: verdigris_bellows, chance: 0.03}
 
   dragon_gold:
     - {type: gold, min: 500, max: 1500}
@@ -593,6 +751,12 @@ loots:
       chance: 0.02
     - type: "item"
       key: "dragon_gold_card"
+    - {type: item, key: windgate_harness, chance: 0.025}
+    - {type: weapon, key: windgate_recurve, chance: 0.02}
+    - {type: item, key: storm_shunt, chance: 0.02}
+    - {type: item, key: ignition_drops, chance: 0.05}
+    - {type: item, key: discharge_fork, chance: 0.07}
+    - {type: item, key: gold_eye_relay, chance: 0.03}
 
   elder_dragon:
     - {type: gold, min: 1000, max: 2500}
@@ -806,6 +970,10 @@ loots:
       chance: 0.18
     - type: "item"
       key: "ocelot_card"
+    - {type: item, key: rosette_jerkin, chance: 0.018}
+    - {type: item, key: silent_pads, chance: 0.05}
+    - {type: item, key: spotted_ear, chance: 0.12}
+    - {type: item, key: whisker_fan, chance: 0.06}
 
   jungle_goblin:
     - {type: gold, min: 30, max: 90}
@@ -814,6 +982,10 @@ loots:
       chance: 0.04
     - type: "item"
       key: "jungle_goblin_card"
+    - {type: item, key: reed_stalker, chance: 0.015}
+    - {type: weapon, key: ford_knife, chance: 0.05}
+    - {type: item, key: gourd_rattle, chance: 0.14}
+    - {type: item, key: carved_dice, chance: 0.07}
 
   masked_huntress:
     - {type: gold, min: 60, max: 160}
@@ -828,6 +1000,10 @@ loots:
       chance: 0.04
     - type: "item"
       key: "masked_huntress_card"
+    - {type: weapon, key: riverblind, chance: 0.02}
+    - {type: weapon, key: red_quill, chance: 0.03}
+    - {type: item, key: broken_dart, chance: 0.12}
+    - {type: item, key: jaguar_stud, chance: 0.06}
 
   masked_serpent_dancer:
     - {type: gold, min: 80, max: 180}
@@ -842,6 +1018,10 @@ loots:
       chance: 0.02
     - type: "item"
       key: "masked_serpent_dancer_card"
+    - {type: item, key: molting_sash, chance: 0.02}
+    - {type: item, key: dancers_antidote, chance: 0.06}
+    - {type: item, key: hollow_fang, chance: 0.11}
+    - {type: item, key: dancers_chime, chance: 0.06}
 
   masked_hexer_girl:
     - {type: gold, min: 100, max: 220}
@@ -859,6 +1039,9 @@ loots:
       chance: 0.05
     - type: "item"
       key: "masked_hexer_girl_card"
+    - {type: item, key: sunbird_collar, chance: 0.02}
+    - {type: item, key: ritual_ochre, chance: 0.12}
+    - {type: item, key: painted_brow, chance: 0.06}
 
   gorilla_titan:
     - {type: gold, min: 300, max: 700}
@@ -886,21 +1069,24 @@ loots:
       chance: 0.08
     - type: "item"
       key: "jungle_idol_card"
+    - {type: item, key: mossbound_face, chance: 0.02}
+    - {type: item, key: lichen_tile, chance: 0.12}
+    - {type: item, key: votive_tooth, chance: 0.06}
 
   orc_hero_boss:
     - {type: gold, min: 5000, max: 8000}
     - type: "item"
       key: "mantle_of_the_idol_king"
-      chance: 0.60
+      chance: 0.33
     - type: "item"
       key: "warlords_signet"
-      chance: 0.50
+      chance: 0.33
     - type: "weapon"
       key: "idol_breakers_maul"
-      chance: 0.40
+      chance: 0.33
     - type: "item"
       key: "golden_idol"
-      chance: 0.50
+      chance: 0.33
     - type: "item"
       key: "diamond"
       chance: 0.50
@@ -923,6 +1109,10 @@ loots:
       key: "clock_oil"
       chance: 0.06
     - {type: item, key: dust_slime_card}
+    - {type: item, key: lantern_makers_gloves, chance: 0.01}
+    - {type: item, key: workshop_scouring_oil, chance: 0.03}
+    - {type: item, key: fluff_ball, chance: 0.14}
+    - {type: item, key: oil_pearl, chance: 0.07}
 
   possessed_tome:
     - {type: gold, min: 40, max: 110}
@@ -941,6 +1131,10 @@ loots:
     - type: "item"
       key: "lost_collectors_album"
       chance: 0.01
+    - {type: weapon, key: red_margin, chance: 0.006}
+    - {type: item, key: errata, chance: 0.02}
+    - {type: item, key: gilded_page, chance: 0.15}
+    - {type: item, key: book_hinge, chance: 0.08}
 
   alarm_clock:
     - {type: gold, min: 60, max: 150}
@@ -963,6 +1157,9 @@ loots:
       key: "inlaid_key"  # sentries are issued a key to the sealed clockwork
       chance: 0.03
     - {type: item, key: alarm_clock_card}
+    - {type: item, key: quarter_bells, chance: 0.01}
+    - {type: item, key: striker_spring, chance: 0.13}
+    - {type: item, key: sentry_key, chance: 0.07}
 
   grandfather_clock:
     - {type: gold, min: 90, max: 220}
@@ -985,15 +1182,18 @@ loots:
       key: "inlaid_key"  # even the tower's old custodians keep a belfry key
       chance: 0.03
     - {type: item, key: grandfather_clock_card}
+    - {type: weapon, key: pendulum_maul, chance: 0.012}
+    - {type: item, key: belfry_ear_guards, chance: 0.05}
+    - {type: item, key: walnut_finial, chance: 0.15}
+    - {type: item, key: ivory_numeral, chance: 0.08}
 
   # Old Tally: a purse of clock hands for Odile's counter every time it is
-  # silenced (it returns with the floor); its relics are kill-only, so the
-  # Belfry chests never roll them.
+  # silenced (it returns with the floor).
   old_tally:
     - {type: gold, min: 3000, max: 5000}
     - {type: item, key: clock_hand, chance: 1.0, min: 8, max: 12}
-    - {type: item, key: debtors_ledger, chance: 0.10, kill_only: true}
-    - {type: item, key: old_tally_card, kill_only: true}
+    - {type: item, key: debtors_ledger, chance: 0.10}
+    - {type: item, key: old_tally_card}
 
   # ============ ENDGAME BOSS TRIAD ============
   # The Brood Mother: 3 black scales guaranteed (the Scalewright's top coin)
@@ -1015,23 +1215,23 @@ loots:
       chance: 0.25
     - type: "item"
       key: "diamond"
-      chance: 0.5
+      chance: 0.50
 
   # The Ancient God of Death: the Still Court regalia (independent rolls).
   ancient_god_of_death:
     - {type: gold, min: 5000, max: 8000}
     - type: "item"
       key: "deathgod_helm"
-      chance: 0.6
+      chance: 0.33
     - type: "item"
       key: "deathgod_greaves"
-      chance: 0.6
+      chance: 0.33
     - type: "item"
       key: "deathgod_aegis"
-      chance: 0.6
+      chance: 0.33
     - type: "item"
       key: "diamond"
-      chance: 0.4
+      chance: 0.40
 
   # The Alien Enforcer: the Pursuer arsenal (blasters need no skill).
   alien_enforcer:
@@ -1050,38 +1250,38 @@ loots:
       chance: 0.15
     - type: "item"
       key: "diamond"
-      chance: 0.4
+      chance: 0.40
 
   alien_guard:
-    - {type: weapon, key: advanced_alien_blaster, chance: 0.01, kill_only: true}
+    - {type: weapon, key: advanced_alien_blaster, chance: 0.01}
     - {type: gold, min: 500, max: 800}
     - {type: weapon, key: alien_blaster, chance: 0.06}
     - {type: weapon, key: suppressor_gun, chance: 0.02}
 
   alien_engineer:
-    - {type: weapon, key: advanced_alien_blaster, chance: 0.01, kill_only: true}
+    - {type: weapon, key: advanced_alien_blaster, chance: 0.01}
     - {type: gold, min: 500, max: 800}
     - {type: weapon, key: alien_blaster, chance: 0.06}
     - {type: weapon, key: longlance_rifle, chance: 0.02}
 
   ship_turret:
-    - {type: weapon, key: minigun, chance: 0.01, kill_only: true}
+    - {type: weapon, key: minigun, chance: 0.01}
     - {type: gold, min: 200, max: 350}
 
   captain_oruun:
-    - {type: item, key: sky_heart, chance: 0.01, kill_only: true}
-    - {type: item, key: tide_heart, chance: 0.01, kill_only: true}
+    - {type: item, key: sky_heart, chance: 0.01}
+    - {type: item, key: tide_heart, chance: 0.01}
     - {type: gold, min: 14000, max: 20000}
-    - {type: weapon, key: suppressor_gun, chance: 0.5}
-    - {type: weapon, key: longlance_rifle, chance: 0.5}
+    - {type: weapon, key: suppressor_gun, chance: 0.33}
+    - {type: weapon, key: longlance_rifle, chance: 0.33}
     - {type: item, key: diamond, chance: 1.0}
 
-  # Sekhat the Weigher: a one-time quest boss, so its feather always drops.
+  # Sekhat the Weigher: separate rolls for the feather and khopesh.
   sekhat_weigher:
     - {type: gold, min: 8000, max: 12000}
-    - {type: item, key: feather_of_the_weigher, chance: 1.0, kill_only: true}
-    - {type: weapon, key: sandglass_khopesh, chance: 0.5, kill_only: true}
-    - {type: item, key: sekhat_weigher_card, kill_only: true}
+    - {type: item, key: feather_of_the_weigher, chance: 0.33}
+    - {type: weapon, key: sandglass_khopesh, chance: 0.33}
+    - {type: item, key: sekhat_weigher_card}
 
   # Champions drop the arena trophy: at most one set piece per kill.
   hobbit_archer: [{type: first_of, key: champion_trophies}]
@@ -1090,8 +1290,7 @@ loots:
   wild_druid: [{type: first_of, key: champion_trophies}]
 
 # Boss loot is appended to the normal loot table of every monsters.yaml entry
-# authored with boss: true. Every ordinary loot consumer uses the same resolved
-# table, including kills, Sleight of Hand, map crates, and the map viewer.
+# authored with boss: true for kills, Sleight of Hand and the mob viewer.
 boss_loot:
   - type: "item"
     key: "skeleton_key"
@@ -1100,21 +1299,23 @@ boss_loot:
 # Crates, keyed by their npcs.yaml loot_crate NPC key. A crate either rolls
 # a loot_table (authored treasure) or `rolls` slots; each slot picks ONE
 # roll_sources entry by weight (percent, totals 100) and draws from it:
-#   map          one entry from the drop tables of the monsters this map (or
-#                open-world region) was created with, weighted by drop chance
-#   catalog      a uniform pick from the whole catalog of item_type
-#                (armor/accessory/consumable/trinket/weapon/any)
+#   map          one weighted entry from non-boss monster kinds placed on
+#                this map or open-world region
+#   catalog      a uniform pick from one group (default general) and item_type
+#                (armor/accessory/consumable/trinket/device/weapon/any)
 #   loot_table   one roll of that named pool, as authored (items + gold)
 #   gold, arena_points  a fixed amount;  nothing  an empty slot
 # rarity gates map and catalog: "rare" exactly, "common-uncommon" a span,
 # "uncommon+" that tier and up. A map source with nothing in its span on this
-# map sits the chest out and its share falls to the others. Quest items and
-# arena uniques never roll from a catalog; cards are ordinary loot. Goods marked
-# no_loot roll only from a catalog source with no_loot_too: true.
+# map sits the chest out and its share falls to the others. Cards have their own group.
+# A catalog draw gives unique items only for the exact tier "unique". Map draws
+# ignore catalog groups: any single item or weapon those monsters drop, uniques
+# included. Their herbs (harvest), sets and first_of entries stay out.
 # consumable_packs sizes the stack a catalog source gives of a consumable: by
 # item key, "default" for the rest, one unit without it.
-# Traps: trap_damage blasts every hero (element from trap_damage_types),
-# trap_ignite burns them for trap_ignite_seconds (required with it); Disarm
+# Traps, one per crate: trap_damage blasts every hero (element from
+# trap_damage_types, physical by default) or trap_ignite burns them for
+# trap_ignite_seconds (required with it); Disarm
 # Trap mastery may avoid either (disarm_trap in assets/skills.yaml).
 crates:
   forest_hollow_stump:
@@ -1264,10 +1465,9 @@ crates:
     roll_sources:
       - pool: "nothing"
         weight: 50
-      - pool: "catalog"
-        item_type: "trinket"
-        rarity: "common-rare"   # roadside junk never hides a legendary
-        weight: 50
+      - {pool: catalog, group: general, item_type: trinket, rarity: common-rare, weight: 4.3}
+      - {pool: catalog, group: material, item_type: trinket, rarity: common-rare, weight: 42.7}
+      - {pool: catalog, group: trophy, item_type: trinket, rarity: common-rare, weight: 3}
 
   campfire:
     rolls: 1
@@ -1333,10 +1533,9 @@ crates:
         item_type: "accessory"
         rarity: "uncommon"
         weight: 17.5
-      - pool: "catalog"
-        item_type: "armor"
-        rarity: "uncommon"
-        weight: 17.5
+      - {pool: catalog, group: general, item_type: armor, rarity: uncommon, weight: 11.3}
+      - {pool: catalog, group: arena, item_type: armor, rarity: uncommon, weight: 5.2}
+      - {pool: catalog, group: trophy, item_type: armor, rarity: uncommon, weight: 1}
       - pool: "map"
         rarity: "rare"
         weight: 9.1
@@ -1353,18 +1552,22 @@ crates:
     treasure_chest: true
     interaction_sound: "chest_open"
     rolls: 3
+    # Specialist rows ask for armor and accessories only: the group's legendary
+    # weapons are the dragon ones, left to the Scalewright and the captain's
+    # strongbox.
     roll_sources:
-      - pool: "catalog"
-        item_type: "any"
-        rarity: "rare"
-        weight: 83.6
-      - pool: "catalog"
-        item_type: "any"
-        rarity: "legendary"
-        weight: 14.7
-      - pool: "arena_points"
-        amount: 5000
-        weight: 1.7
+      - {pool: catalog, group: general, item_type: any, rarity: rare, weight: 42.9}
+      - {pool: catalog, group: material, item_type: any, rarity: rare, weight: 10.7}
+      - {pool: catalog, group: specialist, item_type: armor, rarity: rare, weight: 17.8}
+      - {pool: catalog, group: specialist, item_type: accessory, rarity: rare, weight: 1.2}
+      - {pool: catalog, group: trophy, item_type: any, rarity: rare, weight: 5}
+      - {pool: catalog, group: arena, item_type: any, rarity: rare, weight: 6}
+      - {pool: catalog, group: card, item_type: any, rarity: legendary, weight: 7.7}
+      - {pool: catalog, group: general, item_type: any, rarity: legendary, weight: 1.6}
+      - {pool: catalog, group: trophy, item_type: any, rarity: legendary, weight: 3.2}
+      - {pool: catalog, group: specialist, item_type: armor, rarity: legendary, weight: 0.5}
+      - {pool: catalog, group: reward, item_type: any, rarity: legendary, weight: 1.7}
+      - {pool: arena_points, amount: 5000, weight: 1.7}
     trap_damage: 150
     trap_damage_types: [physical, fire]
 
@@ -1397,10 +1600,9 @@ crates:
       - pool: "gold"
         amount: 250
         weight: 22.4
-      - pool: "catalog"
-        item_type: "trinket"
-        rarity: "common-rare"
-        weight: 13.4
+      - {pool: catalog, group: general, item_type: trinket, rarity: common-rare, weight: 1.1}
+      - {pool: catalog, group: material, item_type: trinket, rarity: common-rare, weight: 11.4}
+      - {pool: catalog, group: trophy, item_type: trinket, rarity: common-rare, weight: 0.9}
       - pool: "map"
         rarity: "rare"
         weight: 10.6   # about 20% a chest
@@ -1415,10 +1617,9 @@ crates:
       - pool: "map"
         rarity: "uncommon+"
         weight: 45.0
-      - pool: "catalog"
-        item_type: "trinket"
-        rarity: "common-rare"
-        weight: 20.4
+      - {pool: catalog, group: general, item_type: trinket, rarity: common-rare, weight: 1.7}
+      - {pool: catalog, group: material, item_type: trinket, rarity: common-rare, weight: 17.4}
+      - {pool: catalog, group: trophy, item_type: trinket, rarity: common-rare, weight: 1.3}
       - pool: "gold"
         amount: 400
         weight: 16.4
@@ -1443,7 +1644,12 @@ crates:
     roll_sources:
       - {pool: catalog, item_type: consumable, weight: 40}
       - {pool: gold, amount: 1500, weight: 30}
-      - {pool: catalog, item_type: any, rarity: "uncommon-rare", weight: 25}
+      - {pool: catalog, group: general, item_type: any, rarity: uncommon-rare, weight: 14.1}
+      - {pool: catalog, group: material, item_type: any, rarity: uncommon-rare, weight: 4.4}
+      - {pool: catalog, group: trophy, item_type: any, rarity: uncommon-rare, weight: 1.7}
+      - {pool: catalog, group: specialist, item_type: armor, rarity: rare, weight: 2.8}
+      - {pool: catalog, group: specialist, item_type: accessory, rarity: rare, weight: 0.2}
+      - {pool: catalog, group: arena, item_type: any, rarity: uncommon-rare, weight: 1.8}
       - {pool: map, weight: 5}
 
   ship_strongbox:
@@ -1452,9 +1658,19 @@ crates:
     rolls: 3
     consumable_packs: {default: 10, lost_collectors_album: 1}
     roll_sources:
-      - {pool: catalog, item_type: any, rarity: "rare", weight: 80}
-      # Any legendary at all, the ones other chests never hold included.
-      - {pool: catalog, item_type: any, rarity: "legendary", no_loot_too: true, weight: 15}
+      - {pool: catalog, group: general, item_type: any, rarity: rare, weight: 41}
+      - {pool: catalog, group: material, item_type: any, rarity: rare, weight: 10}
+      - {pool: catalog, group: specialist, item_type: armor, rarity: rare, weight: 16.9}
+      - {pool: catalog, group: specialist, item_type: accessory, rarity: rare, weight: 1.1}
+      - {pool: catalog, group: trophy, item_type: any, rarity: rare, weight: 5}
+      - {pool: catalog, group: arena, item_type: any, rarity: rare, weight: 6}
+      - {pool: catalog, group: card, item_type: any, rarity: legendary, weight: 7}
+      - {pool: catalog, group: general, item_type: any, rarity: legendary, weight: 1.3}
+      - {pool: catalog, group: trophy, item_type: any, rarity: legendary, weight: 3}
+      - {pool: catalog, group: monster, item_type: any, rarity: legendary, weight: 0.3}
+      - {pool: catalog, group: discovery, item_type: any, rarity: legendary, weight: 0.9}
+      - {pool: catalog, group: specialist, item_type: any, rarity: legendary, weight: 1.7}
+      - {pool: catalog, group: reward, item_type: any, rarity: legendary, weight: 0.8}
       - {pool: gold, amount: 5000, weight: 5}
     trap_damage: 150
     trap_damage_types: [physical, dark]
@@ -1462,6 +1678,18 @@ crates:
 # Named weighted pools (config.WeightedLootTable). Sword racks roll castle_armory:
 # one random ZONE item + a little gold, never a unique (uniques aren't listed).
 loot_tables:
+  church_weapons:
+    rolls: 1
+    entries:
+      - {type: weapon, group: general, rarity: common, weight: 14}
+      - {type: weapon, group: general, rarity: uncommon, weight: 29}
+      - {type: weapon, group: general, rarity: rare, weight: 17}
+      - {type: weapon, group: general, rarity: legendary, weight: 7}
+      - {type: weapon, group: trophy, rarity: uncommon, weight: 2}
+      - {type: weapon, group: trophy, rarity: rare, weight: 2}
+      - {type: weapon, group: trophy, rarity: legendary, weight: 12}
+      - {type: weapon, group: arena, rarity: unique, weight: 17}
+
   outdoor_highlands_gear:
     rolls: 1
     entries:
@@ -1507,7 +1735,7 @@ loot_tables:
     rolls: 1
     entries: [{"type": "weapon", "key": "solstice_transfer_blade", "weight": 1}, {"type": "item", "key": "solstice_vector_boots", "weight": 1}, {"type": "item", "key": "solstice_resonance_diadem", "weight": 1}]
 
-  # One equipment pick per cache. The boss drop owns the relic key.
+  # 99% uncommon (17 general + 1 trophy), 1% chamber relic.
   solstice_fire_archive: &chamber_archive
     rolls: 1
     gold_min: 250
@@ -1517,25 +1745,29 @@ loot_tables:
       items: [health_potion, mana_potion]
       quantities: [5, 10, 15, 20, 25]
     entries:
-      - &archive_weapon {type: weapon, rarity: uncommon, weight: 99}
-      - {type: weapon, key: *aureth_relic, weight: &archive_relic_weight 1}
+      - &archive_weapon {type: weapon, group: general, rarity: uncommon, weight: 187}
+      - &archive_trophy {type: weapon, group: trophy, rarity: uncommon, weight: 11}
+      - {type: weapon, key: *aureth_relic, weight: &archive_relic_weight 2}
 
   solstice_water_archive:
     <<: *chamber_archive
     entries:
       - *archive_weapon
+      - *archive_trophy
       - {type: item, key: *neressa_relic, weight: *archive_relic_weight}
 
   solstice_earth_archive:
     <<: *chamber_archive
     entries:
       - *archive_weapon
+      - *archive_trophy
       - {type: weapon, key: *talura_relic, weight: *archive_relic_weight}
 
   solstice_air_archive:
     <<: *chamber_archive
     entries:
       - *archive_weapon
+      - *archive_trophy
       - {type: weapon, key: *vaelith_relic, weight: *archive_relic_weight}
 
   castle_armory:

@@ -193,6 +193,16 @@ func nonNegative(value float64) bool { return value >= 0 && finite(value) }
 // significant digits drop float noise from computed values (50*0.29 is 14.5).
 func NumberText(v float64) string { return strconv.FormatFloat(v, 'g', 10, 64) }
 
+// multiplierPctText prints what a damage multiplier adds or takes: 1.25 is
+// "+25", 0.5 is "-50".
+func multiplierPctText(mult float64) string {
+	pct := NumberText((mult - 1) * 100)
+	if mult > 1 {
+		return "+" + pct
+	}
+	return pct
+}
+
 // SpanText prints a range of whole numbers: "3-8", or "3" when it has one value.
 func SpanText(lo, hi int) string { return spanText(strconv.Itoa(lo), strconv.Itoa(hi)) }
 

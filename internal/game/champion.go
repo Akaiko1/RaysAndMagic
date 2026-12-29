@@ -956,22 +956,24 @@ func (cs *CombatSystem) championCastSpell(m *monster.Monster3D, ch *character.MM
 		}
 		// A shockwave at a summon that reaches the party attacks it too.
 		cs.recordMonsterPartyAttack(m)
-		stunned := 0
+		var summary stunSummary
+		hit := hostileAreaSpellHit(def, def.StunDurationSeconds)
+		hit.StunSummary = &summary
+		source := uitext.Text("combat.party_attack.source", m.Name, def.Name)
 		cs.forEachDamageablePartyMember(func(_ int, member *character.MMCharacter) {
-			if cs.applyScaledCharStun(member, config.CombatRounds(def.StunDurationSeconds)) {
-				stunned++
-			}
+			cs.monsterHitCharacter(m, member, source, hit)
 		})
-		if stunned == 0 {
+		if summary.landed > 0 {
+			cs.game.logCombatLine(logToneBad, uitext.Text("combat.the_shockwave_hero_es", logSlot, summary.landed), logKeyword("control", "stuns"))
+		} else if summary.resisted > 0 {
 			cs.game.logCombatLine(logToneGood, uitext.Text("combat.the_party_resists_the_shockwave_s", logSlot), logKeyword("control", "stun"))
-			return
 		}
-		cs.game.logCombatLine(logToneBad, uitext.Text("combat.the_shockwave_hero_es", logSlot, stunned), logKeyword("control", "stuns"))
 
 	default:
-		parts, crit := cs.spellHitAt(def, ch, cs.game.bossMechanicValue(m, "critical_chance", -1))
-		// Champion spells use the spell's own damage packet. Weapon mastery true
-		// damage and the dodge graze belong only to weapon strikes.
+		// Champions keep the flat school step and its GM split, without the
+		// hero's extra stat scaling, weapon true damage or dodge graze.
+		base := def.DamageFormula().Evaluate(character.EffectiveCombatStats(ch), character.SpellMasteryTier(ch, def))
+		parts, crit := cs.spellHitAt(def, ch, cs.spellDamageParts(def, ch, base), cs.game.bossMechanicValue(m, "critical_chance", -1))
 		x, y, owner := cs.monsterAttackAim(m, target)
 		cs.spawnMonsterSpellProjectileDamage(
 			m,

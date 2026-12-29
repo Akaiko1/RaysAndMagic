@@ -24,7 +24,6 @@ func treasureChestRewardToSave(reward *monster.TreasureChestReward) *TreasureChe
 		TileY:             reward.TileY,
 		Sprite:            reward.Sprite,
 		SizeTiles:         reward.SizeTiles,
-		RandomWeaponCount: reward.RandomWeaponCount,
 		Items:             append([]string(nil), reward.Items...),
 		Weapons:           append([]string(nil), reward.Weapons...),
 		Gold:              reward.Gold,
@@ -33,9 +32,15 @@ func treasureChestRewardToSave(reward *monster.TreasureChestReward) *TreasureChe
 	}
 }
 
+// treasureChestRewardFromSave restores a chest that has not appeared yet. The
+// save names it by ID and the game's data says what it holds now; the saved
+// contents serve a chest that data no longer knows.
 func treasureChestRewardFromSave(save *TreasureChestRewardSave) *monster.TreasureChestReward {
 	if save == nil {
 		return nil
+	}
+	if chest := authoredRewardChest(save.ID); chest != nil {
+		return chest
 	}
 	return &monster.TreasureChestReward{
 		ID:                save.ID,
@@ -44,7 +49,6 @@ func treasureChestRewardFromSave(save *TreasureChestRewardSave) *monster.Treasur
 		TileY:             save.TileY,
 		Sprite:            save.Sprite,
 		SizeTiles:         save.SizeTiles,
-		RandomWeaponCount: save.RandomWeaponCount,
 		Items:             append([]string(nil), save.Items...),
 		Weapons:           append([]string(nil), save.Weapons...),
 		Gold:              save.Gold,
@@ -87,6 +91,9 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 	// NOW or the snapshot records "spawned" with no monster in the roster and
 	// a later load loses the boss forever (arrival autosave raced the flush).
 	g.flushPendingQuestSpawns()
+	// Impacts can start or end combat after this frame's opener check.
+	// Capture the transition before saving either heroes or their clocks.
+	g.updateFightOpeners()
 	// Legacy bless_* fields mirror the registry's bless entry so an older
 	// binary can still read this save.
 	legacyBless, _ := g.statBuffByID("bless")
@@ -505,6 +512,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		CampTalk:         g.campTalkSaveState(),
 		QuestPropLayouts: cloneQuestPropLayouts(g.questPropLayouts),
 		Alchemy:          g.alchemy.Clone(), SpatialReuse: g.spatialReuse.Saved(), OpenerCooldown: g.openerCooldown.Saved(), PartyMoveClock: g.partyMoveClock.Saved(), KnockoutDebtsUsed: g.knockoutDebtsUsed,
+		EncounterGear:               g.encounterGear.clone(),
 		BossFireTraps:               bossFireTrapSaves,
 		BossFireTrapsOwner:          g.bossFireTrapsOwner,
 		BossFireTrapsCut:            g.bossFireTrapsCut,

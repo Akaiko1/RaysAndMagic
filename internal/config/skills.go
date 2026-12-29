@@ -33,6 +33,11 @@ func (p PerTier) At(tier int) int { return stats.MasteryStep(int(p), tier) }
 // skill keys; weapon_mastery, armor_mastery and magic_mastery are shared by
 // every weapon, armor and magic school skill. The file documents each key.
 type SkillsConfig struct {
+	// ReferenceGroups is the order of the editor's skill reference.
+	ReferenceGroups []struct {
+		Name   string   `yaml:"name"`
+		Skills []string `yaml:"skills"`
+	} `yaml:"reference_groups"`
 	WeaponMastery struct {
 		TrueDamagePerTier        PerTier `yaml:"true_damage_per_tier"`
 		GrandmasterCritPct       int     `yaml:"grandmaster_crit_pct"`
@@ -44,6 +49,7 @@ type SkillsConfig struct {
 	} `yaml:"armor_mastery"`
 	MagicMastery struct {
 		EffectPerTier                    PerTier `yaml:"effect_per_tier"`
+		ElementalStatPctPerTier          PerTier `yaml:"elemental_stat_pct_per_tier"`
 		SelfMagicGrandmasterResistPierce int     `yaml:"self_magic_grandmaster_resist_pierce_pct"`
 	} `yaml:"magic_mastery"`
 	Bodybuilding struct {
@@ -203,6 +209,7 @@ var skills = newRuleFile(SkillsPath, assets.SkillsYAML, func(s *SkillsConfig) er
 		pct int
 	}{
 		{"weapon_mastery.grandmaster_dodge_graze_pct", s.WeaponMastery.GrandmasterDodgeGrazePct},
+		{"magic_mastery.elemental_stat_pct_per_tier", s.MagicMastery.ElementalStatPctPerTier.At(3)},
 		{"magic_mastery.self_magic_grandmaster_resist_pierce_pct", s.MagicMastery.SelfMagicGrandmasterResistPierce},
 		{"meditation.grandmaster_sp_cost_reduction_pct", s.Meditation.GrandmasterSPCostReductionPct},
 		{"merchant.price_pct_per_tier", s.Merchant.PricePctPerTier.At(3)},

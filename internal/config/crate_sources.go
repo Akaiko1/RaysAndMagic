@@ -41,12 +41,12 @@ func validateDirectCrateSource(where string, s CrateRollSource) error {
 // caches may contain gathered ingredients. Crafted-only output remains
 // recipe-owned, and ordinary catalog rolls keep their exclusions.
 func (d *ItemDefinitionConfig) FitsCrateItem() bool {
-	return !d.CraftedOnly && d.Type != "quest"
+	return !d.CraftedOnly && d.Type != "quest" && !d.Internal()
 }
 
 // CrateEquipmentSlot is the slot whose pool holds the item, "" for none.
 func (d *ItemDefinitionConfig) CrateEquipmentSlot() string {
-	if d.CraftedOnly || d.Type != "armor" && d.Type != "accessory" {
+	if d.CraftedOnly || d.Internal() || d.Type != "armor" && d.Type != "accessory" {
 		return ""
 	}
 	return d.EquipSlot

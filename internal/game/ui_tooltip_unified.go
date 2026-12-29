@@ -340,11 +340,8 @@ func buildWeaponTooltipUnifiedRows(item items.Item, char *character.MMCharacter,
 // ----------------------------------------------------------------- armor ----
 
 func buildArmorTooltipUnifiedRows(item items.Item, char *character.MMCharacter, cs *CombatSystem, full bool) character.CardRows {
-	def, _, ok := config.ItemDefOf(item)
-	subtitle := item.DisplayKind()
-	if ok && def != nil && def.Rarity != "" {
-		subtitle += " - " + config.TitleWords(def.Rarity)
-	}
+	def, key, ok := config.ItemDefOf(item)
+	subtitle := itemSubtitle(item, def, key)
 
 	defense := ttSection{Title: uitext.Text("tooltip.section_defense")}
 	totalAC := 0
@@ -446,10 +443,10 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	masterySchool := spellSchoolForChar(char, def)
 	tier, tierName := spellMasteryTier(char, def)
 	mastery := 0
-	formula := def.DamageFormula()
+	formula := character.PartySpellDamageFormula(def, char)
 	breakdown := character.SpellDamageBreakdown(def, char)
 	// The packet each hit carries before its crit roll, as the cast builds it.
-	hitParts := cs.spellHitParts(def, char)
+	hitParts := cs.spellDamageParts(def, char, breakdown)
 
 	// addStrongMagicDetail is the one ACTIVE Strong Magic line for every damage
 	// section (projectile, zone tick, nova). It quotes the same predicate the
@@ -482,6 +479,9 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 	// the school's) and the result, all quoted from the packet the cast fires
 	// (parts, before the buffs). It returns that packet with the buffs.
 	addDamageTail := func(dmg *ttSection, k spellDamageTail, parts damagecalc.Parts, masteryBonus int) damagecalc.Parts {
+		if step := config.PerTier(formula.MasteryStatPctPerTier); step > 0 && (!hero || step.At(tier) > 0) {
+			dmg.AddDetail("%s", uitext.Text("spell.elemental_mastery_scaling", tierValueText(hero, tier, character.MasteryTiers(step.At))))
+		}
 		if k.masteryRow && masteryBonus > 0 {
 			switch {
 			case k.bareMastery:
@@ -490,8 +490,12 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 				// Mastery is the CASTER's school; the true damage it converts to is
 				// typed by the SPELL's own element (spellDamageParts), so the two
 				// words differ for a dual-school page.
-				dmg.AddDetailText(character.StyledText(uitext.Text("mastery.line", uitext.Capitalize(masterySchool), tierName, uitext.Slot),
-					character.TrueBonusNamed(def.DamageType(), masteryBonus)))
+				value := uitext.Slot
+				if formula.Divisor > 1 {
+					value = uitext.Text("mastery.scaled_bonus", masteryBonus, value)
+				}
+				dmg.AddDetailText(character.StyledText(uitext.Text("mastery.line", uitext.Capitalize(masterySchool), tierName, value),
+					character.TrueBonusNamed(def.DamageType(), formula.MasteryShare(breakdown))))
 			default:
 				dmg.AddDetail("%s", uitext.Text("mastery.line", uitext.Capitalize(masterySchool), tierName, uitext.Text("mastery.damage_bonus", masteryBonus)))
 			}
@@ -560,7 +564,8 @@ func buildSpellTooltipUnifiedRows(def spells.SpellDefinition, char *character.MM
 		statBreakdownDetails(&dmg, breakdown, char)
 		addCatalogMastery(&dmg, catalog, "")
 		// Nova may strike the party too; pierce and buffs apply to enemies only.
-		addDamageTail(&dmg, spellDamageTail{label: uitext.Text("tooltip.damage"), enemiesOnly: true, masteryRow: true, bareMastery: true}, hitParts, breakdown.Mastery)
+		nova := formula.Kind == spells.DamageNova
+		addDamageTail(&dmg, spellDamageTail{label: uitext.Text("tooltip.damage"), enemiesOnly: nova, masteryRow: true, bareMastery: nova, splitTrue: hitParts.True > 0}, hitParts, breakdown.Mastery)
 		for _, line := range spellAreaLines(def) {
 			dmg.Add("%s", line)
 		}
@@ -857,12 +862,20 @@ func techniqueStepNames() []string {
 
 // -------------------------------------------------- misc item categories ----
 
-func buildSimpleItemTooltipWithPartyRows(item items.Item, full bool, bearer *character.MMCharacter, party *character.Party, cs *CombatSystem, usage itemUsage) character.CardRows {
-	def, itemKey, ok := config.ItemDefOf(item)
+func itemSubtitle(item items.Item, def *config.ItemDefinitionConfig, key string) string {
 	subtitle := item.DisplayKind()
-	if ok && def != nil && def.Rarity != "" {
+	if def != nil && def.Rarity != "" {
 		subtitle += " - " + config.TitleWords(def.Rarity)
 	}
+	if labels := character.ItemSubcategories(key); len(labels) > 0 {
+		subtitle += "\n" + strings.Join(labels, " / ")
+	}
+	return subtitle
+}
+
+func buildSimpleItemTooltipWithPartyRows(item items.Item, full bool, bearer *character.MMCharacter, party *character.Party, cs *CombatSystem, usage itemUsage) character.CardRows {
+	def, itemKey, ok := config.ItemDefOf(item)
+	subtitle := itemSubtitle(item, def, itemKey)
 	effect := ttSection{Title: uitext.Text("tooltip.section_effects")}
 	recovery := ttSection{Title: uitext.Text("tooltip.section_recovery")}
 	dmg := ttSection{Title: uitext.Text("tooltip.section_damage")}

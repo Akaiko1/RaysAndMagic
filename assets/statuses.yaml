@@ -20,7 +20,7 @@ statuses:
     percent_per_second: 1
     minimum_damage: 1
     party: "Loses {percent_per_second}% of max HP per second, at least {minimum_damage} ({percent_per_round}% per TB turn, at least {minimum_per_round})."
-    monsters: "Loses {percent_per_second}% of max HP per second, at least {minimum_damage}. Undead are immune."
+    monsters: "Loses {percent_per_second}% of max HP per second, at least {minimum_damage}. Immune: {immune_to_poison}."
 
   burn:
     name: "Burning"
@@ -68,11 +68,11 @@ statuses:
 
   charm:
     name: "Charmed"
-    monsters: "Stops attacking until any hit breaks the charm. Undead and formless are immune."
+    monsters: "Stops attacking until any hit breaks the charm. Never takes a boss or whatever never moves. Immune: {immune_to_charm}."
 
   bind:
     name: "Bound"
-    monsters: "An undead fights for the party: it hunts other monsters and ignores the party."
+    monsters: "Fights for the party: it hunts other monsters and ignores the party."
 
   fear:
     name: "Fear"

@@ -11,15 +11,19 @@ type relicBody int
 const (
 	relicReturningGale relicBody = iota
 	relicEverflowRetort
+	relicScaleSong
+	relicRedQuill
 )
 
 var relicMeshes volumeMeshCache[relicBody]
 
 // buildRelicMesh builds the relic bodies drawn outside a hand: the thrown
-// Returning Gale and the Everflow Retort. Stone Script is a melee body.
+// weapons and the Everflow Retort. Stone Script is a melee body.
 func buildRelicMesh(id relicBody) []modelFace {
 	var m weaponMeshBuilder
 	switch id {
+	case relicScaleSong, relicRedQuill:
+		m.fieldDart(id)
 	case relicReturningGale:
 		m.returningGale()
 		for i := range m.faces {

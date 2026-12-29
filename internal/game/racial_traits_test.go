@@ -189,7 +189,6 @@ func TestDarkElfBindingEligibilityThroughMeleeEntry(t *testing.T) {
 	}{
 		{"ordinary living mob", "beast", false, false, 1, true},
 		{"undead immunity", "undead", false, false, 1, false},
-		{"formless immunity", "formless", false, false, 1, false},
 		{"boss immunity", "beast", true, false, 1, false},
 		{"encounter invulnerability", "beast", false, true, 1, false},
 		{"never walks", "construct", false, false, 0, false},

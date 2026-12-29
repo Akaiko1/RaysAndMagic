@@ -12,9 +12,10 @@ import (
 
 // SpellbookAbility: in place of an attack, with the party in reach of it, the
 // boss casts one of Spells at the whole party. They are the spells of
-// spells.yaml, as a mage of Intellect and Mastery casts them. Chance is the
-// share of its actions; a real-time boss rolls before each shot instead
-// (SpellbookRoll), so both modes cast the same share.
+// spells.yaml with the numbers Intellect and Mastery give them, without the
+// party's elemental_stat_pct_per_tier bonus. Chance is the share of its
+// actions; a real-time boss rolls before each shot instead (SpellbookRoll), so
+// both modes cast the same share.
 type SpellbookAbility struct {
 	Chance    float64     `yaml:"chance"`
 	Intellect int         `yaml:"intellect"`

@@ -172,14 +172,14 @@ func (g *MMGame) combatBuffInReduce() int {
 	return total
 }
 
-// combatBuffResistPct sums the percentage incoming-damage reduction, capped
-// (tactics.buff_resist_cap_pct) so the party is never fully immune.
+// combatBuffResistPct sums the active buffs' resistance to every school (Day of
+// the Gods). schoolResistPct caps the total with the other sources.
 func (g *MMGame) combatBuffResistPct() int {
 	total := 0
 	for i := range g.combatBuffs {
 		total += g.combatBuffs[i].ResistPct
 	}
-	return min(total, config.Balance().Tactics.BuffResistCapPct)
+	return total
 }
 
 // combatBuffSchoolResistPct sums per-school resistance from active buffs

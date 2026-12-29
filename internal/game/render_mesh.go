@@ -134,80 +134,85 @@ func compileVolumeMesh(raw []modelFace) *volumeMesh {
 	return m
 }
 
-type litVolumePoint struct{ x, y, z, u, v float64 }
-
-func (p litVolumePoint) vec() [3]float64 { return [3]float64{p.x, p.y, p.z} }
-
+// One mesh point as this frame sees it. Faces drawn one after another in one
+// material share its vertex in the depth passes; another material starts a new one.
 type projectedVolumePoint struct {
-	litVolumePoint
 	screenX, screenY float64
+	z, w             float64 // camera depth in model units, perspective divisor
+	u, v             float32
+	interval         float32 // place inside the material interval of custom.w
 	visible          bool
+	shared           bool // sharedVertex and sharedMaterial are set
+	sharedVertex     uint16
+	sharedMaterial   int
 }
 
 // Rows of a rigid model-to-camera transform. UV reflection is independent of
 // geometry reflection: metal and directional spell materials use different UVs.
 type volumeTransform struct {
-	rotation [3][3]float64
+	rotation volumeRotation
 	uvY      float64
 	depth    bool // Detailed equipment resolves true per-pixel depth.
 }
+type volumeRotation [3][3]float64
+
+// normal turns a model-space normal to the camera, as a vertex carries it.
+func (m *volumeRotation) normal(n *[3]float64) (x, y, z float32) {
+	return float32(m[0][0]*n[0] + m[0][1]*n[1] + m[0][2]*n[2]),
+		float32(m[1][0]*n[0] + m[1][1]*n[1] + m[1][2]*n[2]),
+		float32(m[2][0]*n[0] + m[2][1]*n[1] + m[2][2]*n[2])
+}
+
 type volumeFaceOrder struct {
 	depth float64
 	index int
 }
-type litVolumeFace struct {
-	vertices [3]int
-	normal   [3]float64
-	rgb      [3]int
-	material int
-	surface  *modelSurface
-}
 
 // Camera-local solids share perspective, face culling, ordering and submission.
 // The projected local origin stays fixed at (x,y), so its authored tip path is
-// also the exact ribbon/contact path. No combat position is changed here.
+// also the exact ribbon/contact path. No combat position is changed here. A
+// depth-resolved solid also leaves its shared vertices in rangedDepthVerts and
+// rangedDepthIdx.
 func (r *Renderer) prepareCameraVolume(view image.Rectangle, x, y, size, alpha float64, transform volumeTransform, mesh *volumeMesh, tint [3]int, materialBase int, equipment bool) ([]ebiten.Vertex, []uint16, image.Rectangle) {
 	halfW, halfH, focal := r.cameraVolumeProjection(view, equipment)
 
-	rotation := transform.rotation
+	rotation, scale := &transform.rotation, size/focal
 	points := r.litVolumePoints[:0]
-	for i, p := range mesh.points {
-		u, w := p[0], p[1]
+	for i := range mesh.points {
+		p := &mesh.points[i]
+		u, v := p[0], p[1]
 		if mesh.uv != nil {
-			u, w = mesh.uv[i][0], mesh.uv[i][1]
+			u, v = mesh.uv[i][0], mesh.uv[i][1]
 		}
-		v := litVolumePoint{
-			rotation[0][0]*p[0] + rotation[0][1]*p[1] + rotation[0][2]*p[2],
-			rotation[1][0]*p[0] + rotation[1][1]*p[1] + rotation[1][2]*p[2],
-			rotation[2][0]*p[0] + rotation[2][1]*p[1] + rotation[2][2]*p[2],
-			u, w * transform.uvY,
-		}
-		perspective := 1 / (1 + v.z*size/focal)
-		points = append(points, projectedVolumePoint{v, halfW + (x-halfW+v.x*size)*perspective, halfH + (y-halfH+v.y*size)*perspective, false})
+		px := rotation[0][0]*p[0] + rotation[0][1]*p[1] + rotation[0][2]*p[2]
+		py := rotation[1][0]*p[0] + rotation[1][1]*p[1] + rotation[1][2]*p[2]
+		pz := rotation[2][0]*p[0] + rotation[2][1]*p[1] + rotation[2][2]*p[2]
+		w := 1 + pz*scale
+		points = append(points, projectedVolumePoint{
+			screenX: halfW + (x-halfW+px*size)/w, screenY: halfH + (y-halfH+py*size)/w,
+			z: pz, w: w, u: float32(u), v: float32(v * transform.uvY), interval: .25,
+		})
 	}
-	faces := r.litVolumeFaces[:0]
-	order := r.litVolumeOrder[:0]
+	// The eye in model space culls a face with its authored normal and any of
+	// its points, so hidden faces are never turned to the camera.
 	anchorX, anchorY := (x-halfW)/focal, (y-halfH)/focal
-	for _, f := range mesh.faces {
-		a, b, c := points[f.vertices[0]], points[f.vertices[1]], points[f.vertices[2]]
-		// Rigid transforms rotate cached normals directly, without a callback,
-		// a temporary UV payload, or per-face normalization.
-		n := f.normal
-		nx := rotation[0][0]*n[0] + rotation[0][1]*n[1] + rotation[0][2]*n[2]
-		ny := rotation[1][0]*n[0] + rotation[1][1]*n[1] + rotation[1][2]*n[2]
-		nz := rotation[2][0]*n[0] + rotation[2][1]*n[1] + rotation[2][2]*n[2]
-		m := triangleCenter(a.vec(), b.vec(), c.vec())
-		if nx*(anchorX+m[0]*size/focal)+ny*(anchorY+m[1]*size/focal)+nz*(1+m[2]*size/focal) >= 0 {
+	var eye [3]float64
+	for k := range eye {
+		eye[k] = rotation[0][k]*anchorX + rotation[1][k]*anchorY + rotation[2][k]
+	}
+	order := r.litVolumeOrder[:0]
+	for i := range mesh.faces {
+		f := &mesh.faces[i]
+		n, p := &f.normal, &mesh.points[f.vertices[0]]
+		if n[0]*(eye[0]+p[0]*scale)+n[1]*(eye[1]+p[1]*scale)+n[2]*(eye[2]+p[2]*scale) >= 0 {
 			continue
 		}
-		if 1+math.Min(a.z, math.Min(b.z, c.z))*size/focal <= .02 {
+		a, b, c := &points[f.vertices[0]], &points[f.vertices[1]], &points[f.vertices[2]]
+		if min(a.w, b.w, c.w) <= .02 {
 			continue
 		}
-		for _, vertex := range f.vertices {
-			points[vertex].visible = true
-		}
-		order = append(order, volumeFaceOrder{depth: m[2], index: len(faces)})
-		faces = append(faces, litVolumeFace{f.vertices, [3]float64{nx, ny, nz}, [3]int{f.rgb[0] * tint[0] / 255, f.rgb[1] * tint[1] / 255, f.rgb[2] * tint[2] / 255}, materialBase + f.material, f.surface})
+		a.visible, b.visible, c.visible = true, true, true
+		order = append(order, volumeFaceOrder{depth: (a.z + b.z + c.z) / 3, index: i})
 	}
 
 	// Per-pixel depth needs no CPU face sort. Simple melee solids keep their
@@ -224,71 +229,69 @@ func (r *Renderer) prepareCameraVolume(view image.Rectangle, x, y, size, alpha f
 		})
 	}
 
-	verts, indices := r.standeeVerts[:0], r.standeeIdx[:0]
-	faceAlpha := alpha
-	if equipment {
-		faceAlpha = 1
-	}
 	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	near, far := math.Inf(-1), math.Inf(1)
 	// Bounds visit each visible vertex once, not once for every incident face.
-	for _, p := range points {
+	for i := range points {
+		p := &points[i]
 		if !p.visible {
 			continue
 		}
-		if p.screenX < minX {
-			minX = p.screenX
-		}
-		if p.screenY < minY {
-			minY = p.screenY
-		}
-		if p.screenX > maxX {
-			maxX = p.screenX
-		}
-		if p.screenY > maxY {
-			maxY = p.screenY
-		}
+		minX, maxX = min(minX, p.screenX), max(maxX, p.screenX)
+		minY, maxY = min(minY, p.screenY), max(maxY, p.screenY)
+		near, far = max(near, 1/p.w), min(far, 1/p.w)
 	}
-	near, far := math.Inf(-1), math.Inf(1)
 	if transform.depth {
-		for _, p := range points {
-			if p.visible {
-				q := 1 / (1 + p.z*size/focal)
-				near = max(near, q)
-				far = min(far, q)
+		// Reciprocal depth is affine after perspective projection. Keep it
+		// inside the material interval, away from floor boundaries.
+		span := max(near-far, 1e-8)
+		for i := range points {
+			if p := &points[i]; p.visible {
+				p.interval = .125 + .75*float32((near-1/p.w)/span)
 			}
 		}
+	}
+
+	verts, indices := r.standeeVerts[:0], r.standeeIdx[:0]
+	depthVerts, depthIndices := r.rangedDepthVerts[:0], r.rangedDepthIdx[:0]
+	faceAlpha := alpha
+	if equipment {
+		faceAlpha = 1
 	}
 	// Content tests keep every shipped model inside the index range. An
 	// oversized mesh drops faces (the farthest when sorted) rather than
 	// wrapping indices.
 	order = order[max(0, len(order)-maxVolumeMeshFaces):]
 	for _, entry := range order {
-		f := &faces[entry.index]
+		f := &mesh.faces[entry.index]
+		// custom.w carries the material id; volume_vertex.kageinc reads it.
+		material := materialBase + f.material
+		face := weaponMaterialVertex(0, 0, 0, 0, [3]int{f.rgb[0] * tint[0] / 255, f.rgb[1] * tint[1] / 255, f.rgb[2] * tint[2] / 255}, faceAlpha)
+		face.Custom0, face.Custom1, face.Custom2 = rotation.normal(&f.normal)
 		base := uint16(len(verts))
 		for corner, vertex := range f.vertices {
-			p := points[vertex]
-			px, py := p.screenX, p.screenY
-			// custom.w carries the material id; volume_vertex.kageinc reads it.
-			v := weaponMaterialVertex(px, py, p.u, p.v, f.rgb, faceAlpha)
-			v.Custom0, v.Custom1, v.Custom2, v.Custom3 = float32(f.normal[0]), float32(f.normal[1]), float32(f.normal[2]), float32(f.material)+.25
+			p := &points[vertex]
+			v := face
+			v.DstX, v.DstY, v.SrcX, v.SrcY = float32(p.screenX), float32(p.screenY), p.u, p.v
+			v.Custom3 = float32(material) + p.interval
 			if s := f.surface; s != nil {
-				n := s.normals[corner]
-				v.Custom0 = float32(rotation[0][0]*n[0] + rotation[0][1]*n[1] + rotation[0][2]*n[2])
-				v.Custom1 = float32(rotation[1][0]*n[0] + rotation[1][1]*n[1] + rotation[1][2]*n[2])
-				v.Custom2 = float32(rotation[2][0]*n[0] + rotation[2][1]*n[1] + rotation[2][2]*n[2])
+				v.Custom0, v.Custom1, v.Custom2 = rotation.normal(&s.normals[corner])
 				v.SrcX, v.SrcY = float32(s.uv[corner][0]), float32(s.uv[corner][1]*transform.uvY)
 			}
-			if transform.depth {
-				// Reciprocal depth is affine after perspective projection. Keep
-				// it inside the material interval, away from floor boundaries.
-				depth := (near - 1/(1+p.z*size/focal)) / max(near-far, 1e-8)
-				v.Custom3 = float32(f.material) + .125 + .75*float32(depth)
-			}
 			verts = append(verts, v)
+			if !transform.depth {
+				continue
+			}
+			if !p.shared || p.sharedMaterial != material {
+				p.shared, p.sharedMaterial, p.sharedVertex = true, material, uint16(len(depthVerts))
+				depthVerts = append(depthVerts, v)
+			}
+			depthIndices = append(depthIndices, p.sharedVertex)
 		}
 		indices = append(indices, base, base+1, base+2)
 	}
-	r.standeeVerts, r.standeeIdx, r.litVolumeFaces = verts[:0], indices[:0], faces[:0]
+	r.standeeVerts, r.standeeIdx = verts[:0], indices[:0]
+	r.rangedDepthVerts, r.rangedDepthIdx = depthVerts, depthIndices
 	r.litVolumeOrder, r.litVolumePoints = order[:0], points[:0]
 	if len(indices) == 0 {
 		return verts, indices, image.Rectangle{}
@@ -348,11 +351,15 @@ func (r *Renderer) beginEquipmentLayer(view image.Point, bounds image.Rectangle,
 	r.resizeVolumeLayer(view)
 	layer := r.ensureVolumeLayer(bounds.Size())
 	r.fillEquipmentRect(layer, bounds, ebiten.BlendClear)
+	moveToEquipmentLayer(verts, bounds)
+	return layer
+}
+
+func moveToEquipmentLayer(verts []ebiten.Vertex, bounds image.Rectangle) {
 	for i := range verts {
 		verts[i].DstX = (verts[i].DstX - float32(bounds.Min.X)) * volumeSampleScale
 		verts[i].DstY = (verts[i].DstY - float32(bounds.Min.Y)) * volumeSampleScale
 	}
-	return layer
 }
 
 // fillEquipmentRect fills only the sampled rectangle of a layer: one reused

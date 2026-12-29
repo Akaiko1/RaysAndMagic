@@ -23,6 +23,21 @@ const (
 	meshHeldEmerald
 	meshHeldLava
 	meshHellfireMetal
+	meshBurnished
+	meshHaft
+	meshGranite
+	meshBraid
+	meshEnamel
+	meshVane
+	meshOil
+	meshFlint
+	meshClockFace
+	meshJaguar
+	meshCeramic
+	meshOxide
+	meshFang
+	meshScales
+	meshCrystal
 )
 
 var (
@@ -183,6 +198,7 @@ var meleeWeaponMeshes volumeMeshCache[meleeBody]
 
 func buildMeleeWeaponMesh(body meleeBody) []modelFace {
 	var m weaponMeshBuilder
+	var contact [3]float64
 	switch body {
 	case bodyGoldSword, bodySilverSword:
 		m.goldOrSilverSword(body)
@@ -198,6 +214,9 @@ func buildMeleeWeaponMesh(body meleeBody) []modelFace {
 		m.fan()
 	default:
 		switch body.family() {
+		case familyEncounter:
+			contact = m.encounterWeapon(body)
+			m.registerToolSurface()
 		case familySword:
 			m.sword(body)
 		case familyPole:
@@ -214,7 +233,6 @@ func buildMeleeWeaponMesh(body meleeBody) []modelFace {
 	}
 	// Register the actual leading edge at zero, not the head's socket.
 	// The same point is used by the slash ribbon and contact debris.
-	contact := [3]float64{}
 	switch {
 	case body == bodyShellknocker:
 		contact = [3]float64{-.55, 1.16, 0}

@@ -12,7 +12,7 @@ import (
 	"ugataima/internal/stats"
 )
 
-// spellHitParts is the packet one hit of a party or champion cast carries
+// spellHitParts is the packet one hit of a party cast carries
 // before its crit roll: the cast's formula through spellDamageParts. Casts,
 // zones and both tooltips read it.
 func (cs *CombatSystem) spellHitParts(def spells.SpellDefinition, caster *character.MMCharacter) damagecalc.Parts {
@@ -23,13 +23,12 @@ func (cs *CombatSystem) spellHitParts(def spells.SpellDefinition, caster *charac
 // crit roll its damage class allows. Each hit calls it once, so every bolt,
 // fragment or beam rolls on its own.
 func (cs *CombatSystem) spellHit(def spells.SpellDefinition, caster *character.MMCharacter) (damagecalc.Parts, bool) {
-	return cs.spellHitAt(def, caster, -1)
+	return cs.spellHitAt(def, caster, cs.spellHitParts(def, caster), -1)
 }
 
-// spellHitAt is spellHit with the crit chance replaced when critChance >= 0
-// (a boss champion's authored critical_chance); -1 keeps the caster's own.
-func (cs *CombatSystem) spellHitAt(def spells.SpellDefinition, caster *character.MMCharacter, critChance int) (damagecalc.Parts, bool) {
-	parts := cs.spellHitParts(def, caster)
+// spellHitAt rolls the same crit for a party or champion packet. A boss's
+// authored critical_chance replaces the caster's own when non-negative.
+func (cs *CombatSystem) spellHitAt(def spells.SpellDefinition, caster *character.MMCharacter, parts damagecalc.Parts, critChance int) (damagecalc.Parts, bool) {
 	crit := false
 	// Regular hits roll; novas, zone ticks and kinds with their own rules do not.
 	if def.DamageClass().Crits() {
@@ -111,7 +110,7 @@ func (cs *CombatSystem) spellPartsForBearer(parts damagecalc.Parts, damageType s
 	return parts, bonus, parts.Total() - flat
 }
 
-// spellMasteryDamageParts converts the mastery step of an elemental school's
+// spellMasteryDamageParts converts the whole mastery bonus of an elemental school's
 // damage formula (the formula's own Mastery share, after its divisor) to typed
 // true damage at Grandmaster. A nova's own step (Inferno's 45-90 scaling)
 // stays Normal; a mastery ladder or a formula with no step has no share.
@@ -132,11 +131,7 @@ func (cs *CombatSystem) spellMasteryDamageParts(def spells.SpellDefinition, cast
 	if school == nil || school.Mastery < character.MasteryGrandMaster {
 		return parts
 	}
-	share := b.Mastery
-	if f.Formula.Divisor > 1 {
-		share /= f.Formula.Divisor
-	}
-	share = min(share, parts.Normal)
+	share := f.MasteryShare(b)
 	parts.Normal -= share
 	parts.True = share
 	return parts
@@ -277,11 +272,9 @@ func armorEnduranceScalingDivisor(item items.Item) (int, bool) {
 	return div, true
 }
 
-// CalculateTotalArmorClass returns total AC from all equipped armor slots.
-func (cs *CombatSystem) CalculateTotalArmorClass(char *character.MMCharacter) int {
-	if cs == nil || cs.game == nil || char == nil {
-		return 0
-	}
+// gearArmorClass is the AC char's own gear gives: worn armor with the wearer's
+// mastery and Endurance, both weapons and completed sets.
+func (cs *CombatSystem) gearArmorClass(char *character.MMCharacter) int {
 	total := char.SetArmorClassBonus()
 	effEnd := char.GetEffectiveEndurance() // one equipment scan for all slots
 	armorSlots := []items.EquipSlot{
@@ -304,6 +297,30 @@ func (cs *CombatSystem) CalculateTotalArmorClass(char *character.MMCharacter) in
 			total += def.ArmorClassBonus
 		}
 	}
+	return total
+}
+
+// EditorGearTotals is what char's gear alone gives: armor class, and the
+// critical chance of the weapon in hand and of a spell. No party, no cards.
+func EditorGearTotals(char *character.MMCharacter) (armorClass, weaponCrit, spellCrit int) {
+	var cs *CombatSystem
+	spellCrit = cs.totalCriticalChance(0, char)
+	weaponCrit = spellCrit
+	for _, slot := range equippedWeaponSlots {
+		if weapon, ok := char.Equipment[slot]; ok && weapon.Type == items.ItemWeapon {
+			weaponCrit = cs.CalculateWeaponCritChance(weapon, char)
+			break
+		}
+	}
+	return cs.gearArmorClass(char), weaponCrit, spellCrit
+}
+
+// CalculateTotalArmorClass returns total AC from all equipped armor slots.
+func (cs *CombatSystem) CalculateTotalArmorClass(char *character.MMCharacter) int {
+	if cs == nil || cs.game == nil || char == nil {
+		return 0
+	}
+	total := cs.gearArmorClass(char)
 	if cs.game.isPartyMember(char) {
 		total += cs.game.cardArmorBonus()       // Treant Card: flat PARTY Armor Class
 		total += cs.game.combatBuffArmorBonus() // stoneskin draught: timed flat AC

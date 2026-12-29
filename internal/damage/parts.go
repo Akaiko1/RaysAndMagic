@@ -28,14 +28,15 @@ func ApplyResistance(amount, resistance, piercePct int) int {
 	return amount
 }
 
-// EffectiveResistance is a school resistance after the hit's pierce: only a
-// positive resistance can be pierced.
+// EffectiveResistance is a school resistance, at most 100, after the hit's
+// pierce: only a positive resistance can be pierced.
 func EffectiveResistance(resistance, piercePct int) int {
 	if piercePct < 0 {
 		piercePct = 0
 	} else if piercePct > 100 {
 		piercePct = 100
 	}
+	resistance = min(resistance, 100)
 	if resistance > 0 && piercePct > 0 {
 		resistance = resistance * (100 - piercePct) / 100
 	}

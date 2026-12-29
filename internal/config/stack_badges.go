@@ -115,10 +115,8 @@ func LoadStackBadges(path string) error {
 			}
 			b.rim = SchoolRGBA(b.RimSchool)
 		case len(b.Rim) == 3:
-			for _, v := range b.Rim {
-				if v < 0 || v > 255 {
-					return fmt.Errorf("%s: stack_badges.%s.rim: %v is not 0..255", path, key, b.Rim)
-				}
+			if !IsRGB(b.Rim) {
+				return fmt.Errorf("%s: stack_badges.%s.rim: %v is not 0..255", path, key, b.Rim)
 			}
 			b.rim = color.RGBA{uint8(b.Rim[0]), uint8(b.Rim[1]), uint8(b.Rim[2]), 255}
 		default:

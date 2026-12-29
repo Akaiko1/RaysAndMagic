@@ -14,6 +14,7 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
+	"ugataima/internal/monster"
 )
 
 // Each authored effect field maps to the row it must produce on the card.
@@ -33,11 +34,16 @@ func TestWeaponTooltipSurfacesEveryAuthoredEffect(t *testing.T) {
 		}
 		// Stun spells out its seconds and the same span in TB turns.
 		add("stun", def.StunChance > 0, fmt.Sprintf("Stun Chance: %.0f%% (%s)", def.StunChance*100, config.DurationText(def.StunSeconds)))
-		add("disintegrate", def.DisintegrateChance > 0, fmt.Sprintf("Disintegrate Chance: %.0f%% (immune: undead, dragon; bosses take %d%% of max HP as true damage)", def.DisintegrateChance*100, config.InstakillSearMaxHPPct))
+		add("disintegrate", def.DisintegrateChance > 0, fmt.Sprintf("Disintegrate Chance: %.0f%% (immune: dragon, undead; bosses take %d%% of max HP as true damage)", def.DisintegrateChance*100, config.InstakillSearMaxHPPct))
 		add("spell_cooldown", def.SpellCooldownMultiplier > 0 && def.SpellCooldownMultiplier != 1,
 			fmt.Sprintf("Spell cooldown %+.0f%%", (def.SpellCooldownMultiplier-1)*100))
 		for _, vs := range slices.Sorted(maps.Keys(def.BonusVs)) {
-			add("bonus_vs", true, fmt.Sprintf("Bonus vs %s: x%.1f", config.TitleWords(vs), def.BonusVs[vs]))
+			// "dragon" is a monster's key too, but the bonus is against the type.
+			target := config.TitleWords(vs)
+			if m, ok := monster.MonsterConfig.Monsters[vs]; ok && vs != monster.TypeDragon {
+				target = m.Name
+			}
+			add("bonus_vs", true, fmt.Sprintf("Bonus vs %s: x%g", target, def.BonusVs[vs]))
 		}
 		add("damage_type", def.DamageType != "" && def.DamageType != "physical", character.DamageTypeAoE(def.DamageType, def.AoeRadiusTiles).String())
 		add("aoe", def.AoeRadiusTiles > 0, character.DamageTypeAoE(def.DamageType, def.AoeRadiusTiles).String())
@@ -117,10 +123,7 @@ func TestWeaponComparisonGainsAndLosesEveryEffect(t *testing.T) {
 // BonusVs is a map: its rows must come out in sorted key order every call.
 func TestWeaponBonusVsLinesAreSorted(t *testing.T) {
 	def := &config.WeaponDefinitionConfig{BonusVs: map[string]float64{"undead": 1.5, "dragon": 2, "beast": 1.25, "giant": 3}}
-	var want []string
-	for _, k := range []string{"beast", "dragon", "giant", "undead"} {
-		want = append(want, fmt.Sprintf("Bonus vs %s: x%.1f", config.TitleWords(k), def.BonusVs[k]))
-	}
+	want := []string{"Bonus vs Beast: x1.25", "Bonus vs Dragon: x2", "Bonus vs Giant: x3", "Bonus vs Undead: x1.5"}
 	for i := 0; i < 50; i++ {
 		if got := def.CoreEffectLines(); !slices.Equal(got, want) {
 			t.Fatalf("call %d: got %q, want %q", i, got, want)

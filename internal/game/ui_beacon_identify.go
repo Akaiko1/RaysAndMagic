@@ -184,11 +184,24 @@ type identifyLine struct {
 func (g *MMGame) identifyMonsterLines(m *monster.Monster3D) []identifyLine {
 	body := func(text string) identifyLine { return identifyLine{text: text} }
 	section := func(title string) []identifyLine { return []identifyLine{{}, {text: title, header: true}} }
-	lines := []identifyLine{body(uitext.Text("identify.vitals", m.Level, m.HitPoints, m.MaxHitPoints)), body(uitext.Text("identify.armor", m.EffectiveArmorClass(), g.monsterPerfectDodgeChance(m))), body(uitext.Text("identify.attack", config.SpanText(m.AttackBand()), m.TrueDamage))}
+	var def monster.MonsterDefinition
+	if monster.MonsterConfig != nil {
+		if template, err := monster.MonsterConfig.GetMonsterByKey(m.Key); err == nil {
+			def = *template
+		}
+	}
+	lines := []identifyLine{body(uitext.Text("identify.vitals", m.Level, m.HitPoints, m.MaxHitPoints))}
+	if kind := def.TypeLine(); kind != "" {
+		lines = append(lines, body(kind))
+	}
+	lines = append(lines, body(uitext.Text("identify.armor", m.EffectiveArmorClass(), g.monsterPerfectDodgeChance(m))), body(uitext.Text("identify.attack", config.SpanText(m.AttackBand()), m.TrueDamage)))
 	if ward := m.ActiveWard(); ward != nil {
 		lines = append(lines, body(ward.Name))
 	}
 	lines = append(lines, section(uitext.Text("identify.defenses"))...)
+	if immune := def.ImmunityLine(); immune != "" {
+		lines = append(lines, body(immune))
+	}
 	keys := make([]string, 0, len(m.Resistances))
 	for school := range m.Resistances {
 		keys = append(keys, string(school))
@@ -200,27 +213,25 @@ func (g *MMGame) identifyMonsterLines(m *monster.Monster3D) []identifyLine {
 	if len(keys) == 0 {
 		lines = append(lines, body(uitext.Text("identify.no_resists")))
 	}
-	if monster.MonsterConfig != nil {
-		if template, err := monster.MonsterConfig.GetMonsterByKey(m.Key); err == nil {
-			// The live monster's abilities: adventure scaling rewrites them.
-			def := *template
-			def.Abilities = m.Abilities
-			for _, s := range []struct {
-				title string
-				lines []monster.EffectLine
-			}{
-				{uitext.Text("tooltip.section_attack"), def.AttackLines(g.monsterEffectContext(m))},
-				{uitext.Text("identify.section_abilities"), def.AbilityLines()},
-				{uitext.Text("identify.section_behavior"), def.BehaviorLines()},
-			} {
-				if len(s.lines) == 0 {
-					continue
-				}
-				lines = append(lines, section(s.title)...)
-				for _, line := range s.lines {
-					lines = append(lines, body(line.Text))
-				}
-			}
+	if def.Name == "" {
+		return lines
+	}
+	// The live monster's abilities: adventure scaling rewrites them.
+	def.Abilities = m.Abilities
+	for _, s := range []struct {
+		title string
+		lines []monster.EffectLine
+	}{
+		{uitext.Text("tooltip.section_attack"), def.AttackLines(g.monsterEffectContext(m))},
+		{uitext.Text("identify.section_abilities"), def.AbilityLines()},
+		{uitext.Text("identify.section_behavior"), def.BehaviorLines()},
+	} {
+		if len(s.lines) == 0 {
+			continue
+		}
+		lines = append(lines, section(s.title)...)
+		for _, line := range s.lines {
+			lines = append(lines, body(line.Text))
 		}
 	}
 	return lines

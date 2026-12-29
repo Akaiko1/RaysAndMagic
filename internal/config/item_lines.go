@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	uitext "ugataima/assets/text"
@@ -60,7 +62,7 @@ func (d *ItemDefinitionConfig) ScalingStatBonusLines() []string {
 }
 
 // ItemMechanicLines lists the per-item special-mechanic rows - projectile
-// reflection, hostile-status duration, growing scales, draught wards. ONE
+// reflection, hostile-status duration, armor per hit taken, draught wards. ONE
 // formatter shared by the editor card and the unified in-game tooltip, so the
 // two can never drift (tooltip parity contract).
 func (d *ItemDefinitionConfig) ItemMechanicLines() []string {
@@ -80,7 +82,7 @@ func (d *ItemDefinitionConfig) ItemMechanicLines() []string {
 		lines = append(lines, "Classes: "+strings.Join(names, ", "))
 	}
 	if d.ProjectileReflectPct > 0 {
-		lines = append(lines, uitext.Text("item.mirror_scales_chance_to_turn_a_projectile", d.ProjectileReflectPct))
+		lines = append(lines, uitext.Text("item.projectile_reflection", d.ProjectileReflectPct))
 	}
 	if d.StatusDurationPct != 0 {
 		lines = append(lines, uitext.Text("item.hostile_statuses_on_the_wearer_last_as", 100+d.StatusDurationPct, ScaledRoundsText(d.StatusDurationPct)))
@@ -98,7 +100,7 @@ func (d *ItemDefinitionConfig) ItemMechanicLines() []string {
 		lines = append(lines, uitext.Text("item.hit_cap", d.HitCapHPPct))
 	}
 	if d.ScaleStackAC > 0 {
-		lines = append(lines, uitext.Text("item.growing_scales_ac_per_hit_taken_max", d.ScaleStackAC, d.ScaleStackAC*d.ScaleStackMax))
+		lines = append(lines, uitext.Text("item.armor_per_hit_taken", d.ScaleStackAC, d.ScaleStackAC*d.ScaleStackMax))
 	}
 	if d.HasTimedBuff() {
 		lines = append(lines, d.TimedBuffEffectLines()...)
@@ -362,6 +364,12 @@ func EquipmentSetLines(setKey string) []string {
 	if set.HealFollowUpSpell {
 		parts = append(parts, uitext.Text("item.set_pendulum"))
 	}
+	if set.HeavyHitWard > 0 {
+		parts = append(parts, uitext.Text("item.set_heavy_ward", set.HeavyHitWard, set.HeavyHitWard))
+	}
+	if set.AllyOpenerWard > 0 {
+		parts = append(parts, uitext.Text("item.set_ally_ward", set.AllyOpenerWard))
+	}
 	if set.StationaryDamageReductionPct > 0 {
 		parts = append(parts, uitext.Text("item.set_locked_gears", set.StationaryDamageReductionPct))
 	}
@@ -430,7 +438,7 @@ func (d *ItemDefinitionConfig) CardEffectLines() []string {
 		p = append(p, line)
 	}
 	if d.CardDisintegratePct != 0 {
-		p = append(p, uitext.Text("item.on_direct_hit_disintegrate", d.CardDisintegratePct, DisintegrateImmuneText(), InstakillSearMaxHPPct))
+		p = append(p, uitext.Text("item.on_direct_hit_disintegrate", d.CardDisintegratePct, ImmuneTypesText(ImmuneDisintegrate), InstakillSearMaxHPPct))
 	}
 	if d.CardRegenPct != 0 {
 		p = append(p, uitext.Text("item.regenerate_max_hp_per_regeneration_tick", d.CardRegenPct, RegenerationIntervalSeconds(), Balance().Tempo.Regeneration.Rounds))
@@ -497,17 +505,10 @@ func (d *ItemDefinitionConfig) CardEffectLines() []string {
 		p = append(p, uitext.Text("item.on_melee_hit_ignore_armor", d.CardArmorPiercePct))
 	}
 	if d.CardBonusVsStunned != 0 {
-		p = append(p, uitext.Text("item.card_stunned_damage", (d.CardBonusVsStunned-1)*100))
+		p = append(p, uitext.Text("item.card_stunned_damage", multiplierPctText(d.CardBonusVsStunned)))
 	}
-	if len(d.CardBonusVs) > 0 {
-		keys := make([]string, 0, len(d.CardBonusVs))
-		for k := range d.CardBonusVs {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			p = append(p, uitext.Text("item.damage_vs", (d.CardBonusVs[k]-1)*100, uitext.Capitalize(k)))
-		}
+	for _, k := range slices.Sorted(maps.Keys(d.CardBonusVs)) {
+		p = append(p, uitext.Text("item.damage_vs", multiplierPctText(d.CardBonusVs[k]), bonusTargetName(k)))
 	}
 	return p
 }

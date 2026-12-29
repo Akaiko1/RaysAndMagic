@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"image"
 	"maps"
@@ -36,6 +37,7 @@ type editorBrowser struct {
 	scrollDrag                          string // pane whose scrollbar holds the left button
 	scrollGrab                          int    // cursor offset inside the dragged thumb
 	mobRows, fxRows                     catalogCache[catalogListKey, []catalogEntryRow]
+	mobDrops                            catalogCache[mobDropKey, dropTable]
 	mobDetails                          catalogCache[mobDetailKey, []catalogDetailRow]
 	mapDetails                          catalogCache[mapDetailKey, []infoLine]
 }
@@ -96,6 +98,10 @@ func (v *viewer) catalogSidebarWidth() int {
 
 func (v *viewer) catalogText(field string) *string {
 	switch field {
+	case "set":
+		return &v.itemPage.sets.query
+	case "container":
+		return &v.itemPage.containers.query
 	case "item":
 		return &v.itemPage.filter.query
 	case "map":
@@ -217,24 +223,15 @@ func (v *viewer) catalogControls() []catalogControl {
 	const biomeW, sortW, arrowW, fitW, mapsW = 172, 108, 44, 76, 104
 	reserved := biomeW + sortW + 2*arrowW + fitW + mapsW + 8*8
 	add(min(340, l.mapAreaW-reserved), "Search maps", "map", command, nil)
-	biome := v.browser.mapBiome
-	if biome == "" {
-		biome = "All biomes"
-	}
-	add(biomeW, biome, "", picker, func() {
-		set := map[string]bool{"All biomes": true}
+	const allBiomes, allObjects = "All biomes", "All objects"
+	add(biomeW, cmp.Or(v.browser.mapBiome, allBiomes), "", picker, func() {
+		set := map[string]bool{}
 		for _, m := range v.maps {
 			if m.Config != nil {
 				set[m.Config.Biome] = true
 			}
 		}
-		choices := slices.Sorted(maps.Keys(set))
-		v.catalogChoose("Map biome", choices, func(s string) {
-			if s == "All biomes" {
-				s = ""
-			}
-			v.browser.mapBiome = s
-		})
+		v.chooseFilter("Map biome", allBiomes, &v.browser.mapBiome, slices.Sorted(maps.Keys(set)), func() {})
 	})
 	order := v.browser.mapSort
 	if order == "" {
@@ -278,18 +275,9 @@ func (v *viewer) catalogControls() []catalogControl {
 		x, y = l.legendX+8, l.sidebarY+l.tabHeight+8
 		add(l.legendW-16, "Search palette", "legend", command, nil)
 		x, y = l.legendX+8, y+38
-		kind := v.browser.legendKind
-		if kind == "" {
-			kind = "All objects"
-		}
-		add(l.legendW-120, kind, "", picker, func() {
-			v.catalogChoose("Palette category", []string{"All objects", "Terrain / tiles", "Monsters", "NPCs / services", "Special tiles", "Decorations", "Tools"}, func(s string) {
-				if s == "All objects" {
-					s = ""
-				}
-				v.browser.legendKind = s
-				v.rebuildLegend(true)
-			})
+		add(l.legendW-120, cmp.Or(v.browser.legendKind, allObjects), "", picker, func() {
+			v.chooseFilter("Palette category", allObjects, &v.browser.legendKind,
+				[]string{"Terrain / tiles", "Monsters", "NPCs / services", "Special tiles", "Decorations", "Tools"}, func() { v.rebuildLegend(true) })
 		})
 		// A search always expands its matches. Folding is meaningful only
 		// when those groups are once again under the user's control.
@@ -362,6 +350,10 @@ func (v *viewer) updateCatalogControls() bool {
 
 func (v *viewer) searchChanged(field string) {
 	switch field {
+	case "set":
+		v.resetSetList()
+	case "container":
+		v.resetContainers()
 	case "item":
 		v.resetSourceList()
 	case "legend":

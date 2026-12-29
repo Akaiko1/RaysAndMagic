@@ -438,6 +438,10 @@ func (v *viewer) reloadOverlay(key string) {
 		fail(err)
 		return
 	}
+	if err := game.ValidateDrops(character.NPCConfigInstance); err != nil {
+		fail(err)
+		return
+	}
 	// The map settings are checked against the mechanics as on disk now.
 	rules, err := config.ReadBossMechanics(config.BossMechanicsPath)
 	if err != nil {

@@ -53,17 +53,10 @@ func (cs *CombatSystem) castBookSpell(m *monsterPkg.Monster3D, page monsterPkg.B
 	cs.monsterPartyAction(m, announce, func() {
 		defer cs.partyDamageEvent()()
 		cs.game.playBookSpellFx(m, page)
-		hit := monsterCharacterHit{
-			SpellID:            string(def.ID),
-			Parts:              m.OutgoingDamage(damagecalc.Parts{Normal: cast.Damage}),
-			DamageType:         def.DamageType(),
-			GrazesDodge:        m.GrazesDodge,
-			DisintegrateChance: cast.EradicateChance,
-			Spell:              true,
-			Projectile:         def.IsProjectile(),
-			NoRiders:           true,
-			StunRounds:         config.CombatRounds(cast.StunSeconds),
-		}
+		hit := hostileAreaSpellHit(def, cast.StunSeconds)
+		hit.Parts = m.OutgoingDamage(damagecalc.Parts{Normal: cast.Damage})
+		hit.GrazesDodge = m.GrazesDodge
+		hit.DisintegrateChance = cast.EradicateChance
 		source := uitext.Text("combat.party_attack.source", m.Name, def.Name)
 		before := cs.monsterAction.partyHPTaken
 		for _, hero := range targets {

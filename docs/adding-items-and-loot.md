@@ -53,13 +53,32 @@ or timed buffs. Timed item resistance uses `resist_buff_school_pct`, not the
 spell-only `resist_buff_pct`, and requires the complete duration/icon contract.
 See matching shipped draughts before adding one.
 
-Sets live in the same file under `item_sets`; pieces use `set: <key>`.
+`rarity` is one of `common`, `uncommon`, `rare`, `legendary` and `unique`, in
+lower case. Any other word stops the boot; without the field the item is common.
+
+Sets live in the same file under `item_sets`; pieces use `set: <key>`. Only
+armor, accessories and weapons can be pieces.
 `pieces_required` counts equipped pieces on one wearer. For a mixed item/weapon
-set use `required_pieces` with exact keys. Besides stat and armor bonuses a set
-may carry one mechanic: `stun_duration_pct`, `bonus_crit_chance`,
+set use `required_pieces` with exact keys. Other set bonuses include
+`stun_duration_pct`, `bonus_crit_chance`,
 `fiery_riposte_pct`, `fight_opener_actions` (act first when a fight starts),
 `heal_follow_up_spell` (a heal swings back as a free offensive spell) or
 `stationary_damage_reduction_pct` (less damage while the party holds ground).
+
+Two optional set fields block direct hits from monsters. Use a positive
+integer amount of damage or omit the field. Only the strongest value of each
+kind applies.
+
+- `ally_opener_ward: 6` (Ossuary Watch) gives each other living hero a ward
+  at combat start. Their next direct hit with damage remaining consumes the
+  ward and blocks up to 6 damage. The wearer cannot grant it to themselves.
+- `heavy_hit_ward: 15` (Tideclasp) blocks 15 damage for the wearer once per
+  fight, on the first direct hit with at least 15 damage left after the ally
+  ward. A smaller hit leaves this protection ready.
+
+Both can apply to the same hit. See [damage layers](damage-layers.md) for
+the order of defenses and how saves preserve spent wards.
+
 A worn item (armor or an accessory with an `equip_slot`; the boot rejects these
 fields on anything else) may carry `rewind_cooldown_seconds` (the Chrono
 Cape's rewind), `defer_damage_pct` with `defer_damage_rounds` (that share of
@@ -72,7 +91,8 @@ monster's card drops at `card_drop_chance` from `assets/loots.yaml` (bosses at
 `boss` or their `boss_overrides` rate, every other monster at `monster`, one
 roll). A card entry in a monster's table is `{type: item, key: <card>}` with
 no `chance`, `rolls`, `min` or `max`, listed once per table; the load
-rejects a card entry that carries a non-zero one, or the same card twice. A card proc comes with the number it acts with, and the load
+rejects a card entry that carries a non-zero one, or the same card twice.
+A card proc comes with the number it acts with, and the load
 rejects one without the other: `card_lethal_save_pct` with
 `card_lethal_save_restore_pct` (share of max HP and SP restored),
 `card_bonus_bolt_pct` with `card_bonus_bolt_accuracy_divisor` (bolt damage is
@@ -94,6 +114,7 @@ The following standalone example uses existing shipped items so its references
 resolve without first installing the examples above:
 
 ```yaml
+boss_drop_caps: {item: 0.33, material: 0.60}
 loots:
   goblin:
     - {type: gold, min: 3, max: 12}
@@ -117,13 +138,20 @@ loot_tables:
       - type: weapon
         rarity: uncommon
         weight: 1
+crates:
+  trail_chest:
+    rolls: 3
+    roll_sources:
+      - {pool: catalog, group: general, item_type: any, rarity: rare, weight: 85}
+      - {pool: catalog, group: trophy, item_type: any, rarity: legendary, weight: 8}
+      - {pool: catalog, group: card, item_type: any, rarity: legendary, weight: 7}
 ```
 
 | Source | Meaning |
 | --- | --- |
-| `loots.<monster key>` | Each entry rolls independently; `chance` is 0..1, omitted `rolls` means one attempt. An item, weapon, harvest or set entry may add `min`/`max` (1 <= min <= max): when it lands it drops that many units, one stack for consumables and trinkets, separate pieces for gear (one when omitted). One optional `{type: gold, min, max}` entry is the coin the monster carries, rolled at spawn; `boss_loot`, `loot_groups` and `type: table` references never carry gold |
+| `loots.<monster key>` | Each entry rolls independently; `chance` is 0..1, omitted `rolls` means one attempt. An item, weapon or harvest entry may add `min`/`max` (1 <= min <= max): when it lands it drops that many units, one stack for consumables and trinkets, separate pieces for gear (one when omitted). One optional `{type: gold, min, max}` entry is the coin the monster carries, rolled at spawn; `boss_loot`, `loot_groups` and `type: table` references never carry gold |
 | `loot_groups.<group>` | Shared entries: `{type: table, key: <group>}` merges a group into a table; `{type: first_of, key: <group>}` rolls the group in order and keeps only the first success (the champion trophy) |
-| `{type: set, key: <item set>}` | One random piece of an `item_sets` set, at the entry's `chance` |
+| `{type: set, key: <item set>}` | One random piece of an `item_sets` set, at the entry's `chance`; `rolls` gives more pieces, `min`/`max` is rejected. A set that holds a weapon is refused here: name its pieces as separate entries |
 | `boss_loot` | Entries appended to each YAML-classified boss's normal drops |
 | `loot_tables.<pool>` | Each roll makes a weighted pick; weights are relative, not percentages |
 | `crates.<NPC key>` | Loot/trap behavior for a `loot_crate` NPC; use a named `loot_table` or complete `roll_sources` |
@@ -143,8 +171,10 @@ Weights are percents in 0.1 steps, and a crate's weights total 100.
 
 | `pool` | One slot draws | Fields |
 | --- | --- | --- |
-| `map` | one entry from the drop tables of the monsters the map (or open-world region) was created with | optional `rarity` |
-| `catalog` | a uniform pick of `item_type`: armor, accessory, consumable, trinket, weapon or any | `item_type`, optional `rarity`, `no_loot_too` |
+| `map` | one weighted entry from non-boss monster kinds placed on the map or open-world region | optional `rarity` |
+| `catalog` | a uniform pick of `item_type`: armor, accessory, consumable, trinket, weapon, device or any | `item_type`, optional `group` and `rarity` |
+| `item` | a named item, optionally a stack | `item`, optional `quantity_min` and `quantity_max` |
+| `equipment_slot` | any eligible item in one wearable slot across groups | `equip_slot`, optional `rarity` |
 | `loot_table` | one roll of that named pool, items and gold as authored | `loot_table` |
 | `gold`, `arena_points` | a fixed sum, paid again by every slot that picks it | `amount` |
 | `nothing` | an empty slot | none |
@@ -152,12 +182,81 @@ Weights are percents in 0.1 steps, and a crate's weights total 100.
 `rarity` is `rare` (exactly), `common-uncommon` (a span) or `uncommon+` (that
 tier and up). A `map` source with nothing in its span on the current map sits
 out, and its share goes to the others. A source with share w over n slots shows
-up in 1-(1-w)^n of the chests. The catalog never rolls the unique tier, quest
-items or goods marked `no_loot`; a named `loot_table` may still list them, and a
-`catalog` source with `no_loot_too: true` draws the `no_loot` goods as well (the
-Captain's Strongbox holds any legendary this way). A weapon marked `kit_only`,
-such as the Monk's fists, or `monster_only`, such as the ship turrets' Chain
-Gun, is never given by anything.
+up in 1-(1-w)^n of the chests.
+
+Local drops (`pool: map`) skip the entire table of every monster marked
+`boss: true`, including cards and shared boss loot. Each remaining monster
+kind contributes once, regardless of how many were placed or killed. Items
+shared with a boss keep only the weights from non-boss sources. Catalog groups
+and named rewards are independent of this rule. Killing and successful theft
+still roll the same monster table independently.
+
+### Catalog groups and chest weights
+
+Set `catalog_group` in `items.yaml` or `weapons.yaml`. A catalog source picks
+uniformly from one `group` after filtering by type and rarity. Both fields
+default to `general`. Each row has a separate weight. Adding items to a group
+changes the odds inside it and leaves other groups alone.
+
+An item that only bosses drop must name its group, `general` included: the boot
+rejects it without one, because ordinary chests would hold it too.
+
+| Group | Contents |
+| --- | --- |
+| `general` | Standard gear, general supplies and goods |
+| `trophy` | Signature boss drops, including boss gear and named trophies |
+| `card` | All monster cards, derived from `type: card` |
+| `monster` | Special drops from ordinary enemies |
+| `material` | Ordinary ingredients and trade currencies |
+| `regional` | Local materials such as the Solstice reagents |
+| `arena` | Champion sets and arena uniques |
+| `specialist` | Specialist merchant and smith stock |
+| `discovery` | Finds from particular landmarks or props |
+| `reward` | Quest, set and encounter rewards |
+| `personal` | Equipment tied to a particular character |
+
+The `internal` group marks an item that other definitions build on. Nothing
+hands it out: a drop, chest, shop, quest reward or class kit that names one
+stops the boot.
+Quest items, harvested ingredients, crafted-only output, class equipment and
+monster-only weapons stay outside catalog draws and take no `catalog_group`.
+Unique gear requires an exact `rarity: unique` in a catalog source. An explicit
+named grant can still give unique gear.
+
+Use `Mobs > Drops` to compare chances per kill. Repeated trials show both
+the number of attempts and the chance of seeing at least one copy. For
+ordered drops, later sets only roll after earlier sets miss. The set heading
+shows the chance of that set winning and each piece has its own chance.
+
+Use `Items > Containers` in the editor to inspect saved placements by map. Each
+heading is one independent block: weighted rolls, fixed supplies, gold or packs.
+A weighted roll picks one of the groups under it, and a `loot_table` source keeps
+its own blocks, which run only when it is picked. Fixed supplies and gold show
+`Per chest` alone. An item in a weighted roll or a pack has three chances:
+
+| Column | Meaning |
+| --- | --- |
+| `In group` | The item, once its group is picked |
+| `Per roll` | The item in one roll of its block |
+| `Per chest` | At least one copy in the whole chest, over every path to the item |
+
+`map` rows use the monsters of that map. Filters hide rows and keep the chances.
+
+Named tables use relative integer weights and accept `group` on a `rarity`
+entry. For example, `church_weapons` gives one weapon after the church is
+cleared.
+
+`boss_drop_caps` in `loots.yaml` is required. It limits the resolved chance of
+each item per boss kill, including repeated rolls, overrides and shared drops:
+
+- `material` applies to material and regional trinkets, even without a vendor,
+  and to ingredients and goods spent in trades, whatever their group. The group
+  of a weapon or an armor piece alone never grants this limit.
+- `item` applies to everything else.
+- Guaranteed material stacks and currency keep their authored quantities. Gold
+  uses its own range.
+
+The boot and the editor's save reject a higher rate.
 
 `consumable_packs` on a crate sets how many units a consumable drawn from the
 catalog gives: `{default: 10, health_potion: 20}` is ten of anything and twenty
@@ -165,17 +264,15 @@ health potions. A crate without it gives one. Every named key must be a consumab
 that one of the crate's `catalog` sources can draw, and a crate that rolls a named
 `loot_table` takes no packs: its entries carry their own quantities.
 
-The loader
-is strict: an unknown or removed field (such as the old `special_rolls`) fails
-the boot. Copy a shipped crate with the intended pool and trap behavior,
-including paired fields.
+The loader is strict: an unknown or removed field (such as the old
+`special_rolls`) fails the boot. Copy a shipped crate with the intended pool and
+trap behavior, including paired fields.
 
 To make a new item obtainable, add its key to a chosen source after installing
-the definition. Merchant `inventory` instead uses the exact display name and
-`type: weapon` for weapons; other stock resolves through the item catalog.
-Ordinary quest `rewards.item_pool` picks one item key. See [NPCs](../how_to_add_a_new_npc.md)
-and [quests](adding-quests.md). Keep names unique: stacking, stock, and some
-currency paths depend on them.
+the definition: a drop, a chest, a merchant's `inventory` entry (`key`, for
+weapons and items alike) or a quest's `rewards.item_pool`, which gives one of its
+keys. See [NPCs](../how_to_add_a_new_npc.md) and [quests](adding-quests.md). Keep
+names unique: stacking, stock and some currency paths depend on them.
 
 ## Verify
 
@@ -186,17 +283,9 @@ generated pool does not accidentally include restricted rewards.
 
 ## Specific cache rewards and blessings
 
-Additional `roll_sources` pools:
-
-| Pool | Required fields | Result |
-| --- | --- | --- |
-| `item` | `item: <item catalog key>` | One explicitly named item |
-| `equipment_slot` | `equip_slot: <slot>` | Random catalog equipment for that slot; optional `rarity` |
-
-`quantity_min` and `quantity_max` author an inclusive stack range where supported
-by the source. For potion caches use 1..5. A source weight is its chance per slot,
-not the quantity. Explicit item pools can grant an exclusive reward without
-adding that reward to the general catalog roll.
+On an `item` source `quantity_min` and `quantity_max` are an inclusive stack
+range; potion caches use 1..5. The source's weight is its chance per slot, not the
+quantity. A named item can be an exclusive reward that no catalog source draws.
 
 A crate can grant a party blessing with `buff:` containing `name`, `status_icon`,
 positive `duration_seconds`, and `hp_regen_pct` and/or `mana_regen_pct` (0..100,

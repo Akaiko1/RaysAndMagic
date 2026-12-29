@@ -46,6 +46,9 @@ type ShotTrueProcConfig struct {
 }
 
 func (w *WeaponDefinitionConfig) validateReactiveEffects() error {
+	if err := w.validateEncounterEffects(); err != nil {
+		return err
+	}
 	if s := w.RandomVolleySeconds; s != 0 && (w.Category != "blaster" || w.Volley < 2 || !(s > 0 && s <= 1)) {
 		return fmt.Errorf("random_volley_seconds requires a blaster volley and a delay in (0,1]")
 	}
@@ -111,7 +114,7 @@ func (d *ItemDefinitionConfig) validateReactiveCard() error {
 	if d.CardDodgeChargePct == 0 && d.CardDodgeChargeLimit == 0 && d.CardRepeatedHitReductionPct == 0 && d.CardRepeatedHitReductionCap == 0 && !d.CardHealingCleanse {
 		return nil
 	}
-	if d.Type != "card" || d.CardDodgeChargePct < 0 || d.CardDodgeChargeLimit < 0 ||
+	if d.CardDodgeChargePct < 0 || d.CardDodgeChargeLimit < 0 ||
 		(d.CardDodgeChargePct == 0) != (d.CardDodgeChargeLimit == 0) ||
 		d.CardRepeatedHitReductionPct < 0 || d.CardRepeatedHitReductionCap < 0 || d.CardRepeatedHitReductionCap > 100 ||
 		(d.CardRepeatedHitReductionPct == 0) != (d.CardRepeatedHitReductionCap == 0) || d.CardRepeatedHitReductionPct > d.CardRepeatedHitReductionCap {
@@ -134,6 +137,7 @@ func (w *WeaponDefinitionConfig) reactiveEffectLines() []string {
 	if w.NightBaseDamageMultiplier > 0 {
 		out = append(out, uitext.Text("weapon.night_base_multiplier", w.NightBaseDamageMultiplier))
 	}
+	out = append(out, w.encounterEffectLines()...)
 	if w.HitShellAbsorption > 0 {
 		out = append(out, uitext.Text("weapon.hit_shell", w.HitShellAbsorption))
 	}

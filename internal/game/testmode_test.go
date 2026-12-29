@@ -62,7 +62,7 @@ func TestApplyTestArena(t *testing.T) {
 				Rewards: &config.MapEncounterRewardsConfig{
 					Gold: 250,
 					TreasureChest: &config.MapTreasureChestRewardConfig{
-						RandomWeaponCount: 1,
+						Weapons: []string{"iron_sword"},
 					},
 				},
 			},

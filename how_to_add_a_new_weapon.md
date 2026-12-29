@@ -28,8 +28,6 @@ weapons:
 
     graphics:
       slash_color: [200, 255, 255]
-      slash_width: 38
-      slash_length: 54
 ```
 
 ### Ranged example (bow)
@@ -67,7 +65,7 @@ weapons:
 ## Important fields
 - `category`: used for class restrictions and mastery.
 - `range`: in tiles; `> 3` is ranged.
-- `melee`: required for melee weapons.
+- `melee`: required for melee weapons, refused on ranged ones.
 - `physics`: required for ranged weapons. `hitbox` is `standard` (0.5 tile) or `wide` (1.0 tile, large shots); sizes live in `config.yaml` `world.projectile_hitboxes`. A raw `collision_size_tiles` is rejected at load. `speed_tiles` is tiles a second and `range_tiles` equals `range`; for bows and blasters Ballistics adds speed and, from Master on, range. A shot reaches its range in a whole number of ticks, so it may fly a little slower than written. No shot moves farther in one tick than the smallest body is wide, 0.375 tile (45 tiles a second at 120 ticks), or it could pass a target: a faster `speed_tiles` is refused, and a skill bonus stops there.
 - `graphics`: required for visuals (slash or projectile).
 
@@ -75,7 +73,7 @@ weapons:
 - `bonus_stat_secondary`
 - `damage_type`
 - `max_projectiles`
-- `bonus_vs` (monster name, key, or family/type to damage multiplier)
+- `bonus_vs` (monster name, key, or family/type to damage multiplier, above 0)
 - `stun_chance` (0.0-1.0) + `stun_seconds`
 - `disintegrate_chance`
 - `aoe_radius_tiles` (splash radius; hits all monsters within N tiles)
@@ -86,6 +84,26 @@ weapons:
 
 For melee, `arc_type` is 1 (single target), 2 (front and flank), 3 (three
 positions), or 4 (five positions). `arc_angle` and `hit_delay` are removed fields.
+
+### Encounter effects
+
+Add these optional fields to the weapon itself. Percentages are integers
+from 1 to 100. Durations are positive multiples of one combat round (3 seconds).
+The game builds the tooltip from the fields.
+
+| Example | Effect |
+| --- | --- |
+| `reach_pin_seconds: 3` | Requires melee and range 2 or more. A damaging hit beyond one tile roots a mobile non-boss once per foe per fight. It can still attack. |
+| `fork_shot: {radius_tiles: 2, damage_pct: 50}` | Requires a bow with projectile physics and a positive radius. Fire one extra arrow at the nearest other eligible foe ahead within this radius of the main target. Both shots must be clear and in range. The extra arrow copies the main one, its crit and hit effects included, at `damage_pct` of that arrow's damage. |
+| `banked_ember: {hp_lost_pct: 50, target_max_hp_cap_pct: 3}` | Requires melee. A surviving wielder stores the strongest share of HP lost to a melee blow this fight. The next damaging primary hit with this weapon adds that much Fire without a crit. Only this bonus is capped by the target's max HP. A cap that rounds down to zero leaves the charge intact. |
+| `first_hit_sp: 50` | Restore up to this many SP on the wielder's first damaging hit with the weapon each fight. Excess is lost. Peaceful wildlife neither pays nor spends the effect. |
+| `bell_stun: {hits: 3, seconds: 3}` | Count damaging primary hits by one hero against one foe. At the positive hit threshold the party gets one stun attempt against that foe per fight, subject to diminishing returns. |
+| `expose_guard: {bonus_pct: 50, limit: 12}` | A damaging hit marks the foe for another hero's next damaging primary weapon hit. Increase normal damage after armor up to the positive flat limit before resistance. The consuming hit cannot mark again. |
+| `break_telegraph: true` | A damaging hit cancels a non-boss's pending telegraphed attack once per foe per fight. The attack's cooldown continues. |
+
+The game tracks these uses by hero and foe across saves and mode changes.
+One round out of combat clears charges, marks and spent uses, even if the
+opening blow killed the only enemy.
 
 ### Class minimums
 Each weapon class has a floor for `range` and `arc_type`, authored in
@@ -115,9 +133,10 @@ one per `charge_move_tiles` the party moves, and a charged shot always crits;
 and paired status fields. A renamed weapon lists its former display names in
 `legacy_names` so saved copies refresh to it; a copy that no longer fits its
 slot after a change loads in its owner's bag. Copy the complete mechanic from an existing weapon;
-load-time validation checks its required pairs. `no_loot: true` excludes a weapon
-from generated rarity pools, but does not forbid explicit authored drops or stock,
-or a crate source with `no_loot_too`. `kit_only: true` marks a class's own weapon
+load-time validation checks its required pairs. Set `catalog_group` to select the pool for random draws.
+Use `catalog_group: trophy` for a signature boss weapon. Leave the group out for general
+gear, including generated merchant racks. Explicitly named stock and monster
+drops are independent of this group. `kit_only: true` marks a class's own weapon
 and `monster_only: true` one that only monsters fire (`projectile_weapon`):
 nothing may drop, sell or draw either
 ([crate sources](docs/adding-items-and-loot.md)).

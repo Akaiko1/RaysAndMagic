@@ -234,6 +234,9 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 		return npcFileError(err)
 	}
 	catalog := character.NPCConfigInstance.NPCs
+	if err := ValidateDrops(character.NPCConfigInstance); err != nil {
+		return err
+	}
 	if err := validateNPCBoot(catalog, cfg.Graphics.SizeClasses); err != nil {
 		return err
 	}

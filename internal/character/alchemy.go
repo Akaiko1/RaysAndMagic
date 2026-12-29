@@ -31,32 +31,11 @@ func ValidateAlchemyTradeMaterials(recipes *config.AlchemyConfig, npcs *NPCConfi
 // overrides. Recipe validation and roster warnings share this currency rule.
 func ItemCurrencyMerchants(npcs *NPCConfig) map[string]string {
 	reserved := map[string]string{}
-	if npcs == nil {
-		return reserved
-	}
-	keys := make([]string, 0, len(npcs.NPCs))
-	for key := range npcs.NPCs {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, npcKey := range keys {
-		npc := npcs.NPCs[npcKey]
-		if npc == nil {
-			continue
+	npcs.EachTradeGood(func(npcKey, item string, bartered bool) {
+		if !bartered {
+			reserved[item] = npcKey
 		}
-		if key, ok := CurrencyItemKey(npc.Currency); ok {
-			reserved[key] = npcKey
-		}
-		for _, entry := range npc.Inventory {
-			if entry == nil {
-				continue
-			}
-			stock := MerchantStockItem{CurrencyItem: entry.CurrencyItem}
-			if key, ok := CurrencyItemKey(stock.EffectiveCurrency(npc.Currency)); ok {
-				reserved[key] = npcKey
-			}
-		}
-	}
+	})
 	return reserved
 }
 

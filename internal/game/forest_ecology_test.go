@@ -213,7 +213,7 @@ func TestForestLootTablesAndDropWiring(t *testing.T) {
 				}
 			}
 			config.GlobalLoots.Loots[tc.key] = forced
-			drops := cs.checkMonsterLootDrop(monster.NewMonster3DFromConfig(0, 0, tc.key, cs.game.config))
+			drops := cs.rollMonsterLoot(monster.NewMonster3DFromConfig(0, 0, tc.key, cs.game.config))
 			def, _ := config.GetItemDefinition(tc.material)
 			n := 0
 			for _, it := range drops {
@@ -315,7 +315,7 @@ func TestForestMaterialRollsAreIndependent(t *testing.T) {
 			sawZero, sawPartial := false, false
 			for range 128 {
 				count := 0
-				for _, it := range cs.checkMonsterLootDrop(m) {
+				for _, it := range cs.rollMonsterLoot(m) {
 					if it.Name == tc.material {
 						count += it.Count()
 					}
@@ -374,7 +374,7 @@ func TestHarvestLootIsMonsterOnlyAndSurvivesSave(t *testing.T) {
 			g.party.Inventory = nil
 			switch entry {
 			case "death":
-				for _, it := range g.combat.checkMonsterLootDrop(m) {
+				for _, it := range g.combat.rollMonsterLoot(m) {
 					g.party.AddItem(it)
 				}
 			case "theft":

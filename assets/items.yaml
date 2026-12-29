@@ -4,7 +4,7 @@ tooltip_usage_defaults:
   card:
     - "Bring to a Card Collector to add to the active collection"
     - "Party bonuses apply only while the card is in the collection"
-  trinket: "Trade goods; sell to merchants"
+  trinket: "Can be sold to merchants"
   activate_inventory: "Double-click in inventory to use"
   consumed_on_use: "Consumed on use"
   consumed_after_promotion: "Consumed after promotion"
@@ -80,6 +80,29 @@ item_sets:
     pieces_required: 3
     bonus_endurance: 20
 
+  tideclasp: {name: Tideclasp, pieces_required: 3, bonus_endurance: 4, heavy_hit_ward: 15}
+  windgate: {name: Windgate, pieces_required: 3, bonus_might: 4, fiery_riposte_pct: 20}
+  ossuary_watch:
+    name: Ossuary Watch
+    pieces_required: 3
+    bonus_might: 3
+    ally_opener_ward: 6
+    required_pieces: [heralds_targe, ossuary_treads, heralds_cuirass]
+  sun_court: {name: Sun Court, pieces_required: 3, bonus_personality: 4, bonus_armor_class: 3}
+  riverblind:
+    name: Riverblind
+    pieces_required: 3
+    bonus_speed: 4
+    bonus_crit_chance: 4
+    required_pieces: [riverblind, silent_pads, rosette_jerkin]
+  pells_survey_kit: {name: Pell's Survey Kit, pieces_required: 3, bonus_intellect: 4, bonus_luck: 4}
+  four_chambers:
+    name: Four Chambers
+    pieces_required: 4
+    bonus_endurance: 5
+    bonus_armor_class: 4
+    required_pieces: [coalrunner_boots, sluice_mantle, anchor_belt, dive_braces]
+
 items:
   solstice_aureth_card:
     name: "Aureth Card"
@@ -87,7 +110,6 @@ items:
     description: "Wildfire"
     rarity: legendary
     value: 500
-    no_loot: true
     card_wildfire_hp_pct: 15
     card_wildfire_radius_tiles: 2
     card_wildfire_burn_seconds: 6
@@ -99,7 +121,6 @@ items:
     description: "Overflow"
     rarity: legendary
     value: 500
-    no_loot: true
     card_overflow_pct: 25
     card_overflow_cap_pct: 50
 
@@ -109,7 +130,6 @@ items:
     description: "Crumbling Throne"
     rarity: legendary
     value: 500
-    no_loot: true
     card_crumble_armor: 3
     card_crumble_cap_pct: 50
 
@@ -119,18 +139,17 @@ items:
     description: "Storm Reversal"
     rarity: legendary
     value: 500
-    no_loot: true
     card_storm_reversal_pct: 100
     card_storm_reversal_school: air
 
   solstice_everflow_retort:
+    catalog_group: trophy
     name: "Everflow Retort"
     type: device
     description: "A bronze-banded glass retort draws its endless turquoise charge from Neressa's current."
     brew_color: [65, 155, 170]
     rarity: legendary
     value: 7500
-    no_loot: true
     use_action: throw_flask
     flask:
       reusable: true
@@ -146,6 +165,7 @@ items:
       catalysis_seconds: 6
 
   scarlet_crane_do:
+    catalog_group: discovery
     name: "Scarlet Crane Do"
     type: "armor"
     armor_category: "leather"
@@ -158,9 +178,9 @@ items:
     flavor: "The crane crosses a burning field without folding its wings."
     rarity: "legendary"
     value: 1800
-    no_loot: true
 
   night_heron_do:
+    catalog_group: discovery
     name: "Night Heron Do"
     type: "armor"
     armor_category: "leather"
@@ -173,9 +193,9 @@ items:
     flavor: "Its laces make less noise than falling rain."
     rarity: "legendary"
     value: 1800
-    no_loot: true
 
   jade_tortoise_do:
+    catalog_group: discovery
     name: "Jade Tortoise Do"
     type: "armor"
     armor_category: "leather"
@@ -188,9 +208,9 @@ items:
     flavor: "Patience outlasts the blade."
     rarity: "legendary"
     value: 1800
-    no_loot: true
 
   white_fox_do:
+    catalog_group: discovery
     name: "White Fox Do"
     type: "armor"
     armor_category: "leather"
@@ -204,18 +224,18 @@ items:
     flavor: "A curse finds few places to hold."
     rarity: "legendary"
     value: 1800
-    no_loot: true
 
   raw_amber:
+    catalog_group: discovery
     name: "Amber"
     type: "trinket"
     description: "Ancient resin with a fern sealed inside"
     flavor: "A small piece of a summer that never ended."
     rarity: "rare"
     value: 2500
-    no_loot: true
 
   amber_talisman:
+    catalog_group: discovery
     name: "Amber Talisman"
     type: "accessory"
     equip_slot: "amulet"
@@ -224,9 +244,9 @@ items:
     weapon_base_damage_bonus: 10
     rarity: "legendary"
     value: 3000
-    no_loot: true
 
   ancient_calendar:
+    catalog_group: discovery
     name: "Ancient Calendar"
     type: "device"
     description: "A jade calendar whose rings recall forgotten creatures"
@@ -236,9 +256,9 @@ items:
     use_cooldown_seconds: 10
     rarity: "legendary"
     value: 2500
-    no_loot: true
 
   personal_medical_kit:
+    catalog_group: discovery
     name: "Personal Medical Kit"
     type: "trinket"
     description: "A compact case of self-renewing herbal dressings"
@@ -247,18 +267,18 @@ items:
     personal_inventory_regen_pct: 2
     rarity: "legendary"
     value: 2000
-    no_loot: true
 
   sakura_leaf:
+    catalog_group: discovery
     name: "Sakura Leaf"
     type: "trinket"
     description: "A delicate leaf gathered beneath the sacred cherry trees"
     flavor: "Even fallen, it keeps the colour of the garden."
     rarity: "common"
     value: 120
-    no_loot: true
 
   moth_velvet_down:
+    catalog_group: material
     name: "Velvet Down"
     type: "trinket"
     description: "Soft moth down used as restorative stock in healing potions"
@@ -266,6 +286,7 @@ items:
     value: 180
 
   moth_wing_dust:
+    catalog_group: material
     name: "Abrasive Wing Dust"
     type: "trinket"
     description: "Sharp wing scales used as the secondary material in Harm Flasks"
@@ -273,6 +294,7 @@ items:
     value: 180
 
   scarab_amber_marrow:
+    catalog_group: material
     name: "Amber Marrow"
     type: "trinket"
     description: "Golden scarab marrow used as restorative stock in healing potions"
@@ -280,6 +302,7 @@ items:
     value: 120
 
   scarab_serrated_chitin:
+    catalog_group: material
     name: "Serrated Chitin"
     type: "trinket"
     description: "Jagged shell fragments used as the secondary material in Harm Flasks"
@@ -287,6 +310,7 @@ items:
     value: 120
 
   serpent_restorative_mucus:
+    catalog_group: material
     name: "Restorative Mucus"
     type: "trinket"
     description: "Cool serpent mucus used as restorative stock in healing potions"
@@ -294,6 +318,7 @@ items:
     value: 150
 
   serpent_crystal_fang:
+    catalog_group: material
     name: "Crystal Fang"
     type: "trinket"
     description: "A brittle rain-serpent fang used as the secondary material in Harm Flasks"
@@ -352,11 +377,11 @@ items:
     value: 500
 
   translocator:
+    catalog_group: specialist
     name: "Translocator"
     type: "device"
     rarity: "rare"
     value: 8000
-    no_loot: true
     description: "An expedition instrument for folding a short stretch of space."
     use_action: jump
     use_spell: jump
@@ -370,28 +395,28 @@ items:
       - "Requires a clear landing; ends the party turn in turn-based combat"
 
   solstice_living_ember:
+    catalog_group: regional
     name: "Living Ember"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 240
-    no_loot: true
 
   solstice_heat_resistant_fang:
+    catalog_group: regional
     name: "Heat Resistant Fang"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 180
-    no_loot: true
 
   solstice_furnace_ceramic:
+    catalog_group: regional
     name: "Furnace Ceramic"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 360
-    no_loot: true
 
   solstice_furnace_bloom:
     name: "Furnace Bloom"
@@ -399,16 +424,15 @@ items:
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 75
-    no_loot: true
     harvest_sprite: "solstice_furnace_bloom"
 
   solstice_thermal_core:
+    catalog_group: reward
     name: "Thermal Core"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 2500
-    no_loot: true
 
   solstice_sun_resin:
     name: "Sun Resin"
@@ -416,10 +440,10 @@ items:
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 60
-    no_loot: true
     harvest_sprite: "solstice_sun_resin"
 
   solstice_fire_ward:
+    catalog_group: specialist
     name: "Heat Draught"
     type: "consumable"
     description: "A warm draught distilled from Solstice embers."
@@ -430,7 +454,6 @@ items:
     status_icon: "solstice_fire_ward"
     rarity: "uncommon"
     value: 150
-    no_loot: true
 
   brewed_solstice_fire_ward:
     name: "Brewed Heat Draught"
@@ -440,9 +463,9 @@ items:
     brew_color: [210, 105, 45]
     rarity: "uncommon"
     value: 1
-    no_loot: true
 
   solstice_fire_field_ward:
+    catalog_group: internal
     name: "Field Heat Draught"
     type: "consumable"
     description: "A warm draught distilled from Solstice embers."
@@ -452,7 +475,6 @@ items:
     status_icon: "solstice_fire_field_ward"
     rarity: "uncommon"
     value: 90
-    no_loot: true
 
   brewed_solstice_fire_field_ward:
     name: "Brewed Field Heat Draught"
@@ -462,9 +484,9 @@ items:
     brew_color: [210, 105, 45]
     rarity: "uncommon"
     value: 1
-    no_loot: true
 
   solstice_fire_advanced_ward:
+    catalog_group: specialist
     name: "Advanced Heat Draught"
     type: "consumable"
     description: "A warm draught distilled from Solstice embers."
@@ -476,31 +498,30 @@ items:
     status_icon: "solstice_fire_advanced_ward"
     rarity: "uncommon"
     value: 240
-    no_loot: true
 
   solstice_condensed_tideglass:
+    catalog_group: regional
     name: "Condensed Tideglass"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 240
-    no_loot: true
 
   solstice_coldwater_gland:
+    catalog_group: regional
     name: "Coldwater Gland"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 180
-    no_loot: true
 
   solstice_circulation_membrane:
+    catalog_group: regional
     name: "Circulation Membrane"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 360
-    no_loot: true
 
   solstice_moonwater_lotus:
     name: "Moonwater Lotus"
@@ -508,16 +529,15 @@ items:
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 75
-    no_loot: true
     harvest_sprite: "solstice_moonwater_lotus"
 
   solstice_flow_core:
+    catalog_group: reward
     name: "Flow Core"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 2500
-    no_loot: true
 
   solstice_rain_pearl:
     name: "Rain Pearl"
@@ -525,10 +545,10 @@ items:
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 60
-    no_loot: true
     harvest_sprite: "solstice_rain_pearl"
 
   solstice_water_ward:
+    catalog_group: specialist
     name: "Flow Draught"
     type: "consumable"
     description: "A cool draught distilled from Solstice currents."
@@ -539,7 +559,6 @@ items:
     status_icon: "solstice_water_ward"
     rarity: "uncommon"
     value: 150
-    no_loot: true
 
   brewed_solstice_water_ward:
     name: "Brewed Flow Draught"
@@ -549,9 +568,9 @@ items:
     brew_color: [65, 155, 170]
     rarity: "uncommon"
     value: 1
-    no_loot: true
 
   solstice_water_field_ward:
+    catalog_group: internal
     name: "Field Flow Draught"
     type: "consumable"
     description: "A cool draught distilled from Solstice currents."
@@ -561,7 +580,6 @@ items:
     status_icon: "solstice_water_field_ward"
     rarity: "uncommon"
     value: 90
-    no_loot: true
 
   brewed_solstice_water_field_ward:
     name: "Brewed Field Flow Draught"
@@ -571,9 +589,9 @@ items:
     brew_color: [65, 155, 170]
     rarity: "uncommon"
     value: 1
-    no_loot: true
 
   solstice_water_advanced_ward:
+    catalog_group: specialist
     name: "Advanced Flow Draught"
     type: "consumable"
     description: "A cool draught distilled from Solstice currents."
@@ -585,31 +603,30 @@ items:
     status_icon: "solstice_water_advanced_ward"
     rarity: "uncommon"
     value: 240
-    no_loot: true
 
   solstice_anchor_crystal:
+    catalog_group: regional
     name: "Anchor Crystal"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 240
-    no_loot: true
 
   solstice_mineral_plate:
+    catalog_group: regional
     name: "Mineral Plate"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 180
-    no_loot: true
 
   solstice_petrified_conductor:
+    catalog_group: regional
     name: "Petrified Conductor"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 360
-    no_loot: true
 
   solstice_deepvein_moss:
     name: "Deepvein Moss"
@@ -617,16 +634,15 @@ items:
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 75
-    no_loot: true
     harvest_sprite: "solstice_deepvein_moss"
 
   solstice_anchor_core:
+    catalog_group: reward
     name: "Anchor Core"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 2500
-    no_loot: true
 
   solstice_calendar_jade:
     name: "Calendar Jade"
@@ -634,10 +650,10 @@ items:
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 80
-    no_loot: true
     harvest_sprite: "solstice_calendar_jade"
 
   solstice_earth_ward:
+    catalog_group: specialist
     name: "Anchor Draught"
     type: "consumable"
     description: "A mineral draught distilled from Solstice stone."
@@ -648,7 +664,6 @@ items:
     status_icon: "solstice_earth_ward"
     rarity: "uncommon"
     value: 150
-    no_loot: true
 
   brewed_solstice_earth_ward:
     name: "Brewed Anchor Draught"
@@ -658,9 +673,9 @@ items:
     brew_color: [140, 155, 80]
     rarity: "uncommon"
     value: 1
-    no_loot: true
 
   solstice_earth_field_ward:
+    catalog_group: internal
     name: "Field Anchor Draught"
     type: "consumable"
     description: "A mineral draught distilled from Solstice stone."
@@ -670,7 +685,6 @@ items:
     status_icon: "solstice_earth_field_ward"
     rarity: "uncommon"
     value: 90
-    no_loot: true
 
   brewed_solstice_earth_field_ward:
     name: "Brewed Field Anchor Draught"
@@ -680,9 +694,9 @@ items:
     brew_color: [140, 155, 80]
     rarity: "uncommon"
     value: 1
-    no_loot: true
 
   solstice_earth_advanced_ward:
+    catalog_group: specialist
     name: "Advanced Anchor Draught"
     type: "consumable"
     description: "A mineral draught distilled from Solstice stone."
@@ -694,31 +708,30 @@ items:
     status_icon: "solstice_earth_advanced_ward"
     rarity: "uncommon"
     value: 240
-    no_loot: true
 
   solstice_bound_breath:
+    catalog_group: regional
     name: "Bound Breath"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 240
-    no_loot: true
 
   solstice_charged_quill:
+    catalog_group: regional
     name: "Charged Quill"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 180
-    no_loot: true
 
   solstice_resonance_coil:
+    catalog_group: regional
     name: "Resonance Coil"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 360
-    no_loot: true
 
   solstice_sky_reed:
     name: "Sky Reed"
@@ -726,16 +739,15 @@ items:
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 75
-    no_loot: true
     harvest_sprite: "solstice_sky_reed"
 
   solstice_vector_core:
+    catalog_group: reward
     name: "Vector Core"
     type: "trinket"
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 2500
-    no_loot: true
 
   solstice_whisper_silk:
     name: "Whisper Silk"
@@ -743,10 +755,10 @@ items:
     description: "A material recovered from the Solstice installation."
     rarity: "common"
     value: 80
-    no_loot: true
     harvest_sprite: "solstice_whisper_silk"
 
   solstice_air_ward:
+    catalog_group: specialist
     name: "Vector Draught"
     type: "consumable"
     description: "A sharp draught distilled from Solstice winds."
@@ -757,7 +769,6 @@ items:
     status_icon: "solstice_air_ward"
     rarity: "uncommon"
     value: 150
-    no_loot: true
 
   brewed_solstice_air_ward:
     name: "Brewed Vector Draught"
@@ -767,9 +778,9 @@ items:
     brew_color: [155, 195, 215]
     rarity: "uncommon"
     value: 1
-    no_loot: true
 
   solstice_air_field_ward:
+    catalog_group: internal
     name: "Field Vector Draught"
     type: "consumable"
     description: "A sharp draught distilled from Solstice winds."
@@ -779,7 +790,6 @@ items:
     status_icon: "solstice_air_field_ward"
     rarity: "uncommon"
     value: 90
-    no_loot: true
 
   brewed_solstice_air_field_ward:
     name: "Brewed Field Vector Draught"
@@ -789,9 +799,9 @@ items:
     brew_color: [155, 195, 215]
     rarity: "uncommon"
     value: 1
-    no_loot: true
 
   solstice_air_advanced_ward:
+    catalog_group: specialist
     name: "Advanced Vector Draught"
     type: "consumable"
     description: "A sharp draught distilled from Solstice winds."
@@ -803,9 +813,9 @@ items:
     status_icon: "solstice_air_advanced_ward"
     rarity: "uncommon"
     value: 240
-    no_loot: true
 
   solstice_heatshield_mantle:
+    catalog_group: reward
     name: "Heatshield Mantle"
     type: "accessory"
     description: "Protective equipment from an elemental regulator."
@@ -813,12 +823,12 @@ items:
     armor_class_base: 0
     rarity: "rare"
     value: 2200
-    no_loot: true
     bonus_endurance: 6
     resistances:
       fire: 25
 
   solstice_ember_regulator_ring:
+    catalog_group: reward
     name: "Ember Regulator Ring"
     type: "accessory"
     description: "Protective equipment from an elemental regulator."
@@ -826,12 +836,12 @@ items:
     armor_class_base: 0
     rarity: "rare"
     value: 2200
-    no_loot: true
     bonus_intellect: 7
     resistances:
       fire: 15
 
   solstice_circulation_vestment:
+    catalog_group: reward
     name: "Circulation Vestment"
     type: "armor"
     description: "Protective equipment from an elemental regulator."
@@ -839,13 +849,13 @@ items:
     armor_class_base: 7
     rarity: "rare"
     value: 2200
-    no_loot: true
     bonus_personality: 6
     resistances:
       water: 25
     armor_category: "cloth"
 
   solstice_tideglass_signet:
+    catalog_group: reward
     name: "Tideglass Signet"
     type: "accessory"
     description: "Protective equipment from an elemental regulator."
@@ -853,12 +863,12 @@ items:
     armor_class_base: 0
     rarity: "rare"
     value: 2200
-    no_loot: true
     bonus_endurance: 6
     resistances:
       water: 15
 
   solstice_deepstone_aegis:
+    catalog_group: reward
     name: "Deepstone Aegis"
     type: "armor"
     description: "Protective equipment from an elemental regulator."
@@ -866,12 +876,12 @@ items:
     armor_class_base: 12
     rarity: "rare"
     value: 2200
-    no_loot: true
     resistances:
       earth: 25
     armor_category: "shield"
 
   solstice_loadbearer_girdle:
+    catalog_group: reward
     name: "Loadbearer Girdle"
     type: "accessory"
     description: "Protective equipment from an elemental regulator."
@@ -879,11 +889,11 @@ items:
     armor_class_base: 0
     rarity: "rare"
     value: 2200
-    no_loot: true
     bonus_might: 6
     bonus_endurance: 7
 
   solstice_vector_boots:
+    catalog_group: reward
     endurance_scaling_divisor: 10
     name: "Vector Boots"
     type: "armor"
@@ -892,13 +902,13 @@ items:
     armor_class_base: 4
     rarity: "rare"
     value: 2200
-    no_loot: true
     bonus_speed: 6
     resistances:
       air: 20
     armor_category: "leather"
 
   solstice_resonance_diadem:
+    catalog_group: reward
     name: "Resonance Diadem"
     type: "armor"
     description: "Protective equipment from an elemental regulator."
@@ -906,7 +916,6 @@ items:
     armor_class_base: 0
     rarity: "rare"
     value: 2200
-    no_loot: true
     bonus_intellect: 6
     bonus_accuracy: 5
     resistances:
@@ -992,6 +1001,7 @@ items:
   # Vambrace pieces sit in the offhand slot but gate on their armor category
   # skill, NOT the shield skill (they strap to the arm, no shield training).
   padded_cap:
+    catalog_group: arena
     name: "Padded Cap"
     type: "armor"
     armor_category: "leather"
@@ -1005,6 +1015,7 @@ items:
     value: 220
 
   padded_vest:
+    catalog_group: arena
     name: "Padded Vest"
     type: "armor"
     armor_category: "leather"
@@ -1018,6 +1029,7 @@ items:
     value: 320
 
   padded_greaves:
+    catalog_group: arena
     name: "Padded Armguard"
     legacy_names: ["Padded Greaves"]
     type: "armor"
@@ -1032,6 +1044,7 @@ items:
     value: 240
 
   padded_gloves:
+    catalog_group: arena
     name: "Padded Gloves"
     type: "armor"
     armor_category: "leather"
@@ -1046,6 +1059,7 @@ items:
     value: 200
 
   padded_boots:
+    catalog_group: arena
     name: "Padded Boots"
     type: "armor"
     armor_category: "leather"
@@ -1061,6 +1075,7 @@ items:
 
   # --- Coliseum Ringmail (ringmail set, arena shop / champion drops) ---
   ringmail_coif:
+    catalog_group: arena
     name: "Ringmail Coif"
     type: "armor"
     armor_category: "chain"
@@ -1074,6 +1089,7 @@ items:
     value: 420
 
   ringmail_hauberk:
+    catalog_group: arena
     name: "Ringmail Hauberk"
     type: "armor"
     armor_category: "chain"
@@ -1087,6 +1103,7 @@ items:
     value: 620
 
   ringmail_vambraces:
+    catalog_group: arena
     name: "Ringmail Vambraces"
     type: "armor"
     armor_category: "chain"
@@ -1100,6 +1117,7 @@ items:
     value: 460
 
   ringmail_gloves:
+    catalog_group: arena
     name: "Ringmail Gloves"
     type: "armor"
     armor_category: "chain"
@@ -1113,6 +1131,7 @@ items:
     value: 400
 
   ringmail_boots:
+    catalog_group: arena
     name: "Ringmail Boots"
     type: "armor"
     armor_category: "chain"
@@ -1128,6 +1147,7 @@ items:
 
   # Parma - the arena round shield (proper shield: gates on the shield skill).
   parma_shield:
+    catalog_group: arena
     name: "Parma"
     type: "armor"
     armor_category: "shield"
@@ -1308,6 +1328,7 @@ items:
     rarity: "legendary"
 
   ancient_linen_wrap:
+    catalog_group: material
     name: "Ancient Linen Wrap"
     type: "trinket"
     description: "Dusty embalming cloth clasped with a small seal"
@@ -1327,6 +1348,7 @@ items:
     value: 550
 
   minotaur_horn:
+    catalog_group: material
     name: "Minotaur Horn"
     type: "trinket"
     description: "A cracked horn bound with a bronze ring"
@@ -1347,7 +1369,9 @@ items:
 
   serpent_diadem:
     name: "Serpent Diadem"
-    type: "accessory"
+    type: "armor"
+    armor_category: "cloth"
+    armor_class_base: 0
     description: "A golden cobra diadem set with a blue gem"
     flavor: "The cobra's eyes seem to follow every spell you cast."
     equip_slot: "helmet"
@@ -1357,6 +1381,7 @@ items:
     value: 950
 
   revenant_blade_shard:
+    catalog_group: material
     name: "Revenant Blade Shard"
     type: "trinket"
     description: "A broken spectral blade fragment"
@@ -1377,7 +1402,9 @@ items:
 
   lich_king_crown:
     name: "Lich King Crown"
-    type: "accessory"
+    type: "armor"
+    armor_category: "cloth"
+    armor_class_base: 0
     description: "A dark spiked crown with a bound soul gem"
     flavor: "A whisper offers counsel from inside the emerald stone."
     equip_slot: "helmet"
@@ -1387,6 +1414,7 @@ items:
     value: 1800
 
   soul_phylactery_gem:
+    catalog_group: material
     name: "Soul Phylactery Gem"
     type: "trinket"
     description: "A green-violet crystal vessel in a bone setting"
@@ -1462,6 +1490,7 @@ items:
     value: 500
 
   granite:
+    catalog_group: material
     name: "Granite Chunk"
     type: "trinket"
     description: "A heavy lump of mountain stone"
@@ -1470,6 +1499,7 @@ items:
     value: 150
 
   emerald:
+    catalog_group: material
     name: "Emerald"
     type: "trinket"
     description: "A flawless green gemstone"
@@ -1478,6 +1508,7 @@ items:
     value: 700
 
   ruby:
+    catalog_group: material
     name: "Ruby"
     type: "trinket"
     description: "A deep-red gem that glows like banked coals"
@@ -1486,6 +1517,7 @@ items:
     value: 800
 
   diamond:
+    catalog_group: material
     name: "Diamond"
     type: "trinket"
     description: "A brilliant, flawless diamond"
@@ -1548,6 +1580,7 @@ items:
     value: 35
 
   tideclasp_gauntlets:
+    set: tideclasp
     name: "Tideclasp Gauntlets"
     type: "armor"
     armor_category: "chain"
@@ -1612,6 +1645,7 @@ items:
     value: 45
 
   plague_rat_tail:
+    catalog_group: material
     name: "Plague Rat Tail"
     type: "trinket"
     description: "A severed rat tail, sold by weight"
@@ -1641,6 +1675,7 @@ items:
     value: 280
 
   echo_membrane:
+    catalog_group: material
     name: "Echo Membrane"
     type: "trinket"
     description: "A taut sliver of bat-ear"
@@ -1658,6 +1693,7 @@ items:
     value: 500
 
   thief_king_signet:
+    catalog_group: trophy
     name: "Thief King Signet"
     type: "accessory"
     description: "A stolen signet ring crowned with a golden beetle"
@@ -1669,9 +1705,10 @@ items:
 
   # Golden Thief Bug boss drop (1%): a cloth breastplate set with the golden card.
   # Cloth => no skill requirement and no endurance scaling (flat AC). Its real worth
-  # is the resistances map - every non-physical school at 100 (full immunity), the
-  # same per-element model monsters use. Physical is intentionally omitted.
+  # is the resistances map - every non-physical school at 100 (no damage at all from
+  # a foe that pierces no resistance), the same per-element model monsters use. Physical is intentionally omitted.
   golden_thiefbug_carapace:
+    catalog_group: trophy
     name: "Golden Thief Bug Carapace"
     type: "armor"
     armor_category: "cloth"
@@ -1696,6 +1733,7 @@ items:
   # Samurai Warlord boss signature: cursed lamellar (legendary). Plate => gates on
   # plate skill and follows the category-wide END/5 AC scaling.
   onryo_lamellar:
+    catalog_group: trophy
     name: "Onryo Lamellar"
     type: "armor"
     armor_category: "plate"
@@ -1714,6 +1752,7 @@ items:
       mind: 50
 
   o_yoroi:
+    catalog_group: trophy
     name: "O-yoroi Lamellar"
     type: "armor"
     armor_category: "plate"
@@ -1782,6 +1821,7 @@ items:
     value: 260
 
   ashigaru_matchcord:
+    catalog_group: material
     name: "Ashigaru Matchcord"
     type: "trinket"
     description: "A coil of tarred match-cord and a spent firelock, sold by weight"
@@ -1790,6 +1830,7 @@ items:
     value: 150
 
   lacquered_comb:
+    catalog_group: material
     name: "Lacquered Comb"
     type: "trinket"
     description: "A courtesan's lacquer comb of bone and mother-of-pearl"
@@ -1845,6 +1886,7 @@ items:
       water: 20
 
   bound_cucumbers:
+    catalog_group: material
     name: "Bound Cucumbers"
     type: "trinket"
     description: "A rope-tied bundle of prize cucumbers, a kappa's whole treasury"
@@ -1876,6 +1918,7 @@ items:
     value: 500
 
   lacquered_umbrella_rib:
+    catalog_group: material
     name: "Lacquered Umbrella Rib"
     type: "trinket"
     description: "A red-lacquered rib snapped from a hopping umbrella"
@@ -1918,6 +1961,7 @@ items:
     value: 500
 
   tengu_feather:
+    catalog_group: material
     name: "Tengu Feather"
     type: "trinket"
     description: "A long black wing feather, edged like a knife"
@@ -1995,6 +2039,7 @@ items:
     value: 500
 
   moonspun_silk:
+    catalog_group: trophy
     name: "Moonspun Silk"
     type: "trinket"
     description: "A spool of spider silk drawn on a moonless night, sold by weight"
@@ -2003,6 +2048,7 @@ items:
     value: 450
 
   spider_lily_obi:
+    catalog_group: trophy
     name: "Spider Lily Obi"
     type: "accessory"
     description: "A black sash brocaded with red spider lilies and pale web-thread"
@@ -2029,6 +2075,7 @@ items:
 
   # --- Deep Jungle (Amazon) loot ---
   jaguar_pelt_jerkin:
+    catalog_group: trophy
     name: "Jaguar-Pelt Jerkin"
     type: "armor"
     armor_category: "leather"
@@ -2079,6 +2126,7 @@ items:
     value: 650
 
   warlords_signet:
+    catalog_group: trophy
     name: "Warlord's Signet"
     type: "accessory"
     description: "A heavy iron ring stamped with the lost city's mark"
@@ -2092,6 +2140,7 @@ items:
   # Orc Warlord boss signature: a plate mantle of feathered idol-bronze. Plate =>
   # gates on plate skill and follows the category-wide END/5 AC scaling.
   mantle_of_the_idol_king:
+    catalog_group: trophy
     name: "Mantle of the Idol-King"
     type: "armor"
     armor_category: "plate"
@@ -2110,6 +2159,7 @@ items:
       body: 60
 
   ocelot_pelt:
+    catalog_group: material
     name: "Ocelot Pelt"
     type: "trinket"
     description: "A spotted jungle-cat hide, sold by weight to furriers"
@@ -2118,6 +2168,7 @@ items:
     value: 130
 
   serpent_skin:
+    catalog_group: material
     name: "Serpent Skin"
     type: "trinket"
     description: "A long shed snakeskin prized by alchemists"
@@ -2134,6 +2185,7 @@ items:
     value: 180
 
   gorilla_heart:
+    catalog_group: trophy
     name: "Titan's Heart"
     type: "trinket"
     description: "The still-warm heart of a gorilla titan, heavy as a melon"
@@ -2142,6 +2194,7 @@ items:
     value: 460
 
   golden_idol:
+    catalog_group: trophy
     name: "Golden Idol"
     type: "trinket"
     description: "A small solid-gold idol from the lost city's hoard"
@@ -2202,9 +2255,7 @@ items:
     rarity: "common"
     value: 15
 
-# Monster-trophy cards added 2026-07-03 (mob roster expansion). Collection
-# effects not implemented yet -- cardEffectText falls back to "Currently not
-# implemented" until a Card* field is added to each.
+# Monster-trophy cards: a card's card_* fields are its collection effects.
   alien_card:
     name: "Alien Card"
     type: "card"
@@ -2599,6 +2650,7 @@ items:
 
   # --- Clock Tower (2026-07-16): the horologist's dungeon ---
   clock_hand:
+    catalog_group: material
     name: "Clock Hand"
     type: "trinket"
     description: "A filigreed hand pried from a tower mechanism - the Clockmaker pays for these"
@@ -2609,6 +2661,7 @@ items:
     value: 320
 
   brass_gear:
+    catalog_group: material
     name: "Brass Gear"
     type: "trinket"
     description: "A toothy cog still warm from turning"
@@ -2617,6 +2670,7 @@ items:
     value: 200
 
   mainspring_coil:
+    catalog_group: material
     name: "Mainspring Coil"
     type: "trinket"
     description: "A tempered spiral wound tight with stubborn energy"
@@ -2676,17 +2730,18 @@ items:
   # One random monster card; boss cards come up random_card_boss_pct of the
   # time (a card a boss: true monster drops, see card_drop_chance in loots.yaml).
   lost_collectors_album:
+    catalog_group: monster
     name: "Lost Collector's Album"
     type: "consumable"
     description: "A card album left in the tower library - one sleeve still holds a card"
     flavor: "The owner never came back for it. The tomes kept it anyway."
     grant_random_card: true
     random_card_boss_pct: 3
-    no_loot: true
     rarity: "legendary"
     value: 500
 
   skeleton_key:
+    catalog_group: general # bosses drop it, and golden chests hold it too
     name: "Skeleton Key"
     type: "trinket"
     description: "A bone-wrought master key that opens any door in the land - and is never spent"
@@ -2701,6 +2756,7 @@ items:
     master_key: 1
 
   cogleather_helm:
+    catalog_group: specialist
     name: "Cogleather Helm"
     type: "armor"
     armor_category: "leather"
@@ -2715,6 +2771,7 @@ items:
     value: 2200
 
   cogleather_jacket:
+    catalog_group: specialist
     name: "Cogleather Jacket"
     type: "armor"
     armor_category: "leather"
@@ -2729,6 +2786,7 @@ items:
     value: 3400
 
   cogleather_pauldrons:
+    catalog_group: specialist
     name: "Cogleather Pauldrons"
     type: "armor"
     armor_category: "leather"
@@ -2743,6 +2801,7 @@ items:
     value: 2600
 
   cogleather_gloves:
+    catalog_group: specialist
     name: "Cogleather Gloves"
     type: "armor"
     armor_category: "leather"
@@ -2757,6 +2816,7 @@ items:
     value: 2400
 
   cogleather_boots:
+    catalog_group: specialist
     name: "Cogleather Boots"
     type: "armor"
     armor_category: "leather"
@@ -2771,6 +2831,7 @@ items:
     value: 2600
 
   chainwork_helm:
+    catalog_group: specialist
     name: "Chainwork Helm"
     type: "armor"
     armor_category: "chain"
@@ -2785,6 +2846,7 @@ items:
     value: 2800
 
   chainwork_hauberk:
+    catalog_group: specialist
     name: "Chainwork Hauberk"
     type: "armor"
     armor_category: "chain"
@@ -2799,6 +2861,7 @@ items:
     value: 4200
 
   chainwork_pauldrons:
+    catalog_group: specialist
     name: "Chainwork Pauldrons"
     type: "armor"
     armor_category: "chain"
@@ -2813,6 +2876,7 @@ items:
     value: 3200
 
   chainwork_gauntlets:
+    catalog_group: specialist
     name: "Chainwork Gauntlets"
     type: "armor"
     armor_category: "chain"
@@ -2828,6 +2892,7 @@ items:
     value: 3000
 
   chainwork_greaves:
+    catalog_group: specialist
     name: "Chainwork Greaves"
     type: "armor"
     armor_category: "chain"
@@ -2842,6 +2907,7 @@ items:
     value: 3200
 
   clockplate_helm:
+    catalog_group: specialist
     name: "Clockplate Helm"
     type: "armor"
     armor_category: "plate"
@@ -2856,6 +2922,7 @@ items:
     value: 3600
 
   clockplate_cuirass:
+    catalog_group: specialist
     name: "Clockplate Cuirass"
     type: "armor"
     armor_category: "plate"
@@ -2870,6 +2937,7 @@ items:
     value: 5200
 
   clockplate_pauldrons:
+    catalog_group: specialist
     name: "Clockplate Pauldrons"
     type: "armor"
     armor_category: "plate"
@@ -2884,6 +2952,7 @@ items:
     value: 4000
 
   clockplate_gauntlets:
+    catalog_group: specialist
     name: "Clockplate Gauntlets"
     type: "armor"
     armor_category: "plate"
@@ -2898,6 +2967,7 @@ items:
     value: 3800
 
   clockplate_greaves:
+    catalog_group: specialist
     name: "Clockplate Greaves"
     type: "armor"
     armor_category: "plate"
@@ -2912,6 +2982,7 @@ items:
     value: 3800
 
   chrono_cape:
+    catalog_group: specialist
     name: "Chrono Cape"
     type: "accessory"
     description: "A midnight cape with a pendulum clasp that swings a half-second ahead"
@@ -2925,6 +2996,7 @@ items:
 
   # ================= ACCOUNT BOSS RELICS (Old Tally, Sekhat) =================
   debtors_ledger:
+    catalog_group: trophy
     name: "Debtor's Ledger"
     type: "accessory"
     description: "A bell-clasped ledger whose page edges are ruled with tally strokes"
@@ -2935,9 +3007,9 @@ items:
     defer_damage_rounds: 1 # how many rounds later
     rarity: "rare"
     value: 3600
-    no_loot: true
 
   tide_heart:
+    catalog_group: trophy
     name: "Tide Heart"
     type: accessory
     description: "A drop of the jungle sea, round and cold. A wave breaks inside it when you take a step."
@@ -2945,9 +3017,9 @@ items:
     travel_relic: {school: water, damage_pct: 20, step_hp_pct: 1}
     rarity: unique
     value: 12000
-    no_loot: true
 
   sky_heart:
+    catalog_group: trophy
     name: "Sky Heart"
     type: accessory
     description: "Eight clear faces turn in a little whirlwind. Even below decks it smells of rain."
@@ -2955,9 +3027,9 @@ items:
     travel_relic: {school: air, damage_pct: 20, step_hp_pct: 2}
     rarity: unique
     value: 12000
-    no_loot: true
 
   feather_of_the_weigher:
+    catalog_group: trophy
     name: "Feather of the Weigher"
     type: "accessory"
     description: "A feather of pale gold light that will not sit level in the hand"
@@ -2968,7 +3040,6 @@ items:
       light: 25
     rarity: "legendary"
     value: 6500
-    no_loot: true
 
   old_tally_card:
     name: "Old Tally Card"
@@ -2979,7 +3050,6 @@ items:
     flavor: "A stamped card of a walking bell, its rim notched with old debts."
     rarity: "legendary"
     value: 500
-    no_loot: true
 
   sekhat_weigher_card:
     name: "Sekhat Card"
@@ -2989,10 +3059,10 @@ items:
     flavor: "A stamped card of a gold mask above a balance beam, one pan raised."
     rarity: "legendary"
     value: 500
-    no_loot: true
 
   # ================= DRAKEFORGED ARMOR (Scalewright tier) =================
   broodscale_aegis:
+    catalog_group: specialist
     name: "Broodscale Aegis"
     type: "armor"
     armor_category: "shield"
@@ -3008,6 +3078,7 @@ items:
     value: 6000
 
   drakehide_gauntlets:
+    catalog_group: specialist
     name: "Drakehide Gauntlets"
     type: "armor"
     armor_category: "leather"
@@ -3027,6 +3098,7 @@ items:
 
   # ================= REGALIA OF THE STILL COURT (god drops) =================
   deathgod_helm:
+    catalog_group: trophy
     name: "Helm of the Still Court"
     type: "armor"
     armor_category: "plate"
@@ -3043,6 +3115,7 @@ items:
     value: 6500
 
   deathgod_greaves:
+    catalog_group: trophy
     name: "Greaves of the Still Court"
     type: "armor"
     armor_category: "plate"
@@ -3058,6 +3131,7 @@ items:
     value: 6500
 
   deathgod_aegis:
+    catalog_group: trophy
     name: "Aegis of the Still Court"
     type: "armor"
     armor_category: "shield"
@@ -3076,6 +3150,7 @@ items:
   # Trophy trinkets and the Scalewright's crafting currency. Exact scale counts
   # and gold surcharges live only in the merchant inventory in npcs.yaml.
   black_dragon_scale:
+    catalog_group: material
     name: "Black Dragon Scale"
     type: "trinket"
     description: "A palm-wide scale of the Brood Mother, still warm"
@@ -3086,6 +3161,7 @@ items:
     value: 1200
 
   red_dragon_scale:
+    catalog_group: material
     name: "Red Dragon Scale"
     type: "trinket"
     description: "A red scale edged in gold, shed by desert fire"
@@ -3096,6 +3172,7 @@ items:
     value: 350
 
   green_dragon_scale:
+    catalog_group: material
     name: "Green Dragon Scale"
     type: "trinket"
     description: "A green scale slick as riverglass"
@@ -3106,6 +3183,7 @@ items:
     value: 350
 
   gold_dragon_scale:
+    catalog_group: material
     name: "Gold Dragon Scale"
     type: "trinket"
     description: "A gold scale that sparks faintly in a storm"
@@ -3119,6 +3197,7 @@ items:
   # Counterplay potions for the endgame triad: each wards one school for a
   # minute, party-wide. Dropped by dragons and the clock tower's works.
   sun_bleached_silk:
+    catalog_group: material
     name: "Sun-Bleached Silk"
     type: "trinket"
     description: "Fine caravan silk, faded by years of hard desert sun"
@@ -3187,6 +3266,7 @@ items:
     value: 350
 
   lemur_fur:
+    catalog_group: material
     name: "Lemur Fur"
     type: "trinket"
     description: "A small scrap of soft jungle fur"
@@ -3194,6 +3274,7 @@ items:
     value: 60
 
   rabbit_pelt:
+    catalog_group: material
     name: "Rabbit Pelt"
     type: "trinket"
     description: "A soft sand-colored rabbit pelt"
@@ -3202,6 +3283,7 @@ items:
     value: 30
 
   fennec_pelt:
+    catalog_group: material
     name: "Fennec Pelt"
     type: "trinket"
     description: "A pale desert fox pelt with a fine winter lining"
@@ -3210,6 +3292,7 @@ items:
     value: 90
 
   carp_scale:
+    catalog_group: material
     name: "Carp Scale"
     type: trinket
     description: "A glimmering scale shed by a leaping fish."
@@ -3217,6 +3300,7 @@ items:
     value: 5
 
   koi_scale:
+    catalog_group: material
     name: "Koi Scale"
     type: trinket
     description: "A glimmering scale shed by a leaping fish."
@@ -3224,6 +3308,7 @@ items:
     value: 5
 
   rainbow_salmon_scale:
+    catalog_group: material
     name: "Rainbow Salmon Scale"
     type: trinket
     description: "A glimmering scale shed by a leaping fish."
@@ -3232,6 +3317,7 @@ items:
 
 
   unbroken_headband:
+    catalog_group: reward
     name: Unbroken Headband
     type: armor
     armor_category: cloth
@@ -3248,6 +3334,7 @@ items:
     bonus_luck: 4
 
   unbroken_handwraps:
+    catalog_group: reward
     name: Unbroken Handwraps
     type: armor
     armor_category: cloth
@@ -3263,6 +3350,7 @@ items:
     bonus_might: 12
 
   unbroken_sandals:
+    catalog_group: reward
     name: Unbroken Sandals
     type: armor
     armor_category: cloth
@@ -3278,6 +3366,7 @@ items:
     bonus_speed: 8
 
   unbroken_sash:
+    catalog_group: reward
     name: Unbroken Sash
     type: accessory
     equip_slot: belt
@@ -3292,6 +3381,7 @@ items:
     bonus_endurance: 8
 
   unbroken_mantle:
+    catalog_group: reward
     name: Unbroken Mantle
     type: accessory
     equip_slot: cloak
@@ -3307,6 +3397,7 @@ items:
     bonus_personality: 4
 
   unbroken_robe:
+    catalog_group: reward
     name: Unbroken Robe
     type: armor
     equip_slot: armor
@@ -3323,6 +3414,7 @@ items:
     bonus_endurance: 4
 
   wolf_pelt:
+    catalog_group: material
     name: Wolf Pelt
     type: trinket
     description: Dense woodland fur for restorative stock and slow-burning oil.
@@ -3330,6 +3422,7 @@ items:
     value: 35
 
   spider_silk:
+    catalog_group: material
     name: Spider Silk
     type: trinket
     description: Strong silken thread used to bind wounds and suspend abrasive mixtures.
@@ -3337,6 +3430,7 @@ items:
     value: 40
 
   fairy_dust:
+    catalog_group: material
     name: Fairy Dust
     type: trinket
     description: Golden dust whose lingering spark can restore a fallen life.
@@ -3568,3 +3662,1542 @@ items:
       range_tiles: 6
       radius_tiles: 2
       cooldown_seconds: 3
+
+  tideclasp_hauberk:
+    name: Tideclasp Hauberk
+    catalog_group: monster
+    type: armor
+    description: A fluted shell over a blackened steel breast. The fins lie flat when the current turns.
+    rarity: rare
+    value: 460
+    set: tideclasp
+    equip_slot: armor
+    armor_category: chain
+    armor_class_base: 5
+    endurance_scaling_divisor: 7
+    bonus_endurance: 3
+    resistances: {air: 15}
+
+  inkbladder_flask:
+    name: Inkbladder Flask
+    catalog_group: monster
+    type: consumable
+    description: A stoppered red ink sac. One shake turns the glass pitch black.
+    rarity: uncommon
+    value: 75
+    status_icon: inkbladder_flask
+    buff_duration_seconds: 15
+    buff_dodge_pct: 8
+
+  sucker_rosette:
+    name: Sucker Rosette
+    catalog_group: monster
+    type: trinket
+    description: Eight suckers from the middle of an octopus. They have not stopped gripping, so keep them out of your purse.
+    rarity: common
+    value: 110
+
+  lost_oarlock:
+    name: Lost Oarlock
+    catalog_group: monster
+    type: trinket
+    description: An oarlock with the stump of the oar in it. The octopus kept the boat.
+    rarity: uncommon
+    value: 190
+
+  tideclasp_crown:
+    name: Tideclasp Crown
+    catalog_group: monster
+    type: armor
+    description: A single visor slit below the shell. The finned crest is cold even in sunlight.
+    rarity: rare
+    value: 425
+    set: tideclasp
+    equip_slot: helmet
+    armor_category: chain
+    armor_class_base: 3
+    endurance_scaling_divisor: 7
+    bonus_intellect: 5
+    resistances: {water: 10}
+
+  stormbell_veil:
+    name: Stormbell Veil
+    catalog_group: monster
+    type: armor
+    description: A cobalt bell of translucent silk. Its white seams follow the arcs in a jellyfish's crown.
+    rarity: uncommon
+    value: 245
+    equip_slot: helmet
+    armor_category: cloth
+    armor_class_base: 1
+    bonus_intellect: 4
+    resistances: {air: 20}
+
+  blue_current:
+    name: Blue Current
+    catalog_group: monster
+    type: consumable
+    description: A fork of blue lightning caught in a long-necked ampoule. Save it for octopuses, which are weak to Air.
+    rarity: uncommon
+    value: 85
+    status_icon: blue_current
+    buff_duration_seconds: 18
+    damage_buff_school: air
+    damage_buff_pct: 20
+
+  tideclasp_treads:
+    name: Tideclasp Treads
+    catalog_group: monster
+    type: armor
+    description: Turquoise shell guards face forward. Backward fins let water run off the heels.
+    rarity: uncommon
+    value: 225
+    set: tideclasp
+    equip_slot: boots
+    armor_category: chain
+    armor_class_base: 2
+    endurance_scaling_divisor: 7
+    bonus_speed: 4
+    resistances: {air: 10}
+
+  bell_gel:
+    name: Bell Gel
+    catalog_group: monster
+    type: trinket
+    description: The top of a jellyfish, set firm as a pudding. It wobbles when you walk.
+    rarity: common
+    value: 100
+
+  glass_filament:
+    name: Glass Filament
+    catalog_group: monster
+    type: trinket
+    description: Jellyfish threads, dried as stiff as glass. They can still sting, so hold them by the gold band.
+    rarity: uncommon
+    value: 200
+
+  tideclasp_bulwark:
+    name: Tideclasp Bulwark
+    catalog_group: monster
+    type: armor
+    description: The shell in the center hides a disk cut from a seabed lamp.
+    rarity: rare
+    value: 490
+    set: tideclasp
+    equip_slot: offhand
+    armor_category: shield
+    armor_class_base: 5
+    bonus_accuracy: 3
+    resistances: {dark: 15}
+
+  sounding_visor:
+    name: Sounding Visor
+    catalog_group: monster
+    type: armor
+    description: A violet half-mask with a brass sight line for reading the rows of lamps from above.
+    rarity: uncommon
+    value: 290
+    equip_slot: helmet
+    armor_category: leather
+    armor_class_base: 1
+    endurance_scaling_divisor: 10
+    bonus_accuracy: 4
+    resistances: {dark: 15}
+
+  seafloor_lens:
+    name: Seafloor Lens
+    catalog_group: monster
+    type: accessory
+    description: A dark blue lamp lens in a three-pronged claw. Hold it up and the horizon splits.
+    rarity: uncommon
+    value: 330
+    equip_slot: offhand
+    bonus_intellect: 3
+    weapon_base_damage_bonus: 5
+
+  lamp_contact:
+    name: Lamp Contact
+    catalog_group: monster
+    type: trinket
+    description: It fits the foot of a seabed lamp. The blue pin in the middle is warm.
+    rarity: common
+    value: 130
+
+  violet_husk:
+    name: Violet Husk
+    catalog_group: monster
+    type: trinket
+    description: It came off an alien's face in one pull. There was another just like it underneath.
+    rarity: uncommon
+    value: 250
+
+  windgate_harness:
+    name: Windgate Harness
+    catalog_group: monster
+    type: armor
+    description: The gold strip down the breastbone carries lightning past the wearer and into the ground.
+    rarity: rare
+    value: 615
+    set: windgate
+    equip_slot: armor
+    armor_category: plate
+    armor_class_base: 5
+    endurance_scaling_divisor: 5
+    bonus_might: 3
+    resistances: {air: 15}
+
+  storm_shunt:
+    name: Storm Shunt
+    catalog_group: monster
+    type: accessory
+    description: Two forked jaw contacts meet at a black ceramic buckle. Made for the next lightning breath.
+    rarity: uncommon
+    value: 310
+    set: windgate
+    equip_slot: belt
+    bonus_speed: 4
+    resistances: {air: 20}
+
+  ignition_drops:
+    name: Ignition Drops
+    catalog_group: monster
+    type: consumable
+    description: Gold discs from a dragon's throat, dissolving in a flask. Save it for mountain trolls, which are weak to Fire.
+    rarity: common
+    value: 55
+    status_icon: ignition_drops
+    buff_duration_seconds: 15
+    damage_buff_school: fire
+    damage_buff_pct: 15
+
+  discharge_fork:
+    name: Discharge Fork
+    catalog_group: monster
+    type: trinket
+    description: It sat at the back of a gold dragon's jaw. Tap it and everyone's hair stands up.
+    rarity: common
+    value: 320
+
+  gold_eye_relay:
+    name: Gold Eye Relay
+    catalog_group: monster
+    type: trinket
+    description: A gold dragon's eye, out of its socket and on its hinge. The slit narrows when you hold up a lamp.
+    rarity: uncommon
+    value: 600
+
+  windgate_helm:
+    name: Windgate Helm
+    catalog_group: monster
+    type: armor
+    description: Articulated shutters protect the eyes. Twin horns direct smoke away from the face.
+    rarity: rare
+    value: 535
+    set: windgate
+    equip_slot: helmet
+    armor_category: plate
+    armor_class_base: 4
+    endurance_scaling_divisor: 5
+    resistances: {earth: 15, dark: 10}
+
+  ventplate_buckler:
+    name: Ventplate Buckler
+    catalog_group: monster
+    type: armor
+    description: Overlapping green vent shutters on a forearm hinge. The black slits still smell of smoke.
+    rarity: uncommon
+    value: 345
+    set: windgate
+    equip_slot: offhand
+    armor_category: shield
+    armor_class_base: 4
+    resistances: {earth: 20}
+
+  bitter_coolant:
+    name: Bitter Coolant
+    catalog_group: monster
+    type: consumable
+    description: A stoppered coil of green coolant. The first gulp tastes of copper, the next of pine.
+    rarity: uncommon
+    value: 65
+    cure_poison: true
+    heal_base: 20
+    heal_endurance_divisor: 6
+
+  cinder_steps:
+    name: Cinder Steps
+    catalog_group: monster
+    type: armor
+    description: Steel toes with green shutters over the instep, for crossing the cliffs while the rite throws fireballs.
+    rarity: uncommon
+    value: 280
+    equip_slot: boots
+    armor_category: chain
+    armor_class_base: 2
+    endurance_scaling_divisor: 7
+    bonus_accuracy: 4
+    resistances: {fire: 15}
+
+  shed_vane:
+    name: Shed Vane
+    catalog_group: monster
+    type: trinket
+    description: A fin off a green dragon. It had grown a new one before this one hit the ground.
+    rarity: common
+    value: 300
+
+  verdigris_bellows:
+    name: Verdigris Bellows
+    catalog_group: monster
+    type: trinket
+    description: The lung of a green dragon, brass corners and all. Squeeze it and the grass in front of you dies.
+    rarity: uncommon
+    value: 540
+
+  mossy_knuckle:
+    name: Mossy Knuckle
+    catalog_group: monster
+    type: trinket
+    description: Broken off a troll's fist. The moss on it is older than you are.
+    rarity: common
+    value: 130
+
+  veined_geode:
+    name: Veined Geode
+    catalog_group: monster
+    type: trinket
+    description: Trolls swallow stones to grind their supper. This one has amethyst inside, which the troll never knew.
+    rarity: uncommon
+    value: 280
+
+  ember_rite_stole:
+    name: Ember Rite Stole
+    catalog_group: monster
+    type: accessory
+    description: Worn for the rite over the dragon bones. A ruined ruby clasps two broad gold hems.
+    rarity: rare
+    value: 515
+    equip_slot: cloak
+    bonus_intellect: 6
+    bonus_personality: 4
+    resistances: {fire: 15}
+
+  ashen_feather:
+    name: Ashen Feather
+    catalog_group: monster
+    type: trinket
+    description: A badge of the rite's youngest servants, the feathers. Its owner stood too near the fire.
+    rarity: common
+    value: 120
+
+  rite_quill:
+    name: Rite Quill
+    catalog_group: monster
+    type: trinket
+    description: The words of the rite are copied out fresh every night. This pen has done a few hundred of them.
+    rarity: uncommon
+    value: 210
+
+  heralds_cuirass:
+    name: Herald's Cuirass
+    catalog_group: monster
+    type: armor
+    description: The horned badge of the heralds hangs over a fold of burial cloth.
+    rarity: rare
+    value: 510
+    set: ossuary_watch
+    equip_slot: armor
+    armor_category: plate
+    armor_class_base: 5
+    endurance_scaling_divisor: 5
+    bonus_endurance: 4
+    resistances: {dark: 10}
+
+  heralds_targe:
+    name: Herald's Targe
+    catalog_group: monster
+    type: armor
+    description: A horned black boss on a shield rimmed in bone. Two notches face the next guard in line.
+    rarity: uncommon
+    value: 340
+    set: ossuary_watch
+    equip_slot: offhand
+    armor_category: shield
+    armor_class_base: 3
+    party_armor_bonus: 2
+
+  ossuary_treads:
+    name: Ossuary Treads
+    catalog_group: monster
+    type: armor
+    description: Black sabatons with flat bone soles, worn smooth on the gallery steps.
+    rarity: uncommon
+    value: 235
+    set: ossuary_watch
+    equip_slot: boots
+    armor_category: plate
+    armor_class_base: 3
+    endurance_scaling_divisor: 5
+    bonus_might: 4
+
+  vigil_wax:
+    name: Vigil Wax
+    catalog_group: monster
+    type: consumable
+    description: A black taper with a violet wick. Melt its wax before entering the next chapel.
+    rarity: uncommon
+    value: 115
+    status_icon: vigil_wax
+    buff_duration_seconds: 21
+    resist_buff_school: dark
+    resist_buff_school_pct: 25
+
+  horn_tip:
+    name: Horn Tip
+    catalog_group: monster
+    type: trinket
+    description: The end of a herald's horn, capped in gold. Blow into it and you get a small, sad note.
+    rarity: common
+    value: 145
+
+  funeral_rivet:
+    name: Funeral Rivet
+    catalog_group: monster
+    type: trinket
+    description: One of eight that held a coffin lid down. The other seven did no better.
+    rarity: uncommon
+    value: 270
+
+  gallery_lamp:
+    name: Gallery Lamp
+    catalog_group: monster
+    type: accessory
+    description: A caged violet flame. Hold it up to a skull and the eyes light from inside.
+    rarity: rare
+    value: 485
+    equip_slot: offhand
+    bonus_intellect: 7
+    resistances: {dark: 20}
+
+  violet_index:
+    name: Violet Index
+    catalog_group: monster
+    type: accessory
+    description: A brass page marker clasped round a sliver of purple glass, still pointing to a forbidden line.
+    rarity: uncommon
+    value: 285
+    equip_slot: offhand
+    bonus_intellect: 5
+    resistances: {dark: 15}
+
+  last_verse:
+    name: Last Verse
+    catalog_group: monster
+    type: consumable
+    description: A scroll tube sealed with one last drop of violet ink. The writing fades when the tube opens.
+    rarity: uncommon
+    value: 60
+    mana_base: 32
+    mana_personality_divisor: 5
+
+  empty_phial:
+    name: Empty Phial
+    catalog_group: monster
+    type: trinket
+    description: A lich drained it and put the stopper back. Tidy, for a corpse.
+    rarity: common
+    value: 190
+
+  chapel_seal:
+    name: Chapel Seal
+    catalog_group: monster
+    type: trinket
+    description: Purple wax from a chapel door, stamped with a skull. The door had been sealed from the outside.
+    rarity: uncommon
+    value: 390
+
+  crown_of_vespers:
+    name: Crown of Vespers
+    catalog_group: monster
+    type: armor
+    description: A silver circlet with a drop of blue ice. A lesser echo of the sovereign's crown.
+    rarity: rare
+    value: 655
+    equip_slot: helmet
+    armor_category: cloth
+    armor_class_base: 2
+    bonus_personality: 6
+    bonus_intellect: 5
+    resistances: {dark: 15}
+
+  throne_tassel:
+    name: Throne Tassel
+    catalog_group: monster
+    type: trinket
+    description: Cut from the arm of the Lich King's throne. He will not be needing the set.
+    rarity: common
+    value: 230
+
+  frosted_cameo:
+    name: Frosted Cameo
+    catalog_group: monster
+    type: trinket
+    description: A queen carved in ice that does not melt. The Lich King kept her picture, and nobody alive knows her name.
+    rarity: uncommon
+    value: 540
+
+  sun_court_pectoral:
+    name: Sun Court Pectoral
+    catalog_group: monster
+    type: armor
+    description: Twin gilded wings over linen. The turquoise clasp is cut to match a scarab's back.
+    rarity: rare
+    value: 325
+    set: sun_court
+    equip_slot: armor
+    armor_category: cloth
+    armor_class_base: 3
+    bonus_personality: 4
+    resistances: {fire: 10}
+
+  serdab_sash:
+    name: Serdab Sash
+    catalog_group: monster
+    type: accessory
+    description: A folded linen belt closed by a turquoise eye. The seal faces the wearer's stomach.
+    rarity: uncommon
+    value: 160
+    set: sun_court
+    equip_slot: belt
+    bonus_endurance: 4
+    resistances: {body: 15}
+
+  turquoise_browband:
+    name: Turquoise Browband
+    catalog_group: monster
+    type: armor
+    description: One blue stone between narrow leaves of gold. Healers wear it where soldiers wear a helm.
+    rarity: uncommon
+    value: 155
+    set: sun_court
+    equip_slot: helmet
+    armor_category: cloth
+    armor_class_base: 1
+    bonus_personality: 4
+    bonus_luck: 3
+
+  canopic_balm:
+    name: Canopic Balm
+    catalog_group: monster
+    type: consumable
+    description: A palm-sized jar with a jackal stopper. The resin beneath the lid is still soft.
+    rarity: uncommon
+    value: 35
+    cure_poison: true
+    heal_base: 15
+    heal_endurance_divisor: 5
+
+  procession_sandals:
+    name: Procession Sandals
+    catalog_group: monster
+    type: armor
+    description: Braided palm soles tied with blue cords, made for walking the length of the colonnade.
+    rarity: uncommon
+    value: 140
+    set: sun_court
+    equip_slot: boots
+    armor_category: leather
+    armor_class_base: 1
+    endurance_scaling_divisor: 10
+    bonus_speed: 4
+    bonus_accuracy: 3
+
+  offering_of_dates:
+    name: Offering of Dates
+    catalog_group: monster
+    type: consumable
+    description: Three dates on a tiny reed tray. The fourth indentation is empty.
+    rarity: common
+    value: 12
+    heal_base: 18
+    heal_endurance_divisor: 4
+
+  natron_cake:
+    name: Natron Cake
+    catalog_group: monster
+    type: trinket
+    description: Embalmers pack a body in this salt for forty days. This cake was left over.
+    rarity: common
+    value: 65
+
+  lapis_inlay:
+    name: Lapis Inlay
+    catalog_group: monster
+    type: trinket
+    description: Pried off a coffin lid by someone in a hurry. Half of the sunrise stayed behind.
+    rarity: uncommon
+    value: 120
+
+  vestry_mantle:
+    name: Vestry Mantle
+    catalog_group: monster
+    type: accessory
+    description: Red wool with a gilt clasp. One hem is dark from dragging along the nave.
+    rarity: rare
+    value: 220
+    equip_slot: cloak
+    bonus_personality: 4
+    bonus_endurance: 2
+    resistances: {dark: 10}
+
+  bell_rope:
+    name: Bell Rope
+    catalog_group: monster
+    type: accessory
+    description: A frayed bell rope doubled round the waist. The knot has been polished by a bony hand.
+    rarity: uncommon
+    value: 85
+    equip_slot: belt
+    bonus_might: 3
+    bonus_endurance: 2
+
+  votive_wick:
+    name: Votive Wick
+    catalog_group: monster
+    type: consumable
+    description: White wax in a narrow vial with the burnt wick still inside. It glows near a bone.
+    rarity: common
+    value: 18
+    status_icon: votive_wick
+    buff_duration_seconds: 15
+    damage_buff_school: light
+    damage_buff_pct: 15
+
+  bread_of_the_watch:
+    name: Bread of the Watch
+    catalog_group: monster
+    type: consumable
+    description: A hard crust wrapped in a square of faded red linen. The bite marks are very old.
+    rarity: common
+    value: 10
+    heal_base: 16
+    heal_endurance_divisor: 4
+
+  vergers_gloves:
+    name: Verger's Gloves
+    catalog_group: monster
+    type: armor
+    description: A verger's gloves, thin at the fingertips from pinching out candles.
+    rarity: common
+    value: 34
+    equip_slot: gauntlets
+    armor_category: leather
+    armor_class_base: 1
+    endurance_scaling_divisor: 10
+    bonus_accuracy: 2
+    bonus_luck: 1
+
+  pewter_prayer_bead:
+    name: Pewter Prayer Bead
+    catalog_group: monster
+    type: trinket
+    description: One bead off a longer string. It is worn smooth on the side where the thumb went.
+    rarity: common
+    value: 30
+
+  broken_reliquary:
+    name: Broken Reliquary
+    catalog_group: monster
+    type: trinket
+    description: A gilt box made to hold a saint's finger. The finger has left.
+    rarity: uncommon
+    value: 65
+
+  lantern_makers_gloves:
+    name: Lantern Maker's Gloves
+    catalog_group: monster
+    type: armor
+    description: A scorched cuff with a lens caught under the thumb and one brass cog for a button.
+    rarity: rare
+    value: 470
+    equip_slot: gauntlets
+    armor_category: leather
+    armor_class_base: 2
+    endurance_scaling_divisor: 10
+    bonus_accuracy: 2
+    resistances: {fire: 20}
+
+  workshop_scouring_oil:
+    name: Workshop Scouring Oil
+    catalog_group: monster
+    type: consumable
+    description: A gritty polishing oil. A single drop takes the rust off an entire suit.
+    rarity: uncommon
+    value: 80
+    status_icon: workshop_scouring_oil
+    buff_duration_seconds: 21
+    buff_armor_class: 6
+
+  fluff_ball:
+    name: Fluff Ball
+    catalog_group: monster
+    type: trinket
+    description: Years of dust from under the great clock, with the screw somebody was looking for.
+    rarity: common
+    value: 130
+
+  oil_pearl:
+    name: Oil Pearl
+    catalog_group: monster
+    type: trinket
+    description: Clock oil that a slime has rolled about until it set hard. Keep it away from candles.
+    rarity: uncommon
+    value: 240
+
+  errata:
+    name: Errata
+    catalog_group: monster
+    type: accessory
+    description: A torn cover whose gold minute hand crosses out a different word every hour.
+    rarity: uncommon
+    value: 335
+    equip_slot: offhand
+    bonus_intellect: 4
+    bonus_personality: 3
+    status_duration_pct: -15
+
+  gilded_page:
+    name: Gilded Page
+    catalog_group: monster
+    type: trinket
+    description: Torn from a possessed tome. The words got off the page before you could read them.
+    rarity: common
+    value: 170
+
+  book_hinge:
+    name: Book Hinge
+    catalog_group: monster
+    type: trinket
+    description: The clasp of a tome that hated being shut. There are tooth marks in the leather.
+    rarity: uncommon
+    value: 340
+
+  quarter_bells:
+    name: Quarter Bells
+    catalog_group: monster
+    type: accessory
+    description: Twin alarm bells on a blue steel strap. One is packed with felt. The other is missing its clapper.
+    rarity: rare
+    value: 610
+    equip_slot: belt
+    bonus_speed: 7
+    bonus_luck: 4
+
+  striker_spring:
+    name: Striker Spring
+    catalog_group: monster
+    type: trinket
+    description: The spring behind an Alarm Sentry's hammer. Let it slip and the whole floor wakes up.
+    rarity: common
+    value: 205
+
+  sentry_key:
+    name: Sentry Key
+    catalog_group: monster
+    type: trinket
+    description: It winds an Alarm Sentry, if you can hold one down for long enough.
+    rarity: uncommon
+    value: 425
+
+  belfry_ear_guards:
+    name: Belfry Ear Guards
+    catalog_group: monster
+    type: armor
+    description: Two padded walnut cups, one marked with a tally. A precaution for the great bell above.
+    rarity: uncommon
+    value: 300
+    equip_slot: helmet
+    armor_category: cloth
+    armor_class_base: 1
+    bonus_endurance: 4
+    resistances: {air: 20}
+
+  walnut_finial:
+    name: Walnut Finial
+    catalog_group: monster
+    type: trinket
+    description: The acorn off the top of a Grandfather Clock. It came down a little before the rest did.
+    rarity: common
+    value: 250
+
+  ivory_numeral:
+    name: Ivory Numeral
+    catalog_group: monster
+    type: trinket
+    description: A shard of a Grandfather Clock's face. The numeral has chipped off, so the hour is anybody's guess.
+    rarity: uncommon
+    value: 500
+
+  reed_stalker:
+    name: Reed Stalker
+    catalog_group: monster
+    type: armor
+    description: A hunting hood with a gold brow. The red plume is there so the other hunters shoot at something else.
+    rarity: rare
+    value: 480
+    equip_slot: helmet
+    armor_category: cloth
+    armor_class_base: 1
+    bonus_accuracy: 7
+    bonus_speed: 4
+
+  gourd_rattle:
+    name: Gourd Rattle
+    catalog_group: monster
+    type: trinket
+    description: Goblins shake it to keep the ocelots away. There are bite marks in the handle.
+    rarity: common
+    value: 100
+
+  carved_dice:
+    name: Carved Dice
+    catalog_group: monster
+    type: trinket
+    description: Goblin dice, cut from knuckle bone. Both of them like to land on six.
+    rarity: uncommon
+    value: 175
+
+  rosette_jerkin:
+    name: Rosette Jerkin
+    catalog_group: monster
+    type: armor
+    description: Jaguar rosettes and folded green leaves break up a hunter's outline on the river bank.
+    rarity: rare
+    value: 555
+    set: riverblind
+    equip_slot: armor
+    armor_category: leather
+    armor_class_base: 5
+    endurance_scaling_divisor: 10
+    bonus_accuracy: 6
+    bonus_luck: 3
+
+  silent_pads:
+    name: Silent Pads
+    catalog_group: monster
+    type: armor
+    description: Soft spotted boots, with the claws folded away from the sole.
+    rarity: uncommon
+    value: 290
+    set: riverblind
+    equip_slot: boots
+    armor_category: leather
+    armor_class_base: 1
+    endurance_scaling_divisor: 10
+    bonus_speed: 5
+
+  spotted_ear:
+    name: Spotted Ear
+    catalog_group: monster
+    type: trinket
+    description: An ocelot's ear. Jungle hunters keep count of a season with these.
+    rarity: common
+    value: 95
+
+  whisker_fan:
+    name: Whisker Fan
+    catalog_group: monster
+    type: trinket
+    description: Somebody pulled these out of an ocelot one by one, and lived to bind them in brass.
+    rarity: uncommon
+    value: 165
+
+  broken_dart:
+    name: Broken Dart
+    catalog_group: monster
+    type: trinket
+    description: A huntress's dart with a chipped bone head. The red feathers are there so she can find it again.
+    rarity: common
+    value: 110
+
+  jaguar_stud:
+    name: Jaguar Stud
+    catalog_group: monster
+    type: trinket
+    description: A huntress wears one, never a pair. The other ear is for listening.
+    rarity: uncommon
+    value: 170
+
+  molting_sash:
+    name: Molting Sash
+    catalog_group: monster
+    type: accessory
+    description: The polished fangs open to let the wearer slip out of the green scales.
+    rarity: rare
+    value: 490
+    equip_slot: belt
+    bonus_speed: 4
+    bonus_luck: 2
+    status_duration_pct: -20
+
+  dancers_antidote:
+    name: Dancer's Antidote
+    catalog_group: monster
+    type: consumable
+    description: A double-ended green vial with a gilded hood. The dancer marks the safe end with a feather.
+    rarity: uncommon
+    value: 75
+    cure_poison: true
+    heal_base: 24
+    heal_endurance_divisor: 6
+
+  hollow_fang:
+    name: Hollow Fang
+    catalog_group: monster
+    type: trinket
+    description: A fang drilled through to carry venom. There is a drop left in it, so mind your thumb.
+    rarity: common
+    value: 130
+
+  dancers_chime:
+    name: Dancer's Chime
+    catalog_group: monster
+    type: trinket
+    description: It hung from a serpent dancer's ankle. When it went quiet, she was already behind you.
+    rarity: uncommon
+    value: 215
+
+  sunbird_collar:
+    name: Sunbird Collar
+    catalog_group: monster
+    type: accessory
+    description: Stiff gold feathers around a green stone, cut to fit beneath the bird mask.
+    rarity: rare
+    value: 590
+    equip_slot: amulet
+    bonus_personality: 7
+    bonus_intellect: 5
+    resistances: {dark: 15}
+
+  ritual_ochre:
+    name: Ritual Ochre
+    catalog_group: monster
+    type: trinket
+    description: Red earth ground fine for painting masks. It does not wash off, as the last thief found out.
+    rarity: common
+    value: 120
+
+  painted_brow:
+    name: Painted Brow
+    catalog_group: monster
+    type: trinket
+    description: A piece of a hexer's owl mask. The paint is fresh and the wood is very old.
+    rarity: uncommon
+    value: 180
+
+  mossbound_face:
+    name: Mossbound Face
+    catalog_group: monster
+    type: armor
+    description: A cracked slab with a sleeping stone face. The pattern of moss follows the cracks as they close.
+    rarity: rare
+    value: 630
+    equip_slot: offhand
+    armor_category: shield
+    armor_class_base: 5
+    scale_stack_ac: 1
+    scale_stack_max: 4
+
+  lichen_tile:
+    name: Lichen Tile
+    catalog_group: monster
+    type: trinket
+    description: It lay at the foot of a Warlord Idol. The moss has grown over everything but the star.
+    rarity: common
+    value: 140
+
+  votive_tooth:
+    name: Votive Tooth
+    catalog_group: monster
+    type: trinket
+    description: A jade tooth capped in gold, left to pay a Warlord Idol for a favor. It never chewed anything.
+    rarity: uncommon
+    value: 235
+
+  duskwing_cape:
+    name: Duskwing Cape
+    catalog_group: monster
+    type: accessory
+    description: Blue wings marked with the phases of the moon fold around a crescent clasp.
+    rarity: rare
+    value: 675
+    set: pells_survey_kit
+    equip_slot: cloak
+    bonus_intellect: 6
+    bonus_speed: 4
+    resistances: {air: 15}
+
+  night_survey_hood:
+    name: Night Survey Hood
+    catalog_group: monster
+    type: armor
+    description: A measuring cord sewn through a folded blue wing. The white spots line up like stars.
+    rarity: uncommon
+    value: 320
+    set: pells_survey_kit
+    equip_slot: helmet
+    armor_category: cloth
+    armor_class_base: 2
+    bonus_intellect: 5
+    resistances: {air: 15}
+
+  pearl_antenna:
+    name: Pearl Antenna
+    catalog_group: monster
+    type: trinket
+    description: A dusk moth feels its way through the dark with this. The pearl is always cold.
+    rarity: common
+    value: 115
+
+  wing_mirror:
+    name: Wing Mirror
+    catalog_group: monster
+    type: trinket
+    description: A scrap of dusk moth wing. You look moonlit in it, even at noon.
+    rarity: uncommon
+    value: 210
+
+  meridian_shield:
+    name: Meridian Shield
+    catalog_group: monster
+    type: armor
+    description: The seam dividing the two gold wing cases marks noon on the survey dial.
+    rarity: rare
+    value: 665
+    equip_slot: offhand
+    armor_category: shield
+    armor_class_base: 6
+    bonus_endurance: 4
+    resistances: {fire: 15}
+
+  noon_clasp:
+    name: Noon Clasp
+    catalog_group: monster
+    type: accessory
+    description: A scarab's split sun plate over a belt of dry hide, with a deep scratch where noon falls.
+    rarity: uncommon
+    value: 310
+    set: pells_survey_kit
+    equip_slot: belt
+    bonus_endurance: 4
+    resistances: {fire: 20}
+
+  sun_dial_pin:
+    name: Sun Dial Pin
+    catalog_group: monster
+    type: trinket
+    description: A scarab carried it off and left the sundial behind. It must have liked the shine.
+    rarity: common
+    value: 90
+
+  amber_socket:
+    name: Amber Socket
+    catalog_group: monster
+    type: trinket
+    description: A sunscarab's eye, setting and all. The amber turns to follow the sun.
+    rarity: uncommon
+    value: 160
+
+  plumb_line:
+    name: Plumb Line
+    catalog_group: monster
+    type: accessory
+    description: A gilded serpent's crest balances a teardrop of blue glass. Surveyors read its shadow.
+    rarity: rare
+    value: 575
+    set: pells_survey_kit
+    equip_slot: offhand
+    bonus_accuracy: 7
+    bonus_personality: 6
+    resistances: {water: 20}
+
+  rain_whistle:
+    name: Rain Whistle
+    catalog_group: monster
+    type: trinket
+    description: It has two finger holes, and both notes sound like rain on a roof.
+    rarity: common
+    value: 110
+
+  jade_fin:
+    name: Jade Fin
+    catalog_group: monster
+    type: trinket
+    description: A fin from a rain serpent. It lies flat in dry weather and opens before a storm.
+    rarity: uncommon
+    value: 190
+
+  root_salve:
+    name: Root Salve
+    catalog_group: monster
+    type: consumable
+    description: A squat brass pot of green pitch. The surface hardens into a leaf pattern under pressure.
+    rarity: uncommon
+    value: 100
+    status_icon: root_salve
+    buff_duration_seconds: 24
+    resist_buff_school: earth
+    resist_buff_school_pct: 20
+
+  survey_peg:
+    name: Survey Peg
+    catalog_group: monster
+    type: trinket
+    description: A builder's peg with two green bands. The sentinel had grown right round it.
+    rarity: common
+    value: 140
+
+  root_cog:
+    name: Root Cog
+    catalog_group: monster
+    type: trinket
+    description: The root went through the cog, or the cog grew on the root. Neither will let go.
+    rarity: uncommon
+    value: 280
+
+  coalrunner_boots:
+    name: Coalrunner Boots
+    catalog_group: monster
+    type: armor
+    description: Charcoal paws stitched to soft boots. The seams light up orange at the heel.
+    rarity: uncommon
+    value: 335
+    set: four_chambers
+    equip_slot: boots
+    armor_category: leather
+    armor_class_base: 2
+    endurance_scaling_divisor: 10
+    bonus_speed: 3
+    resistances: {fire: 15}
+
+  charred_claw:
+    name: Charred Claw
+    catalog_group: monster
+    type: trinket
+    description: A cinder hound's claw. Blow on the crack and it lights up again.
+    rarity: common
+    value: 125
+
+  cinder_pelt:
+    name: Cinder Pelt
+    catalog_group: monster
+    type: trinket
+    description: A strip of cinder hound hide. Keep it rolled, because it scorches tables.
+    rarity: uncommon
+    value: 260
+
+  coalheart_gorget:
+    name: Coalheart Gorget
+    catalog_group: monster
+    type: accessory
+    description: A coal-red glass tongue rests in a crescent of copper. The metal stays cool.
+    rarity: rare
+    value: 665
+    equip_slot: amulet
+    bonus_might: 6
+    bonus_endurance: 5
+    resistances: {fire: 15}
+
+  fire_watch_veil:
+    name: Fire Watch Veil
+    catalog_group: monster
+    type: armor
+    description: A veil of red glass beads hung in the shape of the elemental's swept-back hair.
+    rarity: uncommon
+    value: 300
+    equip_slot: helmet
+    armor_category: cloth
+    armor_class_base: 1
+    bonus_personality: 5
+    resistances: {fire: 20}
+
+  glow_coal:
+    name: Glow Coal
+    catalog_group: monster
+    type: trinket
+    description: It has been burning for as long as anyone has watched it, and it is no smaller.
+    rarity: common
+    value: 150
+
+  fired_glaze:
+    name: Fired Glaze
+    catalog_group: monster
+    type: trinket
+    description: A drip off an ember elemental. It was liquid when it fell and hard when it landed.
+    rarity: uncommon
+    value: 300
+
+  kiln_door:
+    name: Kiln Door
+    catalog_group: monster
+    type: armor
+    description: A miniature grate behind a hinged bronze door. The grip is wrapped in layers of fired clay.
+    rarity: rare
+    value: 730
+    equip_slot: offhand
+    armor_category: shield
+    armor_class_base: 6
+    resistances: {fire: 15}
+    party_armor_bonus: 3
+
+  emergency_coolant:
+    name: Emergency Coolant
+    catalog_group: monster
+    type: consumable
+    description: A white cartridge from the western cooling line. Snap the copper tab and the glass frosts over.
+    rarity: uncommon
+    value: 105
+    status_icon: emergency_coolant
+    buff_duration_seconds: 18
+    resist_buff_school: fire
+    resist_buff_school_pct: 25
+
+  firebrick:
+    name: Firebrick
+    catalog_group: monster
+    type: trinket
+    description: The lining of a kiln automaton. It has cracked twice, and something patched it the first time.
+    rarity: common
+    value: 180
+
+  furnace_plug:
+    name: Furnace Plug
+    catalog_group: monster
+    type: trinket
+    description: Unscrew it and a kiln automaton loses its temper, then its heat.
+    rarity: uncommon
+    value: 380
+
+  frost_coil:
+    name: Frost Coil
+    catalog_group: monster
+    type: armor
+    description: Pale fins curl over the ears. A blue pearl points in the direction of the current.
+    rarity: rare
+    value: 650
+    equip_slot: helmet
+    armor_category: cloth
+    armor_class_base: 2
+    bonus_intellect: 7
+    resistances: {water: 20}
+
+  coilskin_sash:
+    name: Coilskin Sash
+    catalog_group: monster
+    type: accessory
+    description: The white crest of a coiled eel lies flat across the buckle. It springs up when cold.
+    rarity: uncommon
+    value: 300
+    equip_slot: belt
+    bonus_speed: 5
+    resistances: {water: 15}
+
+  cistern_tonic:
+    name: Cistern Tonic
+    catalog_group: monster
+    type: consumable
+    description: A ribbed vial with a blue fin stopper. Its contents keep circling when the vial stands still.
+    rarity: uncommon
+    value: 80
+    mana_base: 36
+    mana_personality_divisor: 5
+
+  ice_barb:
+    name: Ice Barb
+    catalog_group: monster
+    type: trinket
+    description: A cistern eel leaves one in whatever it bites. It has not melted yet.
+    rarity: common
+    value: 130
+
+  eel_whorl:
+    name: Eel Whorl
+    catalog_group: monster
+    type: trinket
+    description: A strip of cistern eel skin. Pull it straight and it curls up the other way.
+    rarity: uncommon
+    value: 240
+
+  sluice_mantle:
+    name: Sluice Mantle
+    catalog_group: monster
+    type: accessory
+    description: White-edged blue folds that bend away from the pull of the water.
+    rarity: uncommon
+    value: 365
+    set: four_chambers
+    equip_slot: cloak
+    bonus_endurance: 4
+    resistances: {water: 15}
+
+  wave_glass:
+    name: Wave Glass
+    catalog_group: monster
+    type: trinket
+    description: The top of a wave, stopped halfway over. Mind the edge.
+    rarity: common
+    value: 155
+
+  foam_pearl:
+    name: Foam Pearl
+    catalog_group: monster
+    type: trinket
+    description: Sea foam that forgot to burst. The drops on it run uphill.
+    rarity: uncommon
+    value: 300
+
+  return_prism:
+    name: Return Prism
+    catalog_group: monster
+    type: accessory
+    description: A bubble of blue glass between two brass return pipes. Every reflection looks upstream.
+    rarity: rare
+    value: 720
+    equip_slot: offhand
+    bonus_intellect: 4
+    projectile_reflect_pct: 12
+
+  pipe_elbow:
+    name: Pipe Elbow
+    catalog_group: monster
+    type: trinket
+    description: A corner of a flow automaton's plumbing. Neither joint has ever leaked.
+    rarity: common
+    value: 180
+
+  turquoise_valve:
+    name: Turquoise Valve
+    catalog_group: monster
+    type: trinket
+    description: The wheel off a floodgate. The gate was never found, so try not to turn it.
+    rarity: uncommon
+    value: 350
+
+  seamplate:
+    name: Seamplate
+    catalog_group: monster
+    type: armor
+    description: Burrower shell, broken down the middle and joined with jade. The seam is the strongest part.
+    rarity: rare
+    value: 690
+    equip_slot: armor
+    armor_category: plate
+    armor_class_base: 3
+    endurance_scaling_divisor: 5
+    scale_stack_ac: 1
+    scale_stack_max: 5
+
+  burrower_tooth:
+    name: Burrower Tooth
+    catalog_group: monster
+    type: trinket
+    description: Worn down by half on bedrock. A burrower drops one like it every month or so.
+    rarity: common
+    value: 140
+
+  red_shale:
+    name: Red Shale
+    catalog_group: monster
+    type: trinket
+    description: Loose plates from a shardback's shell. Push them together and the edges match.
+    rarity: uncommon
+    value: 260
+
+  anchor_belt:
+    name: Anchor Belt
+    catalog_group: monster
+    type: accessory
+    description: A stone set square in the buckle settles the hips before a ground shock.
+    rarity: rare
+    value: 680
+    set: four_chambers
+    equip_slot: belt
+    bonus_might: 4
+    bonus_endurance: 3
+    resistances: {earth: 20}
+
+  rootbound_comb:
+    name: Rootbound Comb
+    catalog_group: monster
+    type: accessory
+    description: A jade branch cut into a comb. The gold leaves grew on it afterwards.
+    rarity: uncommon
+    value: 300
+    equip_slot: offhand
+    bonus_endurance: 4
+    resistances: {earth: 20}
+
+  brace_paste:
+    name: Brace Paste
+    catalog_group: monster
+    type: consumable
+    description: A ceramic pot of soft jade. It sets as soon as the first pressure plate clicks.
+    rarity: uncommon
+    value: 105
+    status_icon: brace_paste
+    buff_duration_seconds: 15
+    buff_armor_class: 8
+
+  stone_seed:
+    name: Stone Seed
+    catalog_group: monster
+    type: trinket
+    description: A seed cut from stone, with one gold leaf out already. Plant it if you have a thousand years.
+    rarity: common
+    value: 170
+
+  jade_rosette:
+    name: Jade Rosette
+    catalog_group: monster
+    type: trinket
+    description: A jade elemental grew this where a heart would go. The petals ring when you flick them.
+    rarity: uncommon
+    value: 320
+
+  brace_pin:
+    name: Brace Pin
+    catalog_group: monster
+    type: trinket
+    description: An anchor automaton stands on four of these. On three, it sits down.
+    rarity: common
+    value: 190
+
+  balance_weight:
+    name: Balance Weight
+    catalog_group: monster
+    type: trinket
+    description: It hung inside an anchor automaton and kept it upright. In your pack it does the opposite.
+    rarity: uncommon
+    value: 360
+
+  dive_braces:
+    name: Dive Braces
+    catalog_group: monster
+    type: armor
+    description: Storm kite feathers pressed flat on stiff leather cuffs. They lift when you swing your arms.
+    rarity: uncommon
+    value: 330
+    set: four_chambers
+    equip_slot: gauntlets
+    armor_category: leather
+    armor_class_base: 1
+    endurance_scaling_divisor: 10
+    bonus_accuracy: 2
+    bonus_speed: 2
+
+  kite_talon:
+    name: Kite Talon
+    catalog_group: monster
+    type: trinket
+    description: A storm kite's foot with a blue ring on it. Somebody once banded this bird and let it go.
+    rarity: common
+    value: 140
+
+  blue_pinion:
+    name: Blue Pinion
+    catalog_group: monster
+    type: trinket
+    description: A long feather from a storm kite's wing. Drop it and it takes its time coming down.
+    rarity: uncommon
+    value: 250
+
+  wind_reader:
+    name: Wind Reader
+    catalog_group: monster
+    type: armor
+    description: The little gold sight between the feathers turns into the pressure front.
+    rarity: rare
+    value: 660
+    equip_slot: helmet
+    armor_category: cloth
+    armor_class_base: 2
+    bonus_accuracy: 6
+    bonus_speed: 3
+
+  pressure_shawl:
+    name: Pressure Shawl
+    catalog_group: monster
+    type: accessory
+    description: A violet mantle with a hollow brass hem that whistles before a pressure front.
+    rarity: uncommon
+    value: 335
+    equip_slot: cloak
+    bonus_personality: 4
+    resistances: {air: 20}
+
+  still_air:
+    name: Still Air
+    catalog_group: monster
+    type: consumable
+    description: A thin crystal whistle sealed at both ends with wax. Break it in the middle to quiet the room.
+    rarity: uncommon
+    value: 105
+    status_icon: still_air
+    buff_duration_seconds: 18
+    resist_buff_school: air
+    resist_buff_school_pct: 25
+
+  cloud_lace:
+    name: Cloud Lace
+    catalog_group: monster
+    type: trinket
+    description: What is left of a gale elemental once the wind drops. The merchant's scales do not notice it.
+    rarity: common
+    value: 160
+
+  vortex_glass:
+    name: Vortex Glass
+    catalog_group: monster
+    type: trinket
+    description: A small storm in violet glass. It spins faster in bad weather.
+    rarity: uncommon
+    value: 290
+
+  free_gyroscope:
+    name: Free Gyroscope
+    catalog_group: monster
+    type: accessory
+    description: Two small brass rings spin round a suspended blue core. The hand carrying it stays perfectly steady.
+    rarity: rare
+    value: 690
+    equip_slot: offhand
+    bonus_intellect: 7
+    bonus_speed: 5
+
+  wind_dial:
+    name: Wind Dial
+    catalog_group: monster
+    type: accessory
+    description: The brass rings turn in the palm before a gust. A single mark tells the bearer when to move.
+    rarity: uncommon
+    value: 310
+    equip_slot: offhand
+    bonus_speed: 4
+    bonus_luck: 4
+    resistances: {air: 10}
+
+  coil_cap:
+    name: Coil Cap
+    catalog_group: monster
+    type: trinket
+    description: Unscrewed from the head of a transfer automaton. It shocks each new owner once.
+    rarity: common
+    value: 185
+
+  rotor_fork:
+    name: Rotor Fork
+    catalog_group: monster
+    type: trinket
+    description: Set it spinning and it points the same way, whichever way you turn your hand.
+    rarity: uncommon
+    value: 360

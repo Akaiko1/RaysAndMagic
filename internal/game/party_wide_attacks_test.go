@@ -3,16 +3,116 @@ package game
 import (
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/monster"
+	"ugataima/internal/spells"
 
 	"gopkg.in/yaml.v3"
 )
+
+// A hostile stun wave is one spell for the ward and one hit per hero for
+// absorption, dodge and diminishing returns, whichever caster delivered it.
+func TestPartyStunWaveDefenses(t *testing.T) {
+	fresh := newTestCombatFactory(t)
+	// Load a temporary catalog for deterministic absorption, leaving the
+	// original read-only values intact.
+	skills := *config.Skills()
+	skills.SpellAbsorption.ChancePct = config.Tiers{100, 100, 100, 100}
+	data, err := yaml.Marshal(skills)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "skills.yaml")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.LoadSkills(path); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := config.LoadSkills(testRepoPath(config.SkillsPath)); err != nil {
+			t.Error(err)
+		}
+	})
+
+	for _, id := range []spells.SpellID{"stun", "darkness"} {
+		def, err := spells.GetSpellDefinitionByID(id)
+		if err != nil || def.StunDurationSeconds <= 0 {
+			t.Fatalf("stun wave %s: %v", id, err)
+		}
+		for _, route := range []string{"champion", "book"} {
+			t.Run(route+"/"+string(id), func(t *testing.T) {
+				cs := fresh(t)
+				g := cs.game
+				fillTestParty(t, g)
+				noPartyDodge(t, cs)
+				party := g.party.Members
+				party[0].Luck = 100 * LuckToDodgeDivisor
+				party[1].Skills[character.SkillSpellAbsorption] = &character.Skill{Mastery: character.MasteryGrandMaster}
+				party[2].StunDRStacks = len(config.Status("stun").RepeatPercents) - 1
+				m := mkTestMonster("Caster", 1000)
+				m.X, m.Y = g.camera.X+def.StunRadiusTiles*float64(g.config.GetTileSize()), g.camera.Y
+				m.TrueDamage, m.Abilities.Poison.Chance, m.Abilities.Poison.DurationSeconds = 100, 1, 6
+				caster := character.CreateCharacter("Caster", character.ClassDruid, g.config)
+				cast := func() {
+					t.Helper()
+					if route == "champion" {
+						cs.championCastSpell(m, caster, id, monsterAttackDestination{})
+					} else if !cs.castBookSpell(m, monster.BookSpell{Spell: string(id)}) {
+						t.Fatal("book did not cast")
+					}
+				}
+				g.combatBuffs = []TimedCombatBuff{{ID: "protection_from_magic", Clock: framesClock(1000), Charges: 1}}
+				if route == "champion" {
+					m.X++ // just beyond the wave's radius
+					cast()
+					m.X--
+					m.Bound = true
+					cast()
+					m.Bound = false
+					if b := g.advancedBuff(config.MechanicProtectionFromMagic); b == nil || b.Charges != 1 {
+						t.Fatal("an out-of-range or allied wave spent the party's ward")
+					}
+				}
+				cast()
+				if g.advancedBuff(config.MechanicProtectionFromMagic) != nil {
+					t.Fatal("wave did not spend the ward")
+				}
+				for i, c := range party {
+					if c.IsStunned() || c.StunDRMemory.Active() {
+						t.Fatalf("ward did not protect hero %d", i)
+					}
+				}
+				g.turnBasedMode = true
+				cast()
+				if countCombatLog(g, "Perfect Dodge!") != 1 || countCombatLog(g, " absorbs ") != 1 {
+					t.Errorf("expected one dodge and one absorption: %v", texts(g.combatLogHistory))
+				}
+				for i, c := range party {
+					if c.HitPoints != c.MaxHitPoints || c.HasCondition(character.ConditionPoisoned) {
+						t.Errorf("hero %d inherited the caster's damage or poison", i)
+					}
+					if c.IsStunned() != (i == 3) || c.StunDRMemory.Active() != (i >= 2) {
+						t.Errorf("hero %d: stun %+v DR %+v; want dodge, absorption, immunity, hit in order", i, c.Stun, c.StunDRMemory)
+					}
+				}
+				if got := party[3].Stun; got.Frames != def.StunDurationSeconds*g.config.GetTPS() || got.Turns != def.StunDurationSeconds/config.CombatRoundSeconds || party[3].StunDRStacks != 1 {
+					t.Errorf("expected one full %ds stun, got %+v, stacks %d", def.StunDurationSeconds, got, party[3].StunDRStacks)
+				}
+				if route == "champion" && countCombatLog(g, "stuns 1 hero") != 1 {
+					t.Errorf("wrong shockwave summary: %v", texts(g.combatLogHistory))
+				}
+			})
+		}
+	}
+}
 
 // Every attack on several members is one hit per member: each member rolls
 // its own dodge. The attacker's riders land only on the members it struck,

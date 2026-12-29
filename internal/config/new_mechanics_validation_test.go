@@ -16,7 +16,7 @@ func validMechanicTestWeapon() *WeaponDefinitionConfig {
 		DamageType: "physical",
 		Range:      1,
 		Melee:      &MeleeAttackConfig{ArcType: 1},
-		Graphics:   &WeaponGraphicsConfig{SlashWidth: 1, SlashLength: 1},
+		Graphics:   &WeaponGraphicsConfig{SlashColor: [3]int{200, 200, 200}},
 	}
 }
 
@@ -225,7 +225,7 @@ func TestValidateCrateRollSourceRejectsAmbiguousFields(t *testing.T) {
 		{"rarity on a loot table", CrateRollSource{Pool: "loot_table", LootTable: "gear", Rarity: "rare", Weight: 50}},
 		{"amount on a loot table", CrateRollSource{Pool: "loot_table", LootTable: "gear", Amount: 5, Weight: 50}},
 		{"loot table on a map pool", CrateRollSource{Pool: "map", LootTable: "gear", Weight: 50}},
-		{"no_loot_too on a map pool", CrateRollSource{Pool: "map", NoLootToo: true, Weight: 50}},
+		{"catalog group on a map pool", CrateRollSource{Pool: "map", Group: "trophy", Weight: 50}},
 		{"loot table on gold", CrateRollSource{Pool: "gold", Amount: 10, LootTable: "gear", Weight: 50}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -391,8 +391,9 @@ func TestEquipmentSlotRarityValidation(t *testing.T) {
 	GlobalItems = &ItemSystemConfig{Items: map[string]*ItemDefinitionConfig{
 		"common":     {Type: "accessory", EquipSlot: "ring", Rarity: "common"},
 		"rare":       {Type: "accessory", EquipSlot: "ring", Rarity: "rare"},
-		"boss":       {Type: "accessory", EquipSlot: "ring", Rarity: "legendary", NoLoot: true},
+		"boss":       {Type: "accessory", EquipSlot: "ring", Rarity: "legendary", CatalogGroup: "trophy"},
 		"crafted":    {Type: "accessory", EquipSlot: "ring", Rarity: "unique", CraftedOnly: true},
+		"internal":   {Type: "accessory", EquipSlot: "ring", Rarity: "common", CatalogGroup: "internal"},
 		"other_slot": {Type: "accessory", EquipSlot: "amulet", Rarity: "unique"},
 	}}
 	for _, tc := range []struct {

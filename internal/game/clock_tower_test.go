@@ -342,7 +342,7 @@ func clockmaker(t *testing.T) (*character.NPCData, *character.NPC) {
 }
 
 // Every monster that drops the Clockmaker's currency is one of the tower's
-// constructs, and every weapon she sells is no_loot (her stock and the regal
+// constructs, and every weapon she sells is specialist gear (her stock and the regal
 // chest only). Her other stock is checked by ValidateNPCCommerce at boot.
 func TestClockTowerContentIntegrity(t *testing.T) {
 	newTestCombatSystemWithConfig(t)
@@ -384,8 +384,8 @@ func TestClockTowerContentIntegrity(t *testing.T) {
 			continue
 		}
 		weapons++
-		if !def.NoLoot {
-			t.Errorf("weapon %q must be no_loot (Clockmaker stock and the regal chest only)", entry.Key)
+		if def.CatalogGroup != "specialist" {
+			t.Errorf("weapon %q must be specialist gear (Clockmaker stock and the regal chest only)", entry.Key)
 		}
 	}
 	if weapons == 0 {

@@ -40,7 +40,7 @@ func (v *viewer) loadOverlayCatalogs() {
 		catalogs["spells"] = slices.Sorted(maps.Keys(c.Spells))
 	}
 	if c := config.GlobalItems; c != nil {
-		catalogs["sets"] = slices.Sorted(maps.Keys(c.Sets))
+		catalogs["sets"] = slices.DeleteFunc(slices.Sorted(maps.Keys(c.Sets)), func(key string) bool { return config.ValidateSetDrop(key) != nil })
 		catalogs["items"] = slices.Sorted(maps.Keys(c.Items))
 	}
 	if c := config.GlobalWeapons; c != nil {
@@ -62,9 +62,6 @@ func (v *viewer) loadOverlayCatalogs() {
 		}
 		if config.ValidateMonsterHarvestGrant(key) == nil {
 			catalogs["harvest"] = append(catalogs["harvest"], key)
-		}
-		if def.Type == "consumable" {
-			catalogs["consumables"] = append(catalogs["consumables"], key)
 		}
 		if config.ValidateOrdinaryItemGrant(key) == nil {
 			if items.StackableCatalogType(def.Type) {

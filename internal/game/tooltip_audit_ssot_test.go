@@ -52,7 +52,7 @@ func TestTooltip_SpellCardRules(t *testing.T) {
 		want   []string
 		absent []string
 	}{
-		{name: "disintegrate notes universal immunity", spell: "disintegrate", want: []string{"immune: undead, dragon"}},
+		{name: "disintegrate notes universal immunity", spell: "disintegrate", want: []string{"immune: dragon, undead"}},
 		{
 			name: "AoE projectile splash inherits crit and meets Perfect Dodge", spell: "fireball",
 			want:   []string{character.SplashCritRule(), "Perfect Dodge"},

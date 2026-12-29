@@ -1,7 +1,6 @@
 package game
 
 import (
-	"math"
 	"strings"
 
 	uitext "ugataima/assets/text"
@@ -158,9 +157,8 @@ func (cs *CombatSystem) applySpellEffect(spellID spells.SpellID, spellDef spells
 		if err != nil {
 			return castRejected
 		}
-		speed := math.Hypot(mp.VelX, mp.VelY)
 		mp.Launch = cs.partyProjectileLaunch(cs.partyAttackAngle(), physics.RangeTiles*cs.game.config.GetTileSize(), false)
-		mp.VelX, mp.VelY = mp.Launch.dx*speed, mp.Launch.dy*speed
+		mp.VelX, mp.VelY = mp.Launch.steer(mp.VelX, mp.VelY)
 		// The bolt carries physics only; its damage and crit are rolled HERE, once.
 		parts, isCrit := cs.spellHit(spellDef, caster)
 		mp.Attacker, mp.Owner = caster, ProjectileOwnerPlayer

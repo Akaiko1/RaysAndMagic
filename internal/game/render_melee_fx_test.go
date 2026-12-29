@@ -102,7 +102,7 @@ func TestShippedFxStylesResolve(t *testing.T) {
 				t.Errorf("%s has %d faces, want 1..%d", name, faces, maxVolumeMeshFaces)
 			}
 		}
-		for _, relic := range []relicBody{relicReturningGale, relicEverflowRetort} {
+		for relic := relicReturningGale; relic <= relicRedQuill; relic++ {
 			check(fmt.Sprintf("relic %d", relic), relicMeshes.get(relic, buildRelicMesh))
 		}
 		for model := castCuirass; model <= castWingTipsBack; model++ {

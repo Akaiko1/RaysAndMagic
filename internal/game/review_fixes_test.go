@@ -445,7 +445,7 @@ func TestNewMechanicsAppearInSharedFormatters(t *testing.T) {
 		ScaleStackMax:        8,
 	}
 	joined := strings.Join(item.CoreEffectLines(), "\n")
-	for _, want := range []string{"Mirror scales: 20%", "Hostile statuses on the wearer last 50%", "Growing scales: +1 AC per hit taken (max +8)"} {
+	for _, want := range []string{"Reflection: 20%", "Hostile statuses on the wearer last 50%", "Hardening: +1 AC per hit taken (max +8)"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("item CoreEffectLines missing %q in:\n%s", want, joined)
 		}

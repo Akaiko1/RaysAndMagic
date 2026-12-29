@@ -340,44 +340,21 @@ func exactRarity(r string) config.RarityRange {
 
 func TestCrateCatalogRollFilters(t *testing.T) {
 	crateTestGame(t)
-	anyRarity, _ := config.ParseRarityRange("")
-	legendary := func(it items.Item) bool {
-		return it.Rarity == "legendary" && it.Type != items.ItemQuest && it.Key != "monk_fists"
-	}
 	gun := monster.MonsterConfig.Monsters["ship_turret"].ProjectileWeapon
-	if gun == "" || (config.CatalogFilter{ItemType: "weapon", Tiers: anyRarity, NoLoot: true}).MatchesWeapon(gun) {
-		t.Fatalf("a crate that also gives no_loot goods may draw the turret's %q", gun)
-	}
-	noLoot := func(it items.Item) bool {
-		if it.Type == items.ItemWeapon {
-			def, _ := config.GetWeaponDefinition(it.Key)
-			return def.NoLoot
-		}
-		def, _ := config.GetItemDefinition(it.Key)
-		return def.NoLoot
-	}
-	for _, tc := range []struct {
-		itemType string
-		tiers    config.RarityRange
-		noLoot   bool
-		ok       func(it items.Item) bool
-	}{
-		{"consumable", anyRarity, false, func(it items.Item) bool { return it.Type == items.ItemConsumable }},
-		{"armor", exactRarity("common"), false, func(it items.Item) bool { return it.Type == items.ItemArmor && it.Rarity == "common" }},
-		{"accessory", exactRarity("uncommon"), false, func(it items.Item) bool { return it.Type == items.ItemAccessory && it.Rarity == "uncommon" }},
-		{"weapon", exactRarity("rare"), false, func(it items.Item) bool { return it.Type == items.ItemWeapon && it.Rarity == "rare" }},
-		{"any", exactRarity("legendary"), false, func(it items.Item) bool { return legendary(it) && !noLoot(it) }},
-		{"any", exactRarity("legendary"), true, legendary},
+	kinds := map[string]items.ItemType{"consumable": items.ItemConsumable, "armor": items.ItemArmor, "accessory": items.ItemAccessory, "weapon": items.ItemWeapon}
+	for _, tc := range []struct{ group, kind, rarity string }{
+		{"", "consumable", ""}, {"general", "armor", "common"}, {"general", "accessory", "uncommon"},
+		{"general", "weapon", "rare"}, {"general", "any", "legendary"}, {"trophy", "any", "legendary"},
+		{"card", "any", "legendary"}, {"arena", "weapon", "unique"},
 	} {
-		filter := config.CatalogFilter{ItemType: tc.itemType, Tiers: tc.tiers, NoLoot: tc.noLoot}
-		// A boss relic and its card stand for what only their own source gives.
-		if tc.itemType == "any" && (filter.MatchesWeapon("solstice_sun_crucible") != tc.noLoot || filter.MatchesItem("solstice_aureth_card") != tc.noLoot) {
-			t.Fatalf("no_loot legendaries and noLoot=%v disagree", tc.noLoot)
+		f := (config.CrateRollSource{Group: tc.group, ItemType: tc.kind, Rarity: tc.rarity}).Catalog()
+		if gun == "" || f.MatchesWeapon(gun) || f.MatchesWeapon("monk_fists") || f.MatchesWeapon("solstice_sun_crucible") != (tc.group == "trophy") || f.MatchesItem("solstice_aureth_card") != (tc.group == "card") {
+			t.Fatalf("wrong catalog membership for %+v", f)
 		}
-		for i := 0; i < 200; i++ {
-			it, ok := rollCatalogItem(filter)
-			if !ok || !tc.ok(it) {
-				t.Fatalf("%s %+v catalog roll returned %s (%s/%s) ok=%v", tc.itemType, tc.tiers, it.Name, it.Type, it.Rarity, ok)
+		for range 40 {
+			it, ok := rollCatalogItem(f)
+			if !ok || config.CatalogGroup(it.Key) != f.GroupName() || tc.rarity != "" && it.Rarity != tc.rarity || tc.kind != "any" && it.Type != kinds[tc.kind] {
+				t.Fatalf("catalog %+v returned %+v", tc, it)
 			}
 		}
 	}
@@ -429,6 +406,7 @@ func TestCrateSlotsRollOneSourceEach(t *testing.T) {
 		{"each slot one currency", treant, []config.CrateRollSource{{Pool: "gold", Amount: 10, Weight: 50}, {Pool: "arena_points", Amount: 1, Weight: 50}}, -1, -1},
 		{"empty map span sits out", treant, []config.CrateRollSource{{Pool: "map", Rarity: "unique", Weight: 90}, {Pool: "gold", Amount: 10, Weight: 10}}, 30, 0},
 		{"authored kinds feed the map pool", treant, []config.CrateRollSource{{Pool: "map", Weight: 100}}, -2, -2},
+		{"boss-only map redistributes every slot", map[string]struct{}{"captain_oruun": {}}, []config.CrateRollSource{{Pool: "map", Weight: 90}, {Pool: "gold", Amount: 10, Weight: 10}}, 30, 0},
 		{"a map without authored monsters has no map pool", nil, []config.CrateRollSource{{Pool: "map", Weight: 90}, {Pool: "gold", Amount: 10, Weight: 10}}, 30, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

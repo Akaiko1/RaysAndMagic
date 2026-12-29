@@ -344,7 +344,7 @@ const bannerLegendaryRarity = "legendary"
 func (g *MMGame) announceLegendaryDrops(drops []items.Item) {
 	for _, it := range drops {
 		if strings.EqualFold(it.Rarity, bannerLegendaryRarity) {
-			g.pendingLegendaryDrops = append(g.pendingLegendaryDrops, it.Name)
+			g.pendingLegendaryDrops = append(g.pendingLegendaryDrops, it.CountedName())
 		}
 	}
 }

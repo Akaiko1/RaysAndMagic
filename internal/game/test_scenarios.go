@@ -177,7 +177,7 @@ func (g *MMGame) ApplyTestScenario(path, key string) error {
 	return g.applyTestScenario(s, bench)
 }
 
-// stockEquipment uses the loaded catalogs, including unique and no_loot
+// stockEquipment uses the loaded catalogs, including unique and specialist
 // gear. Keep related weapons and wearables adjacent in the shared bag.
 func (s *TestScenario) stockEquipment() error {
 	if config.GlobalWeapons == nil || config.GlobalItems == nil {

@@ -114,7 +114,7 @@ func (a *Abyss) validate() error {
 		field string
 		rgb   []int
 	}{{"wall_color", a.WallColor}, {"ledge_color", a.LedgeColor}, {"glow_color", a.GlowColor}} {
-		if len(c.rgb) != 3 || slices.Min(c.rgb) < 0 || slices.Max(c.rgb) > 255 {
+		if !IsRGB(c.rgb) {
 			return fmt.Errorf("%s: want three channels 0..255, got %v", c.field, c.rgb)
 		}
 	}

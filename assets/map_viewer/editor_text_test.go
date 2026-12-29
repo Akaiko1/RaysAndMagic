@@ -39,7 +39,7 @@ func TestEditorConsumableSummaries(t *testing.T) {
 		{"fixed SP", config.ItemDefinitionConfig{ManaBase: 30}, []string{"Restores 30 SP"}},
 		{"scaled SP", config.ItemDefinitionConfig{ManaBase: 30, ManaPersonalityDivisor: 3}, []string{"Restores 30 + Personality/3 SP"}},
 		{"hybrid", config.ItemDefinitionConfig{HealBase: 25, ManaBase: 30}, []string{"Heals 25 HP", "Restores 30 SP"}},
-		{"revive", config.ItemDefinitionConfig{Revive: true, FullHeal: true}, []string{"Revives a fallen ally at FULL health"}},
+		{"revive", config.ItemDefinitionConfig{Revive: true, FullHeal: true}, []string{"Revives a fallen ally at full health"}},
 		{"cure", config.ItemDefinitionConfig{CurePoison: true}, []string{"Cures poison"}},
 		{"buff", config.ItemDefinitionConfig{BuffArmorClass: 7, BuffDurationSeconds: 20}, []string{"7", "20s"}},
 		{"summon", config.ItemDefinitionConfig{SummonDistanceTiles: 2}, []string{"Summons", "2 tiles away"}},

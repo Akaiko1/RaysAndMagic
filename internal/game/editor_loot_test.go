@@ -25,7 +25,7 @@ func TestEditorLootOdds(t *testing.T) {
 		{Pool: "item", ItemKey: "a", Weight: 15},
 		{Pool: "gold", Weight: 25},
 	}}
-	if p := EditorCrateOdds(&crate, nil)["a"]; math.Abs(p-.875) > 1e-12 {
+	if p := EditorCrate(&crate, nil).Odds["a"]; math.Abs(p-.875) > 1e-12 {
 		t.Fatalf("empty map redistribution/duplicate slots: %g", p)
 	}
 }

@@ -26,7 +26,7 @@ func TestChamberRewardsLootAndCollection(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { config.GlobalLoots = before })
-	if err := ValidateCardDrops(); err != nil {
+	if err := validateCardDrops(); err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct{ boss, card, relic string }{
@@ -43,7 +43,7 @@ func TestChamberRewardsLootAndCollection(t *testing.T) {
 				if e.Key != tc.card && e.Key != tc.relic {
 					continue
 				}
-				if e.Chance <= 0 || !e.KillOnly || e.RollCount() != 1 {
+				if e.Chance <= 0 || e.RollCount() != 1 {
 					t.Fatalf("bad boss roll: %+v", e)
 				}
 				trophies++
@@ -72,10 +72,12 @@ func TestChamberRewardsLootAndCollection(t *testing.T) {
 			}()
 			m := monster.NewMonster3DFromConfig(g.camera.X+3*tile, g.camera.Y, tc.boss, g.config)
 			g.world.Monsters = []*monster.Monster3D{m}
-			for _, it := range g.combat.pocketLoot(m) {
-				if itemCardKey(it) == tc.card || legendaryStampKey(it) == tc.relic {
-					t.Fatal("victory trophy stolen")
-				}
+			if got := g.combat.rollMonsterLoot(m); len(got) < 2 {
+				t.Fatalf("shared loot roll = %v", got)
+			}
+			pool := mapLootPoolFor(config.GlobalLoots, map[string]struct{}{tc.boss: {}}, exactRarity("legendary"))
+			if len(pool) != 0 {
+				t.Fatalf("boss-only map contributed local drops: %v", pool)
 			}
 			m.HitPoints = 0
 			g.combat.finishMonsterKillImmediately(m)

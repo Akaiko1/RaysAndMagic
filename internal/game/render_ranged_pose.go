@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"slices"
 	"sync"
 )
 
@@ -64,52 +65,70 @@ func onePart(build func() []modelFace) func() [][]modelFace {
 	return func() [][]modelFace { return [][]modelFace{build()} }
 }
 
-// Per-frame scratch: one posed copy of a rest model, rebuilt in place. Draws
-// are sequential, so every hero's model shares it.
+// Per-frame scratch: one posed copy of a rest model. Draws are sequential, so
+// every hero's model shares it; only another model copies its faces again.
 type rangedPoser struct {
+	model    *rangedHeldModel
 	mesh     volumeMesh
 	surfaces []modelSurface
 }
 
-// pose moves every rest point (place receives its part), recomputes each face
-// normal from the moved triangle with its rest winding, and keeps rest UVs, so
-// an inlay never slides along a bending limb. Posed faces are flat: an
-// authored surface keeps its UVs, its normal follows the moved face.
-func (s *rangedPoser) pose(model *rangedHeldModel, place func(part int, p [3]float64) [3]float64) *volumeMesh {
+// hold copies what a pose leaves alone: rest UVs, so an inlay never slides
+// along a bending limb, and each face's points, colour and material.
+func (s *rangedPoser) hold(model *rangedHeldModel) {
+	if s.model == model {
+		return
+	}
 	rest, m := model.mesh, &s.mesh
-	m.points, m.uv, m.faces = m.points[:0], m.uv[:0], m.faces[:0]
+	s.model = model
+	m.points, m.uv = m.points[:0], m.uv[:0]
+	for _, p := range rest.points {
+		m.points = append(m.points, p)
+		m.uv = append(m.uv, [2]float64{p[0], p[1]})
+	}
+	m.faces = append(m.faces[:0], rest.faces...)
+	surfaces := 0
+	for i := range m.faces {
+		if m.faces[i].surface != nil {
+			surfaces++
+		}
+	}
+	s.surfaces = slices.Grow(s.surfaces[:0], surfaces) // pointers below must not move
+	for i := range m.faces {
+		if f := &m.faces[i]; f.surface != nil {
+			s.surfaces = append(s.surfaces, *f.surface)
+			f.surface = &s.surfaces[len(s.surfaces)-1]
+		}
+	}
+}
+
+// pose moves every rest point (place receives its part) and recomputes each
+// face normal from the moved triangle with its rest winding. Posed faces are
+// flat: an authored surface's normals follow the moved face.
+func (s *rangedPoser) pose(model *rangedHeldModel, place func(part int, p [3]float64) [3]float64) *volumeMesh {
+	s.hold(model)
+	rest, m := model.mesh, &s.mesh
 	part := 0
 	for i, p := range rest.points {
 		for part < len(model.parts) && i >= model.parts[part] {
 			part++
 		}
-		m.points = append(m.points, place(part, p))
-		m.uv = append(m.uv, [2]float64{p[0], p[1]})
+		m.points[i] = place(part, p)
 	}
-	surfaces := 0
-	for _, f := range rest.faces {
-		if f.surface != nil {
-			surfaces++
-		}
-	}
-	if cap(s.surfaces) < surfaces {
-		s.surfaces = make([]modelSurface, 0, surfaces) // pointers below must not move
-	}
-	s.surfaces = s.surfaces[:0]
-	for i, f := range rest.faces {
-		v := f.vertices
-		n := triangleNormal(m.points[v[0]], m.points[v[1]], m.points[v[2]])
+	for i := range m.faces {
+		f := &m.faces[i]
+		n := triangleNormal(m.points[f.vertices[0]], m.points[f.vertices[1]], m.points[f.vertices[2]])
 		if length := math.Sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2]); length > 1e-12 {
 			if model.flipped[i] {
 				length = -length
 			}
 			f.normal = [3]float64{n[0] / length, n[1] / length, n[2] / length}
+		} else {
+			f.normal = rest.faces[i].normal
 		}
 		if f.surface != nil {
-			s.surfaces = append(s.surfaces, modelSurface{normals: [3][3]float64{f.normal, f.normal, f.normal}, uv: f.surface.uv})
-			f.surface = &s.surfaces[len(s.surfaces)-1]
+			f.surface.normals = [3][3]float64{f.normal, f.normal, f.normal}
 		}
-		m.faces = append(m.faces, f)
 	}
 	return m
 }

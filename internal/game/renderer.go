@@ -76,6 +76,8 @@ type Renderer struct {
 	rangedMaterialTime [1]float32
 	rangedDepthStage   [1]float32
 	rangedDepthLayers  [2]*ebiten.Image
+	rangedDepthVerts   []ebiten.Vertex
+	rangedDepthIdx     []uint16
 	game               *MMGame
 	// floorColorCache is each tile's floor colour, row-major over the world it
 	// was built for (floorColorWidth wide); read it through floorColorAt.
@@ -359,7 +361,6 @@ type Renderer struct {
 	flash               flashCut
 	spellBoltOpts       ebiten.DrawTrianglesShaderOptions
 	spellBoltTime       [1]float32
-	litVolumeFaces      []litVolumeFace
 	litVolumePoints     []projectedVolumePoint
 	litVolumeOrder      []volumeFaceOrder
 	litVolumeLayer      *ebiten.Image
@@ -5059,10 +5060,8 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 		convergence := 0.0
 		if !view.incoming() && arrow.Owner == ProjectileOwnerPlayer && arrow.Attacker != nil && !arrow.Signature.ReturnLeg {
 			convergence = handConvergence(arrow.DistanceTraveled, arrowTurnTiles*r.game.config.GetTileSize()) * view.faceWeight()
-			hx, hy := bowLaunchHandOffset(float64(r.game.worldWidth()), float64(r.game.worldHeight()), convergence)
-			centerX, centerY = centerX+hx, centerY+hy
 		}
-		draw(r, screen, centerX, centerY, float64(arrowSize), view, critBoost, convergence, seedFromID(arrow.ID))
+		draw(r, screen, centerX, centerY, float64(arrowSize), view, critBoost, convergence, idx)
 		return
 	}
 	if bowDef.IsFirearm() {
@@ -5112,7 +5111,7 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 
 	incoming := view.incoming()
 	convergence := 0.0
-	if !incoming && arrow.Owner == ProjectileOwnerPlayer && arrow.Attacker != nil && arrow.SkipMonster == nil {
+	if !incoming && arrow.Owner == ProjectileOwnerPlayer && arrow.Attacker != nil && (arrow.SkipMonster == nil || !arrow.Continuation) {
 		convergence = handConvergence(arrow.DistanceTraveled, arrowTurnTiles*r.game.config.GetTileSize()) * faceWeight
 	}
 	handX, handY := bowLaunchHandOffset(float64(r.game.worldWidth()), float64(r.game.worldHeight()), convergence)
@@ -5158,8 +5157,9 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 		ar.RenderAngle = target
 		ar.RenderAngleSet = true
 	} else {
-		ar.RenderAngle = approachAngle(ar.RenderAngle, target, arrowAngleMaxStep)
+		ar.RenderAngle = approachAngle(ar.RenderAngle, target, arrowAngleMaxStep*float64(r.game.frameCount-ar.RenderAngleAt))
 	}
+	ar.RenderAngleAt = r.game.frameCount
 	angle := ar.RenderAngle
 	axialScale := math.Abs(view.side)
 	if style := bowDef.Graphics.ProjectileFx; style != "" {
@@ -5204,7 +5204,7 @@ func arrowFallbackScreenAngle(dirX float64) float64 {
 // wildly and the fixed tilt is used instead.
 const arrowAngleMinDist = 48.0
 
-// arrowAngleMaxStep caps how fast the displayed shaft angle may turn per frame
+// arrowAngleMaxStep caps how fast the displayed shaft angle may turn per world tick
 // (radians) - the easing that keeps one noisy frame from flipping the arrow.
 const arrowAngleMaxStep = 0.12
 

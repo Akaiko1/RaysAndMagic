@@ -13,4 +13,19 @@ const (
 	meshHeldEmerald = 9
 	meshHeldLava = 10
 	meshHellfireMetal = 11
+	meshBurnished = 12
+	meshHaft = 13
+	meshGranite = 14
+	meshBraid = 15
+	meshEnamel = 16
+	meshVane = 17
+	meshOil = 18
+	meshFlint = 19
+	meshClockFace = 20
+	meshJaguar = 21
+	meshCeramic = 22
+	meshOxide = 23
+	meshFang = 24
+	meshScales = 25
+	meshCrystal = 26
 )

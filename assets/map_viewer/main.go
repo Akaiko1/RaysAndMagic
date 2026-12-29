@@ -167,15 +167,16 @@ type viewer struct {
 	story []game.StoryEventDef
 
 	// Content page state: per-page card lists and independent scroll offsets.
-	pageCards     map[int][]contentCard
-	pageScroll    map[int]int
-	foundCard     *contentCard
-	charDetails   []charDetail // Characters page rows, wrapped to charCols (see characterDetails)
-	charCols      int
-	iconImages    *graphics.AsyncImageCache
-	devices       game.DeviceRenderer
-	mapThumbnails map[string]*ebiten.Image
-	monsterSheets map[string]string
+	pageCards       map[int][]contentCard
+	gridSectionRows catalogCache[[2]int, []catalogEntryRow] // by page and browser revision
+	pageScroll      map[int]int
+	foundCard       *contentCard
+	charDetails     []charDetail // Characters page rows, wrapped to charCols (see characterDetails)
+	charCols        int
+	iconImages      *graphics.AsyncImageCache
+	devices         game.DeviceRenderer
+	mapThumbnails   map[string]*ebiten.Image
+	monsterSheets   map[string]string
 }
 
 // contentCard, contentKind, and the cardX constants live in content_cards.go.
@@ -400,8 +401,8 @@ func (v *viewer) switchPage(next int) {
 		v.browser.focus = ""
 	}
 	v.page = next
-	if next == pageItems && v.itemPage.sources {
-		v.reloadItemSources()
+	if next == pageItems {
+		v.reloadItemTab()
 	}
 	if next == pageOverlay && waterSection(v.overlay.section) {
 		v.syncWaterTerrain()
@@ -503,20 +504,28 @@ func (v *viewer) Update() error {
 		return nil
 	}
 
-	if v.page == pageItems && v.itemPage.sources {
-		v.updateItemSources()
+	if v.page == pageItems && v.itemPage.tab != itemCatalog {
+		switch v.itemPage.tab {
+		case itemSets:
+			v.updateSets()
+		case itemContainers:
+			v.updateContainers()
+		default:
+			v.updateItemSources()
+		}
 		return nil
 	}
 	if v.page != pageMaps {
-		if v.page == pageItems {
-			if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && v.toggleItemHeader(ebiten.CursorPosition()) {
+		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+			if v.page != pageChars && v.toggleGridHeader(ebiten.CursorPosition()) {
 				return nil
 			}
-		} else if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-			for _, c := range v.referenceControls() {
-				if c.r.hovered() {
-					c.action()
-					return nil
+			if v.page != pageItems {
+				for _, c := range v.referenceControls() {
+					if c.action != nil && c.r.hovered() {
+						c.action()
+						return nil
+					}
 				}
 			}
 		}
@@ -761,8 +770,15 @@ func (v *viewer) Draw(screen *ebiten.Image) {
 	if v.page != pageMaps {
 		if v.page == pageItems {
 			v.drawCatalogControls(screen)
-			if v.itemPage.sources {
-				v.drawItemSources(screen)
+			if v.itemPage.tab != itemCatalog {
+				switch v.itemPage.tab {
+				case itemSets:
+					v.drawSets(screen)
+				case itemContainers:
+					v.drawContainers(screen)
+				default:
+					v.drawItemSources(screen)
+				}
 				return
 			}
 		} else {
@@ -3364,6 +3380,7 @@ func (v *viewer) refreshLegend() {
 	// Also called after content reload and publishing Overlay changes. Derived
 	// inspectors must not retain pre-edit configuration or encounter text.
 	v.browser.revision++
+	v.refreshItemUses()
 	// Rebuild eligibility from content, independently of collapsed sections.
 	v.brushPalette = nil
 	if !v.brushAvailable(v.brush, v.currentBiome()) {

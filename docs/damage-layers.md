@@ -4,15 +4,29 @@ A party hit on a monster passes 16 steps in a fixed order: ten on the attacker's
 side, computed once per attack, then six for each victim. A new damage bonus
 joins the step that already holds its kind. A card effect that a weapon field
 already expresses mirrors that field: the same name with a `card_` prefix, the
-same unit and one shared helper. The defense chain of a hero hit by a monster
-is out of scope; it lives in `mitigateCharacterParts` (`scaleCharacterParts`
-for armor and resistance, then `flatDefense`; `internal/game`). The Sage acts
-on that side: Prediction and Read the Signs cut the monster's normal damage
+same unit and one shared helper.
+
+## Incoming hits and equipment wards
+
+When a monster hits a hero, `mitigateCharacterParts` applies
+`scaleCharacterParts` for armor and resistance, then `flatDefense`.
+The Sage's Prediction and Read the Signs cut the monster's normal damage
 at its source (`Monster3D.OutgoingDamage`, after Weaken; only the stronger of
 the two, `monsterActionScope`), Forewarning lowers the chance of the
 monster's on-hit effects on a direct swing or shot at one hero
 (`directHeroHit`, `applyMonsterHitRiders`), and Circulation
 Shield absorbs after the Celestial absorb (`heroHitDefenses`).
+
+For a direct monster hit, `resolveIncomingDamage` calls `blockWithGear`
+after `heroHitDefenses` and before Sacrifice, damage sharing and deferred
+damage. The ally opener ward absorbs first. The personal heavy-hit ward
+checks the remainder. `previewHeroHitDamage` reads the same wards without
+spending them. A save captures the fight transition and remaining ward
+uses, including the round of rest after the last kill.
+
+`reflectMonsterDamage` calls `bankMeleeDamage` with the HP the wearer
+actually lost to a monster's melee blow. A surviving wearer keeps the
+strongest Fire charge until they spend it or the encounter expires.
 
 ## Terms and abbreviations
 
@@ -57,6 +71,15 @@ boss's `critical_chance` replaces the caster's own: the formula total, then
 hit its damage class allows (`spells.SpellDefinition.DamageClass`). Destroy
 Undead's execution replaces its hit outright (`slayOutright`); on a boss the
 sear joins that hit's packet (`withInstakillSear`).
+
+For party spells filed under Fire, Water, Air, Earth, Light or Dark, school
+mastery adds the flat step plus `magic_mastery.elemental_stat_pct_per_tier`
+per tier above Novice. Apply that percentage once to the sum of the spell's
+stat terms, after each stat's division. At Grandmaster the whole mastery
+bonus is true damage of the hit's type (physical for Shrapmetal). A spell
+divisor divides the total and the true share separately, rounding down.
+Self magic, heals, authored damage ladders, novas and enemy spells do not
+gain the percentage. Elemental Mastery remains a separate resistance pierce.
 
 | Class | Spells | Critical hit |
 | --- | --- | --- |
@@ -103,6 +126,11 @@ hit has killed, or one that fights for the party, gets none. An arrow of the bur
 of the hit's riders and rolls no new burst. It is still a weapon's blow: a Dark
 Elf's may bind its victim instead of hurting it, and its kill is the weapon's.
 
+The second arrow of a `fork_shot` bow (the Windgate Recurve) is a copy of the
+main arrow (`releaseFork`, `internal/game/encounter_gear.go`): `damage_pct` of
+its normal and true damage after steps 1 to 4, with the same crit. From step 5
+on it is a hero's shot like any other and brings every rider of its own.
+
 ## Victim side: once per victim
 
 `applyPartyMonsterAttack` -> `landPartyPacket` -> `applyMonsterDamagePacket`
@@ -119,8 +147,9 @@ Elf's may bind its victim instead of hurting it, and its kill is the weapon's.
 | 14b | Weapon victim state (not spells): stunned, fresh target, target HP share, hour strike; a strike technique's power and missing-HP bonus on each clean primary blow on its foe (every blow of a pair, the missing HP measured before the first), in one product with the rest | `weaponVictimMultiplier`, `stunnedBonusMultiplier`, `strikeRider.multiplier` | `bonus_vs_stunned`, `fresh_target_*`, `target_hp_damage_pct`, `hour_strike_*`; techniques.yaml `power`, `strike.missing_hp_pct` |
 | 14c | Card victim bonus (spells too); a Field Study bonus on its foe for the studying hero's every hit and for a Marginalia carrier's own weapon hits, pages, spells and flasks (one charge per action, on the first normal damage that takes HP), in one product | `cardVictimMultiplier`, `stunnedBonusMultiplier`, `studyMultiplier`, `landPartyPacket` | `card_bonus_vs`, `card_bonus_vs_stunned`; techniques.yaml study `power`, notes `power` |
 | 14d | Melee cards, after armor | `weaponMeleeDamageAfterArmor` | `card_melee_dmg_pct` |
+| 14e | Primary weapon hit only. Apply another hero's guard mark once across normal shares, then append the stored Fire as a separate normal share. | `contactBonus.apply` | `expose_guard`, `banked_ember` |
 | 15 | Resistance per school with the chip floor, then Tinder Dust on the fire share, then flat soak | `TakeDamagePacket`, `damage.Parts.Resisted`, `RelicState.TinderPct` | `resistances`, `card_tinder_pct`, Stone Skin |
-| 16 | HP loss, then vampiric drain and the hit's riders (Crumbling, Tinder stacks, procs, armor shred including Fault Line, Crosscut) | `settleVampiricHit`, `settlePartyHit`, `markWeaponHit`, `landStrike` | rider fields; skills.yaml `jewelers_eye.grandmaster_shred_pct` |
+| 16 | HP loss, encounter effects, vampiric drain and the hit's riders (Crumbling, Tinder stacks, procs, armor shred including Fault Line, Crosscut) | `encounterContact`, `settleVampiricHit`, `settlePartyHit`, `markWeaponHit`, `landStrike` | rider fields; skills.yaml `jewelers_eye.grandmaster_shred_pct` |
 
 Steps 14a to 14d run in `partyMonsterDamageOptions.PostArmorNormal` on the normal
 part of each school; each rounds on its own (`applyRoundedMultiplier`). Step 15
@@ -128,6 +157,12 @@ scales both parts of the fire share. The chip floor of step 15 is one rule for
 monsters and heroes (`damage.Parts.Resisted`): a normal part that entered above
 zero leaves resistance at 1 or more unless the resistance is 100; flat soak
 comes after and may still bring it to 0.
+
+At step 14e the guard bonus rounds down once across the hit and has a
+flat limit. The Fire bonus cannot crit or gain the guard bonus. Its cap
+is a percentage of the victim's max HP, rounded down and enforced again
+after resistance and Tinder Dust. A zero cap preserves the charge. A
+positive Fire share spends it when the hit takes HP.
 
 Hits outside step 14: traps (`internal/game/traps.go`) and elemental weapon
 releases (`combat_elemental_weapons.go`) carry their hero as `Author` but skip

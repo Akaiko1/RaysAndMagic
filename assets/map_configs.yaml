@@ -884,7 +884,7 @@ maps:
           tile_x: 15
           tile_y: 1
           sprite: "chest"
-          random_weapon_count: 1
+          loot_table: church_weapons
 
   clock_tower_1:
     ceiling: {style: timber, center: [17.5, 31.5]}

@@ -517,7 +517,6 @@ func buildTreasureChestReward(chestCfg config.MapTreasureChestRewardConfig, mapK
 		TileY:             chestCfg.TileY,
 		Sprite:            chestCfg.Sprite,
 		SizeTiles:         chestCfg.SizeTiles,
-		RandomWeaponCount: chestCfg.RandomWeaponCount,
 		Items:             append([]string(nil), chestCfg.Items...),
 		Weapons:           append([]string(nil), chestCfg.Weapons...),
 		Gold:              chestCfg.Gold,

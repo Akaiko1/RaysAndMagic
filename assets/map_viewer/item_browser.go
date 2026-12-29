@@ -6,14 +6,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 const (
-	itemGridGroup   = "items/"
 	itemSourceGroup = "sources/"
 	missingSource   = "No sources"
 	certainSource   = "Guaranteed"
@@ -30,25 +30,42 @@ type sourceTableKey struct {
 	index, width int
 }
 type sourceLine struct {
-	source itemSource
-	lines  []string
-	y, h   int
+	source        itemSource
+	titles, lines []string
+	y, h          int
 }
 type sourceTable struct {
 	rows   []sourceLine
 	height int
 }
 
+const (
+	itemCatalog = iota
+	itemSourcesTab
+	itemContainers
+	itemSets
+)
+
 type itemBrowser struct {
-	sources                 bool
+	tab                     int
+	containers              containerBrowser
+	sets                    setBrowser
 	index                   itemSources
 	unsaved                 string // edits the index leaves out, named as when quitting
 	filter                  sourceFilters
 	groups, rarities, kinds []string
-	selection               catalogEntryRow
-	scroll, offset          int
-	rows                    catalogCache[sourceListKey, []catalogEntryRow]
-	table                   catalogCache[sourceTableKey, sourceTable]
+	catalogPane
+	rows  catalogCache[sourceListKey, []catalogEntryRow]
+	table catalogCache[sourceTableKey, sourceTable]
+}
+
+func (v *viewer) reloadItemTab() {
+	switch v.itemPage.tab {
+	case itemSourcesTab, itemContainers:
+		v.reloadItemSources()
+	case itemSets:
+		v.indexSets()
+	}
 }
 
 func (v *viewer) reloadItemSources() {
@@ -57,7 +74,10 @@ func (v *viewer) reloadItemSources() {
 	b.unsaved = strings.Join(v.unsavedWork(), " and ")
 	groups, rare, kinds := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, c := range v.pageCards[pageItems] {
-		groups[c.section] = true
+		groups[c.sourceGroup()] = true
+		for _, use := range c.uses {
+			groups[use] = true
+		}
 		if c.rarity != "" {
 			rare[c.rarity] = true
 		}
@@ -69,39 +89,7 @@ func (v *viewer) reloadItemSources() {
 	b.rarities = slices.Sorted(maps.Keys(rare))
 	b.kinds = append(slices.Sorted(maps.Keys(kinds)), missingSource)
 	b.rows.valid, b.table.valid = false, false
-	v.ensureSourceSelection()
-}
-
-func (v *viewer) itemGridSections() []catalogEntryRow {
-	var out []catalogEntryRow
-	last := ""
-	for _, c := range v.pageCards[pageItems] {
-		if c.section != last {
-			last = c.section
-			out = append(out, catalogEntryRow{index: -1, group: itemGridGroup + last})
-		}
-	}
-	return out
-}
-
-func (v *viewer) toggleItemHeader(x, y int) bool {
-	left, top, w, h := v.contentArea()
-	if !pointInRect(x, y, left, top, w, h) {
-		return false
-	}
-	y += v.pageScroll[pageItems] - top
-	group := ""
-	v.layoutCards(func(cell catalogCell) {
-		if cell.header && cell.box.contains(x, y) {
-			group = itemGridGroup + v.pageCards[pageItems][cell.index].section
-		}
-	})
-	if group == "" {
-		return false
-	}
-	v.toggleCatalogSection(group)
-	v.pageScroll[pageItems] = min(v.pageScroll[pageItems], v.contentLimit())
-	return true
+	b.ensure(v.sourceRows())
 }
 
 func (v *viewer) itemControls() []catalogControl {
@@ -109,31 +97,30 @@ func (v *viewer) itemControls() []catalogControl {
 	x, y, w, _ := v.contentArea()
 	y -= 44
 	var out []catalogControl
-	for i, name := range []string{"Catalog", "Sources"} {
-		show := i == 1
-		out = append(out, catalogControl{r: rect{x, y, 120, 36}, label: name, style: subtab, active: b.sources == show, action: func() {
-			if show == b.sources {
+	for i, name := range []string{"Catalog", "Sources", "Containers", "Sets"} {
+		out = append(out, catalogControl{r: rect{x, y, 120, 36}, label: name, style: subtab, active: b.tab == i, action: func() {
+			if i == b.tab {
 				return
 			}
-			b.sources = show
-			if show {
-				v.reloadItemSources()
-			}
+			b.tab = i
+			v.reloadItemTab()
 		}})
 		x += 124
 	}
 	x += 12
 	fold := rect{contentPad + w - 124, y, 124, 36}
-	if !b.sources {
+	if b.tab == itemSets {
+		return v.setControls(out, x, y, fold)
+	}
+	if b.tab == itemContainers {
+		return v.containerControls(out, x, y, fold)
+	}
+	if b.tab == itemCatalog {
 		for _, c := range v.referenceControls() {
 			c.r.x += x - contentPad
 			out = append(out, c)
 		}
-		c := v.catalogFoldControl(fold, "", v.itemGridSections)
-		if toggle := c.action; toggle != nil {
-			c.action = func() { toggle(); v.pageScroll[pageItems] = 0 }
-		}
-		return append(out, c)
+		return append(out, v.gridFoldControl(fold))
 	}
 	out = append(out, catalogControl{r: rect{x, y, fold.x - x - 128, 36}, field: "item", label: "Find item, key, place or source"})
 	out = append(out, catalogControl{r: rect{fold.x - 120, y, 112, 36}, label: "Reset", action: func() { b.filter = sourceFilters{}; v.resetSourceList() }})
@@ -141,25 +128,17 @@ func (v *viewer) itemControls() []catalogControl {
 	x = contentPad
 	y += 44
 	add := func(width int, all string, p *string, choices []string) {
-		label := *p
-		if label == "" {
-			label = all
-		}
-		out = append(out, catalogControl{r: rect{x, y, width, 34}, style: picker, label: label, active: *p != "", action: func() {
-			v.catalogChoose(all, append([]string{all}, choices...), func(s string) {
-				if s == all {
-					s = ""
-				}
-				*p = s
-				if p == &b.filter.kind && s == missingSource {
+		out = append(out, v.filterPicker(rect{x, y, width, 34}, all, p, choices, func() {
+			// An item without sources has no chance to filter by: the last pick wins.
+			if b.filter.kind == missingSource && b.filter.chance != "" {
+				if p == &b.filter.chance {
+					b.filter.kind = ""
+				} else {
 					b.filter.chance = ""
 				}
-				if p == &b.filter.chance && s != "" && b.filter.kind == missingSource {
-					b.filter.kind = ""
-				}
-				v.resetSourceList()
-			})
-		}})
+			}
+			v.resetSourceList()
+		}))
 		x += width + 8
 	}
 	add(v.catalogSidebarWidth(), "All groups", &b.filter.section, b.groups)
@@ -170,21 +149,12 @@ func (v *viewer) itemControls() []catalogControl {
 }
 
 func (v *viewer) resetSourceList() {
-	b := &v.itemPage
-	b.offset, b.scroll = 0, 0
-	for key := range v.browser.closed {
-		if strings.HasPrefix(key, itemSourceGroup) {
-			delete(v.browser.closed, key)
-		}
-	}
-	v.browser.revision++
-	b.selection.index = -1
-	v.ensureSourceSelection()
+	v.resetPane(&v.itemPage.catalogPane, v.sourceRows, itemSourceGroup)
 }
 
 func (f sourceFilters) queryFor(c contentCard) string {
 	q := strings.ToLower(strings.TrimSpace(f.query))
-	if strings.Contains(strings.ToLower(c.name+" "+c.key), q) {
+	if strings.Contains(strings.ToLower(c.name+" "+c.key+" "+config.CatalogGroup(c.key)+" "+strings.Join(c.uses, " ")), q) {
 		return ""
 	}
 	return q
@@ -195,7 +165,7 @@ func (f sourceFilters) matches(s itemSource, q string) bool {
 }
 
 func (f sourceFilters) includes(c contentCard, rows []itemSource) bool {
-	if f.section != "" && c.section != f.section || f.rarity != "" && c.rarity != f.rarity {
+	if f.section != "" && c.sourceGroup() != f.section && !slices.Contains(c.uses, f.section) || f.rarity != "" && c.rarity != f.rarity {
 		return false
 	}
 	q := f.queryFor(c)
@@ -216,22 +186,6 @@ func (v *viewer) sourceRows() []catalogEntryRow {
 		}
 		return v.catalogGroupRows(itemSourceGroup, "", groups, func(a, b catalogEntryRow) bool { return a.label < b.label })
 	})
-}
-
-func (v *viewer) ensureSourceSelection() {
-	b := &v.itemPage
-	rows := v.sourceRows()
-	if catalogSelectedRow(rows, b.selection, b.selection.index) >= 0 {
-		return
-	}
-	b.selection = catalogEntryRow{index: -1}
-	b.offset = 0
-	for _, row := range rows {
-		if row.index >= 0 {
-			b.selection = row
-			break
-		}
-	}
 }
 
 func (v *viewer) itemPanes() (rect, rect, rect) {
@@ -258,9 +212,10 @@ func (v *viewer) sourceTable(width int) sourceTable {
 			if !b.filter.matches(s, q) {
 				continue
 			}
+			titles := wrapTooltipLines(s.title, game.ShadedTextColumns(width-272))
 			lines := wrapTooltipLines(s.detail, game.ShadedTextColumns(width-42))
-			h := 40 + len(lines)*19
-			result.rows = append(result.rows, sourceLine{s, lines, result.height, h})
+			h := 21 + (len(titles)+len(lines))*19
+			result.rows = append(result.rows, sourceLine{s, titles, lines, result.height, h})
 			result.height += h
 		}
 		return result
@@ -268,11 +223,10 @@ func (v *viewer) sourceTable(width int) sourceTable {
 }
 
 func (v *viewer) updateItemSources() {
-	list, _, r := v.itemPanes()
+	_, _, r := v.itemPanes()
 	b := &v.itemPage
 	in := readCatalogListInput()
-	v.updateCatalogList("itemList", list, v.sourceRows(), &b.scroll, &b.selection, b.selection.index, in, func(int) { b.offset = 0 })
-	v.ensureSourceSelection()
+	v.updatePane("itemList", &b.catalogPane, v.sourceRows, in)
 	total := v.sourceTable(r.w).height
 	if r.contains(in.x, in.y) {
 		b.offset -= int(in.wheel * 60)
@@ -284,10 +238,7 @@ func (v *viewer) drawItemSources(screen *ebiten.Image) {
 	list, right, r := v.itemPanes()
 	b := &v.itemPage
 	rows := v.sourceRows()
-	v.ensureSourceSelection()
-	panel(screen, list, overlayBG)
-	panel(screen, right, overlayBG)
-	v.drawCatalogList(screen, list, rows, min(b.scroll, max(0, len(rows)*catalogRowHeight-list.h)), catalogSelectedRow(rows, b.selection, b.selection.index))
+	v.drawPane(screen, &b.catalogPane, rows)
 	icon := rect{right.x + 12, right.y + 12, 64, 64}
 	if b.unsaved != "" {
 		note := "Saved data only, without the unsaved " + b.unsaved + "."
@@ -308,7 +259,7 @@ func (v *viewer) drawItemSources(screen *ebiten.Image) {
 	}
 	x, y := icon.x+78, icon.y
 	v.heading.Draw(screen, c.name, x, y, right.w-108, 24, cardAccentColor(c))
-	game.DrawEditorText(screen, c.section+"  /  "+c.rarity+"  /  "+c.key, x, y+32, overlayMuted)
+	game.DrawEditorText(screen, clipText(c.section+"  /  "+c.rarity+"  /  "+config.CatalogGroup(c.key)+"  /  "+c.key, right.w-106), x, y+32, overlayMuted)
 	t := v.sourceTable(r.w)
 	drawHeaderBandRect(screen, r.x, r.y-28, r.w, 28)
 	game.DrawEditorText(screen, fmt.Sprintf("Sources (%d of %d)", len(t.rows), len(b.index[c.key])), r.x+14, r.y-22, viewerHeaderTextColor)
@@ -335,11 +286,13 @@ func (v *viewer) drawItemSources(screen *ebiten.Image) {
 		}
 		s := line.source
 		game.DrawEditorText(clip, s.kind, r.x+14, y+9, viewerHeaderTextColor)
-		game.DrawEditorText(clip, clipText(s.title, r.w-272), r.x+154, y+9, overlayText)
+		for j, title := range line.titles {
+			game.DrawEditorText(clip, title, r.x+154, y+9+j*19, overlayText)
+		}
 		p := uitext.Chance(s.chance)
 		game.DrawEditorText(clip, p, r.x+r.w-20-game.ShadedTextWidth(p), y+9, overlayAccent)
 		for j, detail := range line.lines {
-			game.DrawEditorText(clip, detail, r.x+14, y+31+j*19, overlayMuted)
+			game.DrawEditorText(clip, detail, r.x+14, y+12+(len(line.titles)+j)*19, overlayMuted)
 		}
 	}
 	drawCatalogScroll(screen, r, offset, t.height)

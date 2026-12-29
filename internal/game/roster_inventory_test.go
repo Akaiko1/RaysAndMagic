@@ -59,7 +59,7 @@ func TestRosterImportantItemsDisplayedConfirmation(t *testing.T) {
 						old := character.NPCConfigInstance
 						t.Cleanup(func() { character.NPCConfigInstance = old })
 						character.NPCConfigInstance = &character.NPCConfig{NPCs: map[string]*character.NPCData{
-							"shop":   {Currency: "item:wolf_pelt"},
+							"shop":   {Currency: "item:wolf_pelt", Inventory: []*character.NPCItem{{}}},
 							"mixed":  {Inventory: []*character.NPCItem{{CurrencyItem: "spider_silk"}}},
 							"statue": {Summons: []*character.NPCSummon{{Statuette: "black_dragon_statuette"}}},
 						}}

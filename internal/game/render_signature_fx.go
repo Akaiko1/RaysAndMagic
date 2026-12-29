@@ -59,23 +59,37 @@ func (r *Renderer) drawSunCrucibleCoronaHeadOn(dst *ebiten.Image, x, y, size, al
 // A thrown blade follows the same hand convergence and camera-relative flight
 // axis as directional spell volumes. The caller supplies the continuous return
 // turn; the complete centered model rotates instead of swapping end-face sprites.
-func (r *Renderer) drawReturningGaleProjectile(dst *ebiten.Image, x, y, size float64, view projectileView, boost, convergence float64, seed int) {
-	axis := view.flightAxis(convergence)
-	// A modest pitched attitude reveals the blade and guard during axial flight;
-	// perspective and the turning flight axis still determine its silhouette.
-	axis[1] -= .34 * math.Abs(view.depth)
-	if axis == [3]float64{} {
-		return // it stands still
-	}
-	axis, side, up := axisFrame(axis)
-	bank := .22 + .60*view.faceWeight()
-	cr, sr := math.Cos(bank), math.Sin(bank)
-	transform := volumeTransform{uvY: 1}
-	for i := range axis {
-		transform.rotation[i] = [3]float64{axis[i], up[i]*cr + side[i]*sr, side[i]*cr - up[i]*sr}
-	}
-	scale := size * math.Sqrt(boost) * .92
-	r.drawCameraVolume(dst, x, y, scale, 1, transform, shaderProgram("weapon_body.kage"), &r.weaponMaterialOpts, relicMeshes.get(relicReturningGale, buildRelicMesh), [3]int{255, 255, 255}, 0, false)
+func thrownWeaponFX(body relicBody) weaponProjectileFxStyle {
+	return weaponProjectileFxStyle{volume: func(r *Renderer, dst *ebiten.Image, x, y, size float64, view projectileView, boost, convergence float64, _ int) {
+		hx, hy := bowLaunchHandOffset(float64(r.game.worldWidth()), float64(r.game.worldHeight()), convergence)
+		x, y = x+hx, y+hy
+		axis := view.flightAxis(convergence)
+		// A modest pitched attitude reveals the blade and guard during axial flight;
+		// perspective and the turning flight axis still determine its silhouette.
+		axis[1] -= .34 * math.Abs(view.depth)
+		if axis == [3]float64{} {
+			return // it stands still
+		}
+		axis, side, up := axisFrame(axis)
+		bank := .22 + .60*view.faceWeight()
+		// The launch blend is derived from distance flown. Roll the broad
+		// scale down the flight axis while the fletched point steadies.
+		switch body {
+		case relicScaleSong:
+			bank -= 1.39 * view.faceWeight()
+			bank += 1.17 * math.Sin(math.Pi*(view.faceWeight()-convergence))
+		case relicRedQuill:
+			bank -= 1.39 * view.faceWeight()
+			bank -= .57 * (view.faceWeight() - convergence)
+		}
+		cr, sr := math.Cos(bank), math.Sin(bank)
+		transform := volumeTransform{uvY: 1}
+		for i := range axis {
+			transform.rotation[i] = [3]float64{axis[i], up[i]*cr + side[i]*sr, side[i]*cr - up[i]*sr}
+		}
+		scale := size * math.Sqrt(boost) * .92
+		r.drawCameraVolume(dst, x, y, scale, 1, transform, shaderProgram("weapon_body.kage"), &r.weaponMaterialOpts, relicMeshes.get(body, buildRelicMesh), [3]int{255, 255, 255}, 0, false)
+	}}
 }
 
 func (r *Renderer) drawRelicFlask(dst *ebiten.Image, pose flaskRenderPose, style string) bool {

@@ -2182,7 +2182,7 @@ func (g *MMGame) payQuestRewards(rewards *quests.QuestRewards, loot []items.Item
 	}
 	for _, item := range loot {
 		g.party.AddItem(item)
-		g.AddCombatMessage(uitext.Text("combat.you_receive", item.Name))
+		g.AddCombatMessage(uitext.Text("combat.you_receive", item.CountedName()))
 	}
 	g.announceLegendaryDrops(loot)
 }

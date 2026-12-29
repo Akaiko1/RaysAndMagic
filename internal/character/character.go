@@ -181,7 +181,7 @@ type MMCharacter struct {
 	StunDRStacks int
 	StunDRMemory status.DualClock
 	// ScaleStacks: equipped scale-growth armor accumulated this combat.
-	// Runtime-only - stacks shed the moment combat ends (never saved).
+	// They shed the moment combat ends.
 	ScaleStacks int
 
 	// SPRegen and HPRegen run to the next regeneration payouts (TickRegen);
@@ -1203,8 +1203,12 @@ func (c *MMCharacter) spellSchoolForLearner(def spells.SpellDefinition) MagicSch
 // dual-school page that means WHERE IT IS FILED, not merely which of its schools
 // happens to be open: a sorcerer who bought Town Portal through Air keeps
 // casting it as Air even after a promotion opens Earth. An unlearned spell (a
-// shop preview) answers with the school it WOULD be filed in.
+// shop preview) answers with the school it WOULD be filed in. A catalog
+// without a caster uses the primary school.
 func (c *MMCharacter) SpellSchoolFor(def spells.SpellDefinition) MagicSchoolID {
+	if c == nil {
+		return MagicSchoolID(def.School)
+	}
 	schools := def.SchoolList()
 	if len(schools) == 1 {
 		return MagicSchoolID(schools[0]) // every spell but the dual-school ones
@@ -1676,6 +1680,15 @@ func (c *MMCharacter) forEachCompletedSet(fn func(*config.ItemSetConfig)) {
 // SetArmorClassBonus uses the same complete-set rule as attribute bonuses.
 func (c *MMCharacter) SetArmorClassBonus() (bonus int) {
 	c.forEachCompletedSet(func(set *config.ItemSetConfig) { bonus += set.BonusArmorClass })
+	return
+}
+
+// SetWards reports the strongest personal and party wards on completed sets.
+func (c *MMCharacter) SetWards() (personal, allies int) {
+	c.forEachCompletedSet(func(set *config.ItemSetConfig) {
+		personal = max(personal, set.HeavyHitWard)
+		allies = max(allies, set.AllyOpenerWard)
+	})
 	return
 }
 

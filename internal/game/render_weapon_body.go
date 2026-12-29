@@ -68,6 +68,18 @@ const (
 	bodyMinuteHand
 	bodyStoneScript
 	bodySandglassKhopesh
+	bodyDrownedBoatswainsGaff
+	bodyTrollgateBreaker
+	bodyWakefireBrand
+	bodyDaybreakKhopesh
+	bodyEmbalmersCrook
+	bodyLastAmen
+	bodyPendulumMaul
+	bodyFordKnife
+	bodySurveyorsSquare
+	bodyFurnaceTooth
+	bodyShardSaw
+	bodyLoadWedge
 	meleeBodyCount
 )
 
@@ -83,6 +95,7 @@ const (
 	familyGauntlet
 	familyAxe
 	familyClock
+	familyEncounter
 )
 
 func (b meleeBody) family() meleeFamily { return meleeBodies[b].family }
@@ -100,62 +113,74 @@ var meleeBodies = [meleeBodyCount]struct {
 	key    string
 	family meleeFamily
 }{
-	bodyIronSword:        {"iron_sword", familySword},
-	bodySilverSword:      {"silver_sword", familySword},
-	bodyGoldSword:        {"gold_sword", familySword},
-	bodyGladius:          {"gladius", familySword},
-	bodyKatana:           {"katana", familySword},
-	bodyWakizashi:        {"wakizashi", familySword},
-	bodyMuramasa:         {"muramasa", familySword},
-	bodyJungleMachete:    {"jungle_machete", familySword},
-	bodyMagicDagger:      {"magic_dagger", familySword},
-	bodyParryDagger:      {"parry_dagger", familySword},
-	bodyKageKunai:        {"kage_kunai", familySword},
-	bodySerpentFang:      {"serpent_fang", familySword},
-	bodyWidowHairpin:     {"widow_hairpin", familySword},
-	bodyHatchlingFang:    {"hatchling_fang", familySword},
-	bodyDrakefangBlade:   {"drakefang_blade", familySword},
-	bodyVibroBlade:       {"vibro_blade", familySword},
-	bodyTransferBlade:    {"solstice_transfer_blade", familySword},
-	bodyRainfang:         {"rainfang", familyUnique},
-	bodyIronSpear:        {"iron_spear", familyPole},
-	bodyCulvertPike:      {"culvert_pike", familyPole},
-	bodyHasta:            {"hasta", familyPole},
-	bodyYari:             {"yari", familyPole},
-	bodyTonbogiri:        {"tonbogiri", familyPole},
-	bodyChitinSpear:      {"chitin_spear", familyPole},
-	bodyObsidianSpear:    {"obsidian_spear", familyPole},
-	bodyBroodspike:       {"broodspike", familyPole},
-	bodyTrident:          {"trident", familyPole},
-	bodyTarnTrident:      {"tarn_trident", familyPole},
-	bodyNaginata:         {"naginata", familyPole},
-	bodyThermalLance:     {"solstice_thermal_lance", familyPole},
-	bodyHolyMace:         {"holy_mace", familyHeavy},
-	bodySteelMace:        {"steel_mace", familyHeavy},
-	bodyBoneWarclub:      {"bone_warclub", familyHeavy},
-	bodyKanabo:           {"kanabo", familyHeavy},
-	bodyMorningstar:      {"morningstar", familyHeavy},
-	bodyEmberEggMace:     {"ember_egg_mace", familyHeavy},
-	bodyAnchorHammer:     {"solstice_anchor_hammer", familyHeavy},
-	bodyIdolMaul:         {"idol_breakers_maul", familyHeavy},
-	bodyLionWarhammer:    {"lion_warhammer", familyHeavy},
-	bodyScalebreakerMaul: {"scalebreaker_maul", familyHeavy},
-	bodyBronzeCesti:      {"bronze_cesti", familyGauntlet},
-	bodyMonkFists:        {"monk_fists", familyGauntlet},
-	bodyAgilityKatar:     {"agility_katar", familyUnique},
-	bodyGaleWarFan:       {"gale_war_fan", familyUnique},
-	bodySteelAxe:         {"steel_axe", familyAxe},
-	bodyBronzeLabrys:     {"bronze_labrys", familyAxe},
-	bodyArenaLabrys:      {"arena_labrys", familyAxe},
-	bodyGorehornGreataxe: {"gorehorn_greataxe", familyAxe},
-	bodyWyrmcleaver:      {"wyrmcleaver", familyAxe},
-	bodyShellknocker:     {"shellknocker", familyUnique},
-	bodyCogfangBlade:     {"cogfang_blade", familyClock},
-	bodyChimeMaul:        {"chime_maul", familyClock},
-	bodyMainspringPike:   {"mainspring_pike", familyClock},
-	bodyMinuteHand:       {"minute_hand", familyClock},
-	bodyStoneScript:      {"solstice_stone_script", familyUnique},
-	bodySandglassKhopesh: {"sandglass_khopesh", familySword},
+	bodyIronSword:             {"iron_sword", familySword},
+	bodySilverSword:           {"silver_sword", familySword},
+	bodyGoldSword:             {"gold_sword", familySword},
+	bodyGladius:               {"gladius", familySword},
+	bodyKatana:                {"katana", familySword},
+	bodyWakizashi:             {"wakizashi", familySword},
+	bodyMuramasa:              {"muramasa", familySword},
+	bodyJungleMachete:         {"jungle_machete", familySword},
+	bodyMagicDagger:           {"magic_dagger", familySword},
+	bodyParryDagger:           {"parry_dagger", familySword},
+	bodyKageKunai:             {"kage_kunai", familySword},
+	bodySerpentFang:           {"serpent_fang", familySword},
+	bodyWidowHairpin:          {"widow_hairpin", familySword},
+	bodyHatchlingFang:         {"hatchling_fang", familySword},
+	bodyDrakefangBlade:        {"drakefang_blade", familySword},
+	bodyVibroBlade:            {"vibro_blade", familySword},
+	bodyTransferBlade:         {"solstice_transfer_blade", familySword},
+	bodyRainfang:              {"rainfang", familyUnique},
+	bodyIronSpear:             {"iron_spear", familyPole},
+	bodyCulvertPike:           {"culvert_pike", familyPole},
+	bodyHasta:                 {"hasta", familyPole},
+	bodyYari:                  {"yari", familyPole},
+	bodyTonbogiri:             {"tonbogiri", familyPole},
+	bodyChitinSpear:           {"chitin_spear", familyPole},
+	bodyObsidianSpear:         {"obsidian_spear", familyPole},
+	bodyBroodspike:            {"broodspike", familyPole},
+	bodyTrident:               {"trident", familyPole},
+	bodyTarnTrident:           {"tarn_trident", familyPole},
+	bodyNaginata:              {"naginata", familyPole},
+	bodyThermalLance:          {"solstice_thermal_lance", familyPole},
+	bodyHolyMace:              {"holy_mace", familyHeavy},
+	bodySteelMace:             {"steel_mace", familyHeavy},
+	bodyBoneWarclub:           {"bone_warclub", familyHeavy},
+	bodyKanabo:                {"kanabo", familyHeavy},
+	bodyMorningstar:           {"morningstar", familyHeavy},
+	bodyEmberEggMace:          {"ember_egg_mace", familyHeavy},
+	bodyAnchorHammer:          {"solstice_anchor_hammer", familyHeavy},
+	bodyIdolMaul:              {"idol_breakers_maul", familyHeavy},
+	bodyLionWarhammer:         {"lion_warhammer", familyHeavy},
+	bodyScalebreakerMaul:      {"scalebreaker_maul", familyHeavy},
+	bodyBronzeCesti:           {"bronze_cesti", familyGauntlet},
+	bodyMonkFists:             {"monk_fists", familyGauntlet},
+	bodyAgilityKatar:          {"agility_katar", familyUnique},
+	bodyGaleWarFan:            {"gale_war_fan", familyUnique},
+	bodySteelAxe:              {"steel_axe", familyAxe},
+	bodyBronzeLabrys:          {"bronze_labrys", familyAxe},
+	bodyArenaLabrys:           {"arena_labrys", familyAxe},
+	bodyGorehornGreataxe:      {"gorehorn_greataxe", familyAxe},
+	bodyWyrmcleaver:           {"wyrmcleaver", familyAxe},
+	bodyShellknocker:          {"shellknocker", familyUnique},
+	bodyCogfangBlade:          {"cogfang_blade", familyClock},
+	bodyChimeMaul:             {"chime_maul", familyClock},
+	bodyMainspringPike:        {"mainspring_pike", familyClock},
+	bodyMinuteHand:            {"minute_hand", familyClock},
+	bodyStoneScript:           {"solstice_stone_script", familyUnique},
+	bodySandglassKhopesh:      {"sandglass_khopesh", familySword},
+	bodyDrownedBoatswainsGaff: {"drowned_boatswains_gaff", familyEncounter},
+	bodyTrollgateBreaker:      {"trollgate_breaker", familyEncounter},
+	bodyWakefireBrand:         {"wakefire_brand", familyEncounter},
+	bodyDaybreakKhopesh:       {"daybreak_khopesh", familyEncounter},
+	bodyEmbalmersCrook:        {"embalmers_crook", familyEncounter},
+	bodyLastAmen:              {"last_amen", familyEncounter},
+	bodyPendulumMaul:          {"pendulum_maul", familyEncounter},
+	bodyFordKnife:             {"ford_knife", familyEncounter},
+	bodySurveyorsSquare:       {"surveyors_square", familyEncounter},
+	bodyFurnaceTooth:          {"furnace_tooth", familyEncounter},
+	bodyShardSaw:              {"shard_saw", familyEncounter},
+	bodyLoadWedge:             {"load_wedge", familyEncounter},
 }
 
 var weaponBodyModels = func() map[string]meleeBody {
@@ -207,5 +232,10 @@ func (r *Renderer) drawWeaponBody(dst *ebiten.Image, x, y, angle, size, alpha fl
 	if (body == bodyAgilityKatar && r.weaponMaterialState.hand == 1) || (body == bodyArenaLabrys && r.weaponMaterialState.hand == 0) {
 		mirror = -1
 	}
-	r.drawCameraVolume(dst, x, y, size, alpha, equipmentTransform(angle, pitch, roll, mirror), shaderProgram("weapon_body.kage"), &r.weaponMaterialOpts, mesh, [3]int{255, 255, 255}, 0, true)
+	tr := equipmentTransform(angle, pitch, roll, mirror)
+	if body.family() == familyEncounter {
+		r.drawRangedHeldMesh(dst, dst.Bounds().Size(), x, y, size, alpha, tr, mesh)
+		return
+	}
+	r.drawCameraVolume(dst, x, y, size, alpha, tr, shaderProgram("weapon_body.kage"), &r.weaponMaterialOpts, mesh, [3]int{255, 255, 255}, 0, true)
 }

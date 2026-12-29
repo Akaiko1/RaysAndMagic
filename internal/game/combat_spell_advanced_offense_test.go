@@ -152,8 +152,8 @@ func TestShrapmetalConeThroughInput(t *testing.T) {
 					t.Fatal("volley did not spend exactly one spell action")
 				}
 				// Every fragment carries the full single-shot payload: authored base
-				// + INT 60 / 3 + 5 per mastery tier (crits are off in this fixture).
-				want := d.DamageBase + 60/3 + tier*5
+				// + INT 60 / 3 + 5 flat and 2 from stats per tier.
+				want := d.DamageBase + 20 + tier*7
 				ids := map[string]bool{}
 				for _, p := range g.magicProjectiles {
 					if p.DisintegrateChance != float64(cardDef("alien_card").CardDisintegratePct)/100 {
@@ -238,7 +238,7 @@ func TestShrapmetalSharedHitLimitThroughCollision(t *testing.T) {
 					}
 					perHit, wantNotes := 32, 1
 					if dodge == "true damage" {
-						perHit, wantNotes = 15, 3
+						perHit, wantNotes = 21, 3 // GM: 15 flat + 30% of 20, even through dodge.
 					}
 					for _, target := range g.world.Monsters {
 						damage := perHit
@@ -308,7 +308,7 @@ func TestShrapmetalFlightStopsAtBodiesWallsAndRange(t *testing.T) {
 					}
 					gl.updateProjectilesAndImpacts()
 				}
-				want := d.Mechanic.MaxHitsPerTarget * 47 // 12 + 60/3 + GM 15.
+				want := d.Mechanic.MaxHitsPerTarget * 53 // 12 + 60/3 + GM (15 + 6).
 				if blocked {
 					want = 0
 				}
@@ -352,17 +352,19 @@ func TestAdvancedDamageScalesThroughProductionCast(t *testing.T) {
 					m.ID, m.X, m.MonsterType = "scaling target", g.config.GetTileSize(), monster.TypeUndead
 					g.world.Monsters = []*monster.Monster3D{m}
 					g.world.RegisterMonstersWithCollisionSystem(g.collisionSystem)
-					want := d.SpellPointsCost*3 + intellect/3 + tier*5
+					base, stat, divisor := d.SpellPointsCost*3, intellect/3, 1
 					if d.DamageBase > 0 {
-						want = d.DamageBase + intellect/3 + tier*5
-					}
-					if id == "flying_fist" {
-						want = d.SpellPointsCost*3 + 32/3 + tier*5
+						base = d.DamageBase
 					}
 					if id == "prismatic_light" {
-						ray, _ := spells.GetSpellDefinitionByID("ray_of_light")
-						want = (ray.SpellPointsCost*3*ray.DamageCostMultiplier + intellect/3 + 32/3 + tier*5) / 2
+						ray := spellDef(t, "ray_of_light")
+						base, stat, divisor = ray.SpellPointsCost*3*ray.DamageCostMultiplier, stat+32/3, 2
 					}
+					mastery := tier*5 + stat*tier/10
+					if id == "flying_fist" { // Body gets only the flat school bonus.
+						stat, mastery = 32/3, tier*5
+					}
+					want := (base + stat + mastery) / divisor
 					if !g.combat.castResolvedSpell(id, d, c, 0, false, false) {
 						t.Fatal("cast rejected")
 					}
@@ -388,8 +390,8 @@ func TestAdvancedDamageScalesThroughProductionCast(t *testing.T) {
 					if id == "prismatic_light" && tier == 3 {
 						def := spellDef(t, id)
 						parts := g.combat.spellMasteryDamageParts(def, c, character.SpellDamageBreakdown(def, c))
-						if parts.True != 7 {
-							t.Fatalf("half-scaled mastery leaked %d true damage", parts.True)
+						if parts.True != mastery/2 {
+							t.Fatalf("half-scaled mastery dealt %d true damage, want %d", parts.True, mastery/2)
 						}
 					}
 				})

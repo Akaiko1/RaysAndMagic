@@ -13,7 +13,6 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
-	"ugataima/internal/monster"
 	"ugataima/internal/sound"
 	"ugataima/internal/storage"
 	"ugataima/internal/strictyaml"
@@ -374,27 +373,15 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 		return slices.ContainsFunc(changed, func(key string) bool { source, _ := sharedPath(key); return source == file })
 	}
 	if touches(overlayLootPath) {
-		now, err := os.ReadFile(overlayLootPath)
-		if err != nil {
+		var err error
+		if lootFile, loot, err = d.patchedLoot(changed); err != nil {
 			return nil, err
 		}
-		next, err := d.patchShared(changed, overlayLootPath, now)
-		if err != nil {
-			return nil, err
-		}
-		loot, err = config.ParseLootTables(next)
-		if err != nil {
-			return nil, err
-		}
-		lootFile = &overlayWrite{overlayLootPath, now, next}
 		// All reference checks must see the candidate pools, never a partially
 		// published catalog. Restore even when validation rejects the draft.
 		old := config.GlobalLoots
 		config.GlobalLoots = loot
 		defer func() { config.GlobalLoots = old }()
-		if err = monster.ValidateCatalogReferences(v.monsterCfg, v.cfg); err != nil {
-			return nil, err
-		}
 		sounds, err := sound.ReadCatalog(sound.CatalogPath)
 		if err != nil {
 			return nil, err
@@ -647,14 +634,11 @@ func (v *viewer) planOverlaySave(d *overlayDocument) (*overlaySave, error) {
 		d.state.Settings = overlayClone(published)
 		d.state.Settings.Adventure = nil
 		m.Data = d.state.Data.Clone()
-		if character.NPCConfigInstance != nil {
-			for key, n := range npcChanges {
-				if n == nil {
-					delete(character.NPCConfigInstance.NPCs, key)
-				} else {
-					character.NPCConfigInstance.NPCs[key] = processed.NPCs[key]
-				}
+		if catalog := character.NPCConfigInstance; catalog != nil && len(npcChanges) > 0 {
+			for key := range npcChanges {
+				npcChanges[key] = processed.NPCs[key] // a removed one is not in the file
 			}
+			character.NPCConfigInstance = &character.NPCConfig{NPCs: withNPCs(catalog.NPCs, npcChanges)}
 		}
 		v.regroundMaps()
 		d.saved = d.state.clone()

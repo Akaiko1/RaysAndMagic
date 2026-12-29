@@ -659,13 +659,13 @@ spells:
   disintegrate:
     # Basic spell properties
     name: "Disintegrate"
-    description: "Unmakes a foe outright, or does nothing at all. No effect on undead or dragons."
+    description: "Unmakes a foe outright, or does nothing at all."
     school: "dark"
     spell_points_cost: 10
     cooldown_seconds: 2.5
     is_special: false
     deals_no_damage: true        # only the instakill roll matters
-    disintegrate_chance: 0.15    # 15% instant kill on hit (undead/dragons immune)
+    disintegrate_chance: 0.15    # 15% instant kill on hit (immune types: balance.yaml)
 
     # Projectile physics (tile-based units)
     physics:
@@ -1050,7 +1050,7 @@ spells:
     cooldown_seconds: 2.0
     is_special: false
     deals_no_damage: true        # the pacify, not damage, is the effect
-    pacify: true                 # living, not formless, able to walk: target stops attacking; breaks on any hit
+    pacify: true                 # the target stops attacking until hit; bosses, what never moves and combat.type_immunities refuse it
     pacify_duration_seconds: 120 # 2 minutes
     physics:
       speed_tiles: 16.0

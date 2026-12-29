@@ -146,6 +146,12 @@ func (g *MMGame) tickClockworkGear(turn bool) {
 	inFight := g.partyInCombat()
 	if !inFight {
 		g.openerCooldown.Tick(turn)
+		g.encounterGear.Held.Tick(turn)
+		// A party turn can precede the exit check that arms the opener
+		// cooldown. A one-hit fight may have only the gear clock.
+		if !g.partyWasInFight && g.restedSinceFight() && !g.encounterGear.Held.Active() {
+			g.encounterGear = encounterGear{}
+		}
 	}
 	g.partyMoveClock.Tick(turn)
 	for _, ch := range g.party.Members {
@@ -262,6 +268,7 @@ func (g *MMGame) updateFightOpeners() {
 		g.openerCooldown.Arm(config.CombatRoundSeconds, g.config.GetTPS())
 	} else if rested {
 		g.knockoutDebtsUsed = 0
+		g.openEncounterWards()
 	}
 	for _, ch := range g.party.Members {
 		if ch == nil {

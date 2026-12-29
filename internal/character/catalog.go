@@ -2,6 +2,7 @@ package character
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	uitext "ugataima/assets/text"
@@ -205,7 +206,8 @@ func MagicMasteryReference(school MagicSchoolID) MasteryReference {
 	r := MasteryReference{Effects: uitext.Text("skill.magic",
 		masteryProgression(config.Skills().MagicMastery.EffectPerTier.At))}
 	if school.IsElemental() {
-		r.Grandmaster = uitext.Text("skill.elemental_magic_grandmaster", config.Skills().MagicMastery.EffectPerTier.At(int(MasteryGrandMaster)), school.DisplayName())
+		r.Effects += " " + uitext.Text("spell.elemental_mastery_scaling", masteryProgression(config.Skills().MagicMastery.ElementalStatPctPerTier.At))
+		r.Grandmaster = uitext.Text("skill.elemental_magic_grandmaster", school.DisplayName())
 	} else {
 		r.Grandmaster = uitext.Text("skill.self_magic_grandmaster", config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce, school.DisplayName())
 	}
@@ -230,16 +232,48 @@ var AllSkills = []SkillType{
 	SkillJewelersEye, SkillCrosscut, SkillSecondWind, SkillBestiary, SkillReadTheSigns, SkillFieldInk,
 }
 
-// Category groups a skill for display: "Weapon", "Armor", or "Misc".
-func (s SkillType) Category() string {
-	switch {
-	case s.IsWeaponSkill():
-		return "Weapon"
-	case s.IsArmorSkill():
-		return "Armor"
-	default:
-		return "Misc"
+// Headings the editor's skill reference adds after the skills' own groups.
+const (
+	ReferenceMagicSchools = "Magic Schools"
+	ReferenceStats        = "Stats"
+)
+
+// ReferenceGroup is where the editor's skill reference lists the skill: the
+// position and name of its skills.yaml reference_groups entry.
+func (s SkillType) ReferenceGroup() (order int, name string) {
+	for i, g := range config.Skills().ReferenceGroups {
+		if slices.Contains(g.Skills, s.Key()) {
+			return i, g.Name
+		}
 	}
+	return -1, "" // refused by ValidateSkillGroups
+}
+
+// ValidateSkillGroups requires every skill in exactly one reference group and
+// a name of its own for each group: the page heads its sections by name.
+func ValidateSkillGroups() error {
+	listed, named := map[string]string{}, map[string]bool{ReferenceMagicSchools: true, ReferenceStats: true}
+	for _, g := range config.Skills().ReferenceGroups {
+		if g.Name == "" || named[g.Name] {
+			return fmt.Errorf("%s: reference_groups needs a name of its own for each group, got %q", config.SkillsPath, g.Name)
+		}
+		named[g.Name] = true
+		for _, key := range g.Skills {
+			if _, ok := SkillTypeFromKey(key); !ok {
+				return fmt.Errorf("%s: reference_groups %q names unknown skill %q", config.SkillsPath, g.Name, key)
+			}
+			if other, dup := listed[key]; dup {
+				return fmt.Errorf("%s: reference_groups lists %q twice, in %q and %q", config.SkillsPath, key, other, g.Name)
+			}
+			listed[key] = g.Name
+		}
+	}
+	for _, s := range AllSkills {
+		if _, ok := listed[s.Key()]; !ok {
+			return fmt.Errorf("%s: reference_groups does not list %q", config.SkillsPath, s.Key())
+		}
+	}
+	return nil
 }
 
 // MasteryFlat: every mastery tier has the same value.
@@ -394,7 +428,7 @@ func (s SkillType) effectDescription() string {
 	case SkillHalflingGuile:
 		return uitext.Text("skill.halfling_guile")
 	case SkillDarkElfBinding:
-		return uitext.Text("skill.dark_elf_binding", config.Skills().DarkElfBinding.ChancePct)
+		return uitext.Text("skill.dark_elf_binding", config.Skills().DarkElfBinding.ChancePct, config.ImmuneTypesText(config.ImmuneDarkElfBinding))
 	case SkillSpellAbsorption:
 		return uitext.Text("skill.spell_absorption", masteryProgression(config.Skills().SpellAbsorption.ChancePct.At))
 	case SkillStrongMagic:

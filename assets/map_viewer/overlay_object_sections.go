@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
@@ -182,23 +182,99 @@ func (v *viewer) chooseLootObject(d *overlayDocument, index int) {
 	})
 }
 
-func lootShare(weight, total int) string {
-	if total <= 0 {
-		return "No weight: "
+// lootTable is a table as the draft holds it, else as the game does.
+func (d *overlayDocument) lootTable(name string) (*config.WeightedLootTable, bool) {
+	if entry := d.changedShared("loot_tables/" + name); entry != nil {
+		return entry.Pool, entry.Pool != nil
 	}
-	return strconv.FormatFloat(float64(weight)*100/float64(total), 'g', 3, 64) + "% "
+	return config.GetWeightedLootTable(name)
 }
 
-// overlayLootDetails summarizes the crate behind key; roll shares are those of
-// the draft map's monster kinds, as the game would roll them there.
+// draftCrate is the crate summary last worked out for a draft, and from what.
+type draftCrate struct {
+	from   draftTables
+	key    string
+	spawns []world.MonsterSpawn
+	text   string
+}
+
+// overlayLootDetails puts the crate behind key into sentences. The inspector
+// asks on every frame: they are worked out anew only when the crate, a loot
+// table or a monster of the map changes.
 func overlayLootDetails(d *overlayDocument, key string) string {
+	from := draftTables{config.GlobalLoots, d.state.Shared}
+	spawns := d.state.Data.MonsterSpawns
+	if c := &d.crate; c.key != key || !c.from.same(from) || !slices.Equal(c.spawns, spawns) {
+		from.edits = maps.Clone(from.edits)
+		*c = draftCrate{from, key, slices.Clone(spawns), d.crateDetails(key, world.MonsterKinds(spawns))}
+	}
+	return d.crate.text
+}
+
+// crateDetails rolls the crate with the draft's own tables and monster drops on
+// these monster kinds.
+func (d *overlayDocument) crateDetails(key string, kinds map[string]struct{}) string {
 	c := config.GetCrateConfig(key)
-	if entry := d.state.Shared["crates/"+key]; entry != nil {
+	if entry := d.changedShared("crates/" + key); entry != nil {
 		c = entry.Crate
 	}
 	if c == nil {
 		return "No matching loot table. Choose another loot object."
 	}
+	result := crateBonuses(c)
+	if c.LootTable != "" {
+		result = append(result, "Loot table "+c.LootTable+".")
+	}
+	result = append(result, lootSummary(game.EditorCrateWithTables(c, kinds, d.lootTable, d.monsterDrops()))...)
+	if len(c.ConsumablePacks) > 0 {
+		var packs []string
+		for _, key := range slices.Sorted(maps.Keys(c.ConsumablePacks)) {
+			packs = append(packs, fmt.Sprintf("%s x%d", key, c.ConsumablePacks[key]))
+		}
+		result = append(result, "Catalog consumables come in packs: "+strings.Join(packs, ", ")+".")
+	}
+	result = append(result, crateTraps(c)...)
+	return strings.Join(result, " ")
+}
+
+// lootSummary is one sentence per roll block, in the words of the Containers
+// page. A group that holds a single item names it.
+func lootSummary(loot game.EditorLoot) []string {
+	var result []string
+	for _, block := range loot.Blocks {
+		var picks []string
+		for _, g := range block.Groups {
+			label := g.Label
+			var names []string
+			for _, key := range slices.Sorted(maps.Keys(g.Items)) {
+				label = strings.TrimSuffix(label, " / "+key) // a fixed pick is labelled by its item
+				if n := g.Quantities[key]; n != "" {
+					key += " x" + n
+				}
+				names = append(names, key)
+			}
+			if block.Kind != game.EditorWeighted {
+				picks = append(picks, names...)
+				continue
+			}
+			if len(names) == 1 {
+				label += " (" + names[0] + ")"
+			}
+			if g.Share > 0 {
+				label = uitext.Chance(g.Share) + " " + label
+			}
+			picks = append(picks, label)
+		}
+		text := strings.Join(strings.Fields(blockTitle(block, len(block.Groups))), " ")
+		if len(picks) > 0 {
+			text += ": " + strings.Join(picks, ", ")
+		}
+		result = append(result, text+".")
+	}
+	return result
+}
+
+func crateBonuses(c *config.CrateConfig) []string {
 	var result []string
 	if c.FreeRest {
 		result = append(result, "One free party rest.")
@@ -213,91 +289,16 @@ func overlayLootDetails(d *overlayDocument, key string) string {
 	if b := c.Buff; b != nil {
 		result = append(result, fmt.Sprintf("%s for %d s.", b.Name, b.DurationSeconds))
 	}
-	if c.LootTable != "" {
-		result = append(result, "Loot table "+c.LootTable+".")
-		table, _ := config.GetWeightedLootTable(c.LootTable)
-		if entry := d.state.Shared["loot_tables/"+c.LootTable]; entry != nil {
-			table = entry.Pool
-		}
-		if table != nil {
-			if table.GoldMax > 0 {
-				result = append(result, config.SpanText(table.GoldMin, table.GoldMax)+" gold.")
-			}
-			if len(table.Items) > 0 {
-				result = append(result, "Supplies include "+strings.Join(table.Items, ", ")+".")
-			}
-			if p := table.Packs; p != nil {
-				sizes := make([]string, len(p.Quantities))
-				for i, n := range p.Quantities {
-					sizes[i] = strconv.Itoa(n)
-				}
-				result = append(result, fmt.Sprintf("%d packs of %s, %s each.", p.Rolls, strings.Join(p.Items, " or "), strings.Join(sizes, "/")))
-			}
-			if slices.ContainsFunc(table.Entries, func(e config.WeightedLootEntry) bool { return e.Rarity != "" }) {
-				total := 0
-				for _, e := range table.Entries {
-					total += e.Weight
-				}
-				var choices []string
-				for _, e := range table.Entries {
-					label := e.Key
-					if e.Rarity != "" {
-						label = e.Rarity + " " + e.Type
-					}
-					choices = append(choices, lootShare(e.Weight, total)+label)
-				}
-				result = append(result, fmt.Sprintf("Rolls %d. %s.", table.Rolls, strings.Join(choices, ", ")))
-			} else if table.Rolls > 0 {
-				result = append(result, fmt.Sprintf("Rolls %d from %d entries.", table.Rolls, len(table.Entries)))
-			}
-		}
-	} else if c.Rolls > 0 {
-		weights := game.CrateSourceWeights(c, world.MonsterKinds(d.state.Data.MonsterSpawns))
-		total := 0
-		for _, w := range weights {
-			total += w
-		}
-		var entries []string
-		for i, s := range c.RollSources {
-			source := s.Pool
-			for _, val := range []string{s.ItemKey, s.ItemType, s.LootTable, s.EquipSlot, s.Rarity} {
-				if val != "" {
-					source += " " + val
-				}
-			}
-			if lo, hi := s.Quantity(); hi > 1 {
-				source += " x" + config.SpanText(lo, hi)
-			}
-			if s.Amount > 0 {
-				source += fmt.Sprintf(" %d", s.Amount)
-			}
-			if s.NoLootToo {
-				source += " (no_loot too)"
-			}
-			if weights[i] == 0 {
-				entries = append(entries, source+" (none on this map)")
-			} else {
-				entries = append(entries, lootShare(weights[i], total)+source)
-			}
-		}
-		table := strings.Join(entries, ", ")
-		if total == 0 {
-			table = "No source has loot on this map: " + table
-		}
-		result = append(result, fmt.Sprintf("Loot rolls %d. %s.", c.Rolls, table))
-		if len(c.ConsumablePacks) > 0 {
-			var packs []string
-			for _, key := range slices.Sorted(maps.Keys(c.ConsumablePacks)) {
-				packs = append(packs, fmt.Sprintf("%s x%d", key, c.ConsumablePacks[key]))
-			}
-			result = append(result, "Catalog consumables come in packs: "+strings.Join(packs, ", ")+".")
-		}
-	}
+	return result
+}
+
+func crateTraps(c *config.CrateConfig) []string {
+	var result []string
 	if c.TrapDamage > 0 {
-		result = append(result, fmt.Sprintf("Trap damage %d (%s).", c.TrapDamage, strings.Join(c.TrapDamageTypes, " / ")))
+		result = append(result, fmt.Sprintf("Trap damage %d (%s).", c.TrapDamage, strings.Join(c.TrapSchools(), " / ")))
 	}
 	if c.TrapIgnite {
 		result = append(result, fmt.Sprintf("Burns for %d s.", c.TrapIgniteSeconds))
 	}
-	return strings.Join(result, " ")
+	return result
 }

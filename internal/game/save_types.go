@@ -13,6 +13,7 @@ import (
 
 // GameSave captures minimal persistent state for save/load
 type GameSave struct {
+	EncounterGear encounterGear `json:"encounter_gear,omitzero"`
 	// TickRate is the rate its frame counts were written at, config.GetTargetTPS
 	// (none: an old save, config.DefaultTPS); a load at another rate rescales
 	// them (status.RescaleSaved).
@@ -177,6 +178,7 @@ type PartySave struct {
 type CharacterSave struct {
 	ActorID        uint64                                   `json:"actor_id,omitempty"`
 	ReactiveCombat character.ReactiveCombatState            `json:"reactive_combat,omitempty"`
+	ScaleStacks    int                                      `json:"scale_stacks,omitempty"`
 	Clockwork      character.ClockworkGearState             `json:"clockwork,omitzero"`
 	AdventureXP    map[string]character.AdventureExperience `json:"adventure_xp,omitempty"`
 	Inventory      []items.Item                             `json:"inventory,omitempty"`
@@ -514,7 +516,6 @@ type TreasureChestRewardSave struct {
 	TileY             int      `json:"tile_y"`
 	Sprite            string   `json:"sprite,omitempty"`
 	SizeTiles         float64  `json:"size_tiles,omitempty"`
-	RandomWeaponCount int      `json:"random_weapon_count,omitempty"`
 	Items             []string `json:"items,omitempty"`
 	Weapons           []string `json:"weapons,omitempty"`
 	Gold              int      `json:"gold,omitempty"`

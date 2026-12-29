@@ -113,7 +113,6 @@ type SlashEffect struct {
 	WeaponKey      string  // weapon identity, snapshotted with the swing
 	ID             string  // Unique identifier
 	X, Y           float64 // Origin (camera position at swing) - for cleanup/debug
-	Width, Length  int     // Dimensions from weapon graphics config
 	Color          [3]int  // RGB color
 	AnimationFrame int     // Current animation frame
 	MaxFrames      int     // Total animation frames
@@ -172,6 +171,7 @@ type Arrow struct {
 	SkipMonster    *monster.Monster3D
 	RenderAngle    float64 // Render-only: smoothed on-screen shaft angle
 	RenderAngleSet bool    // Render-only: RenderAngle initialised
+	RenderAngleAt  int64   // Render-only: world tick RenderAngle was last eased on
 }
 
 // SpellHitParticle represents a single particle from a spell impact
@@ -461,6 +461,7 @@ type MMGame struct {
 	// knockoutDebtsUsed: knockouts the Old Tally Card put off in this fight
 	// (saved; a new fight re-arms it like the opener).
 	knockoutDebtsUsed int
+	encounterGear     encounterGear
 	// fightAggroAnswered: the automatic turn-based switch had its one chance
 	// in this fight - a monster pressed the party, or the player left
 	// turn-based mode by hand.
@@ -998,11 +999,6 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	currentWorld := world.GlobalWorldManager.GetCurrentWorld()
 	if currentWorld == nil {
 		panic("No world available from WorldManager")
-	}
-	if !preview {
-		if err := ValidateCardDrops(); err != nil {
-			panic(err)
-		}
 	}
 
 	// Create a 4-character party

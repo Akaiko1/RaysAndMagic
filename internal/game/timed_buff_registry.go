@@ -135,6 +135,7 @@ func (g *MMGame) resetTimedEffects() {
 	g.spatialReuse = status.DualClock{}
 	// Clock Tower: a fresh run starts out of any fight, standing, no clocks.
 	g.partyWasInFight, g.knockoutDebtsUsed = false, 0
+	g.encounterGear = encounterGear{}
 	g.openerCooldown, g.partyMoveClock = status.DualClock{}, status.DualClock{}
 	g.rareBookMessage = ""
 	g.brewAnimation = nil

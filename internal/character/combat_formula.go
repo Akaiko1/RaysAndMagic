@@ -24,8 +24,18 @@ func SpellMasteryTier(c *MMCharacter, def spells.SpellDefinition) int {
 	return 0
 }
 
+// PartySpellDamageFormula adds the hero's school rule to the shared spell.
+// Enemy spellbooks and arena champions use the unmodified damage formula.
+func PartySpellDamageFormula(def spells.SpellDefinition, c *MMCharacter) spells.DamageFormula {
+	f := def.DamageFormula()
+	if len(f.Terms) > 0 && c.SpellSchoolFor(def).IsElemental() {
+		f.MasteryStatPctPerTier = int(config.Skills().MagicMastery.ElementalStatPctPerTier)
+	}
+	return f
+}
+
 func SpellDamageBreakdown(def spells.SpellDefinition, c *MMCharacter) stats.Breakdown {
-	return def.DamageFormula().Evaluate(EffectiveCombatStats(c), SpellMasteryTier(c, def))
+	return PartySpellDamageFormula(def, c).Evaluate(EffectiveCombatStats(c), SpellMasteryTier(c, def))
 }
 
 type HealingBreakdown struct {

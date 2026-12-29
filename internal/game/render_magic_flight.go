@@ -43,12 +43,7 @@ func (r *Renderer) drawMagicBody(dst *ebiten.Image, shot MagicProjectile, kind i
 	axis := view.flightAxis(convergence)
 	rayX, rayY := g.rayHand()
 	if kind == spellLight && shot.leavesHand() {
-		// The lance lies along the ray that joins it to the hand, held this many
-		// tiles from the eye.
-		hand, tip := g.boltPoint(rayX, rayY, .4), g.boltPoint(x, y, max(depth/tile, spellBodyNearTiles))
-		for i := range axis {
-			axis[i] = tip[i] - hand[i]
-		}
+		axis = g.lightRayAxis(rayX, rayY, x, y, depth)
 	}
 	body := g.boltPose(x, y, depth, bodyTiles, axis)
 	u := r.bodyProgress(shot)
@@ -169,16 +164,36 @@ func (r *Renderer) drawMagicBody(dst *ebiten.Image, shot MagicProjectile, kind i
 		b.disk(fxAlien, x, y, rad*1.19, needleInk(c, 0x9412ff), 1, u, 4)
 		b.disk(fxStar, x, y, rad*.24, 0xccfaff, .78, u, clock*2)
 	case spellLight:
+		beam := 0.
 		if shot.leavesHand() {
-			b.beam(rayX, rayY, x, y, 6.8*h/768, magicGold, u, .86*gain)
-			b.line(fxThread, rayX, rayY, x, y, 2.5*h/768, 0xffffff, 1, u, 0)
+			beam = 1
 		}
-		a := body.heading(0)
-		b.quad(fxLance, x, y, rad*(.42+.64*body.side), .42*rad, a, 0xffbd37, 1, u, body.ahead, 0)
-		b.spark(x, y, .54*rad, magicWhite, gain, a)
+		b.lightRay(rayX, rayY, x, y, rad, body, u, gain, beam, magicGold, 0xffbd37)
 	case spellStarburst:
 		b.quad(fxStar, x, y, rad*.78, rad*.78, clock*2, magicBlue, gain, u, 0, 0)
 	}
+}
+
+// The lance points away from its source, held .4 tiles from the eye.
+func (g *MMGame) lightRayAxis(sx, sy, x, y, depth float64) [3]float64 {
+	hand := g.boltPoint(sx, sy, .4)
+	tip := g.boltPoint(x, y, max(depth/g.config.GetTileSize(), spellBodyNearTiles))
+	for i := range tip {
+		tip[i] -= hand[i]
+	}
+	return tip
+}
+
+// A fading source releases the beam without extinguishing the flying head.
+func (b *magicBatch) lightRay(fromX, fromY, x, y, rad float64, body boltPose, u, gain, beam float64, halo, head int) {
+	if beam > 0 {
+		h := float64(b.game.worldHeight())
+		b.beam(fromX, fromY, x, y, 6.8*h/768, halo, u, .86*gain*beam)
+		b.line(fxThread, fromX, fromY, x, y, 2.5*h/768, 0xffffff, beam, u, 0)
+	}
+	a := body.heading(0)
+	b.quad(fxLance, x, y, rad*(.42+.64*body.side), .42*rad, a, head, 1, u, body.ahead, 0)
+	b.spark(x, y, .54*rad, magicWhite, gain, a)
 }
 
 func (b *magicBatch) flies(x, y, r, clock float64, c int, alpha float64) {

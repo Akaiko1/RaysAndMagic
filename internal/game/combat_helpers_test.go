@@ -42,7 +42,7 @@ func markCardAlly(m *monsterPkg.Monster3D) {
 // mitigateCharacterDamageParts is a party member's mitigation of a hit with
 // no armor pierce that is no projectile.
 func (cs *CombatSystem) mitigateCharacterDamageParts(parts damagecalc.Parts, damageTypeStr string, char *character.MMCharacter, ignoreArmor bool) damagecalc.Parts {
-	return cs.mitigateCharacterDamagePartsWithArmorPierce(parts, damageTypeStr, char, ignoreArmor, 0, false)
+	return cs.mitigateCharacterParts(parts, damageTypeStr, char, heroMitigation{ignoreArmor: ignoreArmor})
 }
 
 // mitigateCharacterDamage is the int-shaped shorthand for a hit with no true

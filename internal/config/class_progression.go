@@ -97,9 +97,14 @@ func ValidateStartingSupplies(cfg *Config) error {
 		if d, _ := GetWeaponDefinition(c.MainHand); d != nil && d.MonsterOnly {
 			return fmt.Errorf("config.yaml: class %q: main_hand %q is monster_only; name a weapon a hero can hold", key, c.MainHand)
 		}
+		for _, worn := range c.Equipment {
+			if d, _ := GetItemDefinition(worn); d != nil && d.Internal() {
+				return fmt.Errorf("class %q: internal item %q cannot be worn at start", key, worn)
+			}
+		}
 		for _, entry := range c.Items {
 			d, ok := GetItemDefinition(entry.Key)
-			if !ok || d == nil || d.Type != "consumable" || entry.Count < 1 || entry.Count > 999 {
+			if !ok || d == nil || d.Type != "consumable" || d.Internal() || entry.Count < 1 || entry.Count > 999 {
 				return fmt.Errorf("class %q: invalid starting consumable %q", key, entry.Key)
 			}
 		}

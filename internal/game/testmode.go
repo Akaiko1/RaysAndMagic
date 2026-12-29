@@ -138,9 +138,6 @@ func (g *MMGame) grantChestConfig(c *config.MapTreasureChestRewardConfig) {
 		return
 	}
 	g.awardGold(c.Gold)
-	for _, it := range randomWeaponRewards(c.RandomWeaponCount) {
-		g.party.AddItem(it)
-	}
 	for _, it := range fixedWeaponRewards(c.Weapons) {
 		g.party.AddItem(it)
 	}
@@ -160,7 +157,7 @@ func (g *MMGame) grantChestConfig(c *config.MapTreasureChestRewardConfig) {
 // experience the party earns for the kills (per-member share, mirroring the
 // live monster.Experience/len(party) split) plus the total gold the monsters
 // carried. Each monster's loot is ROLLED by its real drop chances via the same
-// checkMonsterLootDrop path the live game uses - not handed out one-of-each -
+// rollMonsterLoot path the live game uses - not handed out one-of-each -
 // so a clear yields a believable haul. Dead monsters on the active map are
 // unregistered from collision; other maps don't have theirs registered yet.
 func (g *MMGame) clearMapAndTally(mapKey string) (perMemberXP, gold int) {
@@ -204,7 +201,7 @@ func (g *MMGame) tallyMonsterKill(mon *monster.Monster3D) (perMemberXP, gold int
 	if g.combat == nil || !killCredited(mon) {
 		return 0, 0
 	}
-	for _, drop := range g.combat.checkMonsterLootDrop(mon) {
+	for _, drop := range g.combat.rollMonsterLoot(mon) {
 		g.party.AddItem(drop)
 	}
 	return g.xpShare(g.combat.killExperience(mon)), g.killGold(mon)

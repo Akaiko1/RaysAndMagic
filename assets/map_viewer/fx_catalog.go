@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -21,10 +22,7 @@ func (v *viewer) fxCatalogLayout() (list, stage rect) {
 
 func (v *viewer) fxCatalogControls() []catalogControl {
 	list, stage := v.fxCatalogLayout()
-	kind := v.browser.fxKind
-	if kind == "" {
-		kind = "All effects"
-	}
+	const all = "All effects"
 	pause := "Pause"
 	if v.browser.fxPaused {
 		pause = "Resume"
@@ -32,14 +30,8 @@ func (v *viewer) fxCatalogControls() []catalogControl {
 	return []catalogControl{
 		{r: rect{16, 80, list.w - 104, 30}, label: "Search name or key", field: "fx"},
 		v.catalogFoldControl(rect{list.x + list.w - 96, 80, 96, 30}, v.browser.fxQuery, v.fxCatalogRows),
-		{r: rect{stage.x, 80, 228, 32}, style: picker, label: kind, action: func() {
-			v.catalogChoose("Effect category", fxCategoryChoices(fxPage.items), func(s string) {
-				if s == "All effects" {
-					s = ""
-				}
-				v.browser.fxKind = s
-				fxPage.scroll = 0
-			})
+		{r: rect{stage.x, 80, 228, 32}, style: picker, label: cmp.Or(v.browser.fxKind, all), action: func() {
+			v.chooseFilter("Effect category", all, &v.browser.fxKind, fxCategoryChoices(fxPage.items), func() { fxPage.scroll = 0 })
 		}},
 		{r: rect{stage.x + stage.w - 232, 80, 112, 32}, label: "Replay", action: func() {
 			if fxPage.preview != nil && len(fxPage.items) > 0 {
@@ -96,7 +88,7 @@ func fxCategoryChoices(items []game.FxItem) []string {
 			subgroups[kind][group] = true
 		}
 	}
-	choices := []string{"All effects"}
+	var choices []string
 	for _, k := range []game.FxKind{game.FxSpell, game.FxTechnique, game.FxWeapon, game.FxFlask, game.FxTrap, game.FxTile, game.FxAbyss, game.FxCard, game.FxStatus} {
 		kind := fxKindTag(k)
 		choices = append(choices, kind)

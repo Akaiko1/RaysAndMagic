@@ -1,24 +1,26 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
 	"sort"
+	"strings"
 )
 
-// CatalogFilter is what one generated pool may give: a catalog draw, a weapon
-// rack, a chest of random weapons.
+// CatalogFilter is what one generated pool may give: a catalog draw or a
+// merchant's weapon rack.
 type CatalogFilter struct {
 	ItemType string // armor, accessory, consumable, trinket, device, weapon or any
 	Tiers    RarityRange
-	NoLoot   bool // also the goods marked no_loot
-	Uniques  bool // also the unique tier, which no catalog draw gives
+	Group    string // one catalog group per draw, default general
+	Uniques  bool   // include uniques even in a broad range
 }
 
 // Catalog is the filter of a catalog source (validated at load).
 func (s CrateRollSource) Catalog() CatalogFilter {
-	return CatalogFilter{ItemType: s.ItemType, Tiers: s.RarityTiers(), NoLoot: s.NoLootToo}
+	return CatalogFilter{ItemType: s.ItemType, Tiers: s.RarityTiers(), Group: s.Group}
 }
 
 // MatchesItem tests one non-weapon item key. Quest, crafted-only and harvest
@@ -26,19 +28,110 @@ func (s CrateRollSource) Catalog() CatalogFilter {
 func (f CatalogFilter) MatchesItem(key string) bool {
 	def, ok := GetItemDefinition(key)
 	return ok && def != nil && f.ItemType != "weapon" && (f.ItemType == "any" || def.Type == f.ItemType) &&
-		def.Type != "quest" && ValidateOrdinaryItemGrant(key) == nil && f.allows(def.Rarity, def.NoLoot)
+		def.Type != "quest" && f.allows(def.Rarity, CatalogGroup(key)) && ValidateOrdinaryItemGrant(key) == nil
 }
 
 // MatchesWeapon tests one weapon key. A class's own weapon never rolls.
 func (f CatalogFilter) MatchesWeapon(key string) bool {
 	def, ok := GetWeaponDefinition(key)
 	return ok && def != nil && (f.ItemType == "weapon" || f.ItemType == "any") &&
-		ValidateOrdinaryItemGrant(key) == nil && f.allows(def.Rarity, def.NoLoot)
+		f.allows(def.Rarity, CatalogGroup(key)) && ValidateOrdinaryItemGrant(key) == nil
 }
 
-func (f CatalogFilter) allows(rarity string, noLoot bool) bool {
+const defaultGroup = "general"
+
+// CatalogGroups lists the groups a designer can select. Other acquisition
+// routes (quests, crafting, harvest, kits) are not catalog draws.
+func CatalogGroups() []string {
+	return []string{defaultGroup, "trophy", "card", "monster", "arena", "specialist", "discovery", "material", "regional", "reward", "personal"}
+}
+
+// internalGroup marks an item other definitions build on. Nothing hands it out
+// (ValidateOrdinaryItemGrant, crate sources and class kits ask Internal).
+const internalGroup = "internal"
+
+func (d *ItemDefinitionConfig) Internal() bool { return d.CatalogGroup == internalGroup }
+
+// validateCatalogGroup checks an authored catalog_group. Cards form their own
+// group and restricted goods have none, so neither may name one.
+func validateCatalogGroup(key, group, kind string, restricted bool) error {
+	if group == "" {
+		return nil
+	}
+	if restricted || kind == "card" {
+		return fmt.Errorf("%q: cards, quest, crafted, harvest, kit and monster-only goods take no catalog_group (got %q)", key, group)
+	}
+	allowed := slices.DeleteFunc(CatalogGroups(), func(g string) bool { return g == "card" })
+	if kind != "weapon" {
+		allowed = append(allowed, internalGroup)
+	}
+	if !slices.Contains(allowed, group) {
+		return fmt.Errorf("%q: unknown catalog_group %q (want %s)", key, group, strings.Join(allowed, ", "))
+	}
+	return nil
+}
+
+// UngroupedCatalogItem reports goods that sit in the general group only
+// because they name no catalog_group.
+func UngroupedCatalogItem(key string) bool {
+	if CatalogGroup(key) != defaultGroup {
+		return false
+	}
+	if d, _ := GetItemDefinition(key); d != nil {
+		return d.CatalogGroup == ""
+	}
+	d, _ := GetWeaponDefinition(key)
+	return d != nil && d.CatalogGroup == ""
+}
+
+func (f CatalogFilter) GroupName() string {
+	return cmp.Or(f.Group, defaultGroup)
+}
+
+// CatalogGroup also labels non-catalog items in the source browser.
+func CatalogGroup(key string) string {
+	if d, _ := GetItemDefinition(key); d != nil {
+		switch {
+		case d.Type == "card" || d.Type == "quest":
+			return d.Type
+		case d.CraftedOnly:
+			return "crafted"
+		case d.HarvestSprite != "":
+			return "harvest"
+		}
+		return (CatalogFilter{Group: d.CatalogGroup}).GroupName()
+	}
+	if d, _ := GetWeaponDefinition(key); d != nil {
+		if d.KitOnly {
+			return "kit"
+		}
+		if d.MonsterOnly {
+			return "monster-only"
+		}
+		return (CatalogFilter{Group: d.CatalogGroup}).GroupName()
+	}
+	return ""
+}
+
+// IsCatalogMaterial describes the goods themselves, independently of
+// which recipes and merchants are available on the current maps.
+func IsCatalogMaterial(key string) bool {
+	d, ok := GetItemDefinition(key)
+	if !ok || d == nil || d.Type != "trinket" {
+		return false
+	}
+	return d.CatalogGroup == "material" || d.CatalogGroup == "regional"
+}
+
+func (e WeightedLootEntry) Catalog() (CatalogFilter, error) {
+	tiers, err := ParseRarityRange(e.Rarity)
+	return CatalogFilter{ItemType: e.Type, Tiers: tiers, Group: e.Group}, err
+}
+
+func (f CatalogFilter) allows(rarity, group string) bool {
 	tier := RarityTier(rarity)
-	return (f.Uniques || tier != RarityTier("unique")) && f.Tiers.Contains(tier) && (f.NoLoot || !noLoot)
+	return f.GroupName() == group && f.Tiers.Contains(tier) &&
+		(tier != RarityTier("unique") || f.Uniques || f.Tiers.Min == tier)
 }
 
 // Keys are the item and the weapon keys the filter lets through. Sorted, so
@@ -63,9 +156,9 @@ func (f CatalogFilter) Keys() (itemKeys, weaponKeys []string) {
 	return itemKeys, weaponKeys
 }
 
-// GeneratedWeaponKeys is every weapon a generated pool of this rarity gate
-// holds, uniques included and no_loot ones left out: rarity racks and chests
-// of random weapons. Sorted; none for a gate that does not parse.
+// GeneratedWeaponKeys is every weapon of the general group that passes this
+// rarity gate, uniques included: a merchant's rarity rack. Sorted; none for a
+// gate that does not parse.
 func GeneratedWeaponKeys(rarity string) []string {
 	tiers, err := ParseRarityRange(rarity)
 	if err != nil {
@@ -78,11 +171,14 @@ func GeneratedWeaponKeys(rarity string) []string {
 // validateCatalogFilter checks a catalog draw; field is the YAML key its item
 // type was written under, rarity the gate as written.
 func validateCatalogFilter(where, field, rarity string, f CatalogFilter) error {
+	if !slices.Contains(CatalogGroups(), f.GroupName()) {
+		return fmt.Errorf("%s: unknown catalog group %q", where, f.Group)
+	}
 	if !catalogItemTypes[f.ItemType] {
 		return fmt.Errorf("%s: catalog %s must be armor, accessory, consumable, trinket, device, weapon or any, got %q", where, field, f.ItemType)
 	}
 	if itemKeys, weaponKeys := f.Keys(); len(itemKeys)+len(weaponKeys) == 0 {
-		return fmt.Errorf("%s: no catalog items match %s=%q rarity=%q", where, field, f.ItemType, rarity)
+		return fmt.Errorf("%s: no catalog items match %s=%q rarity=%q group=%q", where, field, f.ItemType, rarity, f.GroupName())
 	}
 	return nil
 }
@@ -92,41 +188,48 @@ func validateCatalogFilter(where, field, rarity string, f CatalogFilter) error {
 // says nothing.
 type ConsumablePacks map[string]int
 
-const defaultPack = "default"
+// DefaultPack is the consumable_packs key for every consumable without its own.
+const DefaultPack = "default"
 
 // Units is the pack size of one consumable.
 func (p ConsumablePacks) Units(itemKey string) int {
 	if n, ok := p[itemKey]; ok {
 		return n
 	}
-	return max(1, p[defaultPack])
+	return max(1, p[DefaultPack])
+}
+
+// DrawnConsumables is what a crate's catalog sources can give in packs.
+func DrawnConsumables(sources []CrateRollSource) map[string]bool {
+	drawn := map[string]bool{}
+	for _, s := range sources {
+		if s.Pool != "catalog" {
+			continue
+		}
+		keys, _ := s.Catalog().Keys()
+		for _, key := range keys {
+			if def, _ := GetItemDefinition(key); def != nil && def.Type == "consumable" {
+				drawn[key] = true
+			}
+		}
+	}
+	return drawn
 }
 
 // validate checks the packs against the crate's (already checked) sources: each
 // entry must be able to come up.
 func (p ConsumablePacks) validate(sources []CrateRollSource) error {
-	drawn := map[string]bool{}
-	for _, s := range sources {
-		if s.Pool != "catalog" || len(p) == 0 {
-			continue
-		}
-		keys, _ := s.Catalog().Keys()
-		for _, key := range keys {
-			if def, _ := GetItemDefinition(key); def.Type == "consumable" {
-				drawn[key] = true
-			}
-		}
-	}
+	drawn := DrawnConsumables(sources)
 	for _, key := range slices.Sorted(maps.Keys(p)) {
 		if p[key] < 1 {
 			return fmt.Errorf("consumable_packs %q must be at least 1", key)
 		}
-		if key != defaultPack && !drawn[key] {
+		if key != DefaultPack && !drawn[key] {
 			return fmt.Errorf("consumable_packs names %q, which is no consumable its catalog sources draw", key)
 		}
 		delete(drawn, key)
 	}
-	if p[defaultPack] > 0 && len(drawn) == 0 {
+	if p[DefaultPack] > 0 && len(drawn) == 0 {
 		return fmt.Errorf("consumable_packs default: its catalog sources draw no consumable left for it")
 	}
 	return nil

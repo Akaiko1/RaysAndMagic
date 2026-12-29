@@ -158,15 +158,15 @@ func (g *MMGame) answerWakeUp(ch *character.MMCharacter, card *config.ItemDefini
 	g.logCombatLine(logToneGood, line, logAbility(card.Name), logHeroName(ch))
 }
 
-// stormReversal returns the damage a Perfect Dodge avoided; pierce is the
-// dodged hit's own projectile pierce roll, shared with its graze.
-func (cs *CombatSystem) stormReversal(source *monsterPkg.Monster3D, target *character.MMCharacter, hit monsterCharacterHit, grazed int, pierce func() bool) {
+// stormReversal returns the damage a Perfect Dodge avoided, using the same
+// defense bypasses and projectile roll as the graze.
+func (cs *CombatSystem) stormReversal(source *monsterPkg.Monster3D, target *character.MMCharacter, hit monsterCharacterHit, grazed int, defense heroMitigation) {
 	d := cs.game.cardRule(config.CardStormReversal)
 	// One direct hit on one hero: never a field, nor a blast or arc over the party.
 	if d == nil || source == nil || !source.IsAlive() || source.IsDamageInvulnerable() || !cs.directHeroHit(hit) || monsterIsPartyAlly(source) {
 		return
 	}
-	full := cs.mitigateCharacterParts(hit.Parts, hit.DamageType, target, hit.IgnoresArmor, hit.ArmorPiercePct, pierce).Total()
+	full := cs.mitigateCharacterParts(hit.Parts, hit.DamageType, target, defense).Total()
 	// A dodge never spends the shell, the chain or Celestial Armor.
 	amount := max(0, cs.previewHeroHitDamage(source, target, full, true)-cs.previewHeroHitDamage(source, target, grazed, true))
 	amount = amount * d.CardStormReversalPct / 100

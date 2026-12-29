@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"testing"
 
@@ -122,21 +123,21 @@ func checkChamberCache(t *testing.T, g *MMGame, key string, boss *monster.Monste
 	}
 	npc := g.world.NPCs[i]
 	table, ok := config.GetWeightedLootTable(config.GetCrateConfig(npc.Key).LootTable)
-	if !ok || table.Packs == nil || len(table.Entries) != 2 {
+	if !ok || table.Packs == nil || len(table.Entries) != 3 {
 		t.Fatalf("archive table: %+v", table)
 	}
 	var relic string
 	for _, drop := range config.GetLootTable(boss.Key, boss.IsBoss()) {
-		if drop.KillOnly && lootEntryRarity(drop) == "legendary" {
+		if config.CatalogGroup(drop.Key) == "trophy" && lootEntryRarity(drop) == "legendary" {
 			relic = drop.Key
 		}
 	}
 	entries, packs := table.Entries, table.Packs
-	if relic == "" || entries[1].Key != relic || entries[1].Weight >= entries[0].Weight {
+	if relic == "" || entries[2].Key != relic || math.Abs(EditorTable(config.GetCrateConfig(npc.Key).LootTable).Odds[relic]-.01) > 1e-12 {
 		t.Fatalf("the rarer entry must be the boss's own %q, got %+v", relic, entries)
 	}
 
-	// Force both outcomes, and the last pack of the list, through visit creation.
+	// Force all outcomes, and the last pack of the list, through visit creation.
 	// The cache must pay the saved result even if the live table changes before
 	// opening.
 	defer func() { table.Entries, table.Packs = entries, packs }()
@@ -154,7 +155,7 @@ func checkChamberCache(t *testing.T, g *MMGame, key string, boss *monster.Monste
 			if gear.Key != relic || gear.Rarity != "legendary" {
 				t.Fatalf("wrong boss trophy: %s", gear.Key)
 			}
-		} else if gear.Type != items.ItemWeapon || !(config.CatalogFilter{ItemType: "weapon", Tiers: exactRarity("uncommon")}).MatchesWeapon(gear.Key) {
+		} else if gear.Type != items.ItemWeapon || !(config.CatalogFilter{ItemType: "weapon", Group: entry.Group, Tiers: exactRarity("uncommon")}).MatchesWeapon(gear.Key) {
 			t.Fatalf("ineligible weapon: %s", gear.Key)
 		}
 		for _, pack := range loot.Items[1:] {

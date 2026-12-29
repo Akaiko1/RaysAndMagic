@@ -135,14 +135,14 @@ func TestItemPlaytestTracksCatalog(t *testing.T) {
 	loadBenchContent(t)
 	const key = "scenario_test_relic"
 	spare := *config.GlobalItems.Items["tide_heart"]
-	spare.Key, spare.Name, spare.NoLoot = key, "Scenario Test Relic", true
+	spare.Key, spare.Name, spare.CatalogGroup = key, "Scenario Test Relic", "specialist"
 	config.GlobalItems.Items[key] = &spare
 	defer delete(config.GlobalItems.Items, key)
 	if err := g.ApplyTestScenario("assets/test_scenarios.yaml", "items"); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(g.party.Inventory, func(it items.Item) bool { return it.Key == key }) {
-		t.Fatal("new no_loot wearable missing from shared inventory")
+		t.Fatal("new specialist wearable missing from shared inventory")
 	}
 }
 

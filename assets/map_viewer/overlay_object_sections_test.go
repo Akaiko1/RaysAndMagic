@@ -119,26 +119,35 @@ func TestOverlayObjectInspectorOnEveryMap(t *testing.T) {
 	t.Cleanup(func() { config.GlobalLoots.Loots["test_mob"] = prior })
 	config.GlobalLoots.Loots["test_mob"] = []config.LootEntry{{Type: "item", Key: "health_potion", Chance: 1}}
 	mob := []world.MonsterSpawn{{MonsterKey: "test_mob"}}
-	d := v.overlayDoc()
+	probe := *v.overlayDoc() // one draft all along: its summary follows every edit
 	for _, row := range []struct {
 		name    string
 		spawns  []world.MonsterSpawn
 		sources []config.CrateRollSource
 		want    string
 	}{
-		{"goods other chests never hold", mob, []config.CrateRollSource{{Pool: "catalog", ItemType: "any", Rarity: "legendary", NoLootToo: true, Weight: 100}}, "100% catalog any legendary (no_loot too)."},
-		{"all available", mob, []config.CrateRollSource{{Pool: "map", Weight: 25}, {Pool: "catalog", ItemType: "consumable", Weight: 75}}, "25% map, 75% catalog consumable."},
-		{"a span with nothing here", mob, []config.CrateRollSource{{Pool: "map", Weight: 50}, {Pool: "map", Rarity: "legendary", Weight: 30}, {Pool: "catalog", ItemType: "consumable", Weight: 20}}, "71.4% map, map legendary (none on this map), 28.6% catalog consumable."},
-		{"no monsters", nil, []config.CrateRollSource{{Pool: "map", Weight: 60}, {Pool: "map", Rarity: "rare", Weight: 40}}, "No source has loot on this map: map (none on this map), map rare (none on this map)."},
+		{"trophy group", mob, []config.CrateRollSource{{Pool: "catalog", ItemType: "any", Rarity: "legendary", Group: "trophy", Weight: 100}}, "One pick per roll: 100% trophy / legendary."},
+		{"all available", mob, []config.CrateRollSource{{Pool: "map", Weight: 25}, {Pool: "catalog", ItemType: "consumable", Weight: 75}}, "Pick one of 2 groups per roll: 25% Local drops (health_potion), 75% general / consumable."},
+		{"a span with nothing here", mob, []config.CrateRollSource{{Pool: "map", Weight: 50}, {Pool: "map", Rarity: "legendary", Weight: 30}, {Pool: "catalog", ItemType: "consumable", Weight: 20}}, "Pick one group per roll / 2 of 3 available: 71.429% Local drops (health_potion), Local drops legendary (empty here), 28.571% general / consumable."},
+		{"no monsters", nil, []config.CrateRollSource{{Pool: "map", Weight: 60}, {Pool: "map", Rarity: "rare", Weight: 40}}, "No available groups: Local drops (empty here), Local drops rare (empty here)."},
 	} {
-		config.GlobalLoots.Crates["test_crate"] = &config.CrateConfig{Rolls: 1, RollSources: row.sources}
-		probe := *d
+		probe.storeShared("crates/test_crate", &sharedEntry{Crate: &config.CrateConfig{Rolls: 1, RollSources: row.sources}})
 		probe.state.Data = &world.MapData{MonsterSpawns: row.spawns}
-		if got := overlayLootDetails(&probe, "test_crate"); got != "Loot rolls 1. "+row.want {
-			t.Errorf("%s: %q, want %q", row.name, got, "Loot rolls 1. "+row.want)
+		if got := overlayLootDetails(&probe, "test_crate"); got != "1 roll / "+row.want {
+			t.Errorf("%s: %q, want %q", row.name, got, "1 roll / "+row.want)
 		}
 	}
-	delete(config.GlobalLoots.Crates, "test_crate")
+	probe.state.Data = &world.MapData{MonsterSpawns: mob}
+	if got := overlayLootDetails(&probe, "test_crate"); !strings.Contains(got, "Local drops (health_potion)") {
+		t.Errorf("a monster placed on the map left the summary as it was: %q", got)
+	}
+	// Undo past a save goes back to the entry as the draft first opened it.
+	probe.saved = probe.state.clone()
+	probe.sharedSource = map[string]*sharedEntry{"crates/test_crate": {Crate: &config.CrateConfig{Rolls: 3, RollSources: []config.CrateRollSource{{Pool: "map", Weight: 100}}}}}
+	probe.state.Shared = nil
+	if got := overlayLootDetails(&probe, "test_crate"); !strings.HasPrefix(got, "3 rolls / ") {
+		t.Errorf("after an undo past the save the summary is %q, want the first three rolls", got)
+	}
 }
 
 func TestOverlayLocalObjectAndCatalogEdits(t *testing.T) {

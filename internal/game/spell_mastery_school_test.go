@@ -1,12 +1,84 @@
 package game
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/spells"
 )
+
+func TestSpellMasteryThroughBoltAndCard(t *testing.T) {
+	fresh := newTestCombatFactory(t)
+	for _, tc := range []struct {
+		id                     spells.SpellID
+		intellect, personality int
+		tier                   character.SkillMastery
+		normal, trueDamage     int
+	}{
+		{"firebolt", 150, 0, character.MasteryNovice, 59, 0},
+		{"firebolt", 150, 0, character.MasteryExpert, 69, 0},
+		{"firebolt", 150, 0, character.MasteryMaster, 79, 0},
+		{"firebolt", 150, 0, character.MasteryGrandMaster, 59, 30},
+		{"firebolt", 15, 0, character.MasteryGrandMaster, 14, 16},
+		// INT/3 + PER/3 = 13 + 13: rounding the 30% separately loses one.
+		{"ray_of_light", 40, 40, character.MasteryGrandMaster, 74, 22},
+		{"harm", 150, 150, character.MasteryGrandMaster, 83, 0},
+		{"mind_blast", 150, 150, character.MasteryGrandMaster, 80, 0},
+		{"spirit_lash", 150, 150, character.MasteryGrandMaster, 83, 0},
+	} {
+		t.Run(fmt.Sprintf("%s/%s/INT%d", tc.id, tc.tier, tc.intellect), func(t *testing.T) {
+			cs := fresh(t)
+			c := cs.game.party.Members[0]
+			isolateTrueDamageMember(c, 0)
+			equipSpellAndPrepareCaster(t, cs, string(tc.id), 100, tc.intellect)
+			c.Personality = tc.personality
+			c.SpellMasterySkill(spellDef(t, tc.id)).Mastery = tc.tier
+			if !cs.CastEquippedSpell() || len(cs.game.magicProjectiles) != 1 {
+				t.Fatal("expected one bolt")
+			}
+			bolt := cs.game.magicProjectiles[0]
+			if bolt.Damage != tc.normal || bolt.TrueDamage != tc.trueDamage {
+				t.Fatalf("bolt = %d normal + %d true, want %d + %d", bolt.Damage, bolt.TrueDamage, tc.normal, tc.trueDamage)
+			}
+			tip := GetSpellTooltipRows(tc.id, c, cs, true).String()
+			if tooltipNumber(t, tip, "Total Damage: ") != bolt.Damage+bolt.TrueDamage {
+				t.Fatalf("card disagrees with the bolt: %s", tip)
+			}
+		})
+	}
+}
+
+func TestSpellMasteryCatalogMatchesSchool(t *testing.T) {
+	newTestCombatSystemWithConfig(t)
+	for id, scales := range map[spells.SpellID]bool{
+		"fireball": true, "shrapmetal": true, "hot_steam": true, "prismatic_light": true,
+		"harm": false, "mass_heal": false, "shared_life": false, "firewall": false,
+		"inferno": false, "earthquake": false, "charm": false,
+	} {
+		text := GetSpellTooltipRows(id, nil, nil, true).String()
+		if strings.Contains(text, "0/10/20/30%") != scales {
+			t.Errorf("%s: expected stat scaling %t: %s", id, scales, text)
+		}
+	}
+}
+
+func TestSpellMasterySplitOnPrismaticLightCard(t *testing.T) {
+	cs := newTestCombatSystemWithConfig(t)
+	c := cs.game.party.Members[0]
+	isolateTrueDamageMember(c, 0)
+	equipSpellAndPrepareCaster(t, cs, "prismatic_light", 100, 150)
+	c.Personality = 30
+	c.MagicSchools[character.MagicSchoolLight].Mastery = character.MasteryGrandMaster
+	tip := GetSpellTooltipRows("prismatic_light", c, cs, true).String()
+	for _, want := range []string{"+16 Light True Damage", "70 (54 Light + 16 True)"} {
+		if !strings.Contains(tip, want) {
+			t.Errorf("missing %q on the divided spell: %s", want, tip)
+		}
+	}
+}
 
 // The damage ladders score mastery by the school the caster CASTS with, not by
 // the spell's primary school - the same rule the card shows.
@@ -34,12 +106,12 @@ func TestSpellResistPierceBranchesOnTheCastersSchool(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	// A page authored primary=body (self magic) that a FIRE caster holds.
 	def := spells.SpellDefinition{
-		ID: "dual_pierce_test", Name: "Dual Pierce", School: "body", Schools: []string{"body", "fire"},
+		ID: "dual_pierce_test", Name: "Dual Pierce", School: "body", Schools: []string{"body", "fire"}, DamageBase: 10,
 	}
 	// Injected into the loaded catalog for this test: no shipped spell straddles
 	// an elemental and a self-magic school, which is the pair that discriminates.
 	config.GlobalSpells.Spells[string(def.ID)] = &config.SpellDefinitionConfig{
-		Name: def.Name, School: def.School, Schools: def.Schools,
+		Name: def.Name, School: def.School, Schools: def.Schools, DamageBase: def.DamageBase,
 	}
 	t.Cleanup(func() { delete(config.GlobalSpells.Spells, string(def.ID)) })
 
@@ -57,6 +129,15 @@ func TestSpellResistPierceBranchesOnTheCastersSchool(t *testing.T) {
 	}}
 	if got := cs.spellResistPierce(body, string(def.ID)); got != config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce {
 		t.Fatalf("a Body GM got %d%% pierce, want %d%%", got, config.Skills().MagicMastery.SelfMagicGrandmasterResistPierce)
+	}
+	// The same page has one source stat (PER/3), but only the Fire filing
+	// earns the extra 30% and converts the combined mastery into true damage.
+	body.Personality, fire.Personality = 150, 150
+	if got := cs.spellHitParts(def, fire); got.Normal != 60 || got.True != 30 {
+		t.Errorf("Fire filing: got %+v, want 60 normal + 30 true", got)
+	}
+	if got := cs.spellHitParts(def, body); got.Normal != 75 || got.True != 0 {
+		t.Errorf("Body filing: got %+v, want 75 normal", got)
 	}
 }
 
