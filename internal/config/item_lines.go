@@ -2,8 +2,6 @@ package config
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"sort"
 	"strings"
 	uitext "ugataima/assets/text"
@@ -504,11 +502,5 @@ func (d *ItemDefinitionConfig) CardEffectLines() []string {
 	if d.CardArmorPiercePct != 0 {
 		p = append(p, uitext.Text("item.on_melee_hit_ignore_armor", d.CardArmorPiercePct))
 	}
-	if d.CardBonusVsStunned != 0 {
-		p = append(p, uitext.Text("item.card_stunned_damage", multiplierPctText(d.CardBonusVsStunned)))
-	}
-	for _, k := range slices.Sorted(maps.Keys(d.CardBonusVs)) {
-		p = append(p, uitext.Text("item.damage_vs", multiplierPctText(d.CardBonusVs[k]), bonusTargetName(k)))
-	}
-	return p
+	return append(p, bonusVsLines(d.CardBonusVs, d.CardBonusVsStunned)...)
 }

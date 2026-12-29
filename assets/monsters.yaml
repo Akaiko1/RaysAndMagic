@@ -1,6 +1,7 @@
 monsters:
   solstice_ember_elemental:
     name: "Ember Elemental"
+    type: "elemental"
     level: 24
     max_hit_points: 1330
     armor_class: 28
@@ -75,6 +76,7 @@ monsters:
 
   solstice_kiln_automaton:
     name: "Kiln Automaton"
+    type: "automaton"
     level: 25
     max_hit_points: 1650
     armor_class: 42
@@ -140,6 +142,7 @@ monsters:
 
   solstice_tide_elemental:
     name: "Tide Elemental"
+    type: "elemental"
     level: 24
     max_hit_points: 1300
     armor_class: 26
@@ -214,6 +217,7 @@ monsters:
 
   solstice_flow_automaton:
     name: "Flow Automaton"
+    type: "automaton"
     level: 25
     max_hit_points: 1570
     armor_class: 38
@@ -292,6 +296,7 @@ monsters:
 
   solstice_jade_elemental:
     name: "Jade Elemental"
+    type: "elemental"
     level: 24
     max_hit_points: 1390
     armor_class: 32
@@ -365,6 +370,7 @@ monsters:
 
   solstice_anchor_automaton:
     name: "Anchor Automaton"
+    type: "automaton"
     level: 25
     max_hit_points: 1740
     armor_class: 46
@@ -444,6 +450,7 @@ monsters:
         damage_percent: 80
         riders: true
     name: "Gale Elemental"
+    type: "elemental"
     level: 24
     max_hit_points: 1270
     armor_class: 25
@@ -518,6 +525,7 @@ monsters:
         damage_percent: 120
         riders: true
     name: "Transfer Automaton"
+    type: "automaton"
     level: 25
     max_hit_points: 1520
     armor_class: 36
@@ -630,6 +638,7 @@ monsters:
 
   solstice_rootbound_sentinel:
     name: "Rootbound Sentinel"
+    type: "automaton"
     level: 23
     max_hit_points: 1200
     armor_class: 32
@@ -2347,7 +2356,7 @@ monsters:
   # Floor 3 sentinel: fast, loud, and it WAKES THE WHOLE FLOOR when it rings.
   alarm_clock:
     name: "Alarm Sentry"
-    type: "construct"
+    type: "automaton"
     level: 28
     max_hit_points: 1700
     armor_class: 38
@@ -2369,7 +2378,7 @@ monsters:
   # Floor 3 heavy: the tower's old longcase clocks, pendulums swung like mauls.
   grandfather_clock:
     name: "Grandfather Clock"
-    type: "construct"
+    type: "automaton"
     level: 30
     max_hit_points: 2600
     armor_class: 52
@@ -2394,7 +2403,7 @@ monsters:
   # chimes stay until broken. Returns with the floor.
   old_tally:
     name: "Old Tally"
-    type: "construct"
+    type: "automaton"
     level: 33
     max_hit_points: 7200
     armor_class: 70
@@ -2422,7 +2431,7 @@ monsters:
   # every toll: never moves or attacks (inert), and gives nothing when broken.
   owed_chime:
     name: "Owed Chime"
-    type: "construct"
+    type: "automaton"
     level: 33
     max_hit_points: 720
     armor_class: 10
@@ -2626,7 +2635,7 @@ monsters:
   # ranged curve: armour and flat wards take most of a small hit. HP at 0.4 of
   # the curve, for it comes in pairs and has nowhere to hide from lightning.
   ship_turret:
-    type: "construct"
+    type: "automaton"
     name: "Ship Turret"
     level: 35
     max_hit_points: 900

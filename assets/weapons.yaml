@@ -319,7 +319,7 @@ weapons:
     graphics:
       slash_lift_ratio: 0.139
       slash_color: [98, 202, 139]
-    bonus_vs: {solstice_kiln_automaton: 1.4, solstice_anchor_automaton: 1.4, solstice_flow_automaton: 1.4, solstice_transfer_automaton: 1.4}
+    bonus_vs: {automaton: 1.4}
 
   furnace_tooth:
     name: Furnace Tooth

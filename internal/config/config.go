@@ -175,13 +175,8 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 	if line := cooldownMultLine(uitext.Text("weapon.spell_cooldown"), w.SpellCooldownMultiplier); line != "" {
 		lines = append(lines, line)
 	}
-	for _, k := range slices.Sorted(maps.Keys(w.BonusVs)) {
-		lines = append(lines, uitext.Text("weapon.bonus_vs_x", bonusTargetName(k), NumberText(w.BonusVs[k])))
-	}
+	lines = append(lines, bonusVsLines(w.BonusVs, w.BonusVsStunned)...)
 	// Arena unique-tier signature riders.
-	if w.BonusVsStunned != 0 {
-		lines = append(lines, uitext.Text("weapon.bonus_vs_stunned_targets_x", NumberText(w.BonusVsStunned)))
-	}
 	if w.ArmorShredPct > 0 && w.ArmorShredSeconds > 0 {
 		lines = append(lines, uitext.Text(
 			"weapon.sunder_hits_strip_of_the_target_s",
@@ -291,6 +286,19 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 // creature type (dragon) stands for the whole type and has none. The monster
 // catalog fills it on load (this package cannot import it).
 var MonsterNames map[string]string
+
+// bonusVsLines words the damage multipliers against a kind of target and
+// against stunned ones (0 = none), the same for weapons and cards.
+func bonusVsLines(bonusVs map[string]float64, stunned float64) []string {
+	var lines []string
+	for _, k := range slices.Sorted(maps.Keys(bonusVs)) {
+		lines = append(lines, uitext.Text("item.bonus_vs_x", bonusTargetName(k), NumberText(bonusVs[k])))
+	}
+	if stunned != 0 {
+		lines = append(lines, uitext.Text("item.bonus_vs_stunned_targets_x", NumberText(stunned)))
+	}
+	return lines
+}
 
 // bonusTargetName labels a bonus_vs selector: a monster by its own name, a
 // creature type by its word.

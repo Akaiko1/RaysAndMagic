@@ -2,6 +2,7 @@ package game
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"ugataima/internal/character"
@@ -13,7 +14,7 @@ import (
 
 // The clock tower dungeon (2026-07-16): an item-backed merchant currency
 // (clock hands), a grid-span building facade with a solid multi-tile footprint,
-// and construct mobs with attack sheets.
+// and the tower's mobs with attack sheets.
 
 func TestCurrencyItemKeyParsing(t *testing.T) {
 	if k, ok := character.CurrencyItemKey("item:clock_hand"); !ok || k != "clock_hand" {
@@ -341,9 +342,9 @@ func clockmaker(t *testing.T) (*character.NPCData, *character.NPC) {
 	return data, npc
 }
 
-// Every monster that drops the Clockmaker's currency is one of the tower's
-// constructs, and every weapon she sells is specialist gear (her stock and the regal
-// chest only). Her other stock is checked by ValidateNPCCommerce at boot.
+// Every monster that can drop the Clockmaker's currency has only the tower's
+// biomes, and every weapon in her own inventory is in the specialist catalog
+// group. The rest of her stock is checked by ValidateNPCCommerce at boot.
 func TestClockTowerContentIntegrity(t *testing.T) {
 	newTestCombatSystemWithConfig(t)
 	previousMonsters := monsterPkg.MonsterConfig
@@ -359,16 +360,13 @@ func TestClockTowerContentIntegrity(t *testing.T) {
 	}
 	droppers := 0
 	for key, def := range monsterPkg.MonsterConfig.Monsters {
-		drops := false
-		for _, e := range config.GetLootTable(key, def.Boss) {
-			drops = drops || e.Key == currency
-		}
-		if !drops {
+		if monsterItemOdds(config.GetLootTable(key, def.Boss))[currency] <= 0 {
 			continue
 		}
 		droppers++
-		if def.Type != "construct" {
-			t.Errorf("%s drops %s but is type %q, want construct", key, currency, def.Type)
+		outside := func(biome string) bool { return !strings.HasPrefix(biome, "clock_tower_") }
+		if len(def.Biomes) == 0 || slices.ContainsFunc(def.Biomes, outside) {
+			t.Errorf("%s drops %s but has biomes %v, want only the clock tower's", key, currency, def.Biomes)
 		}
 	}
 	if droppers == 0 {
@@ -385,7 +383,7 @@ func TestClockTowerContentIntegrity(t *testing.T) {
 		}
 		weapons++
 		if def.CatalogGroup != "specialist" {
-			t.Errorf("weapon %q must be specialist gear (Clockmaker stock and the regal chest only)", entry.Key)
+			t.Errorf("weapon %q must be in the specialist catalog group", entry.Key)
 		}
 	}
 	if weapons == 0 {

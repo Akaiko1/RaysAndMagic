@@ -919,8 +919,8 @@ func (v *viewer) drawMapHoverTooltip(screen *ebiten.Image, m mapInfo, lay layout
 		lines = append(lines, "", "MONSTER", "Key: "+spawn.MonsterKey)
 		if def, ok := v.monsterCfg.Monsters[spawn.MonsterKey]; ok {
 			lines = append(lines, mapMonsterStatLines(def)...)
-			if def.Type != "" {
-				lines = append(lines, "Type: "+def.Type)
+			if kind := def.TypeLine(); kind != "" {
+				lines = append(lines, kind)
 			}
 			ctx := game.MonsterCatalogEffectContext(v.cfg)
 			ctx.ElementalSchool = m.Biome.ElementalAttackSchool

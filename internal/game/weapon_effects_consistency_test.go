@@ -14,7 +14,6 @@ import (
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/items"
-	"ugataima/internal/monster"
 )
 
 // Each authored effect field maps to the row it must produce on the card.
@@ -38,12 +37,7 @@ func TestWeaponTooltipSurfacesEveryAuthoredEffect(t *testing.T) {
 		add("spell_cooldown", def.SpellCooldownMultiplier > 0 && def.SpellCooldownMultiplier != 1,
 			fmt.Sprintf("Spell cooldown %+.0f%%", (def.SpellCooldownMultiplier-1)*100))
 		for _, vs := range slices.Sorted(maps.Keys(def.BonusVs)) {
-			// "dragon" is a monster's key too, but the bonus is against the type.
-			target := config.TitleWords(vs)
-			if m, ok := monster.MonsterConfig.Monsters[vs]; ok && vs != monster.TypeDragon {
-				target = m.Name
-			}
-			add("bonus_vs", true, fmt.Sprintf("Bonus vs %s: x%g", target, def.BonusVs[vs]))
+			add("bonus_vs", true, fmt.Sprintf("Bonus vs %s: x%g", config.TitleWords(vs), def.BonusVs[vs]))
 		}
 		add("damage_type", def.DamageType != "" && def.DamageType != "physical", character.DamageTypeAoE(def.DamageType, def.AoeRadiusTiles).String())
 		add("aoe", def.AoeRadiusTiles > 0, character.DamageTypeAoE(def.DamageType, def.AoeRadiusTiles).String())
