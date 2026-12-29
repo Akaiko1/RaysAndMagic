@@ -231,6 +231,7 @@ func (b *setBrowser) details(width int) setDetails {
 			text := wrapTooltipLines(p.effects(line.card), game.ShadedTextColumns(width-setStatsX-28))
 			t.stats[p.item.Key] = setPieceDetails{lines: text, selected: r.selected(p)}
 			line.h = max(56, line.h+8, 16+len(text)*18)
+			t.height = line.y + line.h
 		}
 		return t
 	})
@@ -238,8 +239,8 @@ func (b *setBrowser) details(width int) setDetails {
 
 func (v *viewer) setPanes() (rect, rect, rect) {
 	list, right, table := v.itemPanes()
+	table.h += table.y - (right.y + 80)
 	table.y = right.y + 80
-	table.h = right.h - 80
 	return list, right, table
 }
 
@@ -252,15 +253,10 @@ func (v *viewer) updateSets() {
 	}
 	_, _, r := v.setPanes()
 	t := b.details(r.w)
-	b.offset = v.updateDropTable("setPieces", r, t.dropTable, b.offset, in)
-	if in.click && r.contains(in.x, in.y) && in.x < r.x+r.w-catalogScrollGrip {
-		y := in.y - r.y + b.offset
-		for _, line := range t.lines {
-			if line.key != "" && y >= line.y && y < line.y+line.h {
-				b.togglePiece(line.key)
-				break
-			}
-		}
+	offset, i := v.updateDropTable("setPieces", r, t.dropTable, b.offset, in)
+	b.offset = offset
+	if i >= 0 && t.lines[i].key != "" {
+		b.togglePiece(t.lines[i].key)
 	}
 }
 

@@ -59,8 +59,13 @@ func cutFace(dst *ebiten.Image, r rect, fill, edge color.RGBA) {
 
 func panel(dst *ebiten.Image, r rect, fill color.RGBA) {
 	drawFilledRect(dst, r.x, r.y, r.w, r.h, fill)
-	drawRectBorder(dst, r.x, r.y, r.w, r.h, 1, overlayBorder)
+	drawRectBorder(dst, r.x, r.y, r.w, r.h, panelFrame, overlayBorder)
 }
+
+const panelFrame = 1
+
+// inFrame is the height a panel leaves to its rows, between the frame lines.
+func (r rect) inFrame() rect { return rect{r.x, r.y + panelFrame, r.w, r.h - 2*panelFrame} }
 
 // Small registration marks sit outside the image, never over a map cell.
 func registerCorners(dst *ebiten.Image, r rect, ink color.RGBA) {

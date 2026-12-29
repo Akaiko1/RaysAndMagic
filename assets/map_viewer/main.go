@@ -386,6 +386,7 @@ func (v *viewer) dropGesture() bool {
 // their release would land on another page.
 func (v *viewer) leavingPage() {
 	v.dropGesture()
+	v.browser.wheelPane = nil // pages share pane names
 	if v.page == pageOpenWorld {
 		owPage.dirty = true // maps saved elsewhere show on return
 	}
@@ -421,6 +422,9 @@ func (v *viewer) Update() error {
 	// The editor uses the same queue for map sheets, cards and dialog art.
 	// A 512px four-frame sheet can reach the palette in a single update.
 	v.iconImages.Advance(editorUploadBudget)
+	if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+		v.browser.scrollDrag = "" // also when the bar's pane is no longer shown
+	}
 	if v.overlay.modal != nil {
 		v.updateOverlayModal()
 		return nil
@@ -529,11 +533,8 @@ func (v *viewer) Update() error {
 				}
 			}
 		}
-		scroll := v.pageScroll[v.page]
-		_, wheelY := ebiten.Wheel()
-		if wheelY != 0 {
-			scroll -= int(wheelY * 30)
-		}
+		in, limit := readCatalogListInput(), v.contentLimit()
+		scroll := v.wheelScroll("content", v.pageScroll[v.page], limit, 30, in.wheel)
 		if inpututil.IsKeyJustPressed(ebiten.KeyPageDown) {
 			scroll += 200
 		}
@@ -546,12 +547,8 @@ func (v *viewer) Update() error {
 		if inpututil.IsKeyJustPressed(ebiten.KeyUp) {
 			scroll -= 40
 		}
-		if scroll < 0 {
-			scroll = 0
-		}
-		limit := v.contentLimit()
 		track := v.contentTrack()
-		scroll, _ = v.dragCatalogScroll("content", track, min(scroll, limit), limit+track.h, readCatalogListInput())
+		scroll, _ = v.dragCatalogScroll("content", track, clampInt(scroll, 0, limit), limit+track.h, in)
 		v.pageScroll[v.page] = scroll
 		return nil
 	}
@@ -616,10 +613,9 @@ func (v *viewer) Update() error {
 		return nil // the map is looked at, not painted
 	}
 
-	if v.sidebarTab == tabLegend {
-		_, wheelY := ebiten.Wheel()
-		if wheelY != 0 && !wheelOverMap {
-			v.legendScroll -= int(wheelY * catalogRowHeight)
+	if in := readCatalogListInput(); v.sidebarTab == tabLegend && !in.click {
+		if !wheelOverMap {
+			v.legendScroll = v.wheelScroll("maps:legend", v.legendScroll, v.maxLegendScroll(), catalogRowHeight, in.wheel)
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyPageDown) {
 			v.legendScroll += catalogRowHeight * 8
@@ -633,45 +629,33 @@ func (v *viewer) Update() error {
 		if inpututil.IsKeyJustPressed(ebiten.KeyUp) {
 			v.legendScroll -= catalogRowHeight
 		}
-		maxScroll := v.maxLegendScroll()
-		if v.legendScroll < 0 {
-			v.legendScroll = 0
-		}
-		if v.legendScroll > maxScroll {
-			v.legendScroll = maxScroll
-		}
-	}
-	if v.sidebarTab == tabInfo && len(v.maps) > 0 {
-		mx, my := ebiten.CursorPosition()
-		l := v.computeLayout(v.maps[v.mapIndex])
-		if pointInRect(mx, my, l.legendX, l.legendY, l.legendW, l.legendH) {
-			_, wheel := ebiten.Wheel()
-			v.browser.infoScroll = max(0, v.browser.infoScroll-int(wheel*36))
-		}
+		v.legendScroll = clampInt(v.legendScroll, 0, v.maxLegendScroll())
 	}
 
-	if v.updateSidebarScrollDrag() {
+	if v.updateSidebarScroll() {
 		return nil // the scrollbar owns the left button, not the map or legend
 	}
 	v.updateMapDrag()
 	return nil
 }
 
-// updateSidebarScrollDrag drags the visible Maps sidebar tab's scrollbar.
-func (v *viewer) updateSidebarScrollDrag() bool {
+// updateSidebarScroll scrolls the visible Maps sidebar tab and reports
+// whether its scrollbar holds the left button. The wheel moves the palette
+// from anywhere off the map, so its caller reads it.
+func (v *viewer) updateSidebarScroll() bool {
 	if !v.catalogMapReady() {
 		return false
 	}
 	m := v.maps[v.mapIndex]
 	l := v.computeLayout(m)
-	r := rect{l.legendX, l.legendY, l.legendW, l.legendH}
+	r := l.sidebarPane()
 	in := readCatalogListInput()
 	var dragging bool
 	switch v.sidebarTab {
 	case tabLegend:
-		v.legendScroll, dragging = v.dragCatalogScroll("maps:legend", r, v.legendScroll, len(v.legendLines)*catalogRowHeight, in)
+		v.legendScroll, dragging = v.dragCatalogScroll("maps:legend", r, v.legendScroll, v.legendColumn(l).height(), in)
 	case tabInfo:
-		v.browser.infoScroll, dragging = v.dragCatalogScroll("maps:info", r, v.browser.infoScroll, len(v.mapDetailRows(m, r.w))*22, in)
+		v.browser.infoScroll, dragging = v.scrollRows("maps:info", equalRows(r, len(v.mapDetailRows(m, r.w)), detailRowHeight), v.browser.infoScroll, 36, in)
 	}
 	return dragging
 }
@@ -1398,7 +1382,7 @@ func (v *viewer) handleMouseClick(mouseX, mouseY int) {
 		}
 	}
 
-	if v.sidebarTab == tabLegend && pointInRect(mouseX, mouseY, lay.legendX, lay.legendY, lay.legendW, lay.legendH) {
+	if v.sidebarTab == tabLegend && lay.sidebarPane().contains(mouseX, mouseY) {
 		if entry := v.legendEntryAt(lay, mouseX, mouseY); entry != nil {
 			if entry.CollapseID != "" {
 				v.toggleLegendCollapse(entry.CollapseID)
@@ -1435,32 +1419,27 @@ func (v *viewer) handleMouseClick(mouseX, mouseY int) {
 
 // legendEntryAt returns the legend row under the cursor, nil when none shows there.
 func (v *viewer) legendEntryAt(lay layout, mouseX, mouseY int) *legendEntry {
-	if v.sidebarTab != tabLegend || v.wallPageOpen() || !pointInRect(mouseX, mouseY, lay.legendX, lay.legendY, lay.legendW, lay.legendH) {
+	if v.sidebarTab != tabLegend || v.wallPageOpen() {
 		return nil
 	}
-	const lineHeight = catalogRowHeight
-	index := (mouseY - lay.legendY + v.legendScroll) / lineHeight
-	if index < 0 || index >= len(v.legendLines) {
+	index := v.legendColumn(lay).under(v.legendScroll, mouseX, mouseY)
+	if index < 0 {
 		return nil
 	}
 	return &v.legendLines[index]
 }
 
 func (v *viewer) maxLegendScroll() int {
-	lineHeight := catalogRowHeight
-	contentHeight := lineHeight
-	if len(v.maps) > 0 {
-		lay := v.computeLayout(v.maps[v.mapIndex])
-		contentHeight = lay.legendH
-		if contentHeight < lineHeight {
-			contentHeight = lineHeight
-		}
-	}
-	totalHeight := len(v.legendLines) * lineHeight
-	if totalHeight <= contentHeight {
+	if len(v.maps) == 0 {
 		return 0
 	}
-	return totalHeight - contentHeight
+	return v.legendColumn(v.computeLayout(v.maps[v.mapIndex])).limit()
+}
+
+func (l layout) sidebarPane() rect { return rect{l.legendX, l.legendY, l.legendW, l.legendH} }
+
+func (v *viewer) legendColumn(l layout) paneRows {
+	return equalRows(l.sidebarPane(), len(v.legendLines), catalogRowHeight)
 }
 
 func (v *viewer) toggleLegendCollapse(id string) {
@@ -1729,19 +1708,14 @@ func (v *viewer) monsterArt(key string) (string, bool) {
 	return sheet, true
 }
 
-func (v *viewer) drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []legendEntry, scroll int, currentBrush brush, tileDataByKey map[string]*config.TileData, floorColor color.RGBA) {
-	lineHeight := catalogRowHeight
-	startY := y - scroll
-	for i, entry := range lines {
-		drawY := startY + i*lineHeight
-		if drawY < y-lineHeight {
-			continue
-		}
-		if drawY >= y+h {
-			break
-		}
-		row := rect{x + 4, drawY, w - 8, lineHeight}
-		hover := v.liveControls() && row.hovered() && !shiftHeld() && !v.grab.active()
+func (v *viewer) drawLegendList(screen *ebiten.Image, l layout, currentBrush brush, tileDataByKey map[string]*config.TileData, floorColor color.RGBA) {
+	column := v.legendColumn(l)
+	hovered := v.hoveredRow(column, v.legendScroll)
+	column.each(v.legendScroll, func(i int, at rect) {
+		entry := v.legendLines[i]
+		x, w, drawY := at.x, at.w, at.y
+		row := rect{x + 4, drawY, w - 8, at.h}
+		hover := i == hovered && !shiftHeld() && !v.grab.active()
 		if entry.Section {
 			drawHeaderBandRect(screen, row.x, row.y, row.w, row.h)
 			ink := viewerHeaderTextColor
@@ -1749,7 +1723,7 @@ func (v *viewer) drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []le
 				ink = overlayAccent
 			}
 			game.DrawEditorText(screen, clipText(entry.Text, w-18), x+10, drawY+6, ink)
-			continue
+			return
 		}
 		rowState(screen, row, brushMatchesEntry(currentBrush, entry), hover)
 		// Preview showing the actual artwork, so the letter isn't
@@ -1786,7 +1760,7 @@ func (v *viewer) drawLegendList(screen *ebiten.Image, x, y, w, h int, lines []le
 		// Clip text so long names don't run off the panel.
 		avail := (x + w) - textX - 8
 		game.DrawEditorText(screen, clipText(entry.Text, avail), textX, drawY+6, overlayText)
-	}
+	})
 }
 
 // drawImageInBox draws img scaled to fit a swxsw box at (bx,by).

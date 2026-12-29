@@ -515,14 +515,13 @@ func (v *viewer) scrollOverlayAt(d *overlayDocument, mx, my int, wheel float64) 
 	p := &v.overlay
 	g := v.overlayGeometry()
 	if pointInRect(mx, my, g.tree.x, g.tree.y, g.tree.w, g.tree.h) {
-		p.treeScroll = max(0, p.treeScroll-int(wheel*32))
 		_, maxScroll := v.overlayTree(d)
-		p.treeScroll = min(p.treeScroll, maxScroll)
+		p.treeScroll = v.wheelScroll("overlay:tree", p.treeScroll, maxScroll, 32, wheel)
 		return
 	}
 	if pointInRect(mx, my, g.inspector.x, g.inspector.y, g.inspector.w, g.inspector.h) {
 		_, maxScroll := v.overlayInspectorRows(v.overlayFields(d), 0)
-		p.fieldScroll = clampInt(p.fieldScroll-int(wheel*44), 0, maxScroll)
+		p.fieldScroll = v.wheelScroll("overlay:inspector", p.fieldScroll, maxScroll, 44, wheel)
 		return
 	}
 	before := v.overlayLayout(d)
@@ -602,10 +601,10 @@ func (v *viewer) updateOverlayPage() {
 		v.overlayOpenField(d, p.fieldFocus)
 		return
 	}
-	mx, my := ebiten.CursorPosition()
-	_, wheel := ebiten.Wheel()
-	v.scrollOverlayAt(d, mx, my, wheel)
-	if v.dragOverlayScrollbars(d, readCatalogListInput()) {
+	in := readCatalogListInput()
+	mx, my := in.x, in.y
+	v.scrollOverlayAt(d, mx, my, in.wheel)
+	if v.dragOverlayScrollbars(d, in) {
 		return // the scrollbar owns the left button, not the rows or the map
 	}
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {

@@ -23,9 +23,14 @@ func TestSaveScrollDoesNotSelectRestoreTarget(t *testing.T) {
 	savesPage.entries[0].kind = saveEntryArchive
 	savesPage.selIdx, savesPage.restoreArm = 0, true
 	p := v.saveListPane()
-	in := catalogListInput{x: p.x + p.w - 2, y: p.y + p.h - 2, click: true, held: true}
-	if !v.scrollSavePane("saves:list", p, &savesPage.listScroll, in) || savesPage.listScroll == 0 {
+	last := p.view.y + p.view.h/saveListRowH*saveListRowH - saveListRowH/2
+	in := catalogListInput{x: p.view.x + p.view.w - 2, y: last, click: true, held: true}
+	var held bool
+	if savesPage.listScroll, held = v.scrollRows("saves:list", p, 0, 30, in); !held || savesPage.listScroll == 0 {
 		t.Fatal("save scroll track did not take the click")
+	}
+	if p.under(savesPage.listScroll, p.view.x+8, last) != len(savesPage.entries)-1 {
+		t.Fatal("the last save does not stand beside the click")
 	}
 	// Even a click without a held frame on this strip must not restore.
 	savesPage.entries[len(savesPage.entries)-1].kind = saveEntrySlot

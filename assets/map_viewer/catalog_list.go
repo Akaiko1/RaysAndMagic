@@ -138,34 +138,39 @@ type catalogListInput struct {
 func readCatalogListInput() catalogListInput {
 	x, y := ebiten.CursorPosition()
 	_, wheel := ebiten.Wheel()
-	return catalogListInput{x, y, catalogNavigationDelta(), wheel,
-		inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft), ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)}
+	click := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
+	if click {
+		wheel = 0 // a press takes the row it was shown on
+	}
+	return catalogListInput{x, y, catalogNavigationDelta(), wheel, click, ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)}
+}
+
+func catalogRows(panel rect, count int) paneRows {
+	return equalRows(panel.inFrame(), count, catalogRowHeight)
+}
+
+// catalogScrollTo is the scroll position that puts row i in the middle.
+func catalogScrollTo(panel rect, count, i int) int {
+	p := catalogRows(panel, count)
+	return clampInt(i*catalogRowHeight-p.view.h/2, 0, p.limit())
 }
 
 // Both catalogs use the same occurrence-aware input path. Drag input on the
 // map is separate and deliberately does not pass through this handler.
 func (v *viewer) updateCatalogList(id string, r rect, rows []catalogEntryRow, scroll *int, selected *catalogEntryRow, source int, in catalogListInput, selectSource func(int)) {
-	limit := max(0, len(rows)*catalogRowHeight-r.h)
-	hover := pointInRect(in.x, in.y, r.x, r.y, r.w, r.h)
-	if hover {
-		*scroll -= int(in.wheel * catalogRowHeight * 3)
-	}
-	*scroll = clampInt(*scroll, 0, limit)
+	column := catalogRows(r, len(rows))
 	var dragging bool
-	if *scroll, dragging = v.dragCatalogScroll(id, r, *scroll, len(rows)*catalogRowHeight, in); dragging {
+	if *scroll, dragging = v.scrollRows(id, column, *scroll, catalogRowHeight*3, in); dragging {
 		return
 	}
-	i := -1
-	if in.delta != 0 {
+	i := column.clicked(*scroll, in)
+	if i < 0 && in.delta != 0 {
 		i = catalogMoveSelection(rows, catalogSelectedRow(rows, *selected, source), in.delta)
 		if i >= 0 {
-			*scroll = clampInt(i*catalogRowHeight-r.h/2, 0, limit)
+			*scroll = catalogScrollTo(r, len(rows), i)
 		}
 	}
-	if in.click && hover {
-		i = (in.y - r.y + *scroll) / catalogRowHeight
-	}
-	if i < 0 || i >= len(rows) {
+	if i < 0 {
 		return
 	}
 	row := rows[i]
@@ -212,17 +217,16 @@ func catalogMoveSelection(rows []catalogEntryRow, current, delta int) int {
 }
 
 func (v *viewer) drawCatalogList(screen *ebiten.Image, r rect, rows []catalogEntryRow, scroll, selected int) {
-	list := catalogClip(screen, r)
-	for i, row := range rows {
-		y := r.y + i*catalogRowHeight - scroll
-		if y < r.y-catalogRowHeight || y >= r.y+r.h {
-			continue
-		}
-		line := rect{r.x + 1, y, r.w - 2, catalogRowHeight}
-		hover := v.liveControls() && line.hovered() && r.hovered()
+	column := catalogRows(r, len(rows))
+	list := catalogClip(screen, column.view)
+	hovered := v.hoveredRow(column, scroll)
+	column.each(scroll, func(i int, at rect) {
+		row := rows[i]
+		line := rect{at.x + 1, at.y, at.w - 2, at.h}
+		hover := i == hovered
 		ink := overlayText
 		if row.index < 0 {
-			drawHeaderBandRect(list, line.x, y, line.w, line.h)
+			drawHeaderBandRect(list, line.x, line.y, line.w, line.h)
 			ink = viewerHeaderTextColor
 			if hover {
 				ink = overlayAccent
@@ -233,12 +237,12 @@ func (v *viewer) drawCatalogList(screen *ebiten.Image, r rect, rows []catalogEnt
 				ink = overlayAccent
 			}
 		}
-		game.DrawEditorText(list, clipText(row.label, r.w-24), r.x+12, y+(catalogRowHeight-16)/2, ink)
-	}
+		game.DrawEditorText(list, clipText(row.label, r.w-24), r.x+12, line.y+(line.h-16)/2, ink)
+	})
 	if len(rows) == 0 {
 		game.DrawShadedText(list, "No matching entries", r.x+12, r.y+12, overlayMuted)
 	}
-	drawCatalogScroll(screen, r, scroll, len(rows)*catalogRowHeight)
+	column.drawBar(screen, scroll)
 }
 
 // The scene owns the middle of the stage, between the identity and playback

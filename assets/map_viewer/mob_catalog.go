@@ -257,29 +257,15 @@ func (v *viewer) updateMobsPage() {
 	v.updateCatalogList("mobs:list", l.list, rows, &mobsPage.scroll, &v.browser.mobSelection, mobsPage.selIdx, in, v.selectMob)
 	if v.browser.mobTab == "Drops" {
 		t := v.mobDropTable(l.details.w)
-		mobsPage.infoOffset = float64(v.updateDropTable("mobs:drops", l.details, t, int(mobsPage.infoOffset), in))
+		mobsPage.infoOffset, _ = v.updateDropTable("mobs:drops", l.details.inFrame(), t, mobsPage.infoOffset, in)
 		mobsPage.preview.Step()
 		return
 	}
 	details := v.visibleMobDetails(l.details.w)
-	capacity := max(1, l.details.h/22)
-	infoWheel := 0.0
-	if pointInRect(in.x, in.y, l.details.x, l.details.y, l.details.w, l.details.h) {
-		infoWheel = in.wheel
-	}
-	mobsPage.infoOffset = scrollCatalogRows(mobsPage.infoOffset, infoWheel, len(details), capacity)
-	if px, dragging := v.dragCatalogScroll("mobs:details", l.details, int(mobsPage.infoOffset)*22, len(details)*22, in); dragging {
-		// Rows scroll whole; round so the last row stays reachable.
-		mobsPage.infoOffset = scrollCatalogRows(float64((px+11)/22), 0, len(details), capacity)
-		in.click = false
-	}
-	if in.click {
-		if pointInRect(in.x, in.y, l.details.x, l.details.y, l.details.w, l.details.h) {
-			i := (in.y-l.details.y)/22 + int(mobsPage.infoOffset)
-			if i < len(details) && details[i].id != "" {
-				v.toggleCatalogSection(details[i].id)
-			}
-		}
+	column := equalRows(l.details.inFrame(), len(details), detailRowHeight)
+	mobsPage.infoOffset, _ = v.scrollRows("mobs:details", column, mobsPage.infoOffset, detailRowHeight*3, in)
+	if i := column.clicked(mobsPage.infoOffset, in); i >= 0 && details[i].id != "" {
+		v.toggleCatalogSection(details[i].id)
 	}
 	mobsPage.preview.Step()
 }
@@ -311,16 +297,10 @@ func (v *viewer) drawMobsPage(screen *ebiten.Image) {
 		return
 	}
 	details := v.visibleMobDetails(l.details.w)
-	clip := catalogClip(screen, l.details)
-	offset := int(mobsPage.infoOffset)
-	for i := offset; i < len(details); i++ {
-		y := l.details.y + (i-offset)*22
-		if y >= l.details.y+l.details.h {
-			break
-		}
-		drawDetailRow(clip, l.details, y, details[i].infoLine)
-	}
-	drawCatalogScroll(screen, l.details, offset*22, len(details)*22)
+	column := equalRows(l.details.inFrame(), len(details), detailRowHeight)
+	clip := catalogClip(screen, column.view)
+	column.each(mobsPage.infoOffset, func(i int, r rect) { drawDetailRow(clip, r, details[i].infoLine) })
+	column.drawBar(screen, mobsPage.infoOffset)
 	tab := v.browser.mobTab
 	if tab == "" {
 		tab = "Overview"

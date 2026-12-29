@@ -88,8 +88,7 @@ func TestCatalogFiltersPreserveEditingIdentity(t *testing.T) {
 		l := v.computeLayout(v.maps[v.mapIndex])
 		for i, entry := range v.legendLines {
 			if brushMatchesEntry(v.brush, entry) {
-				v.legendScroll = i * catalogRowHeight
-				got := v.legendEntryAt(l, l.legendX+30, l.legendY+catalogRowHeight/2)
+				got := v.legendEntryAt(l, l.legendX+30, showLegendRow(v, l, i))
 				if got == nil || !brushMatchesEntry(v.brush, *got) {
 					t.Fatal("resized palette row selects a different brush")
 				}
@@ -322,6 +321,14 @@ func TestCatalogCachesInvalidateVisibleState(t *testing.T) {
 	}
 }
 
+// showLegendRow scrolls the palette to a row, as far as it goes, and says at
+// which height the row then stands.
+func showLegendRow(v *viewer, l layout, row int) int {
+	v.legendScroll = min(row*catalogRowHeight, v.maxLegendScroll())
+	first := (v.legendScroll + catalogRowHeight - 1) / catalogRowHeight
+	return l.legendY + (row-first)*catalogRowHeight + catalogRowHeight/2
+}
+
 // A wall picked in the palette only goes on the brush. Its own page sets the
 // second tile of the whole type and saves only that wall's entry of tiles.yaml.
 func TestWallPageSetsTheSecondTile(t *testing.T) {
@@ -346,9 +353,8 @@ func TestWallPageSetsTheSecondTile(t *testing.T) {
 	v.brush = brush{kind: brushTile, tileKey: wallOf(func(d *config.TileData) bool { return d.Name != own.Name })}
 	v.legendLines = v.filteredLegend()
 	row := slices.IndexFunc(v.legendLines, func(e legendEntry) bool { return !e.IsHeader && e.TileKey == key })
-	v.legendScroll = max(0, row-2) * catalogRowHeight
 	l := layoutNow()
-	v.handleMouseClick(l.legendX+20, l.legendY+row*catalogRowHeight-v.legendScroll+catalogRowHeight/2)
+	v.handleMouseClick(l.legendX+20, showLegendRow(v, l, row))
 	if v.brushWall() != key {
 		t.Fatalf("a click on the row of %s puts %q on the brush", key, v.brushWall())
 	}

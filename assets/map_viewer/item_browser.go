@@ -194,7 +194,7 @@ func (v *viewer) itemPanes() (rect, rect, rect) {
 	h -= 42
 	list := rect{x, y, v.catalogSidebarWidth(), h}
 	right := rect{x + list.w + 8, y, w - list.w - 8, h}
-	table := rect{right.x, right.y + 116, right.w, right.h - 116}
+	table := rect{right.x, right.y + 116, right.w, right.h - 116 - panelFrame}
 	return list, right, table
 }
 
@@ -222,16 +222,17 @@ func (v *viewer) sourceTable(width int) sourceTable {
 	})
 }
 
+func (t sourceTable) rowsIn(view rect) paneRows {
+	return paneRows{view, len(t.rows), func(i int) (int, int) { return t.rows[i].y, t.rows[i].h }}
+}
+
 func (v *viewer) updateItemSources() {
 	_, _, r := v.itemPanes()
 	b := &v.itemPage
 	in := readCatalogListInput()
 	v.updatePane("itemList", &b.catalogPane, v.sourceRows, in)
-	total := v.sourceTable(r.w).height
-	if r.contains(in.x, in.y) {
-		b.offset -= int(in.wheel * 60)
-	}
-	b.offset, _ = v.dragCatalogScroll("itemSources", r, clampInt(b.offset, 0, max(0, total-r.h)), total, in)
+	column := v.sourceTable(r.w).rowsIn(r)
+	b.offset, _ = v.scrollRows("itemSources", column, b.offset, 60, in)
 }
 
 func (v *viewer) drawItemSources(screen *ebiten.Image) {
@@ -272,15 +273,9 @@ func (v *viewer) drawItemSources(screen *ebiten.Image) {
 		centeredLabel(screen, r, msg, overlayMuted)
 	}
 	clip := catalogClip(screen, r)
-	offset := min(b.offset, max(0, t.height-r.h))
-	for i, line := range t.rows {
-		y := r.y + line.y - offset
-		if y >= r.y+r.h {
-			break
-		}
-		if y+line.h <= r.y {
-			continue
-		}
+	column := t.rowsIn(r)
+	column.each(b.offset, func(i int, at rect) {
+		line, y := t.rows[i], at.y
 		if i%2 == 1 {
 			drawFilledRect(clip, r.x+1, y, r.w-2, line.h, overlayInput)
 		}
@@ -294,8 +289,8 @@ func (v *viewer) drawItemSources(screen *ebiten.Image) {
 		for j, detail := range line.lines {
 			game.DrawEditorText(clip, detail, r.x+14, y+12+(len(line.titles)+j)*19, overlayMuted)
 		}
-	}
-	drawCatalogScroll(screen, r, offset, t.height)
+	})
+	column.drawBar(screen, b.offset)
 	if icon.hovered() && v.liveControls() {
 		mx, my := ebiten.CursorPosition()
 		drawCardTooltip(screen, c, mx, my, contentPad, list.w+8+right.w)

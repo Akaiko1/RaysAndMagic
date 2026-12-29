@@ -139,7 +139,7 @@ func (v *viewer) drawMobDrops(screen *ebiten.Image, r rect) {
 		centeredLabel(screen, r, "No item drops", overlayMuted)
 		return
 	}
-	v.drawDropTable(screen, r, t, int(mobsPage.infoOffset), func(clip *ebiten.Image, line dropLine, y int, ink color.Color) {
+	v.drawDropTable(screen, r.inFrame(), t, mobsPage.infoOffset, func(clip *ebiten.Image, line dropLine, y int, ink color.Color) {
 		if line.key == "" && line.chance == 0 {
 			return
 		}

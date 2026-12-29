@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,24 +43,24 @@ func TestSavedItemAccentUsesTypeWithoutRarity(t *testing.T) {
 func TestMobInfoScrollRetainsFractionalWheelInput(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		start  float64
+		start  int
 		deltas []float64
-		want   float64
+		want   int
 	}{
-		{"small downward", 0, []float64{-.1, -.1, -.1, -.1}, 1.2},
-		{"small upward", 5, []float64{.1, .1, .1, .1}, 3.8},
-		{"whole wheel", 0, []float64{-1}, 3},
-		{"reverse", 5, []float64{-.2, .2}, 5},
-		{"top discards overscroll", 0, []float64{10, -.2}, .6},
-		{"bottom discards overscroll", 10, []float64{-10, .2}, 9.4},
-		{"resize clamps", 15, []float64{0}, 10},
+		{"small downward", 0, []float64{-.125, -.125, -.125, -.125}, 33},
+		{"small upward", 110, []float64{.125, .125, .125, .125}, 77},
+		{"whole wheel", 0, []float64{-1}, 66},
+		{"reverse", 110, []float64{-.25, .25}, 110},
+		{"top discards overscroll", 0, []float64{10.125, -.125, -.125, -.125, -.125}, 33},
+		{"bottom discards overscroll", 220, []float64{-10.125, .125, .125, .125, .125}, 187},
+		{"resize clamps", 330, []float64{0}, 220},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			offset := tc.start
+			v, offset := &viewer{}, tc.start
 			for _, delta := range tc.deltas {
-				offset = scrollCatalogRows(offset, delta, 20, 10)
+				offset, _ = v.scrollRows("mobs:details", equalRows(rect{0, 0, 100, 220}, 20, 22), offset, 66, catalogListInput{x: 5, y: 5, wheel: delta})
 			}
-			if math.Abs(offset-tc.want) > 1e-8 {
+			if offset != tc.want {
 				t.Fatalf("offset=%v want=%v", offset, tc.want)
 			}
 		})

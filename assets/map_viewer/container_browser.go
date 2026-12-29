@@ -191,7 +191,7 @@ func (v *viewer) updateContainers() {
 	b := &v.itemPage.containers
 	in := readCatalogListInput()
 	v.updatePane("containers", &b.catalogPane, v.containerRows, in)
-	b.offset = v.updateDropTable("rolls", r, v.containerTable(r.w), b.offset, in)
+	b.offset, _ = v.updateDropTable("rolls", r, v.containerTable(r.w), b.offset, in)
 }
 
 func (v *viewer) drawContainers(screen *ebiten.Image) {

@@ -173,27 +173,12 @@ func (v *viewer) updateActionablesPage() {
 		actionablesPage.level = clampInt(level, actionablesLevelStep, actionablesLevelMax)
 		view := g.dungeonView()
 		_, _, total := v.dungeonCards(view.w)
-		scroll := actionablesPage.dungeonScroll
-		if in.wheel != 0 && pointInRect(in.x, in.y, view.x, view.y, view.w, view.h) {
-			scroll -= int(in.wheel * 44)
-		}
-		if dragged, owned := v.dragCatalogScroll("autolevel", view, scroll, total, in); owned {
-			scroll = dragged
-		}
-		actionablesPage.dungeonScroll = clampInt(scroll, 0, max(0, total-view.h))
+		actionablesPage.dungeonScroll, _ = v.scrollPane("autolevel", view, actionablesPage.dungeonScroll, total, 44, in)
 		return
 	}
 	view := g.statusListView()
 	_, total := actionableRows(view.w - 12)
-	scroll := actionablesPage.scroll
-	if in.wheel != 0 && pointInRect(in.x, in.y, view.x, view.y, view.w, view.h) {
-		scroll -= int(in.wheel * 44)
-	}
-	scroll += in.delta * actionablesLineH
-	if dragged, owned := v.dragCatalogScroll("actionables", view, scroll, total, in); owned {
-		scroll = dragged
-	}
-	actionablesPage.scroll = clampInt(scroll, 0, max(0, total-view.h))
+	actionablesPage.scroll, _ = v.scrollPane("actionables", view, actionablesPage.scroll+in.delta*actionablesLineH, total, 44, in)
 }
 
 func (v *viewer) drawActionablesPage(screen *ebiten.Image) {

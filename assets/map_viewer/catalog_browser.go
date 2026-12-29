@@ -35,7 +35,9 @@ type editorBrowser struct {
 	revision                            int
 	mobSelection, fxSelection           catalogEntryRow
 	scrollDrag                          string // pane whose scrollbar holds the left button
-	scrollGrab                          int    // cursor offset inside the dragged thumb
+	scrollFrom, scrollFromY             int    // scroll position and cursor height the drag started at
+	wheelPane                           any    // what the wheel moved last: a pane by its name, a dialog by itself
+	wheelRest                           float64
 	mobRows, fxRows                     catalogCache[catalogListKey, []catalogEntryRow]
 	mobDrops                            catalogCache[mobDropKey, dropTable]
 	mobDetails                          catalogCache[mobDetailKey, []catalogDetailRow]
@@ -577,36 +579,33 @@ func (v *viewer) drawCatalogSidebar(screen *ebiten.Image, m mapInfo, l layout) {
 	for i, r := range l.sidebarTabs() {
 		v.drawCommand(screen, r, [2]string{"Info (1)", "Legend (2)"}[i], subtab, v.sidebarTab == i, true)
 	}
-	r := rect{l.legendX, l.legendY, l.legendW, l.legendH}
+	r := l.sidebarPane()
 	clip := catalogClip(screen, r)
 	if v.sidebarTab == tabLegend {
-		v.drawLegendList(clip, r.x, r.y, r.w, r.h, v.legendLines, v.legendScroll, v.brush, v.tileDataByKey, effectiveFloorColor(m, v.tileManager, v.tileDataByKey))
+		v.drawLegendList(clip, l, v.brush, v.tileDataByKey, effectiveFloorColor(m, v.tileManager, v.tileDataByKey))
 		if len(v.legendLines) == 0 {
 			game.DrawShadedText(clip, "No matching objects", r.x+12, r.y+12, overlayMuted)
 		}
-		drawCatalogScroll(screen, r, v.legendScroll, len(v.legendLines)*catalogRowHeight)
+		v.legendColumn(l).drawBar(screen, v.legendScroll)
 		return
 	}
 	rows := v.mapDetailRows(m, r.w)
-	v.browser.infoScroll = min(v.browser.infoScroll, max(0, len(rows)*22-r.h))
-	for i, row := range rows {
-		y := r.y + i*22 - v.browser.infoScroll
-		if y < r.y-22 || y >= r.y+r.h {
-			continue
-		}
-		drawDetailRow(clip, r, y, row)
-	}
-	drawCatalogScroll(screen, r, v.browser.infoScroll, len(rows)*22)
+	column := equalRows(r, len(rows), detailRowHeight)
+	v.browser.infoScroll = min(v.browser.infoScroll, column.limit())
+	column.each(v.browser.infoScroll, func(i int, at rect) { drawDetailRow(clip, at, rows[i]) })
+	column.drawBar(screen, v.browser.infoScroll)
 }
 
-func drawDetailRow(dst *ebiten.Image, r rect, y int, row infoLine) {
+const detailRowHeight = 22
+
+func drawDetailRow(dst *ebiten.Image, r rect, row infoLine) {
 	x := r.x + 12 + row.depth*12
 	ink := row.col
 	if row.header {
-		sectionBand(dst, rect{x - 8, y + 1, r.x + r.w - x, 20})
+		sectionBand(dst, rect{x - 8, r.y + 1, r.x + r.w - x, r.h - 2})
 		ink = viewerHeaderTextColor
 	}
-	game.DrawEditorText(dst, row.text, x, y+3, ink)
+	game.DrawEditorText(dst, row.text, x, r.y+3, ink)
 }
 
 // The source inspector reads the actual typed catalog, so uncommon authored
@@ -705,13 +704,16 @@ func wrapCatalogInfo(rows []infoLine, width int) []infoLine {
 	return out
 }
 
-// catalogScrollThumb is the thumb geometry shared by drawing and dragging.
+const scrollThumbMin = 24
+
+// catalogScrollThumb is the thumb geometry shared by drawing and dragging. A
+// track too short for a thumb has no bar.
 func catalogScrollThumb(r rect, offset, total int) (y, h int, ok bool) {
-	if total <= r.h {
+	if total <= r.h || r.h < scrollThumbMin {
 		return 0, 0, false
 	}
-	h = max(24, r.h*r.h/total)
-	return r.y + (r.h-h)*offset/max(1, total-r.h), h, true
+	h = max(scrollThumbMin, r.h*r.h/total)
+	return r.y + (r.h-h)*clampInt(offset, 0, total-r.h)/(total-r.h), h, true
 }
 
 func drawCatalogScroll(screen *ebiten.Image, r rect, offset, total int) {
@@ -735,29 +737,31 @@ func (v *viewer) dragCatalogScroll(id string, r rect, offset, total int, in cata
 }
 
 // dragScrollbar is dragCatalogScroll with an explicit grab-strip width, for
-// panes whose rows run close to their bar.
+// panes whose rows run close to their bar. It counts from where the drag
+// started, so a press alone moves nothing. Update ends the drag.
 func (v *viewer) dragScrollbar(id string, r rect, offset, total int, in catalogListInput, grip int) (int, bool) {
 	y, h, ok := catalogScrollThumb(r, offset, total)
 	if !ok || !in.held {
-		if v.browser.scrollDrag == id {
-			v.browser.scrollDrag = ""
-		}
 		return offset, false
 	}
+	limit := total - r.h
+	moved := func(from, dy int) int { return clampInt(from+dy*limit/max(1, r.h-h), 0, limit) }
 	if in.click && pointInRect(in.x, in.y, r.x+r.w-grip, r.y, grip, r.h) {
-		v.browser.scrollDrag, v.browser.scrollGrab = id, in.y-y
+		v.browser.scrollDrag, v.browser.scrollFrom, v.browser.scrollFromY = id, clampInt(offset, 0, limit), in.y
 		if in.y < y || in.y >= y+h {
-			v.browser.scrollGrab = h / 2
+			v.browser.scrollFrom = moved(0, in.y-h/2-r.y)
 		}
 	}
 	if v.browser.scrollDrag != id {
 		return offset, false
 	}
-	return catalogScrollOffset(r, h, total, in.y-v.browser.scrollGrab), true
-}
-
-// catalogScrollOffset inverts catalogScrollThumb for a thumb top at thumbY.
-func catalogScrollOffset(r rect, h, total, thumbY int) int {
-	thumbY = clampInt(thumbY, r.y, r.y+r.h-h)
-	return (thumbY - r.y) * (total - r.h) / max(1, r.h-h)
+	from, dy := v.browser.scrollFrom, in.y-v.browser.scrollFromY
+	// A thumb pulled to an end of its track means the end of the list.
+	switch y, _, _ = catalogScrollThumb(r, from, total); {
+	case dy < 0 && y+dy <= r.y:
+		return 0, true
+	case dy > 0 && y+dy >= r.y+r.h-h:
+		return limit, true
+	}
+	return moved(from, dy), true
 }

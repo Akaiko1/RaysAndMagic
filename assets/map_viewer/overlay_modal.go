@@ -132,12 +132,14 @@ func (v *viewer) updateOverlayModal() {
 		m.scroll, m.focus = 0, 0
 	}
 	opts := m.options()
+	list := optionRows(0, 0, len(opts))
+	picked := list.clicked(m.scroll*optionHeight, in)
 	if len(opts) > 0 {
 		if wheel != 0 && m.picture == nil {
 			m.focus = 0
 		}
-		m.scroll = clampInt(m.scroll-int(wheel*3), 0, max(0, len(opts)-overlayChoiceRows))
-		if scroll, held := v.dragCatalogScroll("modal", optionList(0, 0), m.scroll*optionHeight, len(opts)*optionHeight, in); held {
+		m.scroll = v.wheelScroll(m, m.scroll, list.limit()/optionHeight, 3, wheel)
+		if scroll, held := v.dragCatalogScroll("modal", list.view, m.scroll*optionHeight, list.height(), in); held {
 			m.scroll = (scroll + optionHeight/2) / optionHeight
 			m.focus = 0
 			if m.picture != nil {
@@ -161,7 +163,7 @@ func (v *viewer) updateOverlayModal() {
 		if at := image.Pt(mx, my); m.picture != nil {
 			// The sample shows what Enter applies: pointer and keys move one focus,
 			// and it stays on a row in view.
-			if i := m.optionAt(mx, my, len(opts)); i >= 0 && (at != m.mouse || wheel != 0) {
+			if i := list.under(m.scroll*optionHeight, mx, my); i >= 0 && (at != m.mouse || wheel != 0) {
 				m.focus = i + 1
 			}
 			m.focus = clampInt(m.focus, m.scroll+1, min(len(opts), m.scroll+overlayChoiceRows))
@@ -184,14 +186,14 @@ func (v *viewer) updateOverlayModal() {
 		submit()
 		return
 	}
-	if i := m.optionAt(mx, my, len(opts)); i >= 0 {
-		value := opts[i]
+	if picked >= 0 {
+		value := opts[picked]
 		if !m.multi {
 			apply(value)
 			return
 		}
 		m.toggle(value)
-		m.focus = i + 1
+		m.focus = picked + 1
 	}
 }
 
@@ -200,18 +202,8 @@ const (
 	optionHeight      = 30
 )
 
-func optionList(ox, oy int) rect {
-	return rect{ox + 340, oy + 272, 520, overlayChoiceRows * optionHeight}
-}
-
-// optionAt is the option of the list at a point, -1 for none.
-func (m *overlayModal) optionAt(x, y, n int) int {
-	r := optionList(0, 0)
-	i := (y-r.y)/optionHeight + m.scroll
-	if !r.contains(x, y) || i >= n || n > overlayChoiceRows && x >= r.x+r.w-catalogScrollGrip {
-		return -1
-	}
-	return i
+func optionRows(ox, oy, count int) paneRows {
+	return equalRows(rect{ox + 340, oy + 272, 520, overlayChoiceRows * optionHeight}, count, optionHeight)
 }
 
 // focusOn puts the focus on a choice and in view, on the first without it.
@@ -318,10 +310,9 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 		opts := m.options()
 		if len(m.choices) > 0 {
 			mx, my := ebiten.CursorPosition()
-			track := optionList(ox, oy)
-			hovered := m.optionAt(mx-ox, my-oy, len(opts))
-			for i := m.scroll; i < min(len(opts), m.scroll+overlayChoiceRows); i++ {
-				y := track.y + (i-m.scroll)*optionHeight
+			list, scroll := optionRows(ox, oy, len(opts)), m.scroll*optionHeight
+			hovered := list.under(scroll, mx, my)
+			list.each(scroll, func(i int, r rect) {
 				label := opts[i]
 				if label == "" {
 					label = "(none)"
@@ -349,13 +340,13 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 				if hovered == i {
 					bg = overlayButton
 				}
-				drawFilledRect(screen, track.x, y, track.w, optionHeight-2, bg)
+				drawFilledRect(screen, r.x, r.y, r.w, r.h-2, bg)
 				if m.focus == i+1 {
-					drawRectBorder(screen, track.x, y, track.w, optionHeight-2, 1, overlayAccent)
+					drawRectBorder(screen, r.x, r.y, r.w, r.h-2, 1, overlayAccent)
 				}
-				game.DrawEditorText(screen, clipText(label, 496), track.x+8, y+7, ink)
-			}
-			drawCatalogScroll(screen, track, m.scroll*optionHeight, len(opts)*optionHeight)
+				game.DrawEditorText(screen, clipText(label, 496), r.x+8, r.y+7, ink)
+			})
+			list.drawBar(screen, scroll)
 			hint := fmt.Sprintf("%d matches   Up/Down: focus   Enter: apply", len(opts))
 			if m.ordered {
 				hint = "Click or Tab to append"

@@ -45,7 +45,7 @@ var mobsPage struct {
 	selIdx     int
 	scroll     int
 	initErr    string
-	infoOffset float64    // retain fractional wheel deltas between frames
+	infoOffset int
 	info       []infoLine // flowing stat lines for the selected mob
 }
 
@@ -93,8 +93,7 @@ func (v *viewer) ensureMobsPage() {
 		v.selectMob(0)
 		rows := v.mobCatalogRows()
 		if i := catalogSelectedRow(rows, v.browser.mobSelection, mobsPage.selIdx); i >= 0 {
-			l := v.mobCatalogLayout()
-			mobsPage.scroll = clampInt(i*catalogRowHeight-l.list.h/2, 0, max(0, len(rows)*catalogRowHeight-l.list.h))
+			mobsPage.scroll = catalogScrollTo(v.mobCatalogLayout().list, len(rows), i)
 		}
 	}
 }
@@ -342,9 +341,4 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 	add("Letter '%s'   sprite %s   size %.1f", def.Letter, def.Sprite, def.GetSizeGameMultiplier())
 
 	return out
-}
-
-func scrollCatalogRows(offset, wheelY float64, total, capacity int) float64 {
-	limit := float64(max(0, total-capacity))
-	return max(0, min(limit, offset-wheelY*3))
 }

@@ -89,41 +89,30 @@ func (t *dropTable) item(b dropCatalog, key, count, note string, width int, chan
 	return &t.lines[len(t.lines)-1]
 }
 
-func (v *viewer) updateDropTable(id string, r rect, t dropTable, offset int, in catalogListInput) int {
-	inside := r.contains(in.x, in.y)
-	if inside {
-		offset -= int(in.wheel * 64)
+func (t dropTable) rowsIn(view rect) paneRows {
+	return paneRows{view, len(t.lines), func(i int) (int, int) { return t.lines[i].y, t.lines[i].h }}
+}
+
+func (v *viewer) updateDropTable(id string, r rect, t dropTable, offset int, in catalogListInput) (_, clicked int) {
+	column := t.rowsIn(r)
+	offset, _ = v.scrollRows(id, column, offset, 64, in)
+	clicked = column.clicked(offset, in)
+	if clicked >= 0 && t.lines[clicked].fold != "" {
+		v.toggleCatalogSection(t.lines[clicked].fold)
 	}
-	offset, dragging := v.dragCatalogScroll(id, r, clampInt(offset, 0, max(0, t.height-r.h)), t.height, in)
-	if in.click && inside && !dragging {
-		y := in.y - r.y + offset
-		for _, line := range t.lines {
-			if line.fold != "" && y >= line.y && y < line.y+line.h {
-				v.toggleCatalogSection(line.fold)
-				break
-			}
-		}
-	}
-	return offset
+	return offset, clicked
 }
 
 func (v *viewer) drawDropTable(screen *ebiten.Image, r rect, t dropTable, offset int, columns func(*ebiten.Image, dropLine, int, color.Color)) {
 	clip := catalogClip(screen, r)
-	offset = clampInt(offset, 0, max(0, t.height-r.h))
+	column := t.rowsIn(r)
+	under := v.hoveredRow(column, offset)
 	var hovered *contentCard
-	mx, my := ebiten.CursorPosition()
-	inside := v.liveControls() && r.contains(mx, my)
-	for _, line := range t.lines {
+	column.each(offset, func(i int, at rect) {
+		line, y := t.lines[i], at.y
 		x := r.x + 14 + line.indent
-		y := r.y + line.y - offset
-		if y >= r.y+r.h {
-			break
-		}
-		if y+line.h <= r.y {
-			continue
-		}
 		box := rect{r.x + 1, y, r.w - 12, line.h}
-		hover := inside && box.contains(mx, my)
+		hover := i == under
 		mid := y + (line.h-16)/2
 		ink := viewerHeaderTextColor
 		if line.key == "" {
@@ -171,9 +160,10 @@ func (v *viewer) drawDropTable(screen *ebiten.Image, r rect, t dropTable, offset
 			}
 		}
 		columns(clip, line, mid, ink)
-	}
-	drawCatalogScroll(screen, r, offset, t.height)
+	})
+	column.drawBar(screen, offset)
 	if hovered != nil {
+		mx, my := ebiten.CursorPosition()
 		drawCardTooltip(screen, hovered, mx, my, contentPad, screen.Bounds().Dx()-2*contentPad)
 	}
 }

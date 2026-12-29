@@ -41,8 +41,8 @@ func (v *viewer) ensureFXPage() {
 		p.Select(fxPage.items[0])
 		rows := v.fxCatalogRows()
 		if i := catalogSelectedRow(rows, v.browser.fxSelection, fxPage.selIdx); i >= 0 {
-			l, _ := v.fxCatalogLayout()
-			fxPage.scroll = clampInt(i*catalogRowHeight-l.h/2, 0, max(0, len(rows)*catalogRowHeight-l.h))
+			list, _ := v.fxCatalogLayout()
+			fxPage.scroll = catalogScrollTo(list, len(rows), i)
 		}
 	}
 }

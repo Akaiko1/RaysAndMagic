@@ -99,12 +99,11 @@ func (v *viewer) updateWallPage() bool {
 	}
 	p := v.layoutWallPage(v.computeLayout(v.maps[v.mapIndex]))
 	in := readCatalogListInput()
-	v.wall.scroll, _ = v.dragCatalogScroll("maps:wall", p.reach, v.wall.scroll, len(v.wallReach(p.reach.w))*wallPageLine, in)
-	x, y := ebiten.CursorPosition()
-	if _, wheel := ebiten.Wheel(); wheel != 0 && pointInRect(x, y, p.whole.x, p.whole.y, p.whole.w, p.whole.h) {
-		v.wall.scroll -= int(wheel * wallPageLine * 2)
+	column := equalRows(p.reach, len(v.wallReach(p.reach.w)), wallPageLine)
+	if p.whole.contains(in.x, in.y) {
+		v.wall.scroll = v.wheelScroll("maps:wall", v.wall.scroll, column.limit(), wallPageLine*2, in.wheel)
 	}
-	v.wall.scroll = clampInt(v.wall.scroll, 0, max(0, len(v.wallReach(p.reach.w))*wallPageLine-p.reach.h))
+	v.wall.scroll, _ = v.dragCatalogScroll("maps:wall", p.reach, clampInt(v.wall.scroll, 0, column.limit()), column.height(), in)
 	return false
 }
 
@@ -475,10 +474,9 @@ func (v *viewer) drawWallPage(screen *ebiten.Image, l layout) {
 	drawFilledRect(screen, p.reach.x, p.reach.y-wallPagePad/2, p.reach.w, 1, overlayBorder)
 	rows := v.wallReach(p.reach.w)
 	clip := catalogClip(screen, p.reach)
-	for i, row := range rows {
-		game.DrawEditorText(clip, row, p.reach.x, p.reach.y+i*wallPageLine-v.wall.scroll, overlayText)
-	}
-	drawCatalogScroll(screen, p.reach, v.wall.scroll, len(rows)*wallPageLine)
+	column := equalRows(p.reach, len(rows), wallPageLine)
+	column.each(v.wall.scroll, func(i int, r rect) { game.DrawEditorText(clip, rows[i], r.x, r.y, overlayText) })
+	column.drawBar(screen, v.wall.scroll)
 	if v.wall.note != "" {
 		ink := overlayAccent
 		if v.wall.failed {

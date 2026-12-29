@@ -50,7 +50,7 @@ func (v *viewer) drawPane(screen *ebiten.Image, p *catalogPane, rows []catalogEn
 	p.ensure(rows)
 	panel(screen, list, overlayBG)
 	panel(screen, right, overlayBG)
-	v.drawCatalogList(screen, list, rows, min(p.scroll, max(0, len(rows)*catalogRowHeight-list.h)), catalogSelectedRow(rows, p.selection, p.selection.index))
+	v.drawCatalogList(screen, list, rows, p.scroll, catalogSelectedRow(rows, p.selection, p.selection.index))
 }
 
 // chooseFilter opens a list whose first line, all, takes the filter off again.
