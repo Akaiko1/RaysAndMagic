@@ -4,6 +4,8 @@ import (
 	"math"
 	"math/bits"
 
+	"github.com/hajimehoshi/ebiten/v2"
+
 	"ugataima/internal/config"
 	"ugataima/internal/world"
 )
@@ -28,10 +30,13 @@ func (p crossPlane) armEnd(x, y, dx, dy, side float64) (float64, float64) {
 // crossLayout is the planes a crossed tile draws. A tree or a built prop is
 // two whole planes; a linked panel raises only the arms that meet a neighbour.
 type crossLayout struct {
+	burn   *ebiten.DrawTrianglesShaderOptions
+	watch  *watchDraw
 	planes [maxCrossPlanes]crossPlane
 	count  int
 	spins  bool // standeePose.spins
 	volume bool // standeeSlab.volumeComposite
+	dew    bool
 }
 
 const (

@@ -28,20 +28,14 @@ func TestCurrencyItemKeyParsing(t *testing.T) {
 }
 
 func TestValidateNPCCommerce(t *testing.T) {
-	cs := newTestCombatSystemWithConfig(t)
-	_ = cs
-	weapon := ""
-	for key := range config.GlobalWeapons.Weapons {
-		weapon = key
-		break
-	}
+	newTestCombatSystemWithConfig(t)
 	good := map[string]*character.NPCData{
 		"a": {Currency: ""},
 		"b": {Currency: "arena_points"},
 		"c": {Currency: "item:clock_hand"},
 		"d": {GridSpanTiles: 2, GridSpanDir: "e"},
 		"e": {Inventory: []*character.NPCItem{{Key: "health_potion"}}, ShopDialogue: true, Dialogue: &character.NPCDialogue{Choices: []*character.NPCDialogueChoice{{Action: "leave"}}}},
-		"f": {Inventory: []*character.NPCItem{{Key: weapon}}},
+		"f": {Inventory: []*character.NPCItem{{Key: "steel_axe"}}},
 		"g": {SellAvailable: true, Inventory: []*character.NPCItem{{Key: "health_potion"}}},
 		// A coin shop may carry special offers and a barter tab beside its
 		// priced one; a herb may be bartered for herbs.

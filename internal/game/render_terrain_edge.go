@@ -24,8 +24,9 @@ type edgeMesh struct {
 // Where a dressing starts, in tiles out from the middle of its tile: grass and
 // stones hide the foot of an obstacle, but keep to the floor beside a hole.
 const (
-	edgeFoot = .39
-	rimFoot  = .57
+	edgeFoot    = .39
+	grassRowGap = .104
+	rimFoot     = .57
 )
 
 func (m *worldMeshRenderer) edgeModel(key edgeVariant) edgeMesh {
@@ -151,7 +152,7 @@ func (b *worldModelBuilder) grassBank(detail *worldModelBuilder, rng *rand.Rand,
 			dst = detail
 		}
 		n := 5 + row%2
-		offset := foot + float64(row)*.104
+		offset := foot + float64(row)*grassRowGap
 		for j := range n {
 			if row == 2 && u() < .29 {
 				continue

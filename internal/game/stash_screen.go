@@ -319,6 +319,16 @@ func (g *MMGame) moveStashItem(src, dst stashAddr, quantity int) {
 	if dst.kind != stashKindBag && g.stashCellPtr(dst) == nil { // a shop shelf or no cell
 		return
 	}
+	// The chest is shared by every save, and a barrier's tool belongs to this one.
+	for _, put := range []struct {
+		it   items.Item
+		into stashAddr
+	}{{moving, dst}, {g.stashItem(dst), src}} {
+		if put.into.kind != stashKindBag && itemUseOf(&put.it) == itemUseBarrierTool {
+			g.AddCombatMessage(uitext.Text("stash.site_tool", put.it.Name))
+			return
+		}
+	}
 	if automatic := dst == (stashAddr{stashKindBag, stashBagAutomatic}); !automatic && g.refusedDrop(moving, g.stashItem(dst), n == moving.Count()) {
 		return
 	}

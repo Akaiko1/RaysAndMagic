@@ -125,6 +125,7 @@ func TestOpenWorldSaveRoundTrip(t *testing.T) {
 	t.Chdir("../..")
 
 	g, wm, cfg := bootOpenWorldGame(t, true)
+	tiles := world.GlobalTileManager
 	ts := cfg.GetTileSize()
 
 	// Park the party in the highlands region and let region tracking catch up.
@@ -308,7 +309,7 @@ func TestOpenWorldSaveRoundTrip(t *testing.T) {
 		t.Fatalf("split save = (%q, %.1f, %.1f), want (highlands, %.1f, %.1f)",
 			splitSave.MapKey, splitSave.PlayerX, splitSave.PlayerY, wantLX, wantLY)
 	}
-	world.GlobalWorldManager = wm
+	world.GlobalWorldManager, world.GlobalTileManager = wm, tiles
 	resetRing()
 	if err := g.applySave(wm, &splitSave); err != nil {
 		t.Fatalf("unified load of split save: %v", err)
@@ -705,9 +706,9 @@ func TestLoadDropsMonstersMissingFromTheCatalog(t *testing.T) {
 	if err := g.applySave(wm, &save); err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	restored := len(wm.OpenWorld.Monsters)
+	restored := len(g.allSiteMembers(wm.OpenWorld))
 	for _, w := range wm.LoadedMaps {
-		restored += len(w.Monsters)
+		restored += len(g.allSiteMembers(w))
 	}
 	if restored != total-1 {
 		t.Fatalf("restored %d monsters, want %d (all but the unknown one)", restored, total-1)

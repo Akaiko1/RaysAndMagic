@@ -18,47 +18,47 @@
 %.......................%:::::::::::%.M................%
 %..OO.....k.....T...OO@.%::@::::::::%.M....M......O@.@.%  >[npc:sakura_offering_bundle], [npc:sakura_garden_exit], [npc:sakura_offering_bundle], [npc:sakura_collectible_leaves]
 %..O...k............O.T.%:::::+::@::%.M..O@.....M..O...%  >[npc:miko_shiori], [npc:sakura_offering_bundle]
-%.........III...@...T...%:::::::::::=.M...O.....t......%  >[npc:sakura_collectible_leaves]
+%.......@.III...@...T...%:::::::::::=.M...O....@t......%  >[npc:moon_pond_vine], [npc:sakura_collectible_leaves], [npc:ridge_lookout]
 %.....I;;;;;;;;;........=:::S:::::::=.M..O.....R.......%
-%.....;;;;;;;;;;;.@.....=:::::::::::%.M.....O.....t.M..%  >[npc:pond_keeper_ayame]
-%OO..;;;;;WWW;;;;;......%:::::::::::%.MO.......t.......%
+%.....;;;@;;;;;;;.@.....=:::::::::::%.M.....O.....t.M..%  >[npc:moon_pond_dishes], [npc:pond_keeper_ayame]
+%OO..;;;;;WWW;;;;;@.....%:::::::::::%.MO.......t.......%  >[npc:moon_pond_vine]
 %OO.;;;;WWWWWWW;;;;H....%%%%%222%%%%%.MOO.M............%
-%.O.;;;;WWQQQWW;;;;.....T....222.......MMMMt.........O.%
-%OO.;;;WWQQ@QQWW;D;....OT....2G2..........MOO.......O@.%  >[npc:chest_golden], [npc:sakura_offering_bundle]
+%.O.;;;;WWQQQWW;;;;.....T....222.......MMMMt@........O.%  >[npc:ridge_lookout]
+%OO@;;;WWQQ@QQWW;D;....OT....2G2..........MOO.......O@.%  >[npc:moon_pond_vine], [npc:chest_golden], [npc:sakura_offering_bundle]
 %OO.@;;;WWQQQWW;;;;...OOT...L222L......MM.MOOM.........%  >[npc:sakura_collectible_leaves]
 %...;;;;WWWWWWW;;;;..UTT.....222......MO..........M....%
 %....;;;;;WWW;;I;;...........222..@...MO...............%  >[npc:tengu_exile_kuroha]
-%...k.III;;;;;;I;;..........L222L.....MM.........t.....%
-%......;;;;;;;;k..I....OT....222......MO...............%
-%..O.....k;;;......I....TBBBBB::BBBBB.M............t...%
+%...k.III;;;;@;I;;..........L222L.....MM.........t.....%  >[npc:moon_pond_dishes]
+%......;;;;;;;;k..I....OT....222......MO.........@.....%  >[npc:ridge_lookout]
+%..O.....k;;;.@....I....TBBBBB::BBBBB.M............t...%  >[npc:moon_pond_vine]
 %..OO.......k.......I...TB::::::::::B.M................%
 %..@.................I..TBE::::::::$B.M......O..O......%  >[npc:sakura_offering_bundle], [tile:brazier]
 %KKKKKKKK....KKKKKKKKKKKKB::::::::::B.MOMOMOMO..MOMOMOM%
 %KKKKKKKKK..KKKKKKKKKKKKKB$:J::::J::B.OMOMOMO....MOMOMO%  >[tile:omikuji]
-%...........@............B:::::::::::..................%  >[npc:sakura_collectible_leaves]
-%....KKKK................B:::::X:::::A.................%
-%....KKKK...KKKK.........B$::::::::$BVVVVVVVVVVVVVV...V%  >[tile:taiko], [tile:sake_barrels]
+%.....@.....@....@.......B:::::::::::..................%  >[npc:bamboo_parasol], [npc:sakura_collectible_leaves], [npc:bamboo_parasol]
+%....KKKK................B:::::X:::::A@@@@..@..@@@@....%  >[npc:orchard_silk_blossom@sakura_garden_moss], [npc:orchard_silk_high@sakura_garden_moss], [npc:orchard_silk@sakura_garden_moss], [npc:orchard_silk_low@sakura_garden_moss], [npc:orchard_silk_high@sakura_garden_moss], [npc:orchard_silk_low@sakura_garden_moss], [npc:orchard_silk@sakura_garden_moss], [npc:orchard_silk_charm@sakura_garden_moss], [npc:orchard_silk_blossom@sakura_garden_moss]
+%....KKKK...KKKK.........B$::::::::$BVVVVVVVVVVVVVV@@@V%  >[tile:taiko], [tile:sake_barrels], [npc:orchard_web], [npc:orchard_web], [npc:orchard_web]
 %....KKKK...KKKK.......T.B::::::@:::B,,,VVVV@,,,VVV.,.V%  >[npc:onmyoji_hina], [npc:sakura_offering_bundle]
-%...........KKKK.........B::::::::::B,,,VVVV,,,,VVV.,.V%
-%..u....FFFF@............B@:::::::::B,f,VVVV,,,,,,,,,,V%  >[npc:sakura_offering_bundle], [npc:sakura_offering_bundle]
-%......,,u......KKKK.....BBBBB::BBBBB,,,,,,,VVV,,,U,,,V%
-%...KKK,,,...u..KKKK.....K....22....VVVV,,,,VVV,,,,,,,V%
-%...KKK...KKK...KKKK.....K....22....VVVV,,@,,,,,,f,,,,V%  >[npc:sakura_collectible_leaves]
-%...KKK.@.KKK,,,........UK....22....VVVV,U,,,,,@,,,,,UV%  >[npc:spell_lectern_cleric], [npc:sakura_collectible_leaves]
+%.....@.....KKKK.........B::::::::::B,,,VVVV,,,@VVV.,.V%  >[npc:bamboo_parasol], [npc:orchard_silk]
+%..u....FFFF@.@..........B@:::::::::B,f,VVVV@,,,,,,,,,V%  >[npc:sakura_offering_bundle], [npc:bamboo_parasol], [npc:sakura_offering_bundle], [npc:orchard_silk_blossom]
+%......,,u......KKKK.....BBBBB::BBBBB,,,,,,,VVV,,,U@,,V%  >[npc:orchard_silk]
+%...KKK,,,...u..KKKK.....K....22...@VVVV,,,,VVV,,,,,,,V%  >[npc:orchard_silk@sakura_garden_moss]
+%...KKK...KKK...KKKK.....K....22...@VVVV@,@,,,@,,f,,,,V%  >[npc:orchard_silk_low@sakura_garden_moss], [npc:orchard_silk], [npc:sakura_collectible_leaves], [npc:orchard_silk]
+%...KKK.@.KKK,,,.@......UK....22....VVVV,U,,,,,@,,,,,UV%  >[npc:spell_lectern_cleric], [npc:bamboo_parasol], [npc:sakura_collectible_leaves]
 %...KKK...KKK,,,.u.F.....K....22....V@,,,,,,f,,,,@,,,,V%  >[npc:sakura_offering_bundle], [npc:sakura_collectible_leaves]
-%....,,...KKK,,,...F.....K..:::::::.V,,,,f,,,,,,,,,,,,V%
-%....,,.......KKKK.F..A..K.C:::::::.V,U,,,,VVV,,VVVV,,V%
-%..u...KKK.u..KKKK.......K..N::Z:::.V,,,,,V,,,,,,,,@V,V%  >[npc:spell_lectern_light_dark]
-%......KKK....KKKK.......K..:::::C:.V,,,,,,,,,,,,,,,,,V%
-%...K..KKK..............AK..:::::::.V,,@,,V,,,@,@,,,V,V%  >[npc:sakura_collectible_leaves], [npc:sakura_collectible_leaves], [npc:sakura_collectible_leaves]
-%...@K............u......K....22....V,,,,,,,,,,,,,,,,,V%  >[npc:chest_iron]
-%KKKKKKKKK..KKKKKKKKKKKKKK....22....V,,,,,V,,,,j,,,,,,V%
+%....@,...KKK,,,...F.....K..:::::::.V,@,,f,,,,,,,@,,,,V%  >[npc:bamboo_parasol], [npc:orchard_silk_blossom], [npc:orchard_silk]
+%....,,....@..KKKK.F..A..K.C:::::::.V,U,,,,VVV@,VVVV,,V%  >[npc:bamboo_parasol], [npc:orchard_silk_blossom]
+%..u...KKK.u..KKKK.......K..N::Z:::@V,,,,@V,,,,,,,,@V,V%  >[npc:orchard_silk_high@sakura_garden_moss], [npc:orchard_silk], [npc:spell_lectern_light_dark]
+%......KKK....KKKK.......K..:::::C:@V,,,,,,,,,,,,,,,,,V%  >[npc:orchard_silk_blossom@sakura_garden_moss]
+%...K..KKK..............AK..:::::::@V,,@,,V,,,@,@,,,V,V%  >[npc:orchard_silk@sakura_garden_moss], [npc:sakura_collectible_leaves], [npc:sakura_collectible_leaves], [npc:sakura_collectible_leaves]
+%...@K..@.......@.u......K....22...@V,,,,,,,,,,,,,,,@,V%  >[npc:chest_iron], [npc:bamboo_parasol], [npc:bamboo_parasol], [npc:orchard_silk_charm@sakura_garden_moss], [npc:orchard_silk_charm]
+%KKKKKKKKK..KKKKKKKKKKKKKK....22....V,,,,,V@,,,j,,,,,,V%  >[npc:orchard_silk]
 %KKKKKKKK....KKKKKKKKKKKKK....22....V,,,,,,,,,,,,,,,V,V%
-%...................................V,,,,,V,,,,,,,,,,,V%
-%......M.....C.M............M.......V,,,,,,V@,,,,,@,V,V%  >[npc:chest_iron], [npc:chest_golden]
-%...A............AA....LAL.....u.....V.,,,,V,,,,,,V,,,V%
-%...A,,AAA,,,,,,,,,,,,,,,,,,,,,,,,,..,,,,,,,,V,,V,,,,,V%
-%...A.A.@.A....AA...u..AA..@....A......,,,,,,,,,,,,,,@V%  >[npc:spell_lectern], [npc:sakura_collectible_leaves], [npc:sakura_offering_bundle]
+%..................................@V,,,,@V,,,,,,,,,,,V%  >[npc:orchard_silk_low@sakura_garden_moss], [npc:orchard_silk]
+%......M.....C.M............M......@V,,,,,,V@,,,,,@,V,V%  >[npc:orchard_silk_charm@sakura_garden_moss], [npc:chest_iron], [npc:chest_golden]
+%...A............AA....LAL.....u.....V.,,,,V,@,,,,V,,,V%  >[npc:orchard_silk]
+%...A,,AAA,,,,,,,,,,,,,,,,,,,,,,,,,..@,,,,,,,V,,V,,,,,V%  >[npc:orchard_web]
+%...A.A.@.A....AA...u..AA..@....A....@.,@,,,,,,,,,,,,@V%  >[npc:spell_lectern], [npc:sakura_collectible_leaves], [npc:orchard_web], [npc:orchard_silk], [npc:sakura_offering_bundle]
 %......AAA.M.......M...M@........M..VVVVVVVVVVVVVVVVVVV%  >[npc:sakura_offering_bundle]
-%......................................................%
+%...................................@@.....@@@@@....@..%  >[npc:orchard_silk_blossom@sakura_garden_moss], [npc:orchard_silk_high@sakura_garden_moss], [npc:orchard_silk_low@sakura_garden_moss], [npc:orchard_silk@sakura_garden_moss], [npc:orchard_silk_high@sakura_garden_moss], [npc:orchard_silk_blossom@sakura_garden_moss], [npc:orchard_silk_charm@sakura_garden_moss], [npc:orchard_silk_charm@sakura_garden_moss]
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

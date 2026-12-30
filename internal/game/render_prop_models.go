@@ -127,6 +127,7 @@ var propModelCache sync.Map // immutable geometry by propModelKey
 // and, for a stand, the colour of the figure over it.
 type propModelKey struct {
 	shape           string
+	dishes          int
 	body, trim, gem [3]int
 	coarse          bool // the build for afar (propModel.far)
 }
@@ -135,7 +136,7 @@ type propModelKey struct {
 func (key propModelKey) builder() *worldModelBuilder { return &worldModelBuilder{coarse: key.coarse} }
 
 func propModelKeyOf(spec character.NPCPropModel, gem [3]int) propModelKey {
-	return propModelKey{shape: spec.Shape, body: spec.Body, trim: spec.Trim, gem: gem}
+	return propModelKey{shape: spec.Shape, dishes: spec.Dishes, body: spec.Body, trim: spec.Trim, gem: gem}
 }
 
 func cachedPropModel(spec character.NPCPropModel) *propModel {
@@ -274,6 +275,10 @@ func (b *worldModelBuilder) prism(a, c worldModelPoint, radius float64, col [3]i
 
 func buildPropModel(key propModelKey) *propModel {
 	switch key.shape {
+	case "pond_dishes":
+		return buildPondDishes(key)
+	case "furled_parasol":
+		return buildFurledParasol(key)
 	case "thieves_guild":
 		return buildGuildModel(key)
 	case "petals":

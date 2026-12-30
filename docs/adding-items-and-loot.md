@@ -74,7 +74,9 @@ that a quest asks for, those that work from the bag
 collection. Monster cards have `type: card` and are never part of that sale.
 
 An item that opens the world map (`opens_map`) or offers the path of the Lich
-(`promotes_lich`) must have `type: quest`; the boot refuses any other.
+(`promotes_lich`) must have `type: quest`; the boot refuses any other. So must a
+`barrier_tool`: used beside a quest site's barrier it opens every barrier of that
+hunt and is used up.
 
 Sets live in the same file under `item_sets`; pieces use `set: <key>`. Only
 armor, accessories and weapons can be pieces.

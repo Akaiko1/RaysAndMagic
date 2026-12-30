@@ -260,6 +260,16 @@ npcs:
   sakura_garden_entrance: atlas_npc_sakura_garden_entrance
   sakura_garden_exit: atlas_npc_sakura_garden_exit
   sakura_offering_bundle: atlas_npc_sakura_offering_bundle
+  moon_pond_dishes: atlas_npc_moon_pond_dishes
+  moon_pond_vine: atlas_npc_moon_pond_vine
+  bamboo_parasol: atlas_npc_bamboo_parasol
+  ridge_lookout: atlas_npc_ridge_lookout
+  orchard_web: atlas_npc_orchard_web
+  orchard_silk: atlas_npc_orchard_silk
+  orchard_silk_blossom: atlas_npc_orchard_silk
+  orchard_silk_charm: atlas_npc_orchard_silk
+  orchard_silk_high: atlas_npc_orchard_silk
+  orchard_silk_low: atlas_npc_orchard_silk
   scalewright: atlas_npc_scalewright
   seabright_gate: atlas_npc_seabright_gate
   ship_bunk: atlas_npc_ship_bunk

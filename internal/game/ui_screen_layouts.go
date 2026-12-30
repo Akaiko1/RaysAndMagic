@@ -344,7 +344,11 @@ func questRewardIconColumns(cardW int) int {
 }
 
 func questCardCopyForQuest(q *quests.Quest, cardW, maxDescRows int) questCardCopy {
-	c := questCardCopyFor(q.Description(), cardW, maxDescRows)
+	description := q.Description()
+	if questPreyGone(q) {
+		description = uitext.Text("dialog.quest_no_targets")
+	}
+	c := questCardCopyFor(description, cardW, maxDescRows)
 	n := len(q.Definition.Rewards.Items) + len(q.Definition.Rewards.ItemPool)
 	if n > 0 {
 		cols := questRewardIconColumns(cardW)

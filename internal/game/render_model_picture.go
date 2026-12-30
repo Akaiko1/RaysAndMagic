@@ -32,7 +32,7 @@ func SampleModel(npc *character.NPCData, defs map[string]*quests.QuestDefinition
 	if npc == nil || npc.PropModel == nil || !npc.PropModel.AlwaysSolid() {
 		return s
 	}
-	s = ModelSample{model: *npc.PropModel, sizeClass: npc.SizeClass, panel: npc.QuestPanel}
+	s = ModelSample{model: *npc.SitePropModel(), sizeClass: npc.SizeClass, panel: npc.QuestPanel}
 	if s.model.Screens() {
 		s.sprite = npc.Sprite
 	}

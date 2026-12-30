@@ -536,6 +536,7 @@ type TreasureChestRewardSave struct {
 // one map (e.g. two "City Gate" NPCs), coordinates can't. Legacy saves without
 // coordinates fall back to name matching on restore.
 type NPCSave struct {
+	SiteReadyDay   int                         `json:"site_ready_day,omitempty"`
 	MapKey         string                      `json:"map_key"`
 	Key            string                      `json:"key,omitempty"` // npcs.yaml key: the identity, with the spot
 	Name           string                      `json:"name"`          // identity of saves from before Key

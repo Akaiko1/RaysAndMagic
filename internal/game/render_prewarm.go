@@ -749,6 +749,14 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 		npcScore := streamScoreAt(npc.X, npc.Y)
 		baseName := normalizedAuthoredSpriteName(npc.Sprite)
 		visitedName := normalizedAuthoredSpriteName(npc.VisitedSprite)
+		if inScope && npc.Site != nil {
+			for _, name := range []string{npc.Site.Perched, npc.Site.Illustration} {
+				if name != "" {
+					npcDecodeSprites[name] = struct{}{}
+					priorities.observe(name, npcScore)
+				}
+			}
+		}
 		if baseName != "" || visitedName != "" {
 			category := npcRenderCatOf(npc)
 			prefix, stableImage := npcStandeePrefix, false
@@ -758,6 +766,9 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 			}
 			warmBounds := npc.SizeClass != "" && category != catNPC
 			names := []string{baseName, visitedName}
+			if npc.Site != nil {
+				names = append(names, npc.Site.Variants...)
+			}
 			if _, prop := activityProp(npc); prop != nil && prop.DormantSprite != "" {
 				names = append(names, prop.DormantSprite)
 			}

@@ -80,6 +80,25 @@ func glimmerMote(i int, size, t float64, back bool) wardMote {
 	}
 }
 
+// The charms travel around the token on two tilted loops. The negative
+// flare carries the width of the spinning charm to the material.
+func amuletMote(i, count int, size, t float64, back bool) wardMote {
+	phase := float64(i) * 2 * math.Pi / float64(count)
+	angle := phase + t*1.35
+	if (math.Sin(angle) < 0) != back {
+		return wardMote{}
+	}
+	turn := math.Cos(phase*3 + 2.7*t)
+	radius := min(65., size*.105)
+	cloth := [3]int{186, 43, 49}
+	if i%2 == 1 {
+		cloth = [3]int{55, 62, 124}
+	}
+	return wardMote{dx: .54 * math.Cos(angle), dy: .52 + .35*math.Sin(2*angle+.51*t) + .065*math.Cos(phase*4+t),
+		radius: radius, tint: cloth, alpha: .62 * min(1., size/46), angle: .34 * math.Sin(angle*3),
+		flare: -float32(.18 + .82*math.Abs(turn)), heat: float32(1 / radius)}
+}
+
 func driftingMote(i, count int, size, t float64, snow, back bool) wardMote {
 	// A flake or coal stays on the same side throughout its flight.
 	if (i%2 == 0) != back {
@@ -125,7 +144,11 @@ func (p *WardParticles) draw(dst *ebiten.Image, effect string, x, bottom, size, 
 	drift := snow || effect == config.WardEmbers
 	count := wardMotes
 	p.opts.Blend = ebiten.BlendLighter
-	if drift {
+	charms := effect == config.WardAmulets
+	if charms {
+		p.opts.Blend = ebiten.BlendSourceOver
+		count = 9
+	} else if drift {
 		// Solid crystal and coal edges stay visible even over white pages.
 		p.opts.Blend = ebiten.BlendSourceOver
 		count = 34
@@ -136,7 +159,9 @@ func (p *WardParticles) draw(dst *ebiten.Image, effect string, x, bottom, size, 
 	n, indices := 0, p.indices[:0]
 	for i := 0; i < count; i++ {
 		var m wardMote
-		if drift {
+		if charms {
+			m = amuletMote(i, count, size, t, back)
+		} else if drift {
 			m = driftingMote(i, count, size, t, snow, back)
 		} else {
 			m = glimmerMote(i, size, t, back)

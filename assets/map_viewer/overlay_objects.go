@@ -59,6 +59,9 @@ func (v *viewer) loadOverlayCatalogs() {
 		}
 		if def.Type == "quest" {
 			catalogs["quest_items"] = append(catalogs["quest_items"], key)
+			if def.BarrierTool {
+				catalogs["barrier_tools"] = append(catalogs["barrier_tools"], key)
+			}
 		}
 		if slot := def.CrateEquipmentSlot(); slot != "" {
 			slots[slot] = true
@@ -107,7 +110,8 @@ func (v *viewer) loadOverlayCatalogs() {
 // overlayCatalog is the sorted keys of a startup catalog: spells, items or
 // loots; or of the weapons and the items (grants) a chest may hold, the items it
 // may not (gathered), the ones a shop may take for money (currencies) and the
-// ones a statue may take (quest_items).
+// ones a statue may take (quest_items), and of those the ones that open a
+// barrier (barrier_tools).
 func (v *viewer) overlayCatalog(file string) []string {
 	return v.overlay.catalogs[file]
 }
@@ -266,6 +270,10 @@ func (v *viewer) overlayContinuePicker(d *overlayDocument) {
 		v.overlayChoose("Special tile", "Existing teleporter behavior. Use "+zoneToolLabel(config.EffectTrap)+" for working pressure traps.", v.beamKeys(""), func(key string) error { v.overlay.pendingNPC = key; v.overlay.tool = "special-new"; return nil })
 	}
 }
+func overlayStarterDialogue() *character.NPCDialogue {
+	return &character.NPCDialogue{Greeting: "A curious mechanism waits in silence.", Choices: []*character.NPCDialogueChoice{{Text: "Examine it.", Action: "info", Response: "Its purpose is not yet clear."}}}
+}
+
 func (d *overlayDocument) newObjectKey() string {
 	for n := 1; ; n++ {
 		key := fmt.Sprintf("%s_object_%d", d.key, n)
@@ -285,7 +293,7 @@ func (v *viewer) overlayPlaceObject(d *overlayDocument, tile [2]int) error {
 	d.checkpoint()
 	if key == "" {
 		key = d.newObjectKey()
-		d.state.NPCs[key] = &character.NPCData{EditorOwnerMap: d.key, Name: "Interactive object", Type: "encounter", Sprite: "solstice_brace_control", RenderCategory: "scenery", SizeClass: "small_prop", Transparent: true, Biomes: []string{v.currentBiome()}, Dialogue: &character.NPCDialogue{Greeting: "A curious mechanism waits in silence.", Choices: []*character.NPCDialogueChoice{{Text: "Examine it.", Action: "info", Response: "Its purpose is not yet clear."}}}}
+		d.state.NPCs[key] = &character.NPCData{EditorOwnerMap: d.key, Name: "Interactive object", Type: "encounter", Sprite: "solstice_brace_control", RenderCategory: "scenery", SizeClass: "small_prop", Transparent: true, Biomes: []string{v.currentBiome()}, Dialogue: overlayStarterDialogue()}
 	} else {
 		d.adoptNPC(key)
 	}

@@ -627,6 +627,7 @@ type ItemDefinitionFromYAML struct {
 	MasterKey                 int
 	OpensMap                  bool
 	PromotesLich              bool
+	BarrierTool               bool
 	Discardable               bool
 	Set                       string // armor-set key this piece belongs to
 	PartyArmorBonus           int    // flat AC to every OTHER party member while equipped
@@ -751,6 +752,9 @@ func TryCreateItemFromYAML(itemKey string) (Item, error) {
 	}
 	if def.PromotesLich {
 		attrs["promotes_lich"] = 1
+	}
+	if def.BarrierTool {
+		attrs["barrier_tool"] = 1
 	}
 	if def.Discardable {
 		attrs["discardable"] = 1

@@ -4186,6 +4186,7 @@ type ItemDefinitionConfig struct {
 	Rarity        string `yaml:"rarity,omitempty"`
 	OpensMap      bool   `yaml:"opens_map,omitempty"`     // Quest items that open the map overlay
 	PromotesLich  bool   `yaml:"promotes_lich,omitempty"` // using this item offers a member the Lich path
+	BarrierTool   bool   `yaml:"barrier_tool,omitempty"`  // quest item that opens a quest site's barrier, used beside it
 	Discardable   bool   `yaml:"discardable,omitempty"`   // quest item the player may still throw away
 	Set           string `yaml:"set,omitempty"`           // armor-set key (item_sets) this piece belongs to
 	// Optional numeric stats to un-hardcode item effects
@@ -4480,8 +4481,11 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 		if def.WeaponBaseDamageBonus < 0 || def.PersonalInventoryRegenPct < 0 || def.PersonalInventoryRegenPct > 100 {
 			return fmt.Errorf("item %q: weapon_base_damage_bonus must be nonnegative and personal_inventory_regen_pct must be 0..100", key)
 		}
-		if (def.OpensMap || def.PromotesLich) && def.Type != "quest" {
-			return fmt.Errorf("item %q: opens_map and promotes_lich work only on type quest", key)
+		if (def.OpensMap || def.PromotesLich || def.BarrierTool) && def.Type != "quest" {
+			return fmt.Errorf("item %q: opens_map, promotes_lich and barrier_tool work only on type quest", key)
+		}
+		if def.BarrierTool && (def.OpensMap || def.PromotesLich) {
+			return fmt.Errorf("item %q: a barrier_tool is used up and can have no other use", key)
 		}
 		if def.RewindCooldownSeconds != 0 {
 			if !def.Wearable() {

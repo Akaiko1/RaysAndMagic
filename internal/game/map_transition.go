@@ -68,6 +68,9 @@ func (g *MMGame) validateCampaignPlacements() error {
 	if err := g.validatePortalBuffMaps(); err != nil {
 		return err
 	}
+	if err := g.validateQuestSites(); err != nil {
+		return err
+	}
 	if err := validateSummonedHunts(g.questManager); err != nil {
 		return err
 	}

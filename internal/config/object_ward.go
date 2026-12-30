@@ -24,9 +24,10 @@ const (
 	WardGlimmer = "glimmer"
 	WardEmbers  = "embers"
 	WardSnow    = "snow"
+	WardAmulets = "amulets"
 )
 
-var WardEffects = []string{WardGlimmer, WardEmbers, WardSnow}
+var WardEffects = []string{WardGlimmer, WardEmbers, WardSnow, WardAmulets}
 
 // GuardedBy is the ward kind guards on this map, or nil.
 func (a *AdventureConfig) GuardedBy(kind string) *ObjectWard {

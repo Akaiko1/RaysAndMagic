@@ -25,7 +25,9 @@ func TestSaveWithTransientFish(t *testing.T) {
 			g, wm, cfg := bootOpenWorldGame(t, unified)
 			// These cells exercise persistence and travel, without GPU preparation.
 			g.gameLoop.renderer = nil
-			g.questManager = nil // Empty test rosters must not complete campaign quests.
+			// Empty test rosters must not complete campaign quests, nor hold the
+			// groups that wait in quest sites.
+			g.questManager, g.sites = nil, nil
 			ts := cfg.GetTileSize()
 			for _, entry := range []string{"manual", "dive"} {
 				for _, layout := range []string{"none", "leading", "interleaved", "trailing", "all"} {

@@ -878,6 +878,9 @@ func (g *MMGame) applyQuickSlot(charIdx, slotIdx int) {
 	// spend one. Devices keep their own rules (useDevice). Each works exactly
 	// as it does from the bag.
 	switch itemUseOf(item) {
+	case itemUseBarrierTool:
+		g.useBarrierTool(item)
+		return
 	case itemUseDevice:
 		g.useDevice(item, charIdx)
 		return

@@ -262,3 +262,15 @@ scenarios:
         equipment: [elven_bow, cogleather_jacket]
     cards: [bell_wraith_card, golden_thief_bug_card, dragon_card, dragon_red_card, dragon_gold_card, dragon_green_card]
     items: [mirage_salt, flame_ward_draught, vigil_wax, gloom_ward_draught, solstice_fire_advanced_ward, solstice_water_ward, ectoplasm, bitterroot, bitterroot, health_potion, mana_potion]
+  # The staged hunts of the Sakura Garden, none of them taken yet: a level-20
+  # party with an Alchemist at the garden's north gate, beside Shiori. Food for
+  # the rests that bring the kappa back.
+  garden:
+    bench_party: seabright
+    level: 20
+    map: sakura_garden
+    x: 30
+    y: 3
+    angle: 1.5707963267948966
+    food: 40
+    supplies: {health_potion: 100, mana_potion: 100, fire_flask: 100, harm_flask: 100, venom_flask: 100}

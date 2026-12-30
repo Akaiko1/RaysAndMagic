@@ -22,11 +22,12 @@ func (g *MMGame) npcIsWalkUpProp(npc *character.NPC) bool {
 	return npc != nil && (npc.HarvestOwner != "" || character.IsWalkUpPropType(npc.Type))
 }
 
-// npcPropSpent reports a used walk-up prop that stays in the world (an opened
-// barrel, a campfire already rested at): it takes no interaction
-// (npcTakesInteraction), so no Space prompt, and its map markers turn grey.
+// npcPropSpent reports a used object that stays in the world (an opened
+// barrel, a campfire already rested at, a crag its watch has left): it takes
+// no interaction (npcTakesInteraction), so no Space prompt, and its map
+// markers turn grey.
 func (g *MMGame) npcPropSpent(npc *character.NPC) bool {
-	return npc != nil && npc.Visited && character.IsWalkUpPropType(npc.Type)
+	return npc != nil && npc.Visited && (character.IsWalkUpPropType(npc.Type) || npc.Site != nil && npc.Site.Kind == character.SitePerch)
 }
 
 // partyTrapAvoidChancePct is the Disarm Trap chance of avoiding a chest/door

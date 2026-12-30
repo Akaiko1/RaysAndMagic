@@ -76,21 +76,26 @@ func (w *World3D) bindWards(home string, a *config.AdventureConfig, d *MapData, 
 	if len(npcs) != len(d.NPCSpawns) {
 		return fmt.Errorf("%s: incomplete NPC roster for wards", home)
 	}
-	if w.guardianSources == nil {
-		w.guardianSources = map[guardianKey]*character.NPC{}
-	}
 	for i := range a.Wards {
 		ward := &a.Wards[i]
-		source := npcs[d.WardPlacement(ward)]
-		source.Ward = ward
-		for _, key := range ward.Guardians {
-			w.guardianSources[guardianKey{home, key}] = source
-		}
+		w.SetGuardianSource(home, npcs[d.WardPlacement(ward)], ward)
 	}
 	for _, m := range mobs {
 		w.BindGuardian(m)
 	}
 	return nil
+}
+
+// SetGuardianSource links the native guards to the placement whose use
+// removes their ward. A group of linked entrances shares one source.
+func (w *World3D) SetGuardianSource(home string, source *character.NPC, ward *config.ObjectWard) {
+	if w.guardianSources == nil {
+		w.guardianSources = map[guardianKey]*character.NPC{}
+	}
+	source.Ward = ward
+	for _, key := range ward.Guardians {
+		w.guardianSources[guardianKey{home, key}] = source
+	}
 }
 
 // BindGuardian resolves the source in the guardian's home world: a monster
@@ -116,6 +121,9 @@ func (w *World3D) BindGuardian(m *monster.Monster3D) {
 		return
 	}
 	if source := w.guardianSources[guardianKey{m.HomeMap, m.Key}]; source != nil {
+		if source.Site != nil && (m.PackKey != "" || m.IsPartyControlled()) {
+			return // the web holds the orchard's own, not a pack or an ally
+		}
 		m.WardSource = source
 		if m.ActiveWard() != nil {
 			// Preserve the normal spawn patrol, idle timer and guard posts.

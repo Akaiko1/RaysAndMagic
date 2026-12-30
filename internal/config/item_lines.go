@@ -312,7 +312,7 @@ func (d *ItemDefinitionConfig) TooltipUsageLines() []string {
 		return []string{text.ActivateInventory, text.ConsumedOnUse}
 	case "quest":
 		var lines []string
-		if d.OpensMap || d.PromotesLich {
+		if d.OpensMap || d.PromotesLich || d.BarrierTool {
 			lines = append(lines, text.ActivateInventory)
 		}
 		if d.PromotesLich {

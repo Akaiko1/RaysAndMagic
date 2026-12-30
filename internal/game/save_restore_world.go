@@ -29,6 +29,7 @@ func resetNPCStates(wm *world.WorldManager) {
 				continue
 			}
 			npc.Visited = false
+			npc.SiteReadyDay = 0
 			npc.PropUseStarted = 0 // the settled prop pose, never a replayed consumption
 			npc.DoorAttempts, npc.DoorLockBroken, npc.DoorOpenedBy = 0, false, ""
 			npc.Restock()
@@ -53,6 +54,7 @@ func (g *MMGame) restoreSavedNPCs(wm *world.WorldManager, save *GameSave) {
 			}
 			for _, npc := range savedNPCTargets(wm, w.NPCs, ns, nsX, nsY, !ok) {
 				npc.Visited = ns.Visited
+				npc.SiteReadyDay = ns.SiteReadyDay
 				npc.DoorAttempts = ns.DoorAttempts
 				npc.DoorLockBroken = ns.DoorLockBroken
 				npc.DoorOpenedBy = ns.DoorOpenedBy

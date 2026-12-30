@@ -2035,8 +2035,8 @@ monsters:
       dark: 30
 
   # Boss: the spider bride of the orchard. Ties the garden's three disturbed
-  # wards into one web; killing her is Hina's capstone quest. Aggressive from
-  # the start (no seal), rallies onmyoji foxes, venomous, enrages when hurt.
+  # wards into one web; killing her is Hina's capstone quest. Her orchard guard wakes
+  # when the silk burns. Rallies onmyoji foxes, venomous, enrages when hurt.
   sakura_jorogumo:
     type: "formless"
     name: "Sakura Jorogumo"

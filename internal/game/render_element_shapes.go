@@ -303,6 +303,15 @@ func (r *Renderer) drawDeviceShaderWarm(dst *ebiten.Image) {
 	for _, name := range [...]string{"element_shape.kage", "shift_mark.kage", "hover_disc.kage", "ship_beam.kage", "receiver_panel.kage", "schedule_disc.kage"} {
 		worldDrawTrianglesShader(dst, v[:], weaponTriangleIndices, shaderProgram(name), &r.elementOptions)
 	}
+	// These have no unseen setting, so their triangles have no area.
+	var none [3]ebiten.Vertex
+	for _, name := range [...]string{"crystal_shimmer.kage", "garden_dew.kage", "sakura_watch.kage", silkProgram, "gate_face.kage", "impact_floor.kage", "borrowed_shadow.kage"} {
+		op := ebiten.DrawTrianglesShaderOptions{}
+		if name == "crystal_shimmer.kage" {
+			op.Blend = additiveGlowBlend
+		}
+		dst.DrawTrianglesShader(none[:], weaponTriangleIndices, shaderProgram(name), &op)
+	}
 	r.devicesWarmed = true
 }
 

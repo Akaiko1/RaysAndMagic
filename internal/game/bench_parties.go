@@ -349,12 +349,8 @@ func (g *MMGame) applyBenchPartyState(p BenchParty, level int) error {
 	}
 	carried := p.Items[level]
 	for _, key := range slices.Sorted(maps.Keys(carried)) {
-		for range carried[key] {
-			it, err := items.TryCreateItemFromYAML(key)
-			if err != nil {
-				return err
-			}
-			g.party.AddItem(it)
+		if err := g.addItemUnits(key, carried[key]); err != nil {
+			return err
 		}
 	}
 	// A quick-slotted item comes out of that stock: one unit moves into the
@@ -380,6 +376,18 @@ func (g *MMGame) applyBenchPartyState(p BenchParty, level int) error {
 		if m != nil {
 			m.HitPoints, m.SpellPoints = m.MaxHitPoints, m.MaxSpellPoints
 		}
+	}
+	return nil
+}
+
+// addItemUnits puts n units of a catalog item into the shared bag.
+func (g *MMGame) addItemUnits(key string, n int) error {
+	for range n {
+		it, err := items.TryCreateItemFromYAML(key)
+		if err != nil {
+			return err
+		}
+		g.party.AddItem(it)
 	}
 	return nil
 }

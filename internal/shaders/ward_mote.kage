@@ -36,9 +36,44 @@ func ember(p vec2, tint vec4, px, heat float) vec4 {
  return vec4(coal*body + tint.rgb*glow, body)*tint.a
 }
 
+// Soft brocade pouch. Fold across the centre only for the paired loops,
+// shoulders and blossom. The embroidered character has a handed stroke.
+func amulet(p vec2, tint vec4, turn, px float) vec4 {
+ q := vec2(p.x/turn,p.y)
+ x := abs(q.x)
+ w := max(.008,px*.59/turn)
+ bag := max(max(x-.37,abs(q.y)-.584),.707*(x-q.y-.755))
+ edge := 1-smoothstep(-w,w,bag)
+ cloth := tint.rgb*(.84+.16*turn)*(.77+.23*smoothstep(.0,.10,-bag))
+ // Two broad silk loops, the short third loop and their binding.
+ loop := vec2(x-.102,q.y+.489)
+ loop.y -= .27*loop.x
+ knot := abs(length(loop*vec2(.84,1.1))-.083)-.028
+ knot = min(knot,abs(length(vec2(q.x,q.y+.414))-.052)-.022)
+ knot = min(knot,length(vec2(q.x,q.y+.487))-.057)
+ cord := 1-smoothstep(-w,w,knot)
+ // Five petals above the vertical stitching. Let the fine thread recede
+ // when nearly edge-on, keeping the colour and knot readable.
+ b := vec2(x,q.y+.187)
+ flower := min(length(b+vec2(0,.089)),length(b-vec2(.085,-.027)))
+ flower = min(flower,length(b-vec2(.053,.072)))-.064
+ flower = max(flower,.03-length(b))
+ roof := min(max(x-.148,abs(q.y-.102)-.016),max(abs(x-.134)-.017,abs(q.y-.14)-.041))
+ mark := min(roof,length(vec2(q.x,q.y-.054))-.026)
+ mark = min(mark,max(x-.158,abs(q.y-.257)-.018))
+ mark = min(mark,max(abs(q.x-.058)-.019,abs(q.y-.334)-.149))
+ mark = min(mark,max(abs(q.x-.026)-.043,abs(q.y-.47)-.019))
+ mark = min(mark,length(vec2(q.x+.067,q.y-.354))-.029)
+ stitch := 1-smoothstep(-w,w,min(flower,mark))
+ silk := mix(cloth,vec3(.91,.71,.39),stitch*(1-.6*smoothstep(.026,.10,w)))
+ body := mix(silk,vec3(.96,.89,.78),cord)
+ return vec4(body,1)*max(edge,cord)*tint.a
+}
+
 // Custom channels are flare strength, flake pixel width, coal pixel width
 // and heat. A zero width disables that material.
 func Fragment(dst vec4, p vec2, tint vec4, spark vec4) vec4 {
+ if spark.x < 0.0 {return amulet(p,tint,-spark.x,spark.w)}
  if spark.y > 0.0 {
   return snowflake(p,tint,spark.y)
  }

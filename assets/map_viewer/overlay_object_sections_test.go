@@ -46,11 +46,27 @@ func TestOverlayObjectInspectorOnEveryMap(t *testing.T) {
 					t.Fatalf("%s / %s (%s) field %q visible=%t want %t", m.Key, s.NPCKey, n.Type, label, ok, want)
 				}
 			}
-			for _, label := range []string{"Move object", "Ground on this tile", "Name", "Prompt verb", "Interaction tag", "Presentation", "Availability"} {
+			for _, label := range []string{"Move object", "Ground on this tile", "Name", "Prompt verb", "Presentation", "Availability"} {
 				check(label, true)
 			}
+			// A site is always there and answers for itself.
+			for _, label := range []string{"Interaction tag", "Refuses a Lich", "Minimum party level", "Appears after quest"} {
+				check(label, n.Site == nil)
+			}
 			walk := character.IsWalkUpPropType(n.Type)
-			check("Dialogue", !walk)
+			check("Dialogue", !walk && n.Site == nil)
+			if site := n.Site; site != nil {
+				check("Site behaviour", true)
+				check("Site quest", true)
+				check("Combat encounter", false)
+				check("Group size", site.GroupSize > 0)
+				check("Request", site.Kind == character.SitePond || site.Kind == character.SitePerch)
+				check("Particle effect", site.Kind == character.SiteWeb)
+				check("Alternate sprites", site.Kind == character.SiteWeb)
+				check("Respawn days", site.Kind != character.SiteDrape)
+				check("Hanging height", site.Kind == character.SiteDrape)
+				check("Dew", site.Kind == character.SiteVine)
+			}
 			check("Spell book", n.Type == character.NPCTypeSpellLectern)
 			check("Loot object", n.Type == character.NPCTypeLootCrate)
 			check("Door", n.Type == character.NPCTypeDoor)

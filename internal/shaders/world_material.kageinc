@@ -60,6 +60,9 @@ const (
  worldFitting = 47
  worldFoliage = 48
  worldMonitor = 49
+ worldWagasa = 50
+ worldDishWater = 51
+ worldCrownLeaf = 52
 
 	fireNoisePeriod = 8
 )

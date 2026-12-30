@@ -122,13 +122,32 @@ const maxModelPictures = 64
 // npcPicture is how an object looks: its 3D model if that shape has no flat form,
 // else its sprite.
 func (v *viewer) npcPicture(n *character.NPCData) *ebiten.Image {
+	return v.npcPictureAt(n, nil, world.NPCSpawn{})
+}
+
+// npcPictureAt is npcPicture of one placement among a map's.
+func (v *viewer) npcPictureAt(n *character.NPCData, spawns []world.NPCSpawn, at world.NPCSpawn) *ebiten.Image {
 	if n == nil {
 		return nil
 	}
 	if img := v.modelPicture(n); img != nil {
 		return img
 	}
-	return v.tileSpriteThumbnail(n.Sprite)
+	return v.tileSpriteThumbnail(npcSpriteAt(n, spawns, at))
+}
+
+// npcSpriteAt names the flat picture of one placement among a map's.
+func npcSpriteAt(n *character.NPCData, spawns []world.NPCSpawn, at world.NPCSpawn) string {
+	if n.Site == nil || len(n.Site.Variants) == 0 {
+		return n.Sprite
+	}
+	var cells [][2]int
+	for _, s := range spawns {
+		if s.NPCKey == at.NPCKey {
+			cells = append(cells, [2]int{s.X, s.Y})
+		}
+	}
+	return n.Site.Picture(n.Sprite, n.Site.PictureIndex(cells, at.X, at.Y))
 }
 
 // modelPicture is an object whose shape has no flat form (AlwaysSolid), nil for

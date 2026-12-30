@@ -111,6 +111,11 @@ func (g *MMGame) poseWith(npc *character.NPC, figure standFigure, stands bool, f
 	if _, _, yaw, ok := g.doorwayOf(npc); ok {
 		angle += yaw // a gate lies across its doorway
 	}
+	if npc.Site != nil && npc.Site.Kind == character.SiteDisguise {
+		if d, ok := g.treeBesideNPC(npc); ok {
+			angle = math.Atan2(float64(d[1]), float64(d[0])) + math.Pi/2 // the model leans north, this one on its bamboo
+		}
+	}
 	progress := g.propUseProgress(npc)
 	if m.switches {
 		filled = 1 << int(progress)

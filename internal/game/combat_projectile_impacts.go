@@ -15,6 +15,12 @@ import (
 	"ugataima/internal/spells"
 )
 
+// partyShotStrikes reports one of the party's own shots, now at (x, y), on a
+// body: touching it, and with the body in the way it was loosed.
+func (cs *CombatSystem) partyShotStrikes(id string, launch projectileLaunch, x, y float64, target *collision.Entity) bool {
+	return launch.reaches(x, y, target.BoundingBox) && cs.projectileHitsEntity(id, target)
+}
+
 // CheckProjectileMonsterCollisions resolves every shot against physical world
 // boxes. Input, camera direction and sprite scale never change the hit rule.
 func (cs *CombatSystem) CheckProjectileMonsterCollisions() {
@@ -100,10 +106,11 @@ func (cs *CombatSystem) CheckProjectileMonsterCollisions() {
 			case *FlaskProjectile:
 				launch = p.Launch
 			}
-			if proj.owner == ProjectileOwnerPlayer && !launch.reaches(projectileX, projectileY, targetEntity.BoundingBox) {
-				continue
-			}
-			if !cs.projectileHitsEntity(proj.entityID, targetEntity) {
+			if proj.owner == ProjectileOwnerPlayer {
+				if !cs.partyShotStrikes(proj.entityID, launch, projectileX, projectileY, targetEntity) {
+					continue
+				}
+			} else if !cs.projectileHitsEntity(proj.entityID, targetEntity) {
 				continue
 			}
 			distSq := DistanceSquared(monster.X, monster.Y, projectileX, projectileY)

@@ -25,7 +25,7 @@ live in [content authoring](../docs/content-authoring.md) and the
 | Element | Folder | Size | Layout and notes |
 | --- | --- | --- | --- |
 | Monster, model silhouette | `sprites/mobs/` | 512x512 | Only a 3D model uses a standalone silhouette. Animated creatures use sheets and a separate [atlas portrait](../docs/atlas-miniatures.md). |
-| Monster walk, attack, dying | `sprites/mobs/` | 1024x1024 | 2x2 grid of 512x512 frames; `_l`/`_r` = screen-left/right. A 2048x512 four-frame strip also works. |
+| Monster walk, attack, dying | `sprites/mobs/` | 1024x1024 | 2x2 grid of 512x512 frames; `_l`/`_r` = screen-left/right. A 2048x512 four-frame strip also works. One exception: `sakura_jorogumo` ships 2048x2048, frames of 1024x1024, for her fine linework and her size in the game. Every other monster, bosses included, keeps frames of 512x512. |
 | NPC idle | `sprites/characters/npcs/` | 2048x512 | 4-frame strip, figures aligned by the feet. Static NPC: 512x512. |
 | Prop, structure, plant | `sprites/environment/props`, `structures`, `nature` | 512x512 | Content planted flush on the frame bottom, about 20 px headroom. Tall plants 512x1024; large structures 1024x512 or 1024x1024. |
 | Wall texture | `sprites/environment/walls/` | 256x256 | Tiling texture. |

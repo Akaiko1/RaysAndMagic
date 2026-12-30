@@ -119,6 +119,15 @@ func (g *MMGame) advanceSkyFadeFrame() bool {
 func (g *MMGame) applyDayNightPhase(night bool) {
 	g.dayNightIsNight = night
 	g.applySkyForPhase(true)
+	if !night {
+		for w := range g.sites {
+			g.settleSites(w) // before the date moves: the last of a group may have been bound, not killed
+		}
+		if weekChanged, _ := g.advanceCalendarAtDawn(); weekChanged {
+			g.refreshScheduledMerchantStocks()
+		}
+		g.refreshSites() // before the packs: they take only the places left over
+	}
 	g.syncDayNightPacks(night)
 	g.dayNightDay++
 	g.replenishWildlife()
@@ -127,9 +136,6 @@ func (g *MMGame) applyDayNightPhase(night bool) {
 		g.refreshRepeatableQuests(quests.RepeatNightly)
 		g.AddCombatMessage(uitext.Text("combat.night_falls"))
 		return
-	}
-	if weekChanged, _ := g.advanceCalendarAtDawn(); weekChanged {
-		g.refreshScheduledMerchantStocks()
 	}
 	g.refreshRepeatableQuests(quests.RepeatDaily)
 	g.AddCombatMessage(uitext.Text("combat.the_sun_rises"))
@@ -545,15 +551,17 @@ func (g *MMGame) availablePackSpawnTiles(w *world.World3D, minPlayerDistTiles fl
 		return nil
 	}
 	inRegion := func(tx, ty int) bool { return tx >= bx && tx < bx+bw && ty >= by && ty < by+bh }
-	authored := make(map[[2]int]string)
+	authored := make(map[[2]int]bool)
+	var homes []world.MonsterSpawn
 	var slots [][2]int
 	for _, spawn := range w.MonsterSpawns {
 		pos := [2]int{spawn.X, spawn.Y}
 		if !inRegion(spawn.X, spawn.Y) {
 			continue
 		}
-		if _, seen := authored[pos]; !seen {
-			authored[pos] = spawn.MonsterKey
+		if !authored[pos] {
+			authored[pos] = true
+			homes = append(homes, spawn)
 			slots = append(slots, pos)
 		}
 	}
@@ -565,40 +573,25 @@ func (g *MMGame) availablePackSpawnTiles(w *world.World3D, minPlayerDistTiles fl
 	}
 	tile := float64(g.config.GetTileSize())
 	reserved, occupied := make(map[[2]int]bool), make(map[[2]int]bool)
-	var unanchored []*monster.Monster3D
-	for _, m := range w.Monsters {
+	var natives []*monster.Monster3D
+	for _, m := range g.allSiteMembers(w) {
 		if m == nil || !m.IsAlive() || pending[m.ID] {
 			continue
 		}
 		home := [2]int{TileIndex(m.SpawnX, tile), TileIndex(m.SpawnY, tile)}
 		occupied[[2]int{TileIndex(m.X, tile), TileIndex(m.Y, tile)}] = true
-		baseSurvivor := !m.IsAmbient() && m.PackKey == "" && m.SummonedBy == "" && !isPurePartySummon(m)
-		if key, exists := authored[home]; !m.IsAmbient() && exists && !reserved[home] && (!baseSurvivor || key == m.Key) {
+		switch {
+		case m.IsAmbient():
+		case m.PackKey != "" || m.SummonedBy != "" || isPurePartySummon(m):
 			reserved[home] = true
-		} else if inRegion(home[0], home[1]) && baseSurvivor {
-			unanchored = append(unanchored, m)
+		case inRegion(home[0], home[1]):
+			natives = append(natives, m)
 		}
 	}
-	// Old saves without spawn_position adopted the roaming position as home.
-	// Adopted homes can overlap or belong to another monster type. Reserve a
-	// distinct matching slot for each survivor after uncontested exact anchors,
-	// so legacy saves cannot treat living base mobs as kills.
-	// This also handles relocated spawn points without changing AI anchors.
-	for _, m := range unanchored {
-		best, bestDist := -1, math.MaxFloat64
-		for i, pos := range slots {
-			if reserved[pos] || authored[pos] != m.Key {
-				continue
-			}
-			x, y := TileCenterFromTile(pos[0], pos[1], tile)
-			dx, dy := x-m.SpawnX, y-m.SpawnY
-			if d := dx*dx + dy*dy; d < bestDist {
-				best, bestDist = i, d
-			}
-		}
-		if best >= 0 {
-			reserved[slots[best]] = true
-		}
+	// Each living native keeps a slot of its own, whatever home its save
+	// recorded: no living base mob is treated as a kill. AI anchors stay.
+	for _, sp := range matchSpawnHomes(homes, natives, tile) {
+		reserved[[2]int{sp.X, sp.Y}] = true
 	}
 	minDist := minPlayerDistTiles * tile
 	free := slots[:0]

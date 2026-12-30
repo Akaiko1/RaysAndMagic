@@ -10,6 +10,7 @@ bin/test_spells.command
 bin/test_dialogs.command
 bin/test_oruun.command
 bin/test_oruun_bridge.command
+bin/test_garden.command
 ```
 
 ## Terms and abbreviations
@@ -57,6 +58,7 @@ Supported fields:
 | `map`, `x`, `y`, `angle` | Map-local tile position and heading in radians; works in separate and stitched worlds. |
 | `safe_radius` | Clear existing monsters within this many tiles of the start, without rewards; later quest spawns are unaffected. |
 | `items`, `gold` | Extra inventory item keys and gold. |
+| `supplies` | Item key and count: the party has at least this many of each, counting what its build already carries. |
 | `quests` | Activate quests through the normal acceptance and spawn rules. Omit to test the NPC offer. |
 | `clear_maps` | Resolve monster loot and XP and remove those map populations. |
 | `complete_npc_encounters` | NPC keys: resolve their encounter monsters and reward. |
@@ -103,6 +105,22 @@ into its beam, throw the switch in the engine rooms, cross the bridge passage an
 fight the captain. `bin/test_oruun_bridge.command` starts the same party in the
 ship's hall with the shields down and the crew near the start gone, a few steps
 from the fight. Saves remain in `test-runs/oruun/` and `test-runs/oruun_bridge/`.
+
+## The Sakura Garden
+
+`bin/test_garden.command` starts the level-20 `seabright` party (Knight,
+Sorcerer, Alchemist, Wayfarer) at the garden's north gate with 100 health and
+100 mana potions, 100 fire, harm and venom flasks each and food for 40 meals.
+No garden quest is taken, so every hunt can be seen before, during and after
+its errand:
+
+1. Shiori, beside the gate: the parasols of the bamboo maze.
+2. Ayame, at the Moon Pond: cucumbers and the kappa.
+3. Kuroha, by the ridge: the tengu on the crags.
+4. Hina, before the main shrine, once the three are done: the lighter, the webs and
+   the spider bride.
+
+Saves remain in `test-runs/garden/`.
 
 ## Benchmark parties
 

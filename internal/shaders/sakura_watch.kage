@@ -1,0 +1,33 @@
+//kage:unit pixels
+package main
+
+var Time float
+var Span float
+
+// A pair of ties fastening the mask. Both start on the knot at its jaw.
+// Only the free ends move. The body texture is never animated or resampled.
+func tie(p vec2, t float, bend float, aa float) vec4 {
+ v := clamp(p.y/.225,0,1)
+ x := p.x + v*(.092 + bend + .052*sin(2.6*t-3.0*v) + .022*sin(4*t-5*v))
+ d := max(abs(x)-.007*(1-.48*v),max(-p.y,p.y-.225))
+ edge := 1-smoothstep(-aa,aa,d)
+ bead := 1-smoothstep(.009-aa,.009+aa,length(vec2(x,p.y-.215)))
+ col := mix(vec3(.76,.12,.09),vec3(1,.63,.25),bead)
+ return vec4(col,1)*max(edge,bead)
+}
+
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+ uv := (src-imageSrc0Origin())/imageSrc0Size()
+ aa := .65/max(Span,1)
+ p := uv-vec2(.397,.11)
+ cord := tie(p,Time,.026,aa)
+ ribbon := tie(p,Time+.28,-.032,aa)
+ cord += (1-cord.a)*ribbon
+ // Blink independently. A warm catchlight shifts beneath the fringe.
+ eye := vec2(abs(uv.x-.493)-.021,uv.y-.116)
+ shut := 1-smoothstep(.01,.096,abs(mod(Time,4.72)-.55))
+ lid := shut*(1-smoothstep(.005-aa,.005+aa,length(eye*vec2(.4,1))))
+ glow := (1-shut)*(1-smoothstep(.003-aa,.003+aa,length(eye-vec2(.002*sin(Time),0))))
+ face := vec4(.34,.155,.135,1)*lid + vec4(1,.75,.35,1)*glow
+ return (cord+face)*vec4(color.rgb,1)*smoothstep(28,66,Span)
+}

@@ -4,12 +4,22 @@ package main
 //include world_material.kageinc
 //include ship_materials.kageinc
 //include ship_fittings.kageinc
+//include garden_materials.kageinc
 
 // shipMaterial paints the materials from worldHull on; wide is how far one pixel
 // reaches along each coordinate.
 func shipMaterial(mat float, p vec2, color, custom vec4, wide vec2) vec4 {
 	if mat == worldFitting || mat == worldFoliage {
 		return shipFitting(p, color, custom.x/custom.z, custom.y/custom.z, wide)
+	}
+	if mat == worldWagasa {
+		return vec4(wagasa(p, color.rgb, custom.xy, wide)*color.a, color.a)
+	}
+	if mat == worldDishWater {
+		return vec4(dishWater(p, color.rgb, wide)*color.a, color.a)
+	}
+	if mat == worldCrownLeaf {
+		return vec4(crownLeaf(p, color.rgb, custom.x, wide)*color.a, color.a)
 	}
 	if mat == worldHull {
 		return vec4(shipHull(p, color.rgb, custom.x, custom.y, wide)*color.a, color.a)

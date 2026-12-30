@@ -169,7 +169,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 	nextEncounterID := 1
 	buildMonsterSaves := func(w *world.World3D) []MonsterSave {
 		monsters := make([]MonsterSave, 0, len(w.Monsters))
-		for _, mon := range w.Monsters {
+		for _, mon := range g.allSiteMembers(w) {
 			// Leaping fish are brief visual encounters; only their drops persist.
 			if mon.IsFish() {
 				continue
@@ -375,7 +375,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 				key, x, y := savedSpot(wm, localize, mapKey, npc.X, npc.Y)
 				ns := NPCSave{
 					MapKey: key, Key: npc.Key, Name: npc.Name, X: x, Y: y, Visited: npc.Visited,
-					DoorAttempts: npc.DoorAttempts, DoorLockBroken: npc.DoorLockBroken,
+					SiteReadyDay: npc.SiteReadyDay, DoorAttempts: npc.DoorAttempts, DoorLockBroken: npc.DoorLockBroken,
 					DoorOpenedBy: npc.DoorOpenedBy,
 				}
 				if len(npc.MerchantStock) > 0 {

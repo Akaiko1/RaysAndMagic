@@ -129,6 +129,9 @@ func (a monsterVisualAnchor) frame(g *MMGame, depth, ground, size, screenX, fall
 	if depth <= 0 {
 		return ground, size
 	}
+	if j, t := g.siteJumpAt(a.actor); t < 1 {
+		a.heightTiles += j.perch*(1-t) + 1.05*t*(1-t)
+	}
 	v := g.config.Graphics.View
 	fade := mathutil.SmoothStep((depth/g.config.GetTileSize() - v.LiftFadeTiles) / (v.LiftFullTiles - v.LiftFadeTiles))
 	horizon, viewport := g.viewHorizon(), float64(worldViewportBottom(g))

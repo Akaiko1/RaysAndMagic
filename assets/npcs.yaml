@@ -2082,6 +2082,173 @@ npcs:
         - text: "Stay in the garden"
           action: "leave"
 
+  # The letters in the map remain the roster and the day/night spawn slots.
+  # These sites borrow those actors until the party disturbs them.
+  moon_pond_dishes:
+    name: "Moon Pond Kappa"
+    biomes: [sakura_garden]
+    type: encounter
+    render_category: scenery
+    size_class: tiny_prop
+    transparent: true
+    ground_tile: sakura_garden_koi
+    prompt_verb: talk to
+    prop_model: {shape: pond_dishes, body: [68, 113, 32], trim: [194, 209, 213], yaw_degrees: 18}
+    quest_site:
+      kind: bargain
+      quest: stolen_water_seal
+      group_size: 3
+      item: bound_cucumbers
+      price: 2
+      respawn_days: 3
+      reach_tiles: 1
+      illustration: quest_pond_bargain
+      quote: "\"Hand over Ayame's seals.\""
+      request: "The dishes tilt back. \"Gladly, human. First, {price} cucumbers for the lot of us. They grow on this bank.\""
+      accept: "Give {price} cucumbers"
+      refusal: '"Go away, human."'
+      missing: "\"We said {price} cucumbers, human. Kappa can count.\""
+      response: "\"Fooled you! Want the seals? Come and take them!\""
+      after_quote: "\"Still hungry?\""
+      after_request: "The dishes tilt back. \"Always, human. {price} cucumbers, and no tricks this time.\""
+      after_response: "\"Fooled you again!\""
+      blocked: "The dishes sink again. The kappa need room to come ashore."
+
+  moon_pond_vine:
+    name: "Pond Cucumber"
+    biomes: [sakura_garden]
+    type: encounter
+    render_category: scenery
+    sprite: sakura_cucumber_vine
+    size_class: tiny_prop
+    transparent: true
+    prompt_verb: pick
+    quest_site: {kind: gather, dew: true, quest: stolen_water_seal, item: bound_cucumbers, respawn_days: 1}
+
+  bamboo_parasol:
+    name: "Paper Parasol"
+    biomes: [sakura_garden]
+    type: encounter
+    render_category: scenery
+    size_class: medium_prop
+    transparent: true
+    prompt_verb: strike
+    prop_model: {shape: furled_parasol, body: [231, 50, 35], trim: [238, 168, 73], yaw_degrees: 0}
+    quest_site:
+      kind: disguise
+      quest: silent_bells
+      group_size: 1
+      respawn_days: 3
+      refusal: "Bronze clinks inside the folded paper, then all is still."
+      response: "Its chime rings out, and the parasol hops awake."
+      blocked: "The parasol rattles, boxed in. Give it room to hop."
+
+  ridge_lookout:
+    name: "Ridge Watch"
+    biomes: [sakura_garden]
+    type: encounter
+    render_category: landmark
+    sprite: sakura_watch_crag
+    no_spin: true
+    size_class: tall_prop
+    prompt_verb: challenge
+    quest_site:
+      kind: challenge
+      quest: feathers_false_oath
+      group_size: 2
+      perched: sakura_perched_tengu
+      illustration: quest_offer_feathers_false_oath
+      respawn_days: 3
+      refusal: "\"We answer no stranger's challenge. Walk on.\""
+      quote: "\"Kuroha sent you? Then call your challenge.\""
+      request: "Tengu look down from the crag over open fans. Challenge one, and the whole watch will come down."
+      accept: "Call them down"
+      response: "Fans snap shut. Black wings drop from the crag."
+      blocked: "The watch waits for clear ground below."
+
+  orchard_web:
+    name: "The Bride's Web"
+    biomes: [sakura_garden]
+    type: encounter
+    render_category: landmark
+    sprite: sakura_spider_silk
+    size_class: large_prop
+    no_spin: true
+    prompt_verb: burn
+    quest_site:
+      kind: barrier
+      burn_seconds: 1.65
+      respawn_days: 3 # the foxes, never the bride
+      variants: [sakura_silk_flower] # one picture to a passage, in map order: north, west
+      effect: amulets
+      quest: fivefold_web
+      item: shrine_lighter
+      guard: kitsune_onmyoji
+      refusal: "Silk thick as bowstring bars the orchard. Ask Hina at the shrine about it."
+      missing: "This silk wants fire. You need Hina's lighter."
+      response: "Flame leaps from tree to tree. The lighter falls to ash. Something screams in the orchard."
+
+  # Silk in the trees: one object to a picture and size, painted in mixed clusters.
+  orchard_silk:
+    name: "Orchard Silk"
+    biomes: [sakura_garden]
+    type: encounter
+    render_category: scenery
+    sprite: sakura_spider_silk
+    size_class: medium_prop
+    no_spin: true
+    transparent: true
+    ground_tile: sakura_garden_earth
+    quest_site: {kind: drape, height_tiles: 0.31, quest: fivefold_web}
+
+  orchard_silk_blossom:
+    name: "Blossom Silk"
+    biomes: [sakura_garden]
+    type: encounter
+    render_category: scenery
+    sprite: sakura_silk_flower
+    size_class: medium_prop
+    no_spin: true
+    transparent: true
+    ground_tile: sakura_garden_earth
+    quest_site: {kind: drape, height_tiles: 0.31, quest: fivefold_web}
+
+  orchard_silk_charm:
+    name: "Charm Silk"
+    biomes: [sakura_garden]
+    type: encounter
+    render_category: scenery
+    sprite: sakura_silk_charm
+    size_class: medium_prop
+    no_spin: true
+    transparent: true
+    ground_tile: sakura_garden_earth
+    quest_site: {kind: drape, height_tiles: 0.31, quest: fivefold_web}
+
+  orchard_silk_high:
+    name: "High Silk"
+    biomes: [sakura_garden]
+    type: encounter
+    render_category: scenery
+    sprite: sakura_silk_charm
+    size_class: small_prop
+    no_spin: true
+    transparent: true
+    ground_tile: sakura_garden_earth
+    quest_site: {kind: drape, height_tiles: 0.85, quest: fivefold_web}
+
+  orchard_silk_low:
+    name: "Low Silk"
+    biomes: [sakura_garden]
+    type: encounter
+    render_category: scenery
+    sprite: sakura_silk_flower
+    size_class: small_prop
+    no_spin: true
+    transparent: true
+    ground_tile: sakura_garden_earth
+    quest_site: {kind: drape, height_tiles: 0.12, quest: fivefold_web}
+
   miko_shiori:
     biomes: ["sakura_garden"]
     name: "Shiori"
@@ -2091,27 +2258,27 @@ npcs:
     render_category: npc
     size_class: person
     dialogue:
-      greeting: "Welcome to the shrine. I am Shiori; the priests left me in charge. Please forgive the bells. I have tied up every clapper, and still they ring."
-      active_message: "Hunt the Kasa Obake on the Sakura Garden's bamboo paths. The broken chime pieces are caught in their ribs. That should stop the bells."
-      completed_message: "The bells have stopped! I can finally hear the broom on the steps. Thank you. Take this from the shrine."
-      visited_message: "It is a pleasure to welcome guests without shouting over the bells."
+      greeting: "Welcome. I am Shiori. The priests left the shrine in my care. Please forgive the bells. I have tied up every clapper, and still they ring."
+      active_message: "Look for red parasols leaning on the bamboo. Strike one, and its chime will wake every other in earshot."
+      completed_message: "Listen! The bells have stopped. I had forgotten the sound of a broom on stone steps. Thank you. Take this from the shrine."
+      visited_message: "Welcome back. I can greet a guest now without shouting over the bells."
       choice_prompt: "Shiori rests her broom."
       quest_messages:
         silent_bells:
           confirmation_art: quest_offer_silent_bells
-          confirmation_quote: "\"I tied up every clapper. Last night the bells went hopping down the hill.\""
-          confirmation_body: "Kill {target_count} Kasa Obake in the Sakura Garden. Return to Shiori at the shrine."
+          confirmation_quote: "\"Last night our bells went hopping down the hill.\""
+          confirmation_body: "Strike the parasols by the bamboo. Kill {target_count} Kasa Obake. Return to Shiori."
       choices:
-        - text: "Why do the bells ring wrong?"
+        - text: "Who keeps ringing your bells?"
           action: "info"
-          response: "Our ward chimes were cast from one piece of bronze. When the castle's curse broke them, the Kasa Obake picked up the fragments. Now those umbrellas hop through the bamboo with bronze in their ribs, ringing all night. Please hunt them down."
+          response: "Our ward chimes were cast from one piece of bronze. The castle's curse shattered them, and the Kasa Obake wear the scraps in their ribs. That is what you hear. They lean on the bamboo like lost parasols. Strike one, and all in earshot will come hopping."
           choices:
-            - text: "We will silence those Kasa Obake."
+            - text: "We will hunt the Kasa Obake."
               action: "give_quest"
               quest_id: "silent_bells"
             - text: "Back."
               action: "back"
-        - text: "We will still the bells."
+        - text: "We will quiet the bells."
           action: "give_quest"
           quest_id: "silent_bells"
         - text: "Claim your reward"
@@ -2129,27 +2296,27 @@ npcs:
     render_category: npc
     size_class: person
     dialogue:
-      greeting: "Careful of the mud. That was a flower bed yesterday. I'm Ayame, keeper of the Moon Pond. The kappa have taken an interest in my waterworks."
-      active_message: "Hunt the Kappa at the Moon Pond, then come back. They took the seals that control my channels."
-      completed_message: "The water is flowing where it should, and the koi have come back to the bridge. Here is your reward. I have some flowers to replant."
-      visited_message: "There you are. The bridge is dry if you'd like to sit and watch the fish."
+      greeting: "Mind the mud. It was a flower bed yesterday. I'm Ayame. I keep the Moon Pond, and the kappa keep whatever they can pull out of it."
+      active_message: "Every dish on that water has a kappa under it. Pick cucumbers from the vines on the bank, then demand my seals."
+      completed_message: "The channels run true again, and the koi are back under the bridge. Here is your pay. If you see dishes on the pond again, keep your cucumbers in your pack. The kappa will promise you anything."
+      visited_message: "There you are. The bridge is dry now. Sit a while and watch the koi with me."
       choice_prompt: "Ayame leans on her ladle."
       quest_messages:
         stolen_water_seal:
           confirmation_art: quest_offer_stolen_water_seal
-          confirmation_quote: "\"Yesterday those were my best irises. Today the koi swim through them.\""
-          confirmation_body: "Kill {target_count} Kappa at the Moon Pond in the Sakura Garden. Report back to Ayame."
+          confirmation_quote: "\"This morning the koi swam through my best irises.\""
+          confirmation_body: "Find the dishes in the Moon Pond. Kill {target_count} Kappa. Return to Ayame."
       choices:
         - text: "What did the kappa take?"
           action: "info"
-          response: "Four stone seals, one for each channel gate. Fit a seal in its slot and the gate adjusts to the water level by itself. The kappa pulled them out when the wards failed. Now half my beds are flooded and the other half are drying out. Hunt the Kappa and come back to me."
+          response: "Four stone seals, one for each channel gate. With its seal in place, a gate minds the water by itself. When the wards failed, the kappa pulled out all four. Now half my beds are drowned and the rest are dust. Look for their head dishes floating on the pond. Bring them cucumbers from the bank. A hungry kappa will talk. Keep your blades close."
           choices:
-            - text: "We will deal with the Kappa."
+            - text: "The kappa will answer to us."
               action: "give_quest"
               quest_id: "stolen_water_seal"
             - text: "Back."
               action: "back"
-        - text: "We will get the seals back."
+        - text: "We will win back your seals."
           action: "give_quest"
           quest_id: "stolen_water_seal"
         - text: "Claim your reward"
@@ -2167,27 +2334,27 @@ npcs:
     render_category: npc
     size_class: person
     dialogue:
-      greeting: "Keep your sword lowered. If I meant to kill you, I would have stayed in the trees. I am Kuroha. The flock on that ridge has cast me out."
-      active_message: "Hunt the Karasu Tengu on the garden ridge. They dive without calling now. Watch the maples above you."
-      completed_message: "The oath-sworn have paid. I knew their voices before the oath took them. Take this feather as payment; my people will know it."
-      visited_message: "I will stay here until the flock is free of that oath. I would like to fly home."
+      greeting: "Lower your blade. Had I wanted blood, I would have dropped from the maples. I am Kuroha. The flock on that ridge has cast me out."
+      active_message: "The flock keeps watch from the mossy crags. Call your challenge up to them. They have honor enough left to answer."
+      completed_message: "Then it is done. I knew their voices before the oath took them. Take this feather. My people will know it."
+      visited_message: "I will keep watch here until the whole flock is free of that oath. Then I can fly home."
       choice_prompt: "Kuroha's wings settle."
       quest_messages:
         feathers_false_oath:
           confirmation_art: quest_offer_feathers_false_oath
-          confirmation_quote: "\"I knew every voice in that flock. I heard them swear the oath that cost me my home.\""
-          confirmation_body: "Kill {target_count} Karasu Tengu on the Sakura Garden ridge. Return to Kuroha."
+          confirmation_quote: "\"I knew every voice in that oath. It cost me my home.\""
+          confirmation_body: "Challenge the ridge sentries. Kill {target_count} Karasu Tengu. Return to Kuroha."
       choices:
         - text: "What oath did you refuse?"
           action: "info"
-          response: "We swore to guard the mountain. The flock has given a new oath to the power in the castle, the thing that moves the dead warlord's hands. I heard it answer them: steady knocking beneath the earth. They knelt to it. I left. Hunt its Karasu Tengu on the ridge."
+          response: "We were sworn to guard this mountain. Then something in the castle moved the dead warlord's hands, and the flock swore to serve it. I heard it answer them with a steady knocking under the earth. They knelt. I left. Challenge them on the ridge. They keep watch there from the crags."
           choices:
             - text: "We will break their oath."
               action: "give_quest"
               quest_id: "feathers_false_oath"
             - text: "Back."
               action: "back"
-        - text: "We will thin the oath-sworn."
+        - text: "We will face the flock."
           action: "give_quest"
           quest_id: "feathers_false_oath"
         - text: "Claim your reward"
@@ -2208,39 +2375,39 @@ npcs:
     render_category: npc
     size_class: person
     dialogue:
-      greeting: "Please don't step on the papers. I've nearly got them in order. My master went into the orchard a month ago to examine the wards. He never came back, so I have to finish this myself."
-      active_message: "The Sakura Jorogumo is in the orchard, among the thick weeping trees. Kill her, then come back. Her web is still feeding on the wards."
-      completed_message: "The web has broken. Every ward stopped answering it at once. I kept hoping my master would come back with you. Thank you for going in there. This is yours."
-      visited_message: "I am putting my master's notes in order. Then I shall go home. I haven't told his family yet."
+      greeting: "Please mind the papers. They are nearly in order. My master went into the orchard a month ago to study the wards. He has not come back, so I must finish his work."
+      active_message: "If the silk still stands, light it at either entrance and every strand will burn. Then find the spider bride among the weeping trees. Kill her, and please come back."
+      completed_message: "The web is broken. All three wards let go of it at once. I kept hoping my master would walk out beside you. Thank you for going in. This is yours."
+      visited_message: "I am putting my master's notes in order. Then I must go home and tell his family."
       choice_prompt: "Hina looks up from her papers."
       quest_messages:
         fivefold_web:
           confirmation_art: quest_offer_fivefold_web
           confirmation_quote: "\"My master followed one strand into the orchard. His papers end there.\""
-          confirmation_body: "Slay the Sakura Jorogumo in the orchard to free the wards. Return to Hina."
+          confirmation_body: "Burn the orchard silk. Slay the Sakura Jorogumo. Return to Hina."
       choices:
         - text: "What is wrong with the garden?"
           action: "info"
-          response: "The temple had three wards: the bronze chimes, the water seals, and the tengu's oath. All three failed when the castle was cursed. Their magic still reaches the orchard. Help Shiori, Ayame, and Kuroha; I need to learn what remains after each ward is freed."
+          response: "Bronze chimes, water seals and a tengu oath guarded this temple. All three wards failed when the castle was cursed, yet their magic still runs to the orchard. Help Shiori, Ayame and Kuroha. Once their wards are free, I can study what remains."
           choices:
             - text: "Back."
               action: "back"
-        - text: "The bells are settled."
+        - text: "Shiori's bells are quiet."
           action: "info"
           requires_quest: "silent_bells"
-          response: "Good. That frees the chimes, but their old pattern still sounds from the orchard. Something there has caught an echo of their magic. What about Ayame's water seals?"
+          response: "Good. The chimes are free, yet I still hear their old pattern from the orchard. Something there has caught the echo. What of Ayame's water seals?"
           choices:
-            - text: "The pond seals are back as well."
+            - text: "Ayame has her seals back."
               action: "info"
               requires_quest: "stolen_water_seal"
-              response: "Then the pond is free as well. The orchard still repeats the water ward's pattern. The echoes must be caught together. Have you helped Kuroha with the ridge oath?"
+              response: "Then the pond is free too. Yet the orchard still echoes water as well as bronze. One thing is holding both. Is the oath on the ridge broken?"
               choices:
-                - text: "The ridge oath is broken. Name the thing."
+                - text: "The oath is broken. Name the thing."
                   action: "info"
                   requires_quest: "feathers_false_oath"
-                  response: "That accounts for all three. It is the Sakura Jorogumo, the spider bride. She has woven their magic into her web in the orchard. Kill her and the echoes will die with her."
+                  response: "The Sakura Jorogumo. The spider bride. She has woven all three echoes into her orchard web. One spark from my lighter at either entrance burns every strand, and the lighter with it. Then nothing holds the bride and her foxes back from you. Kill her, and the echoes will die with her."
                   choices:
-                    - text: "We will kill the Sakura Jorogumo."
+                    - text: "We will slay the spider bride."
                       action: "give_quest"
                       quest_id: "fivefold_web"
                     - text: "Not yet."

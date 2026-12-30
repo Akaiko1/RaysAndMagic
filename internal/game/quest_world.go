@@ -174,7 +174,7 @@ func (g *MMGame) countQuestTargetsFromSource(def *quests.QuestDefinition, questI
 		if w == nil {
 			return
 		}
-		for _, m := range w.Monsters {
+		for _, m := range g.allSiteMembers(w) {
 			if matches(w, m) && (targetMap == "" || g.monsterIsFrom(w, m, targetMap)) {
 				total++
 			}
@@ -455,11 +455,12 @@ func (g *MMGame) refreshWorldTileRenderCaches() {
 }
 
 // applyCompletedQuestTiles brings the world in line with quest state: quest
-// tiles, quest props and pending completion spawns. The completion hook runs it
+// tiles, quest props, webs and pending completion spawns. The completion hook runs it
 // on every completion; new game and load sync the same parts themselves.
 func (g *MMGame) applyCompletedQuestTiles() {
 	g.syncQuestTiles()
 	g.syncQuestProps()
+	g.syncBarriers()
 	g.spawnQuestCompletionMonsters(false)
 }
 

@@ -1,6 +1,6 @@
 # Monster spawns over time
 
-A map's authored monsters appear when the map loads. Three separate
+A map's authored monsters appear when the map loads. Five separate
 mechanisms add or restore monsters later:
 
 - **Day/night packs** (`config.yaml`, `day_night.packs`): a group that exists
@@ -9,10 +9,19 @@ mechanisms add or restore monsters later:
   lives permanently and is topped up once per occurrence of its phase.
 - **Map respawn** (`assets/map_configs.yaml`, `respawn_days`): the whole
   authored roster of a map returns when the party arrives after enough days.
+- **Returning encounters** (`assets/map_configs.yaml`, `returning` of a map's
+  cleared encounter): another monster takes the original spawn tiles on the next
+  entry after the encounter was cleared, and again some days after each defeat.
+- **Quest sites** (`assets/npcs.yaml`, `quest_site.respawn_days`): a staged group
+  of authored monsters returns to its place some days after it was beaten, once
+  its hunt is done. See [quest sites](adding-quests.md#quest-sites).
 
 Register each intended group in exactly one mechanism. Two mechanisms that
 target the same group add their counts together, and neither knows about the
 other.
+
+In this document, NPC means a non-player character: anything the party can talk
+to or use.
 
 ## Choosing a mechanism
 
@@ -23,6 +32,7 @@ Ask what should happen to the survivors when the phase changes.
 | Should the group exist only by day (or only by night) and vanish at the other phase? | Day/night pack |
 | Should the group stay around and only be refilled after losses? | Ecology population |
 | Should a dungeon restock its own authored monsters every few days? | `respawn_days` |
+| Should a quest's ambush return after the quest? | Quest site |
 
 | | Day/night pack | Ecology population | `respawn_days` |
 | --- | --- | --- | --- |

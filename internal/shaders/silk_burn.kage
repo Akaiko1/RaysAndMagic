@@ -1,0 +1,57 @@
+//kage:unit pixels
+package main
+
+//include magic_math.kageinc
+
+var Progress float
+var Clock float
+var Seed float
+var Light float
+
+// The front is fixed to the original silk. Only the air above it moves.
+func Fragment(dst vec4, src vec2, tint vec4) vec4 {
+ size := imageSrc0Size()
+ p := (src-imageSrc0Origin())/size
+ thread := imageSrc0At(src)
+ q := p-vec2(.5,.63)
+ radius := length(q*vec2(1.08,1.))
+ reach := 1.17*Progress-.09
+ if reach+0.32 < radius {return thread*vec4(vec3(Light),1)}
+ if radius+.26 < reach {return vec4(0)}
+ seam := cloud(p*8+vec2(Seed,0))
+ edge := radius+(.5-seam)*.22-reach
+ gate := smoothstep(.0,.08,Progress)*(1-smoothstep(.84,1.,Progress))
+ fiber := smoothstep(-.092,-.055,edge)
+ scorch := 1.-smoothstep(-.025,.037,edge)
+ hot := soft((edge+.008)*21.)
+ silk := mix(thread.rgb*Light,vec3(.14,.025,.008)*thread.a,scorch)
+ silk += thread.a*gate*(vec3(1.,.24,.008)*soft(edge*10.)+vec3(1.,.77,.22)*hot)
+ if abs(edge)>.245 {return vec4(silk,thread.a)*fiber}
+
+ // Air rising through the cutouts draws tongues from burning fibres below.
+ air := vec2(p.x*22.+Seed,p.y*8.+Clock*5.6)
+ lift := cloud(air)
+ churn := cloud(air*1.92+vec2(lift*1.6,Clock*1.37))
+ wind := (lift-.5)*.061
+ fuel := thread.a*soft(edge*14.)
+ for i:=1; i<=4; i++ {
+  k:=float(i)*.25
+  shift:=vec2(wind*k,.106*k)
+  a:=imageSrc0At(src+shift*size).a
+  at:=edge+length(q+shift)-length(q)
+  fuel=max(fuel,a*(1.-k*.71)*soft(at*13.))
+ }
+ heat:=fuel*(.65+lift*.82)+.35*lift+.22*churn-.41
+ fringe:=1.-smoothstep(.14,.238,abs(edge))
+ plume:=smoothstep(.012,.45,heat)*gate*fringe
+ coal:=mix(vec3(.92,.054,.007),vec3(1.,.41,.012),smoothstep(.13,.56,heat))
+ fire:=mix(coal,vec3(1.,.93,.56),smoothstep(.62,.99,heat))
+ rim:=vec3(1.,.18,.012)*(.25*soft(edge*12.)+.15*soft(edge*29.))*gate
+ cell:=vec2(p.x*31.+Seed,p.y*15.+Clock*3.8)
+ id:=floor(cell)
+ dust:=fract(cell)-.5
+ dust.x+=.18*sin(id.y+7.*Clock)
+ spark:=soft(length(dust*vec2(10.,7.)))*smoothstep(.79,.92,noise(id))*soft(edge*7.)*gate*fringe
+ outColor:=mix(vec4(silk,thread.a)*fiber,vec4(fire,1.),plume)
+ return outColor+vec4(rim+vec3(1.,.69,.16)*spark,0.)
+}

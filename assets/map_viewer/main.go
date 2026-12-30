@@ -1590,7 +1590,7 @@ func (v *viewer) drawOverlays(screen *ebiten.Image, m mapInfo, originX, originY,
 
 	// NPCs - their picture (yellow outline), letter '@' fallback.
 	for _, spawn := range m.Data.NPCSpawns {
-		drawTileThumb(screen, originX, originY, tileSize, spawn.X, spawn.Y, v.npcPicture(npc(spawn.NPCKey)), color.RGBA{255, 220, 0, 255}, "@")
+		drawTileThumb(screen, originX, originY, tileSize, spawn.X, spawn.Y, v.npcPictureAt(npc(spawn.NPCKey), m.Data.NPCSpawns, spawn), color.RGBA{255, 220, 0, 255}, "@")
 	}
 
 	// Monsters - map miniature (red outline), monster letter fallback.

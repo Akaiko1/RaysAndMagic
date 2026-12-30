@@ -250,6 +250,12 @@ func (cs *CollisionSystem) CanMoveToWithTileOverrides(entityID string, newX, new
 		return false
 	}
 
+	return cs.CanPlaceEntity(entity, newX, newY, walkableTileOverrides, flying)
+}
+
+// CanPlaceEntity checks the same bounds, terrain and neighbours as a move,
+// including for an actor about to enter the world for the first time.
+func (cs *CollisionSystem) CanPlaceEntity(entity *Entity, newX, newY float64, walkableTileOverrides []string, flying bool) bool {
 	// Create a temporary bounding box at the new position
 	tempBox := NewBoundingBox(newX, newY, entity.BoundingBox.Width, entity.BoundingBox.Height)
 	if !entity.movementBounds.Allows(tempBox) {
@@ -262,7 +268,7 @@ func (cs *CollisionSystem) CanMoveToWithTileOverrides(entityID string, newX, new
 	}
 
 	// Check collision with other entities
-	if !cs.canMoveToEntityPosition(entityID, entity, tempBox) {
+	if !cs.canMoveToEntityPosition(entity.ID, entity, tempBox) {
 		return false
 	}
 

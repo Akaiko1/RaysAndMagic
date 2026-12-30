@@ -443,6 +443,9 @@ const (
 	worldFitting     // a face that knows its own size and finish (faceFit)
 	worldFoliage     // the same, thin and seen from both sides
 	worldMonitor     // a picture of the monitor sheet, over a pane of -1..1 (litPane)
+	worldWagasa      // pleat number across the shade, height along the shaft
+	worldDishWater   // the pool inside the lip, in radii
+	worldCrownLeaf   // across the midrib and along the leaf
 )
 
 // The programs that paint a world mesh. Every pixel pays for the longest
@@ -501,7 +504,7 @@ func worldLoreFront(material int) bool {
 // material culls its back faces.
 func worldTwoSided(material int) bool {
 	switch material {
-	case worldGlass, worldSand, worldGlow, worldEmber, worldSparks, worldLoreWave, worldGrass, worldVineLeaf, worldDrift, worldRootShade, worldLaser, worldFoliage:
+	case worldGlass, worldSand, worldGlow, worldEmber, worldSparks, worldLoreWave, worldGrass, worldVineLeaf, worldDrift, worldRootShade, worldLaser, worldFoliage, worldCrownLeaf:
 		return true
 	}
 	return false
@@ -545,7 +548,7 @@ func (b *worldModelBuilder) layerDepth(depth float64) float64 {
 // the model authors (surfaceQuad); every other material gets planar ones.
 func worldFaceUV(material int) bool {
 	switch material {
-	case worldPlanks, worldTimber, worldSlate, worldWindow, worldTempleStone, worldTempleJade, worldTempleGold, worldHull, worldLaser, worldScreen, worldHologram, worldFitting, worldFoliage, worldMonitor:
+	case worldPlanks, worldTimber, worldSlate, worldWindow, worldTempleStone, worldTempleJade, worldTempleGold, worldHull, worldLaser, worldScreen, worldHologram, worldFitting, worldFoliage, worldMonitor, worldWagasa, worldDishWater, worldCrownLeaf:
 		return true
 	}
 	return false

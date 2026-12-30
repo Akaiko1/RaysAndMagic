@@ -461,6 +461,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 		}
 		g.world = wm.GetCurrentWorld()
 	}
+	g.bindQuestSites()
 	g.registerVisitedTownPortalDestination() // the fresh run's start map may be a Town Portal destination
 	g.syncQuestProps()
 	// Anchor starting exterminate quests to the fresh rosters (they never pass
@@ -1840,6 +1841,10 @@ func (ih *InputHandler) openNPCInteraction(npc *character.NPC) {
 	// to speak, a chest or a lectern that has no dialog at all) and would leave
 	// their own "Press SPACE to interact" heading hanging over the result.
 	ih.game.noteInteractPromptEngaged(npc)
+	if npc.Site != nil {
+		ih.game.useSite(npc)
+		return
+	}
 	// Speaking delivers whatever this NPC takes, before any refusal below: the
 	// Tower's gate takes the envoy's letter even from a party it will not admit.
 	ih.game.creditTalkTag(npc)

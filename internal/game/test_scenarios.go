@@ -32,8 +32,11 @@ type TestScenario struct {
 	Angle      float64          `yaml:"angle"`
 	Gold       int              `yaml:"gold"`
 	Items      []string         `yaml:"items"`
-	Weapons    []string         `yaml:"weapons"`
-	Quests     []string         `yaml:"quests"`
+	// Supplies is how many of each item the party has at least, counting what
+	// its build already carries.
+	Supplies map[string]int `yaml:"supplies"`
+	Weapons  []string       `yaml:"weapons"`
+	Quests   []string       `yaml:"quests"`
 	// AllEquipment replaces the party kits and supplies with one of each
 	// player weapon and wearable in the shared bag.
 	AllEquipment bool `yaml:"all_equipment"`
@@ -106,8 +109,13 @@ func LoadTestScenarios(path string) (map[string]TestScenario, error) {
 		if s.AutoStats && (s.SpeedTarget > 0 || s.EnduranceTarget > 0) {
 			return nil, fmt.Errorf("scenario %q: auto_stats replaces speed_target and endurance_target", key)
 		}
-		if s.AllEquipment && (len(s.Party) == 0 || !s.AutoStats || len(s.Items)+len(s.Weapons)+len(s.Cards) > 0) {
-			return nil, fmt.Errorf("scenario %q: all_equipment requires an auto_stats party and replaces items, weapons and cards", key)
+		if s.AllEquipment && (len(s.Party) == 0 || !s.AutoStats || len(s.Items)+len(s.Supplies)+len(s.Weapons)+len(s.Cards) > 0) {
+			return nil, fmt.Errorf("scenario %q: all_equipment requires an auto_stats party and replaces items, supplies, weapons and cards", key)
+		}
+		for item, n := range s.Supplies {
+			if n < 1 {
+				return nil, fmt.Errorf("scenario %q: supplies need at least one %s", key, item)
+			}
 		}
 		// A random party is built from bench builds: they own the roster and stats.
 		if s.RandomParty < 0 || s.RandomParty > partySize || s.RandomParty > 0 && (len(s.Party) > 0 || s.BenchParty != "" || s.Level == 0 || s.SpeedTarget > 0 || s.EnduranceTarget > 0 || s.AutoStats) {
@@ -264,6 +272,11 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 			return err
 		}
 		loot = append(loot, it)
+	}
+	for key := range s.Supplies {
+		if _, err := items.TryCreateItemFromYAML(key); err != nil {
+			return err
+		}
 	}
 	var members []*character.MMCharacter
 	var benchParty BenchParty
@@ -427,6 +440,11 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 	g.awardGold(s.Gold)
 	for _, it := range loot {
 		g.party.AddItem(it)
+	}
+	for _, key := range sortedMapKeys(s.Supplies) {
+		if err := g.addItemUnits(key, s.Supplies[key]-g.party.CountItemsByName(config.ItemName(key))); err != nil {
+			return err
+		}
 	}
 	if s.Food > 0 {
 		g.party.Food = s.Food

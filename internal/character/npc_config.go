@@ -60,6 +60,7 @@ type NPCData struct {
 	Type          string              `yaml:"type"`
 	Description   string              `yaml:"description"`
 	Sprite        string              `yaml:"sprite"`
+	Site          *QuestSite          `yaml:"quest_site,omitempty"`
 	PropModel     *NPCPropModel       `yaml:"prop_model,omitempty"`
 	Guild         *GuildServiceConfig `yaml:"guild,omitempty"`
 	VisitedSprite string              `yaml:"visited_sprite,omitempty"` // art swap once Visited (an emptied barrel closes)
@@ -722,7 +723,9 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 		Type:             data.Type,
 		Description:      data.Description,
 		Sprite:           data.Sprite,
-		PropModel:        data.PropModel,
+		Site:             data.Site,
+		SiteSeats:        data.siteSeats(),
+		PropModel:        data.SitePropModel(),
 		Guild:            data.Guild,
 		RenderCategory:   data.RenderCategory,
 		PromptVerb:       data.PromptVerb,

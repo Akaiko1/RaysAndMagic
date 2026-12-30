@@ -149,21 +149,26 @@ func (v *viewer) overlayIllustrationFields(title, art, quote, body, confirm *str
 	if v.overlay.plates == nil && v.gameSprites != nil {
 		v.overlay.plates = v.gameSprites.SpriteNamesWithPrefix("story_")
 	}
+	artField := overlayString("Illustration", art, "Choose a story illustration. New plates use a story_ sprite name.", v.overlay.plates...)
+	return illustratedFields(title, artField, quote, body, confirm, preview, "Warning")
+}
+
+func illustratedFields(title *string, art overlayField, quote, body, confirm *string, preview func(), actionLabel string) []overlayField {
 	label := "Message"
 	if confirm != nil {
-		label = "Warning"
+		label = actionLabel
 	}
 	fields := []overlayField{
 		overlayAction("Preview game window", "Open at gameplay size. Click anywhere or press Esc to return.", preview),
 		overlayString("Title", title, "Heading of the window."),
-		overlayString("Illustration", art, "Choose a story illustration. New plates use a story_ sprite name.", v.overlay.plates...),
+		art,
 		overlayString("Opening quote", quote, fmt.Sprintf("Optional golden text above the message. Both paragraphs share %d lines.", game.ChoiceMaxBodyLines)),
 		overlayString(label, body, fmt.Sprintf("The window holds %d lines including the opening quote.", game.ChoiceMaxBodyLines)),
 	}
 	if confirm != nil {
 		fields = append(fields, overlayString("Confirm button", confirm, "A short action, such as Read the tome."))
 	}
-	return append(fields, overlayField{kind: "story-art", value: *art, help: "The illustration shown in the window."}, overlayNote(strings.TrimSpace(*quote+" "+*body)))
+	return append(fields, overlayField{kind: "story-art", value: art.value, help: "The illustration shown in the window."}, overlayNote(strings.TrimSpace(*quote+" "+*body)))
 }
 
 func (v *viewer) previewNotice(d *overlayDocument, n *config.MapNotice) bool {

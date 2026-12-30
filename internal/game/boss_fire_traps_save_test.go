@@ -13,6 +13,7 @@ func TestBossFireTrapSaveCoordinatesRoundTripWorldModes(t *testing.T) {
 	const localTX, localTY = 12, 8
 
 	unifiedGame, unifiedWM, _ := bootOpenWorldGame(t, true)
+	unifiedTiles := world.GlobalTileManager
 	startX, startY, ok := unifiedWM.OpenWorldRegionStart(mapKey)
 	if !ok {
 		t.Fatalf("%s region has no start", mapKey)
@@ -77,7 +78,7 @@ func TestBossFireTrapSaveCoordinatesRoundTripWorldModes(t *testing.T) {
 	splitSave := splitGame.buildSave(splitWM)
 	assertTrap("split save", splitSave.BossFireTraps, localTX, localTY)
 
-	world.GlobalWorldManager = unifiedWM
+	world.GlobalWorldManager, world.GlobalTileManager = unifiedWM, unifiedTiles
 	if err := unifiedGame.applySave(unifiedWM, &splitSave); err != nil {
 		t.Fatalf("unified load of split save: %v", err)
 	}

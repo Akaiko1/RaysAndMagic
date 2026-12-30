@@ -60,6 +60,12 @@ func (r *Renderer) drawFacadeCrystalShimmer(screen *ebiten.Image, npc *character
 	if opts == nil {
 		return
 	}
+	r.drawSlabOverlay(screen, slab, clipMin, clipMax, "crystal_shimmer.kage", opts)
+}
+
+func (r *Renderer) drawSlabOverlay(screen *ebiten.Image, slab standeeSlab, clipMin, clipMax int, program string, opts *ebiten.DrawTrianglesShaderOptions) {
+	sf := slab.surfaces[len(slab.surfaces)-1]
+	from, to := slab.raisedSpan()
 	lo, hi := max(slab.minX, clipMin), min(slab.maxX, clipMax)
 	cam, basis := r.game.camera, r.cameraBasis()
 	projection := slab.projection(r.game.viewHorizon())
@@ -69,7 +75,7 @@ func (r *Renderer) drawFacadeCrystalShimmer(screen *ebiten.Image, npc *character
 	for x := lo; x <= hi; x++ {
 		rx, ry := standeeRayAtScreenX(float64(x)+.5, r.game.worldWidth(), basis.dirX, basis.dirY, basis.planeX, basis.planeY)
 		depth, u, ok := standeeColumnHit(cam.X, cam.Y, rx, ry, sf.p0x, sf.p0y, sf.dx, sf.dy)
-		if !ok {
+		if !ok || u < from || u > to {
 			continue
 		}
 		top, bottom, height := projection.atInverseDepth(1 / depth)
@@ -92,7 +98,7 @@ func (r *Renderer) drawFacadeCrystalShimmer(screen *ebiten.Image, npc *character
 		})
 	}
 	if len(indices) > 0 {
-		worldDrawTrianglesShader32(screen, verts, indices, shaderProgram("crystal_shimmer.kage"), opts)
+		worldDrawTrianglesShader32(screen, verts, indices, shaderProgram(program), opts)
 	}
 	r.standeeVerts, r.standeeMaterialIdx = verts[:0], indices[:0]
 }
@@ -102,11 +108,14 @@ func (r *Renderer) drawBillboardCrystalShimmer(screen *ebiten.Image, npc *charac
 	if opts == nil {
 		return
 	}
+	r.drawStickerOverlay(screen, sprite, left, top, size, "crystal_shimmer.kage", opts)
+}
+func (r *Renderer) drawStickerOverlay(screen, sprite *ebiten.Image, left, top, size float64, program string, opts *ebiten.DrawTrianglesShaderOptions) {
 	b := sprite.Bounds()
 	vertices := []ebiten.Vertex{
 		{DstX: float32(left), DstY: float32(top), SrcX: float32(b.Min.X), SrcY: float32(b.Min.Y)},
 		{DstX: float32(left + size), DstY: float32(top), SrcX: float32(b.Max.X), SrcY: float32(b.Min.Y)},
 		{DstX: float32(left), DstY: float32(top + size), SrcX: float32(b.Min.X), SrcY: float32(b.Max.Y)},
 		{DstX: float32(left + size), DstY: float32(top + size), SrcX: float32(b.Max.X), SrcY: float32(b.Max.Y)}}
-	worldDrawTrianglesShader(screen, vertices, quadIndices, shaderProgram("crystal_shimmer.kage"), opts)
+	worldDrawTrianglesShader(screen, vertices, quadIndices, shaderProgram(program), opts)
 }

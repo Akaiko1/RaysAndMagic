@@ -45,6 +45,7 @@ func getItemFromConfig(itemKey string) (*items.ItemDefinitionFromYAML, bool) {
 		MasterKey:                 def.MasterKey,
 		OpensMap:                  def.OpensMap,
 		PromotesLich:              def.PromotesLich,
+		BarrierTool:               def.BarrierTool,
 		Discardable:               def.Discardable,
 		Set:                       def.Set,
 		PartyArmorBonus:           def.PartyArmorBonus,

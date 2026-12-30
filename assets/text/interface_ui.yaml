@@ -159,6 +159,7 @@ stash.bag: "Your Bag"
 stash.shared: "Shared across all your saves."
 stash.hint: "Drag or double-click to move items. Right-click splits stacks."
 stash.chest_full: "The chest is full."
+stash.site_tool: "%s stays with the party until its work is done."
 stash.load_failed: "The shared stash could not be loaded."
 
 save.gear_back_in_bag: "%s: %s no longer fits that slot and is back in the bag"

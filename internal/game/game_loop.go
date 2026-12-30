@@ -235,6 +235,9 @@ func (gl *GameLoop) updateExploration() {
 		return
 	}
 
+	if !leaving && gl.game.approachSites() {
+		return
+	}
 	// Past both barriers: this frame really advances the world, so the world clock
 	// ticks here and nowhere else. Everything drawn FROM the world reads it, which
 	// is what makes a paused overlay a still picture.
@@ -612,6 +615,7 @@ func (gl *GameLoop) updateProjectiles() {
 		// Doors and terrain as they stand before any shot of this tick moves.
 		airspace := gl.game.collisionSystem.SightSnapshot()
 		entities.UpdateProjectiles(allProjectiles, airspace.AttackLineClear)
+		gl.game.combat.strikeDisguises(allProjectiles)
 	}
 
 	// The next release follows this tick's impacts and movement, so a
@@ -696,6 +700,7 @@ func (gl *GameLoop) removeDeadMonstersByID() {
 	}
 
 	gl.game.settleReturningEncounters(gl.game.world)
+	gl.game.settleSites(gl.game.world)
 
 	// Clear the dead monster IDs list for next frame
 	gl.game.deadMonsterIDs = gl.game.deadMonsterIDs[:0]

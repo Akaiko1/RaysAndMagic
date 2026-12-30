@@ -155,7 +155,6 @@ func (v *viewer) drawStoryArt(dst *ebiten.Image, name string, r rect) {
 var overlaySourceColor = color.RGBA{255, 196, 88, 255}
 
 func (v *viewer) drawWardPreview(dst *ebiten.Image, d *overlayDocument, r rect) {
-	w := &d.state.Adventure.Wards[v.overlay.selected]
 	area := image.Rect(r.x, r.y, r.x+r.w, r.y+r.h-6).Intersect(dst.Bounds())
 	if area.Empty() {
 		return
@@ -163,19 +162,35 @@ func (v *viewer) drawWardPreview(dst *ebiten.Image, d *overlayDocument, r rect) 
 	clip := dst.SubImage(area).(*ebiten.Image)
 	drawFilledRect(clip, r.x, r.y, r.w, r.h-6, overlayInput)
 	var pictures [2]*ebiten.Image
-	if idx := d.state.Data.WardPlacement(w); idx >= 0 {
-		pictures[0] = v.npcPicture(d.npc(d.state.Data.NPCSpawns[idx].NPCKey))
-	}
-	if len(w.Guardians) > 0 {
-		pictures[1] = v.paletteMonster(w.Guardians[0], false)
+	labels := [2]string{"OBJECT", "GUARDIANS"}
+	var effect string
+	if v.overlay.section == "object" {
+		site := d.npc(d.state.Data.NPCSpawns[v.overlay.selected].NPCKey).Site
+		labels = [2]string{"TARGET", "GUARDIANS"}
+		effect = site.Effect
+		if q := v.overlayQuestDefs()[site.Quest]; q != nil && q.TargetMonster != "" {
+			pictures[0] = v.paletteMonster(q.TargetMonster, false)
+		}
+		if site.Guard != "" {
+			pictures[1] = v.paletteMonster(site.Guard, false)
+		}
+	} else {
+		w := &d.state.Adventure.Wards[v.overlay.selected]
+		effect = w.Effect
+		if idx := d.state.Data.WardPlacement(w); idx >= 0 {
+			pictures[0] = v.npcPicture(d.npc(d.state.Data.NPCSpawns[idx].NPCKey))
+		}
+		if len(w.Guardians) > 0 {
+			pictures[1] = v.paletteMonster(w.Guardians[0], false)
+		}
 	}
 	seconds := v.overlaySeconds()
 	for i, img := range pictures {
 		if img != nil {
-			v.overlay.particles.Preview(clip, img, w.Effect, float64(r.x+r.w*(2*i+1)/4), float64(r.y+94), 76, seconds+float64(i))
+			v.overlay.particles.Preview(clip, img, effect, float64(r.x+r.w*(2*i+1)/4), float64(r.y+94), 76, seconds+float64(i))
 		}
 	}
-	for i, label := range []string{"OBJECT", "GUARDIANS"} {
+	for i, label := range labels {
 		ink := overlaySourceColor
 		if i == 1 {
 			ink = overlayAccent

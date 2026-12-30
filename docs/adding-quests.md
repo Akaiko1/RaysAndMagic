@@ -4,6 +4,15 @@ Read [shared authoring rules](content-authoring.md) and
 [dialogue guidelines](content-authoring.md#dialogue). Quest definitions live in
 `assets/quests.yaml`; the offer, turn-in, and service gates live on NPC choices.
 
+## Terms and abbreviations
+
+| Term | Meaning |
+| --- | --- |
+| 3D | Three-dimensional: a model with depth, not a flat picture. |
+| ID | Identifier: the key that names a quest. |
+| NPC | Non-player character: anything the party can talk to or use. |
+| YAML | YAML Ain't Markup Language: the text format of the content files. |
+
 ## Define the objective
 
 This example uses the existing forest goblins. Keep `target_map` as the source
@@ -210,6 +219,50 @@ quest's turn-in, with or without an activity token: its row shows only while
 the quest is active, and the delivery that completes it pays the reward on
 the spot (if the payout is refused, the journal still pays it). Such a giver
 must not also author a `turn_in_quest` row for that quest; the load rejects it.
+
+### Quest sites
+
+A `quest_site` on an `encounter` object of `assets/npcs.yaml` stages a hunt: the
+map's own monsters wait in it until the party disturbs them. The Sakura Garden
+uses every kind. All keys are on the editor's Overlay page.
+
+| `kind` | The object | Its keys |
+| --- | --- | --- |
+| `bargain` | 3D model `pond_dishes`, 1 to 3 occupants. They greet the party within `reach_tiles` and take `price` of `item` before they come out. Back after the hunt, they wait to be spoken to and take it again. | `group_size`, `item`, `price`, `reach_tiles`, `respawn_days`, `illustration`, `quote` (optional), `request`, `accept`, `refusal`, `missing`, `response`, `blocked` |
+| `gather` | A plant that gives one `item` and regrows after `respawn_days`. | `item`, `respawn_days`, `dew` |
+| `disguise` | 3D model `furled_parasol`, one occupant. It leans on the tree beside it. Once the quest is taken, a blow or a shot wakes it and every other one within the occupant's alert radius, walls or not. | `group_size`, `respawn_days`, `refusal`, `response`, `blocked` |
+| `challenge` | A solid landmark with 1 or 2 figures of the sprite `perched` on it. | `group_size`, `perched`, `respawn_days`, `illustration`, `quote` (optional), `request`, `accept`, `refusal`, `response`, `blocked` |
+| `barrier` | A solid landmark across a passage. While it stands, the hunt's target and the `guard` monsters are warded with `effect`. The giver hands out `item`; used beside one barrier, it burns them all. | `item`, `guard`, `effect`, `burn_seconds`, `respawn_days`, `variants`, `refusal`, `missing`, `response` |
+| `drape` | Silk over open ground beside a grass-edged tree. It goes with the barriers. | `height_tiles` |
+
+Once the hunt is done, a beaten group is back `respawn_days` later and wakes the
+same way, no quest needed. Behind a barrier only the `guard` monsters return,
+awake, never the hunt's target; if the party stands near their places, they wait
+a day longer. `after_quote`, `after_request` and `after_response` replace the
+words once the hunt is done; an empty one keeps the first words.
+
+`refusal` answers before the quest is taken, `missing` when the item is lacking,
+`blocked` when the whole group has no room to land. `{price}` works in `request`, `accept`,
+`missing` and `after_request`. A barrier's `variants` are more
+pictures beside its own, one to a passage in map order, so that webs side by side
+join. A drape has one picture and one size: make another object for another look
+and paint them in mixed clusters.
+
+The load fails, naming the object or the quest, unless all of this holds:
+
+- `quest` is a one-off `kill` quest on the site's own map.
+- Every hiding place finds at least one fixed spawn of its target. In map order,
+  each takes its nearest ones, up to `group_size`; those left over roam the map
+  as ordinary monsters and do not return. A monster two hunts want goes to the
+  one whose quest id comes first in the alphabet. Wildlife and the day and night
+  packs stay outside. A barrier chooses before all of them and takes every fixed
+  spawn of the target and of the `guard`: it needs one of each, and shares
+  neither with another barrier.
+- The plants of a hunt cover the price of all its groups.
+- A barrier's `item` has `barrier_tool` and opens no other hunt's barrier; its
+  hunt has no other kind of site except drapes, and drapes need a barrier.
+- The object has no condition of its own (`night_only`, `appears_after_quest`,
+  `min_party_level`, `hide_when_visited`, `rejects_lich`, `talk_tag`).
 
 ## Connect an NPC
 

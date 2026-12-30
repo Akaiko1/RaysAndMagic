@@ -54,6 +54,10 @@ func (npc *NPC) ActiveWard() *config.ObjectWard {
 }
 
 type NPC struct {
+	Site         *QuestSite
+	SiteReadyDay int
+	SiteSeats    int // how many of the group are still on the site
+	SitePicture  int // QuestSite.PictureIndex of this placement
 	Ward         *config.ObjectWard
 	HarvestOwner string
 	HarvestItem  string

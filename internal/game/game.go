@@ -381,6 +381,10 @@ type MMGame struct {
 	// (returning_encounter.go); sharedTelegraphs the one telegraph a kind of
 	// monster may have on a map (shared_telegraph.go). Both are saved.
 	returningEncounters map[string]ReturningEncounterState
+	sites               map[*world.World3D][]*questSite
+	approached          *character.NPC
+	siteJumps           map[*monster.Monster3D]siteJump
+	silkBurns           map[*character.NPC]silkBurn
 	sharedTelegraphs    []sharedTelegraph
 
 	dayNightFrames          int
@@ -1171,6 +1175,9 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	if err := game.validateQuestWorldReferences(game.questManager); err != nil {
 		panic(err)
 	}
+	if !preview {
+		game.bindQuestSites()
+	}
 	game.resetQuestPropLayouts(nil)
 	// Adopt the journal as it stands (the endgame gates start active) so boot
 	// itself raises no quest banners.
@@ -1382,6 +1389,10 @@ func (g *MMGame) partyTargetedWithin(tiles float64) bool {
 // else stays at their tile. Interaction focus and hit-tests MUST use this,
 // not the raw tile position, or they miss the visible sprite.
 func (g *MMGame) npcEffectivePos(npc *character.NPC) (float64, float64) {
+	if npc.Site != nil && npc.Site.Kind == character.SiteDrape {
+		x, y, _, _ := g.drapePose(npc)
+		return x, y
+	}
 	if g.npcIsWall(npc) {
 		if wx, wy, _, ok := g.wallStickPose(npc.X, npc.Y); ok {
 			return wx, wy
@@ -1452,7 +1463,7 @@ func (g *MMGame) updateFocusedNPC() {
 // ONE predicate for interact focus, clicks and the hover target
 // (selectWorldHover).
 func (g *MMGame) npcTakesInteraction(npc *character.NPC) bool {
-	return !g.npcAbsent(npc) && !g.npcDoorOpen(g.world, npc) && !g.npcPropSpent(npc) && !(npc.PropModel != nil && npc.PropModel.Overhead())
+	return !g.npcAbsent(npc) && (npc.Site == nil || !npc.Visited && npc.Site.Kind != character.SiteDrape) && !g.npcDoorOpen(g.world, npc) && !g.npcPropSpent(npc) && !(npc.PropModel != nil && npc.PropModel.Overhead())
 }
 
 // npcAbsent reports whether an NPC is not in the world right now: a spent
@@ -1464,6 +1475,14 @@ func (g *MMGame) npcTakesInteraction(npc *character.NPC) bool {
 func (g *MMGame) npcAbsent(npc *character.NPC) bool {
 	if npc == nil {
 		return true
+	}
+	if npc.Site != nil && npc.Visited && npc.Site.Kind != character.SitePerch {
+		return true
+	}
+	if npc.Site != nil && npc.Site.Kind == character.SiteDrape {
+		if _, _, _, hangs := g.drapePose(npc); !hangs {
+			return true // its tree has fallen
+		}
 	}
 	if npc.HarvestOwner != "" && (!g.hasHarvestAlchemist() || npc.Visited) {
 		return true
@@ -1578,6 +1597,14 @@ func (g *MMGame) npcScreenHitTest(npc *character.NPC, ex, ey float64, x, y int) 
 		}
 	}
 	drawLeft := screenX - spriteSize/2
+	if sentriesPresent(npc) {
+		fromTop := float64(y-screenY) / float64(spriteSize)
+		span := watchSpacing * float64(npc.SiteSeats-1)
+		fromSeat := math.Abs(math.Abs(float64(x-screenX)/float64(spriteSize)) - span)
+		if fromTop >= 1-watchTop && fromTop < 1-watchTop+watchSize && fromSeat < watchSize/2 {
+			return true
+		}
+	}
 	inset := spriteSize / 5
 	return x >= drawLeft+inset && x < drawLeft+spriteSize-inset && y >= screenY && y < screenY+spriteSize
 }

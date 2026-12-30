@@ -1,0 +1,27 @@
+//kage:unit pixels
+package main
+
+var Time float
+var Span float
+
+// Shade a tiny lens on the leaf. Only the specular reflection travels.
+func dew(p vec2, radius, phase float) vec4 {
+ q := p/radius
+ w := min(.8,.7/max(Span*radius,.01))
+ d := length(q)
+ edge := 1-smoothstep(1-w,1+w,d)
+ t := Time*2.2+phase
+ spot := length(q-vec2(-.31+.23*sin(t),-.34))
+ shine := (1-smoothstep(.24-w,.24+w,spot))*(.55+.45*cos(t))
+ rim := smoothstep(.42,1.,d)*(.61+.39*q.y)
+ pearl := vec3(.36,.91,.97)*rim+vec3(1,.99,.85)*shine
+ flash := exp(-dot(q,q)*.37)*pow(.5+.5*cos(t),7)
+ return vec4(pearl*edge+vec3(.55,.75,.84)*flash,edge*(.28+.38*rim+.34*shine))
+}
+func Fragment(dst vec4, src vec2, color vec4)vec4{
+ p:=(src-imageSrc0Origin())/imageSrc0Size()
+ drop:=dew(p-vec2(.547,.415),.029,.3)+dew(p-vec2(.429,.594),.020,3.1)
+ drop+=dew(p-vec2(.297,.366),.024,5.1)+dew(p-vec2(.727,.534),.027,1.8)
+ drop+=dew(p-vec2(.644,.112),.018,4.2)+dew(p-vec2(.218,.708),.016,2.2)
+ return drop*imageSrc0At(src).a*smoothstep(28,66,Span)
+}

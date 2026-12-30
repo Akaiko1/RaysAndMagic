@@ -1882,12 +1882,20 @@ items:
     resistances:
       water: 20
 
+  shrine_lighter:
+    name: "Hina's Lighter"
+    type: quest
+    barrier_tool: true
+    description: "Use beside the silk at either orchard entrance. One spark consumes the web and the lighter."
+    flavor: "A single cherry blossom is engraved beneath the lid."
+    rarity: rare
+
   bound_cucumbers:
     catalog_group: material
     name: "Bound Cucumbers"
     type: "trinket"
-    description: "A rope-tied bundle of prize cucumbers, a kappa's whole treasury"
-    flavor: "Grocers pay well; kappa pay better, but never in coin."
+    description: "A rope-tied bundle of prize cucumbers from the Moon Pond"
+    flavor: "Grocers pay in gold. Kappa pay in bruises."
     rarity: "common"
     value: 140
 

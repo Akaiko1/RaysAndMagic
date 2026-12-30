@@ -1,0 +1,64 @@
+// The motif spans two pleats. Measure its edge before wrapping the pleat
+// coordinate, so the print stays continuous over the fold and fades at range.
+func wagasa(p vec2, dye vec3, light, wide vec2) vec3 {
+ u := abs(fract(p.x+.5)-.5)*2
+ ridge := 1-smoothstep(0,.13+wide.x,u)
+ fibre := (fxNoise(p*vec2(4,44))-.5)*.08*(1-smoothstep(.01,.05,wide.y))
+ fold := .61+.54*light.x+.28*(1-u)+.15*ridge+fibre
+ rgb := dye*fold + vec3(.26,.1,.04)*light.y
+ metal := vec3(1,.67,.26)*(.65+.55*light.x+.3*ridge+.25*light.y)*min(1,1.2*dye.r)
+ // Gold leaf, bordered with dark lacquer at the hem and the ferrule.
+ w := max(wide.y,.001)
+ d := min(abs(p.y-.536),abs(p.y-.151))
+ trim := 1-smoothstep(.008-w,.008+w,d)
+ thread := 1-smoothstep(.002-w,.002+w,abs(d-.017))
+ rgb *= .64+.36*smoothstep(.009,.024,d)
+ rgb = mix(rgb,metal,max(trim,thread*(1-smoothstep(.004,.016,w))))
+ // A five-petal mon, printed on the washi before the ribs are tied.
+ q := vec2(fract((p.x+.5)*.5)-.5,(p.y-.274)*5.6)
+ r := length(q)
+ a := atan2(q.y,q.x+.0001)
+ edge := .245+.087*cos(a*5)-.044*smoothstep(.91,1,cos(a*5))
+ aa := max(.008,max(.5*wide.x,5.6*wide.y))
+ petal := 1-smoothstep(edge-aa,edge+aa,r)
+ heart := 1-smoothstep(.055-aa,.055+aa,r)
+ // Blushed petal roots, a gilded edge, and stamens in the centre.
+ detail := 1-smoothstep(.032,.13,aa)
+ heart = max(heart,detail*(1-smoothstep(0,.024+aa,length(vec2(r-.105,.12*sin(5*a))))))
+ pink := mix(vec3(.92,.31,.29),vec3(1,.81,.72),smoothstep(.025,.27,r))*min(1,1.2*dye.r)
+ bloom := mix(pink*fold,metal,max(heart,detail*smoothstep(edge-.036-aa,edge-.008+aa,r)))
+ // A fine golden branch over the red pleats above the sash.
+ y := p.y-.468-.020*sin(3.14159*p.x)
+ branch := (1-smoothstep(.001,.004+w,abs(y)))*(1-smoothstep(.008,.025,w))
+ bud := length(vec2((u-.4)*.052,y+.012))
+ rgb = mix(rgb,metal,max(branch,1-smoothstep(.008-w,.008+w,bud)))
+ rgb = mix(rgb,bloom,petal*(1-smoothstep(.065,.30,aa))*.89)
+ return rgb * (.73+.27*smoothstep(.02,.065,abs(p.y-.397)))
+}
+
+// Water darkens beneath the rolled lip. Two reflected bands follow a slow
+// capillary wave, with a fixed bright line where the surface meets the wall.
+func dishWater(p vec2, sky vec3, wide vec2) vec3 {
+ r := length(p)
+ t := Time*1.8
+ aa := max(.014,max(wide.x,wide.y))
+ q := p.y+.19*p.x+.09*sin(4*p.x+t)+.044*sin(7*p.y-1.4*t)
+ shine := 1-smoothstep(.064-aa,.064+aa,abs(q+.27))
+ echo := 1-smoothstep(.028-aa,.028+aa,abs(q+.06))
+ line := 1-smoothstep(.03-aa,.03+aa,abs(r-.84))
+ light := .5+.5*cos(3.5*p.x-.35*t)
+ pool := sky*(.76+.34*p.y+.15*sin(r*9-t))
+ pool *= 1-.58*smoothstep(.61,1,r)
+ return pool+vec3(.65,.87,1)*sky.b*(.64*line*(.28+.72*light)+(.69*shine+.41*echo)*light)*(1-smoothstep(.10,.4,aa))
+}
+
+func crownLeaf(p vec2, base vec3, shade float, wide vec2) vec3 {
+ w := max(.016,wide.x)
+ vein := 1-smoothstep(.06-w,.06+w,abs(p.x))
+ ridge := 1-abs(p.x)
+ light := smoothstep(.1,.52,p.y)
+ leaf := base*(.79+.3*shade)*(.61+.23*ridge+.29*light+.17*p.y)
+ leaf += vec3(.22,.28,.09)*base.g*smoothstep(.55,.98,p.y)
+ leaf *= .96+.04*sin(5*p.x+4*p.y)
+ return leaf+vec3(.29,.29,.064)*base.g*vein*(1-smoothstep(.12,.54,w))
+}

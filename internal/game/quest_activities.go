@@ -45,6 +45,7 @@ func (g *MMGame) activateQuest(id string) error {
 	g.spawnQuestCompletionMonsters(false)
 	g.syncQuestProps()
 	g.creditQuestIfCleared(id)
+	g.syncBarriers()
 	return nil
 }
 
@@ -179,6 +180,9 @@ func PartCountsByDay(row *character.NPCDialogueChoice, defs map[string]*quests.Q
 }
 
 func (g *MMGame) activityNPCSprite(npc *character.NPC) string {
+	if d := npc.Site; d != nil && len(d.Variants) > 0 {
+		return d.Picture(npc.Sprite, npc.SitePicture)
+	}
 	id, prop := activityProp(npc)
 	if prop != nil && prop.DormantSprite != "" && g.questManager != nil {
 		if q := g.questManager.GetQuest(id); q != nil && q.Definition.Activity != nil {
@@ -478,7 +482,7 @@ func validateQuestActivityProps(qm *quests.QuestManager, complete bool) error {
 
 // Exploration props can conceal their map dot without hiding their world sprite.
 func (g *MMGame) npcMapMarkerVisible(npc *character.NPC) bool {
-	if g.npcAbsent(npc) {
+	if g.npcAbsent(npc) || npc.Site != nil && npc.Site.Kind == character.SiteDrape {
 		return false
 	}
 	hidden := false

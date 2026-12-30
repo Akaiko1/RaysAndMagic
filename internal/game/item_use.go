@@ -14,6 +14,7 @@ const (
 	itemUseNone itemUse = iota
 	itemUseAtlas
 	itemUsePromotion
+	itemUseBarrierTool
 	itemUseDevice
 	itemUseConsumable
 	itemUseEquip
@@ -25,6 +26,8 @@ func itemUseOf(it *items.Item) itemUse {
 		return itemUseAtlas
 	case it.Type == items.ItemQuest && it.Attributes["promotes_lich"] > 0:
 		return itemUsePromotion
+	case it.Type == items.ItemQuest && it.Attributes["barrier_tool"] > 0:
+		return itemUseBarrierTool
 	case it.Type == items.ItemDevice:
 		return itemUseDevice
 	case it.Type == items.ItemConsumable:
@@ -45,6 +48,8 @@ func (g *MMGame) useBagItem(index int, owner *character.MMCharacter) {
 	item := bag.Items()[index]
 	hero := g.party.Members[g.selectedChar]
 	switch itemUseOf(&item) {
+	case itemUseBarrierTool:
+		g.useBarrierTool(&item)
 	case itemUseAtlas:
 		g.mapOverlayOpen = true
 	case itemUsePromotion:

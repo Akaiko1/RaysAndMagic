@@ -13,6 +13,7 @@ import (
 // NPCPropModel is visual authoring only. Visited still owns consumption,
 // rewards and persistence; animation never advances gameplay state.
 type NPCPropModel struct {
+	Dishes           int     `yaml:"-"` // derived from the site
 	LightRadiusTiles float64 `yaml:"light_radius_tiles,omitempty"`
 	LightIntensity   float64 `yaml:"light_intensity,omitempty"`
 	Shape            string  `yaml:"shape"`
@@ -74,6 +75,8 @@ var npcPropShapes = []npcPropShape{
 	{"petals", NPCTypeLootCrate, propGathered},
 	{"thieves_guild", NPCTypeThievesGuild, propOpened},
 	{"stand", NPCTypeEncounter, propDevice},
+	{"pond_dishes", NPCTypeEncounter, propDevice},
+	{"furled_parasol", NPCTypeEncounter, propDevice},
 	{propShapeWideStand, NPCTypeEncounter, propDevice},
 	{propShapeReceiver, NPCTypeEncounter, propDevice},
 	{PropShapeShip, NPCTypeEncounter, propDevice},

@@ -47,6 +47,7 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.restoreReturningEncounters(wm, save)
 	g.sharedTelegraphs = mapSharedTelegraphs(save.SharedTelegraphs, wm.ProjectTile)
 	g.restoreSavedNPCs(wm, save)
+	g.bindQuestSites()
 	g.restoreSavedTurnState(save)
 	g.restoreSavedEffects(save)
 	g.restoreLegacyEntryNotices(wm, save)
@@ -67,6 +68,8 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.restoreSavedEffectPresentation(wm, save)
 	g.restoreStory(save) // before the journal: its reconciliation reads this save's reveals
 	g.restoreSavedQuests(save)
+	g.syncBarriers()
+	g.refreshSites()
 	g.resyncLegacyStory(save)
 	g.restoreWatcher(save)
 	g.restoreCampTalk(save)

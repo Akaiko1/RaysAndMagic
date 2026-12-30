@@ -2188,7 +2188,7 @@ func (g *MMGame) interactionPromptText(npc *character.NPC) string {
 		return ""
 	}
 	name := npc.Name
-	if ward := npc.ActiveWard(); ward != nil {
+	if ward := npc.ActiveWard(); ward != nil && npc.Site == nil {
 		name += " (" + ward.Name + ")"
 	}
 	if verb := npc.PromptVerb; verb != "" {

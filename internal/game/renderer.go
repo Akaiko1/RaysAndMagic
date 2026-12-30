@@ -3511,7 +3511,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 		// Spent statues (hide_when_visited) vanish once used; kept in the world
 		// only so their Visited state persists across saves.
-		if r.game.npcAbsent(npc) {
+		if r.game.npcAbsent(npc) && !r.game.silkVisible(npc) {
 			continue
 		}
 		// An open door is invisible (portcullis raised) - and non-interactive,
@@ -3584,6 +3584,9 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 
 		screenXf, bottomF, sizeF, visible := r.game.renderHelper.NPCSpriteMetricsF(npc, ex, ey, distance)
+		if visible && npc.Site != nil && npc.Site.Kind == character.SiteDrape {
+			bottomF -= npc.Site.Height * r.game.config.GetTileSize() * r.game.viewFocal() / depthPerp
+		}
 		if !visible {
 			continue
 		}
@@ -4496,6 +4499,9 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 	distance := Distance(s.npc.X, s.npc.Y, r.game.camera.X, r.game.camera.Y)
 	br := float32(r.calculateBrightnessWithTorchLight(s.npc.X, s.npc.Y, distance))
 	ward := s.npc.ActiveWard()
+	if s.npc.Site != nil {
+		ward = nil
+	} // The ward circles the creatures inside the seal.
 	if t.visible && ward != nil {
 		r.drawParticles(screen, s, ward.Effect, true)
 	}
@@ -4651,17 +4657,32 @@ func (r *Renderer) drawNPCToken(dst *ebiten.Image, t *npcToken, br float32, mask
 		// The eased turn advances once a frame: the mask's draw reuses it.
 		if !t.posed {
 			t.pose, t.posed = r.npcTokenPose(s.npc, cat), true
+			t.pose.burn = r.silkPaint(s.npc, br)
 		}
 		// Landmarks (towers, churches, the city gate, the lich nexus) render as a
 		// TALL crossed standee spinning with the same showcase yaw - a 3D monument
 		// instead of a flat token.
 		if cat == catLandmark {
-			if r.drawLandmarkStandee(dst, sprite, r.prefixedStandeeKeyName(landmarkStandeePrefix, t.name), s.npc.X, s.npc.Y, t.pose, s.depthPerp, s.sizeF, s.bottomF, br) {
+			pose := t.pose
+			if sentriesPresent(s.npc) {
+				pose.watch = &watchDraw{token: t, mask: mask}
+			}
+			if r.drawLandmarkStandee(dst, sprite, r.prefixedStandeeKeyName(landmarkStandeePrefix, t.name), s.npc.X, s.npc.Y, pose, s.depthPerp, s.sizeF, s.bottomF, br) {
 				return nil, cols, true
 			}
 		}
+		if d := s.npc.Site; d != nil && d.Kind == character.SiteVine && sprite != nil {
+			layout := twoPlaneCross(t.pose.yaw, t.pose.yaw+math.Pi/2, r.game.spriteFootprintWorld(s.sizeF, s.depthPerp))
+			layout.spins, layout.dew = t.pose.spins, d.Dew && !mask
+			r.drawCrossedSlabs(dst, sprite, makeStandeeCoreKey(npcKeyName, sprite, false), s.npc.X, s.npc.Y, layout, s.depthPerp, s.sizeF, s.bottomF, br, -1)
+			return nil, cols, true
+		}
 		key := makeStandeeCoreKey(npcKeyName, sprite, false)
-		if r.drawStandeeSprite(dst, sprite, key, s.npc.X, s.npc.Y, t.pose,
+		x, y, pose := s.npc.X, s.npc.Y, t.pose
+		if d := s.npc.Site; d != nil && d.Kind == character.SiteDrape {
+			x, y, pose.yaw, _ = r.game.drapePose(s.npc)
+		}
+		if r.drawStandeeSprite(dst, sprite, key, x, y, pose,
 			s.depthPerp, s.sizeF, s.bottomF, br, br, br, true, false, 0, 0, goldMaterial{}) {
 			return nil, cols, true
 		}
@@ -4669,9 +4690,21 @@ func (r *Renderer) drawNPCToken(dst *ebiten.Image, t *npcToken, br float32, mask
 
 	// Billboard fallback.
 	left, top := s.screenXF-s.sizeF/2, s.bottomF-s.sizeF
+	if burn := r.silkPaint(s.npc, br); burn != nil {
+		burn.Images[0] = sprite
+		r.drawStickerOverlay(dst, sprite, left, top, s.sizeF, silkProgram, burn)
+		return nil, cols, true
+	}
 	r.drawTintedSpriteF(dst, sprite, left, top, s.sizeF, false, br, br, br, 1.0)
 	if !mask {
 		r.drawBillboardCrystalShimmer(dst, s.npc, sprite, left, top, s.sizeF)
+		if d := s.npc.Site; d != nil && d.Dew {
+			r.drawStickerOverlay(dst, sprite, left, top, s.sizeF, "garden_dew.kage", r.dewOptions(sprite, s.sizeF))
+		}
+	}
+	if sentriesPresent(s.npc) {
+		r.drawSentries(dst, s, br, mask)
+		top = s.bottomF - s.sizeF*watchTop
 	}
 	return &hoverHaloFlat{left: left, top: top, right: left + s.sizeF, bottom: s.bottomF, depth: s.depthPerp}, cols, true
 }

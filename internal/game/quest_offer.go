@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,20 +9,29 @@ import (
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/graphics"
 	"ugataima/internal/quests"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // An offer belongs to the open conversation. Keep the actual row, since
 // several independent errands can be available on the same tab.
 type questOffer struct {
+	site   *character.NPC
 	row    *character.NPCDialogueChoice
 	choice illustratedChoice
+}
+
+// questPreyGone reports a hunt whose prey was dead before the party took it.
+func questPreyGone(q *quests.Quest) bool {
+	return q.Definition.CensusQuota() && q.DynamicTargetSet && q.Target() == 0
 }
 
 func questOfferChoice(q *quests.Quest, m character.NPCQuestMessages) illustratedChoice {
 	def := q.Definition
 	body := q.FormatText(m.ConfirmationBody)
-	if def.CensusQuota() && q.DynamicTargetSet && q.Target() == 0 {
+	if questPreyGone(q) {
 		body = uitext.Text("dialog.quest_targets_cleared")
 	}
 	return illustratedChoice{
@@ -37,12 +47,37 @@ func validateQuestOffer(def *quests.QuestDefinition, m character.NPCQuestMessage
 	return def.CheckText(m.ConfirmationBody)
 }
 
+// QuestSitePreview uses the same substitutions, font checks and window as play.
+func QuestSitePreview(sprites *graphics.SpriteManager, title string, site *character.QuestSite, fonts []config.UIFont) (func(*ebiten.Image), error) {
+	choice := siteChoice(title, site)
+	if err := choice.validatePresentation(title, fonts, sprites.HasSprite); err != nil {
+		return nil, err
+	}
+	return choice.preview(sprites), nil
+}
+
 func validateQuestOfferPresentation(qm *quests.QuestManager, fonts []config.UIFont, hasSprite func(string) bool) error {
 	if qm == nil || character.NPCConfigInstance == nil {
 		return nil
 	}
 	for _, key := range sortedMapKeys(character.NPCConfigInstance.NPCs) {
 		npc := character.NPCConfigInstance.NPCs[key]
+		if npc != nil && npc.Site != nil {
+			d := npc.Site
+			for _, name := range d.Variants {
+				if !hasSprite(name) {
+					return npcFileError(fmt.Errorf("NPC %q missing alternate sprite %q", key, name))
+				}
+			}
+			if d.Perched != "" && !hasSprite(d.Perched) {
+				return npcFileError(fmt.Errorf("NPC %q missing perched sprite %q", key, d.Perched))
+			}
+			if d.Illustration != "" {
+				if err := cmp.Or(siteChoice(npc.Name, d).validatePresentation(key, fonts, hasSprite), siteChoice(npc.Name, d.AfterHunt()).validatePresentation(key, fonts, hasSprite)); err != nil {
+					return npcFileError(err)
+				}
+			}
+		}
 		if npc == nil || npc.Dialogue == nil {
 			continue
 		}
@@ -115,6 +150,10 @@ func (g *MMGame) questPreview(id string) *quests.Quest {
 func (g *MMGame) resolveQuestOffer(accept bool) {
 	offer := g.pendingQuestOffer
 	g.pendingQuestOffer = nil
+	if offer != nil && offer.site != nil {
+		g.answerSite(offer.site, accept)
+		return
+	}
 	if !accept || offer == nil || !g.dialogActive || !slices.Contains(g.visibleNPCChoices(g.dialogNPC), offer.row) {
 		return
 	}

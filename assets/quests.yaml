@@ -323,7 +323,7 @@ quests:
   # level - the quest definitions themselves stay flat.
   silent_bells:
     name: "The Silent Bells"
-    description: "The Kasa Obake in the Sakura Garden have lodged fragments of the broken ward chimes in their umbrella ribs. Shiori needs {target_count} of these creatures killed to stop the bells. Return to her at the shrine."
+    description: "The Kasa Obake of the Sakura Garden carry the temple's broken ward chimes in their ribs. Strike a parasol leaning on the bamboo to wake its neighbors. Kill {target_count} Kasa Obake and return to Shiori by the garden gate."
     type: "kill"
     target_monster: "kasa_obake"
     target_count: 5
@@ -340,7 +340,7 @@ quests:
 
   stolen_water_seal:
     name: "The Stolen Water Seals"
-    description: "Kappa stole the carved seals that control the koi channels. Kill {target_count} Kappa at the Moon Pond in the Sakura Garden, then report to Ayame the pond keeper so she can put the waterworks right."
+    description: "Kappa stole the carved seals that rule Ayame's koi channels. Pick cucumbers on the bank and hail the dishes floating in the Moon Pond. Kill {target_count} Kappa and return to Ayame."
     type: "kill"
     target_monster: "kappa"
     target_count: 4
@@ -356,7 +356,7 @@ quests:
 
   feathers_false_oath:
     name: "Feathers of the False Oath"
-    description: "Kuroha's flock has sworn itself to the power that possesses the castle's dead warlord. Kill {target_count} Karasu Tengu on the Sakura Garden ridge and return to the exile Kuroha."
+    description: "Kuroha's flock has knelt to the power that moved the castle's dead warlord. Challenge the watch on the ridge crags. Kill {target_count} Karasu Tengu in the Sakura Garden and return to the exile Kuroha."
     type: "kill"
     target_monster: "karasu_tengu"
     target_count: 4
@@ -370,7 +370,7 @@ quests:
 
   fivefold_web:
     name: "The Fivefold Web"
-    description: "Hina has traced the garden's damaged wards to the Sakura Jorogumo. The spider bride feeds on their magic through a web in the orchard. Kill her in the Sakura Garden and return to Hina."
+    description: "Hina has traced the garden's stolen ward magic to the Sakura Jorogumo, the spider bride in the orchard. Burn the silk at either entrance with Hina's lighter. Kill the bride and return to Hina."
     type: "kill"
     target_monster: "sakura_jorogumo"
     target_count: 1

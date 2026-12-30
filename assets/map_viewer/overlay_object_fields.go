@@ -53,6 +53,12 @@ func (v *viewer) overlaySprites() []string {
 	for _, def := range character.NPCConfigInstance.NPCs {
 		if def != nil {
 			sprites[def.Sprite], sprites[def.VisitedSprite] = true, true
+			if site := def.Site; site != nil {
+				sprites[site.Perched] = true
+				for _, name := range site.Variants {
+					sprites[name] = true
+				}
+			}
 			_ = def.Dialogue.WalkChoices(func(c *character.NPCDialogueChoice) error {
 				if c.Prop != nil {
 					sprites[c.Prop.DormantSprite] = true
@@ -349,7 +355,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	isCrate := n.Type == character.NPCTypeLootCrate
 	ownQuests := overlayOwnQuests(n)[1:]
 
-	add(overlayField{kind: "token-preview", picture: func() *ebiten.Image { return v.npcPicture(n) }, help: fmt.Sprintf("%s. %s at %d, %d. %s", n.Name, n.Type, spawn.X, spawn.Y, key)})
+	add(overlayField{kind: "token-preview", picture: func() *ebiten.Image { return v.npcPictureAt(n, d.state.Data.NPCSpawns, spawn) }, help: fmt.Sprintf("%s. %s at %d, %d. %s", n.Name, n.Type, spawn.X, spawn.Y, key)})
 	for i, c := range d.state.Adventure.Controls {
 		if overlayHasAction(n, "adventure_control", c.ID) {
 			add(overlayNavigate("Operates switch", c.ID, "Edit the zones, terrain and boss effects.", func() { v.overlaySelect("control", i) }))
@@ -367,7 +373,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 
 	if idx := d.wardAt(spawn.X, spawn.Y); idx >= 0 {
 		add(overlayNavigate("Guardian ward", d.state.Adventure.Wards[idx].Name, "Edit the protection on this placement only.", func() { v.overlaySelect("ward", idx) }))
-	} else if !opensDialog {
+	} else if !opensDialog && n.Site == nil {
 		add(overlayAction("+ Guardian ward", "Protect this placement and choose its guardians.", func() { v.overlaySetWard(d, p.selected, -1) }))
 	}
 	questPart := game.ActivityRow(n.Dialogue) != nil
@@ -452,6 +458,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		}
 		if s != character.NPCTypeEncounter {
 			n.Summons = nil
+			n.Site = nil
 			n.SteamWhenVisited = false
 			n.QuestPanel = ""
 		}
@@ -560,7 +567,8 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		tiles = append(tiles, n.GroundTile)
 	}
 	add(overlayString("Default ground", &n.GroundTile, "Used where a placement has no ground override.", tiles...))
-	if (n.RenderCategory == "scenery" || n.RenderCategory == "landmark") && n.PropModel == nil {
+	hung := n.Site != nil && n.Site.Kind == character.SiteDrape // turned by its tree
+	if (n.RenderCategory == "scenery" || n.RenderCategory == "landmark") && n.PropModel == nil && !hung {
 		add(overlayBool("Keep still (no spin)", &n.NoSpin, "Scenery and landmark sprites slowly turn around their own axis. Turn this on to keep the object at its fixed angle. People always turn to face the party."))
 	}
 	if n.RenderCategory == "wide_landmark" {
@@ -629,9 +637,11 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			}
 			shape := overlayString("Model shape", &m.Shape, "Built-in model.", shapes...)
 			shape.apply = func(s string) error { d.takePropShape(n, s); return nil }
-			add(overlayHeading("3D model"), shape,
-				overlaySignedFloat("Rotation (degrees)", &m.YawDegrees, "Turns the model around its vertical axis as this map lies; the open world turns it with the map. A door counts from its doorway.", -360, 360),
-				overlayRGB("Body colour (r, g, b)", &m.Body, "Main colour, 0 to 255 per channel."),
+			add(overlayHeading("3D model"), shape)
+			if n.Site == nil || n.Site.Kind != character.SiteDisguise { // a disguise leans on the tree beside it
+				add(overlaySignedFloat("Rotation (degrees)", &m.YawDegrees, "Turns the model around its vertical axis as this map lies; the open world turns it with the map. A door counts from its doorway.", -360, 360))
+			}
+			add(overlayRGB("Body colour (r, g, b)", &m.Body, "Main colour, 0 to 255 per channel."),
 				overlayRGB("Trim colour (r, g, b)", &m.Trim, "Accent colour, 0 to 255 per channel."))
 			if m.UsedUp() {
 				add(overlayFloat("Use time (seconds)", &m.UseSeconds, "How long using the object takes. Must be positive."))
@@ -660,12 +670,21 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			overlayBool("Transparent (activity prop)", &n.Transparent, "Required for quest activity scenery. No other effect."))
 	}
 
-	// Availability.
-	add(overlayHeading("Availability"),
-		overlayInt("Minimum party level", &n.MinPartyLevel, "Hidden until the party reaches this level. 0: no requirement."),
-		overlayString("Appears after quest", &n.AppearsAfter, "Hidden until this quest is done. Empty: always present.", v.overlayGateQuests("", n.AppearsAfter)...))
-	// A condition the game does not take here is on the page only to be cleared.
-	if n.NightOnly || n.Dialogue.FirstChoice(func(c *character.NPCDialogueChoice) bool { return game.PartCountsByDay(c, v.overlayQuestDefs()) }) == nil {
+	if canEditSite(n) {
+		add(v.questSiteFields(d, n)...)
+	}
+
+	// Availability. A condition the game does not take here, as none on a quest
+	// site, is on the page only to be cleared.
+	free := n.Site == nil
+	add(overlayHeading("Availability"))
+	if free || n.MinPartyLevel != 0 {
+		add(overlayInt("Minimum party level", &n.MinPartyLevel, "Hidden until the party reaches this level. 0: no requirement."))
+	}
+	if free || n.AppearsAfter != "" {
+		add(overlayString("Appears after quest", &n.AppearsAfter, "Hidden until this quest is done. Empty: always present.", v.overlayGateQuests("", n.AppearsAfter)...))
+	}
+	if n.NightOnly || free && n.Dialogue.FirstChoice(func(c *character.NPCDialogueChoice) bool { return game.PartCountsByDay(c, v.overlayQuestDefs()) }) == nil {
 		night := overlayBool("Night only", &n.NightOnly, "Present only at night.")
 		setNight := night.apply
 		night.apply = func(s string) error {
@@ -681,14 +700,18 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	}
 	// With a 3D model the shape decides: offered only to clear what does not fit it.
 	gathered := n.PropModel != nil && n.PropModel.Gathered()
-	if n.HideWhenVisited != gathered || n.PropModel == nil && n.Type != character.NPCTypeThievesGuild && !canGate {
+	if n.HideWhenVisited != gathered || free && n.PropModel == nil && n.Type != character.NPCTypeThievesGuild && !canGate {
 		add(overlayBool("Hide after use", &n.HideWhenVisited, "Disappears once used. Use only when its action records a visit."))
 	}
 	if canGate || n.RequiresQuest != "" {
 		add(overlayString("Requires completed quest", &n.RequiresQuest, "Services stay closed until this quest is done.", v.overlayGateQuests("", n.RequiresQuest)...))
 	}
-	add(overlayString("Interaction tag", &n.TalkTag, "Optional quest objective tag credited when the player interacts, even before a refusal."),
-		overlayBool("Refuses a Lich", &n.RejectsLich, "Will not speak to a party that includes a Lich."))
+	if free || n.TalkTag != "" {
+		add(overlayString("Interaction tag", &n.TalkTag, "Optional quest objective tag credited when the player interacts, even before a refusal."))
+	}
+	if free || n.RejectsLich {
+		add(overlayBool("Refuses a Lich", &n.RejectsLich, "Will not speak to a party that includes a Lich."))
+	}
 	if n.Type == character.NPCTypeThievesGuild {
 		add(overlayInfo("Town Portal", "Unlocked with membership", "Guild entrances appear separately from ordinary region destinations."))
 	} else {
@@ -696,7 +719,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	}
 
 	// Dialogue.
-	if opensDialog {
+	if opensDialog && n.Site == nil {
 		if n.Dialogue == nil {
 			n.Dialogue = &character.NPCDialogue{}
 		}
@@ -992,7 +1015,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			}
 		}
 	}
-	if n.Type == character.NPCTypeEncounter {
+	if n.Type == character.NPCTypeEncounter && n.Site == nil {
 		add(overlayHeading("Combat encounter"))
 		add(v.overlayEncounterFields(d, n, edit)...)
 		// The game lays the summons over any other dialogue action.

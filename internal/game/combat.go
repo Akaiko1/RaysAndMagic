@@ -458,6 +458,7 @@ func (g *MMGame) crumbleBoundAlliesOnDeparture(departing *world.World3D) {
 		}
 	}
 	g.settleReturningEncounters(departing)
+	g.settleSites(departing)
 }
 
 // summonCardAllies spawns up to n permanent Bound allies for one physical card.
@@ -1267,7 +1268,9 @@ func (cs *CombatSystem) performMeleeHitDetection(weapon items.Item, damage int, 
 	// The swing's victims first, then its hits: Rune Discharge picks its
 	// primary among the monsters this swing actually strikes.
 	var victims []*monsterPkg.Monster3D
-	if targets, ok := cs.turnBasedPulledMeleeTargets(cands, meleeConfig.ArcType); ok {
+	disguises := cs.disguiseTargets(weaponDef)
+	faced := slices.ContainsFunc(disguises, func(c meleeArcCandidate) bool { return math.Abs(c.ang) <= meleeArcFront })
+	if targets, ok := cs.turnBasedPulledMeleeTargets(cands, meleeConfig.ArcType); ok && !faced {
 		victims = targets
 	} else {
 		arcCands := make([]meleeArcCandidate, len(cands))
@@ -1275,7 +1278,7 @@ func (cs *CombatSystem) performMeleeHitDetection(weapon items.Item, damage int, 
 			cm := c.m
 			arcCands[i] = meleeArcCandidate{ang: c.ang, hit: func() { victims = append(victims, cm) }}
 		}
-		applyMeleeArc(arcCands, meleeConfig.ArcType)
+		applyMeleeArc(append(arcCands, disguises...), meleeConfig.ArcType)
 	}
 	previousRuneSwing, previousTarget := cs.runeSwing, cs.swingTarget
 	struck := func(c meleeHitCandidate) bool { return slices.Contains(victims, c.m) }
@@ -1294,6 +1297,13 @@ func (cs *CombatSystem) performMeleeHitDetection(weapon items.Item, damage int, 
 	return hits
 }
 
+func meleeRangeTiles(weapon *config.WeaponDefinitionConfig) int {
+	if weapon != nil && weapon.Range > 0 {
+		return weapon.Range
+	}
+	return 1
+}
+
 // meleeCandidates are the monsters a swing of the weapon reaches from the
 // party (x, y), with their signed angle off the swing facing. Stunned monsters
 // stay valid targets (stun only suppresses their own turn).
@@ -1301,10 +1311,7 @@ func (cs *CombatSystem) meleeCandidates(weaponDef *config.WeaponDefinitionConfig
 	x, y = cs.game.camera.X, cs.game.camera.Y
 	facing := cs.partyAttackAngle()
 	tileSize := float64(cs.game.config.GetTileSize())
-	rangeTiles := 1
-	if weaponDef != nil && weaponDef.Range > 0 {
-		rangeTiles = weaponDef.Range
-	}
+	rangeTiles := meleeRangeTiles(weaponDef)
 	for _, monster := range cs.game.world.Monsters {
 		if !monster.IsAlive() || isPurePartySummon(monster) {
 			continue
@@ -1539,6 +1546,9 @@ func (cs *CombatSystem) monsterVisualPos(mon *monsterPkg.Monster3D) (float64, fl
 	x, y := cs.monsterRestPos(mon)
 	if cs.game == nil {
 		return x, y
+	}
+	if j, t := cs.game.siteJumpAt(mon); t < 1 {
+		return j.x + (x-j.x)*t, j.y + (y-j.y)*t
 	}
 	return cs.game.glidedMonsterPos(mon, x, y)
 }

@@ -1160,8 +1160,9 @@ type treeArm struct {
 	// depth is the arm's painter key: the perpendicular depth of its
 	// midpoint, drawn nearer for an arm that hides a nearer one
 	// (crossArmPaintOrder).
-	depth float64
-	side  int8 // +1 the plane's +yaw half, -1 its -yaw half (standeeSlab.half)
+	depth  float64
+	toward float64 // end displacement toward the viewer before painter adjustments
+	side   int8    // +1 the plane's +yaw half, -1 its -yaw half (standeeSlab.half)
 	// order settles arms of one cross that lie level in depth: the arm turned
 	// further from the camera paints first (crossArmPaintOrder).
 	order int
@@ -1221,6 +1222,9 @@ func (r *Renderer) crossArmPaintOrder(worldX, worldY float64, arms []treeArm, vi
 	place := crossArmPlace{count: len(arms)}
 	var byOrder [maxCrossArms]int
 	for i := range arms {
+		// The painter key below can borrow another arm's depth. Preserve
+		// the real side of the centre plane before that adjustment.
+		arms[i].toward = views[i].toward
 		arms[i].order = 0
 		for j := range arms {
 			if j != i && before(j, i) {
@@ -1348,6 +1352,8 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 
 // standeePose is how a token stands: its world yaw, and whether it spins.
 type standeePose struct {
+	burn  *ebiten.DrawTrianglesShaderOptions
+	watch *watchDraw
 	yaw   float64
 	spins bool
 }
@@ -1423,7 +1429,7 @@ func (r *Renderer) drawStandeeSprite(screen *ebiten.Image, sprite *ebiten.Image,
 		slab.fade = fade
 		slab.gold = gold
 		slab.spins = pose.spins
-		r.drawStandeeSlabColumns(screen, slab, math.MinInt, math.MaxInt)
+		r.drawLitSlab(screen, slab, math.MinInt, math.MaxInt, pose.burn)
 	}
 	r.standeeSurfaces = slab.surfaces[:0] // reclaim the backing array (cap grows to the max needed)
 	return true
@@ -2799,6 +2805,18 @@ func (r *Renderer) drawCrossedSlabs(screen, sprite *ebiten.Image, key standeeCor
 		slabs[i], slabOK[i] = r.prepareCrossPlane(sprite, key, worldX, worldY, &layout, i, depthPerp, heightF, bottomF, b, buffer, coreLayers)
 	}
 
+	var dew *ebiten.DrawTrianglesShaderOptions
+	if layout.dew && heightF > 30 {
+		dew = r.dewOptions(nil, heightF)
+	}
+	draw := func(slab standeeSlab, lo, hi int) {
+		r.drawLitSlab(screen, slab, lo, hi, layout.burn)
+		if dew != nil && len(slab.surfaces) > 0 {
+			r.flushCrossSheet()
+			dew.Images[0] = slab.surfaces[len(slab.surfaces)-1].img
+			r.drawSlabOverlay(screen, slab, lo, hi, "garden_dew.kage", dew)
+		}
+	}
 	arms, count, allOK := r.crossedStandeeArms(worldX, worldY, layout)
 	if !allOK {
 		// No arm is in front of the camera, so the arm spans are meaningless:
@@ -2815,7 +2833,7 @@ func (r *Renderer) drawCrossedSlabs(screen, sprite *ebiten.Image, key standeeCor
 			case [2]bool{false, true}:
 				slab.half = -1
 			}
-			r.drawStandeeSlabColumns(screen, slab, math.MinInt, math.MaxInt)
+			draw(slab, math.MinInt, math.MaxInt)
 		}
 	} else {
 		// A handful of arms: an inline insertion sort avoids sort.Slice's
@@ -2825,11 +2843,29 @@ func (r *Renderer) drawCrossedSlabs(screen, sprite *ebiten.Image, key standeeCor
 				arms[j-1], arms[j] = arms[j], arms[j-1]
 			}
 		}
-		for _, a := range arms[:count] {
-			if slabOK[a.slabIdx] {
-				slab := slabs[a.slabIdx]
-				slab.half = a.side
-				r.drawStandeeSlabColumns(screen, slab, a.lo, a.hi)
+	}
+	paintArm := func(a treeArm) {
+		if !slabOK[a.slabIdx] || a.lo > a.hi {
+			return
+		}
+		slab := slabs[a.slabIdx]
+		slab.half = a.side
+		draw(slab, a.lo, a.hi)
+	}
+	if allOK {
+		for i, a := range arms[:count] {
+			if layout.watch != nil {
+				a, arms[i] = r.splitWatchArm(worldX, worldY, a)
+			}
+			paintArm(a)
+		}
+	}
+	if layout.watch != nil {
+		r.flushCrossSheet()
+		r.drawSentries(screen, layout.watch.token.s, b, layout.watch.mask)
+		if allOK {
+			for _, a := range arms[:count] {
+				paintArm(a)
 			}
 		}
 	}
@@ -2947,7 +2983,7 @@ func (r *Renderer) drawLandmarkStandee(screen, sprite *ebiten.Image, keyName str
 	key := makeStandeeCoreKey(keyName, sprite, true)
 	footprint := r.game.spriteFootprintWorld(sizeF, depthPerp)
 	layout := twoPlaneCross(pose.yaw, pose.yaw+math.Pi/2, footprint)
-	layout.spins = pose.spins
+	layout.spins, layout.burn, layout.watch = pose.spins, pose.burn, pose.watch
 	r.drawCrossedSlabs(screen, sprite, key, worldX, worldY, layout, depthPerp, heightF, bottomF, b, -1)
 	return true
 }
