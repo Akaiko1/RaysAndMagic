@@ -53,4 +53,9 @@ const (
 	fxJade = 51
 	fxShade = 52
 	fxSpray = 53
+	fxCardBurst = 54
+	fxBreathFlame = 55
+	fxBreathEclipse = 56
+	fxBreathDust = 57
+	fxBreathBolt = 58
 )

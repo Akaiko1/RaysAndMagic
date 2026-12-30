@@ -2228,10 +2228,9 @@ type monsterCharacterHit struct {
 	// Collect stun results for a single group announcement instead of
 	// reporting individual stuns. Blocked hits never reach the tally.
 	StunSummary *stunSummary
-	// Flame burns the member's card when the hit lands (a fire nova); LogKind
-	// tags its damage line.
-	Flame   bool
-	LogKind damageLogKind
+	// CardImpact paints the member's card only on a landed hit.
+	CardImpact cardImpact
+	LogKind    damageLogKind
 	// Critical: the attacker's roll crit (a champion's weapon or spell, a
 	// boss's critical_chance); its line says so like a party crit.
 	Critical bool
@@ -2421,9 +2420,7 @@ func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *ch
 		if hit.ElementalAttack {
 			cs.game.addElementalAttackFX(0, 0, target, hit.DamageType)
 		}
-		if hit.Flame {
-			cs.game.TriggerPartyFlame(targetIndex)
-		}
+		cs.game.triggerCardImpact(targetIndex, hit.CardImpact)
 	}
 	if struck && hit.StunRounds > 0 {
 		heroHitTarget{cs: cs, hero: target, summary: hit.StunSummary}.stun(hit.StunRounds)

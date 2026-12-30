@@ -663,6 +663,7 @@ type MMGame struct {
 	// each slot's timers belong to: a slot that changes hands (a roster swap,
 	// a load) shows none of its last hero's overlays.
 	cardFxTimers  [cardFxCount][4]int
+	cardImpacts   [4]cardImpact
 	cardFxOwners  [4]*character.MMCharacter
 	portraitSlots []heroPortraitMotion
 
@@ -2372,10 +2373,11 @@ func (g *MMGame) hudMessageBlockRect(lineCount int) (x, y, w, h int) {
 type cardFx int
 
 const (
-	fxBlink cardFx = iota // red damage flash (portrait tint)
-	fxFlame               // Inferno scorch flames
-	fxSpark               // whole-card red flash + spark burst on a hit
-	fxHeal                // rising green "+" on a heal
+	fxBlink  cardFx = iota // red damage flash (portrait tint)
+	fxFlame                // generic scorch flames
+	fxSpark                // whole-card red flash + spark burst on a hit
+	fxHeal                 // rising green "+" on a heal
+	fxImpact               // named spell impact
 	cardFxCount
 )
 
@@ -2436,7 +2438,7 @@ func (g *MMGame) tickRate() int {
 // on a party card after the member takes a hit.
 const HitSparkSeconds = 0.15
 
-// PartyFlameSeconds is how long the Inferno flame overlay burns on a card.
+// PartyFlameSeconds is the duration of card scorch and spell impacts.
 const PartyFlameSeconds = 0.375
 
 // HealEffectSeconds is how long the rising green "+" overlay plays on a card.
@@ -2449,6 +2451,7 @@ func (g *MMGame) triggerCardFx(fx cardFx, characterIndex, frames int) {
 		return
 	}
 	if hero := g.cardSlotHero(characterIndex); g.cardFxOwners[characterIndex] != hero {
+		g.cardImpacts[characterIndex] = cardImpact{}
 		for f := range g.cardFxTimers {
 			g.cardFxTimers[f][characterIndex] = 0
 		}
@@ -2458,6 +2461,7 @@ func (g *MMGame) triggerCardFx(fx cardFx, characterIndex, frames int) {
 }
 
 func (g *MMGame) clearCardFx() {
+	g.cardImpacts = [4]cardImpact{}
 	g.cardFxTimers, g.cardFxOwners = [cardFxCount][4]int{}, [4]*character.MMCharacter{}
 }
 
@@ -2495,7 +2499,7 @@ func (g *MMGame) TriggerDamageHit(characterIndex, damage int) {
 	}
 }
 
-// TriggerPartyFlame lights the Inferno flame-particle overlay on a party card.
+// TriggerPartyFlame lights the generic scorch overlay on a party card.
 func (g *MMGame) TriggerPartyFlame(characterIndex int) {
 	g.triggerCardFx(fxFlame, characterIndex, g.framesForSeconds(PartyFlameSeconds))
 }

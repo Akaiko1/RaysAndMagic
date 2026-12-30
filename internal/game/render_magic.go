@@ -79,10 +79,17 @@ const (
 	fxJade
 	fxShade
 	fxSpray
+	fxCardBurst
+	fxBreathFlame
+	fxBreathEclipse
+	fxBreathDust
+	fxBreathBolt
 )
 
 func (k magicInk) program() string {
 	switch k {
+	case fxCardBurst, fxBreathFlame, fxBreathEclipse, fxBreathDust, fxBreathBolt:
+		return "party_impact.kage"
 	case fxSpray:
 		return "impact_spray.kage"
 	case fxCombust, fxInferno, fxDart, fxWall, fxEmber, fxDust:
@@ -149,7 +156,7 @@ func (b *magicBatch) flush() {
 // school does not wait for its pipeline.
 func (r *Renderer) drawMagicWarm(dst *ebiten.Image) {
 	b := r.magicBatch(dst, 0, 0)
-	for k := fxGlow; k <= fxSpray; k++ {
+	for k := fxGlow; k <= fxBreathBolt; k++ {
 		b.submit(k, []ebiten.Vertex{
 			magicVertex(0, 0, -1, -1, k, 0, 0, 0, 0, 0), magicVertex(1, 0, 1, -1, k, 0, 0, 0, 0, 0), magicVertex(0, 1, -1, 1, k, 0, 0, 0, 0, 0),
 		})

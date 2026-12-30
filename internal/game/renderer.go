@@ -4383,45 +4383,12 @@ func (r *Renderer) drawMonsterStatusFX(screen *ebiten.Image, s UnifiedSpriteRend
 	if shown && r.game.monsterShowsStun(s.monster) {
 		r.drawMonsterStunStars(screen, s, body, clock)
 	}
-	if shown && s.monster.PoisonedFramesRemaining > 0 {
-		r.drawMonsterPoisonBubbles(screen, body, s.depthPerp, clock)
-	}
 	if burning && !airborne {
 		r.drawMonsterBurnFlames(screen, s)
 	}
 	// Keep counts readable in front of the stun ring without moving the row.
 	if shown {
 		r.drawMonsterHeadBadges(screen, s, body, v)
-	}
-}
-
-// poisonBubbleSeconds is one poison bubble's rise, over a monster and on a
-// party card alike.
-const poisonBubbleSeconds = 0.6
-
-// drawMonsterPoisonBubbles rises a column of small green bubbles past a
-// poisoned monster at depth - the world-space sibling of the character HUD's
-// drawCardPoisonBubbles (ui_hud.go). They rise from the feet, so each bubble
-// takes its own wall test: behind a low wall only those above its top show.
-func (r *Renderer) drawMonsterPoisonBubbles(screen *ebiten.Image, body monsterStatusBody, depth, t float64) {
-	r.statusGlyphs.reset()
-	defer r.statusGlyphs.flushWorld(screen)
-	const n = 6
-	w := body.width() * 0.5
-	left := body.centerX() - w/2
-	for k := 0; k < n; k++ {
-		phase := math.Mod(t/poisonBubbleSeconds+float64(k)/n, 1) // 0..1 rising loop
-		bx := left + (float64(k)+0.5)/float64(n)*w + math.Sin(t*9.6+float64(k))*body.height*0.02
-		by := body.top + body.height*(1-phase)
-		a := uint8(170 * (1 - phase)) // fade as it nears the top ("pops")
-		if a < 12 {
-			continue
-		}
-		rad := float32(body.height * (0.015 + 0.02*phase)) // swells as it rises
-		if !r.cueSpanVisible(depth, bx, 2*float64(rad), by+float64(rad), false) {
-			continue
-		}
-		r.statusGlyphs.quad(bx, by, float64(rad), float64(rad), 1, 0, statusShapeBubble, color.RGBA{70, 210, 90, a})
 	}
 }
 

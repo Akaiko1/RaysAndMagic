@@ -86,6 +86,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"magic_mind.kage":         {"k": {"fxGlow"}},
 		"magic_motif.kage":        {"k": {"fxGlow"}},
 		"magic_flame.kage":        {"k": {"fxGlow"}},
+		"party_impact.kage":       {"k": {"fxGlow"}},
 		"spell_body.kage":         {"kind": {"spellFireball"}},
 		"spell_bolt.kage":         {"kind": {"spellFireball", "boltMaterialGauntlet"}},
 		"weapon_body.kage":        {"material": {"meshMetal"}, "DepthStage": {"depthStageOff"}},

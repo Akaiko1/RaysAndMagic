@@ -62,6 +62,7 @@ type FxItem struct {
 	camX, camY, camA float64
 	// Status exhibits: the motif, staged on the hero card or a stage monster.
 	status statusVisuals
+	impact cardImpact
 	onHero bool
 	// Charged variants are separate catalog entries; normal attacks stay comparable.
 	charged bool
@@ -97,11 +98,13 @@ var fxCardExhibits = []struct {
 		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) { ui.drawCardIgnite(dst, x, y, w, h, fxHeroIdx) }},
 	{"poison", "Card: poisoned (bubbles)",
 		func(_ *MMGame, h *character.MMCharacter) { h.AddCondition(character.ConditionPoisoned) },
-		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) { ui.drawCardPoisonBubbles(dst, x, y, w, h) }},
+		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) {
+			ui.drawCardPoisonBubbles(dst, x, y, w, h, fxHeroIdx)
+		}},
 	{"stun", "Card: stunned (stars)",
 		func(_ *MMGame, h *character.MMCharacter) { h.AddCondition(character.ConditionStunned) },
 		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) { ui.drawCardStunStars(dst, x, y, w, h) }},
-	{"flame", "Card: inferno flames",
+	{"flame", "Card: scorch",
 		func(g *MMGame, _ *character.MMCharacter) { g.TriggerPartyFlame(fxHeroIdx) },
 		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) { ui.drawCardFlames(dst, x, y, w, h, fxHeroIdx) }},
 	{"spark", "Card: damage taken (flash + sparks)",
@@ -307,7 +310,7 @@ func (p *FxPreview) Items() []FxItem {
 			out = append(out, FxItem{Kind: FxStatus, Key: "hero_" + e.key, Label: "Hero card: " + e.label(), status: e.flag, onHero: true})
 		}
 	}
-	return append(out, combatExhibits()...)
+	return append(out, p.g.combatExhibits()...)
 }
 
 // fxStatusDummy picks the stage actor for monster motifs: the preferred key,
@@ -566,6 +569,10 @@ func (p *FxPreview) spawn() {
 	case FxTile, FxAbyss:
 		// Static world FX - nothing to spawn; the camera already points at it.
 	case FxCard:
+		if p.sel.impact.style != "" {
+			g.triggerCardImpact(fxHeroIdx, p.sel.impact)
+			return
+		}
 		for _, c := range fxCardExhibits {
 			if c.key == p.sel.Key {
 				c.start(g, m)
@@ -878,10 +885,21 @@ func (p *FxPreview) Scene() *ebiten.Image {
 func (p *FxPreview) drawCardStage(screen *ebiten.Image) {
 	cw, ch := p.g.worldWidth(), p.g.worldHeight()
 	w, h := 220, 300
+	if p.sel.impact.style != "" {
+		w, h = partyCardPanelNativeWidth, partyCardPanelNativeHeight
+	}
 	x, y := (cw-w)/2, (ch-h)/2
 	drawFilledRect(screen, x, y, w, h, color.RGBA{30, 30, 50, 235})
 	drawRectBorder(screen, x, y, w, h, 2, color.RGBA{150, 150, 190, 255})
 	ui := p.g.gameLoop.ui
+	if p.sel.impact.style != "" {
+		effects := ui.partyCardEffects(fxHeroIdx, w, h, true)
+		ui.drawCardImpact(effects, w, h, fxHeroIdx)
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(float64(x), float64(y))
+		uiDrawImage(screen, effects, op)
+		return
+	}
 	if p.sel.Kind == FxTechnique {
 		p.g.gameLoop.renderer.drawTechniqueWard(screen, p.g.party.Members[fxHeroIdx], x, y, w, h)
 		return

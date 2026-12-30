@@ -6,6 +6,7 @@ import (
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	damagecalc "ugataima/internal/damage"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 )
@@ -127,8 +128,7 @@ func (cs *CombatSystem) tryCastPartyNova(def spells.SpellDefinition, caster *cha
 	// The self-splash rides the same boosted packet rule as the monster side
 	// (minus the party's own outgoing buff, which never targets the party).
 	partySplash := parts.Total()
-	cs.blastParty(true, damageLog{Source: logSchoolWord(damageTypeStr, def.Name), School: damageTypeStr, Kind: damageLogScorch}, func(idx int, _ *character.MMCharacter) int {
-		cs.game.TriggerPartyFlame(idx) // flame-particle overlay on the burned card
+	cs.blastParty(true, damageLog{Source: logSchoolWord(damageTypeStr, def.Name), School: damageTypeStr, Kind: damageLogScorch}, cs.game.cardImpactFor(string(def.ID), damagecalc.Type(damageTypeStr)), func(int, *character.MMCharacter) int {
 		return partySplash
 	})
 	return true

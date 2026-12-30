@@ -1314,7 +1314,27 @@ func (c LoadingScreenConfig) WorkerCount() int {
 	return min(max(runtime.NumCPU()-2, 2), 8)
 }
 
+// PartyCardFX is a hit on a hero's HUD panel, independent of the world effect.
+type PartyCardFX string
+
+const (
+	CardBurst   PartyCardFX = "burst"
+	CardInferno PartyCardFX = "inferno"
+	CardBreath  PartyCardFX = "breath"
+)
+
+func (fx PartyCardFX) Supports(school damagecalc.Type) bool {
+	switch fx {
+	case CardBurst, CardInferno:
+		return school == damagecalc.Fire
+	case CardBreath:
+		return slices.Contains(CardBreathSchools[:], school.String())
+	}
+	return false
+}
+
 type GraphicsConfig struct {
+	PartyCardFX        map[string]PartyCardFX  `yaml:"party_card_fx,omitempty"`
 	RangedHeld         RangedHeldConfig        `yaml:"ranged_held"`
 	Props3D            bool                    `yaml:"props_3d"`
 	DungeonCeilings    bool                    `yaml:"dungeon_ceilings"`

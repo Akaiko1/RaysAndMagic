@@ -62,6 +62,7 @@ const (
 	statusShapeGroundRoot
 	statusShapeEnrageArrow
 	statusShapeStone
+	statusShapePoison
 )
 
 // flush2D draws in destination coordinates for party cards and cached badges.

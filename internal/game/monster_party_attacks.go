@@ -95,13 +95,15 @@ func (cs *CombatSystem) landPartyAttack(m *monsterPkg.Monster3D, a *monsterPkg.P
 	defer cs.partyDamageEvent()()
 	school := a.School.String()
 	source := uitext.Text("combat.party_attack.source", m.Name, a.Name)
-	flame := a.Spell() && a.School == damagecalc.Fire
 	for _, member := range targets {
 		hit := cs.hitFromMonster(m, partyAttackDamage(m, a), school, a.IgnoreArmor, 0, false, a.Spell())
 		hit.Projectile = !a.Spell()
 		hit.NoRiders = !a.Riders.Carried()
-		if flame {
-			hit.Flame, hit.LogKind = true, damageLogScorch
+		if a.Spell() {
+			hit.CardImpact = cs.game.cardImpactFor(a.Key, a.School)
+			if a.School == damagecalc.Fire {
+				hit.LogKind = damageLogScorch
+			}
 		}
 		cs.monsterHitCharacter(m, member, source, hit)
 	}

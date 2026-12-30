@@ -15,7 +15,7 @@ const fxKnellRetreat = 2 // tiles to back away from the warning
 
 // The lab selects the result of the roll. Actors, timings and materials still
 // come from the same definitions and painters as an encounter.
-func combatExhibits() []FxItem {
+func (g *MMGame) combatExhibits() []FxItem {
 	var out []FxItem
 	for key, d := range config.GlobalItems.Items {
 		switch {
@@ -32,7 +32,17 @@ func combatExhibits() []FxItem {
 	for _, condition := range []character.Condition{character.ConditionUnconscious, character.ConditionDead, character.ConditionEradicated} {
 		out = append(out, FxItem{Kind: FxStatus, Key: "hero_" + condition.StatusKey(), Label: "Hero card: " + condition.String(), onHero: true, fall: condition})
 	}
+	seen := make(map[cardImpact]bool)
 	for key, d := range monster.MonsterConfig.Monsters {
+		for _, a := range d.Abilities.PartyAttacks {
+			hit := g.cardImpactFor(a.Key, a.School)
+			if hit.style == "" || seen[hit] {
+				continue
+			}
+			seen[hit] = true
+			out = append(out, FxItem{Kind: FxCard, Key: "incoming_" + a.Key + "_" + a.School.String(),
+				Label: "Card: " + a.Name + " (" + config.TitleWords(a.School.String()) + ")", impact: hit})
+		}
 		b := d.Abilities.BellActions
 		if !b.Authored() {
 			continue

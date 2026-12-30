@@ -470,6 +470,29 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 		return fmt.Errorf("monster catalog is nil")
 	}
 	if gameConfig != nil {
+		for key, fx := range gameConfig.Graphics.PartyCardFX {
+			found := false
+			if spell, ok := config.GetSpellDefinition(key); ok && spell.Nova() && !spell.SparesParty {
+				found = true
+				school, err := config.SpellDamageType(spell.School, spell.Mechanic)
+				if err != nil || !fx.Supports(school) {
+					return fmt.Errorf("graphics.party_card_fx[%q]: invalid effect %q for %s nova", key, fx, school)
+				}
+			}
+			for _, def := range monsters.Monsters {
+				a := def.Abilities.PartyAttackByKey(key)
+				if a == nil {
+					continue
+				}
+				found = true
+				if !a.Spell() || !fx.Supports(a.School) {
+					return fmt.Errorf("graphics.party_card_fx[%q]: invalid effect %q for %s %s", key, fx, a.School, a.Delivery)
+				}
+			}
+			if !found {
+				return fmt.Errorf("graphics.party_card_fx: unknown party attack %q", key)
+			}
+		}
 		for _, pack := range gameConfig.DayNight.Packs {
 			for _, night := range []bool{false, true} {
 				for _, member := range pack.PhaseMembers(night) {

@@ -337,9 +337,10 @@ func (cs *CombatSystem) applyMonsterProjectileDamageAoE(src *monsterPkg.Monster3
 
 // blastParty deals one elemental blast nobody aimed - a trap, the party's own
 // splash - to every member who can take it. own marks a blast the party brought
-// on itself. amount is each one's raw share and line the log entry it fills in.
+// on itself, look is drawn on the card of each one it hurts, amount is each
+// one's raw share and line the log entry it fills in.
 // No spell hit it is, so Spell Absorption cannot turn it into healing.
-func (cs *CombatSystem) blastParty(own bool, line damageLog, amount func(idx int, member *character.MMCharacter) int) {
+func (cs *CombatSystem) blastParty(own bool, line damageLog, look cardImpact, amount func(idx int, member *character.MMCharacter) int) {
 	if own && cs.game.cardSelfDamageGuard() {
 		return
 	}
@@ -348,6 +349,9 @@ func (cs *CombatSystem) blastParty(own bool, line damageLog, amount func(idx int
 		hit.Amount = cs.damagePartyMemberElement(idx, member, amount(idx, member), line.School, false)
 		hit.Target = heroLogTarget(member)
 		cs.game.reportDamage(logToneBad, hit)
+		if hit.Amount > 0 {
+			cs.game.triggerCardImpact(idx, look)
+		}
 	})
 }
 

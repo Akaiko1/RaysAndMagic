@@ -17,7 +17,7 @@ import (
 
 // These visuals describe existing states, not a second status/timer registry.
 // One painter supplies the same motifs on a portrait and a projected monster.
-// Poison and stun have their own painters on the same glyph batch. Ground
+// Stun has its own painter on the same glyph batch. Ground
 // actors keep the fire plume while airborne ones share the card flames
 // (Monster3D.Airborne).
 type statusVisuals uint32
@@ -37,6 +37,7 @@ const (
 	visualParalysis
 	visualStone
 	visualMelt
+	visualPoison
 )
 
 // statusBadgeVisuals are drawn as a small marker above the head, never as
@@ -99,6 +100,9 @@ var statusVisualCatalog = []statusVisualEntry{
 	{visualFear, "fear", func(g *MMGame, m *monster.Monster3D) { m.ApplyFear(g.framesForSeconds(statusStageSeconds)) }, heroStatusCondition(character.ConditionFear)},
 	{visualParalysis, "paralyzed", nil, heroStatusCondition(character.ConditionParalyzed)},
 	{visualStone, "stone", nil, heroStatusCondition(character.ConditionStone)},
+	{visualPoison, "poison", func(g *MMGame, m *monster.Monster3D) {
+		m.ApplyPoison(g.framesForSeconds(statusStageSeconds), 0)
+	}, nil},
 	{visualMelt, "armor_melt", func(g *MMGame, m *monster.Monster3D) {
 		m.MeltArmor(g.framesForSeconds(statusStageSeconds), statusStageTurns)
 	},
@@ -135,6 +139,9 @@ func monsterStatusVisuals(m *monster.Monster3D, monsterTurn bool) statusVisuals 
 	}
 	if m.ArmorMelted() {
 		v |= visualMelt
+	}
+	if m.PoisonedFramesRemaining > 0 {
+		v |= visualPoison
 	}
 	if m.Bound && !isPurePartySummon(m) {
 		v |= visualBind
@@ -237,6 +244,7 @@ type statusCanvas struct {
 	x, y, w, h  float64 // glyph scale follows the actor's height in the world
 	anchorWidth float64 // visible painted monster width; portraits use w
 	clock       float64 // seconds
+	salt        int
 	occluder    statusOccluder
 	glyphs      *statusGlyphBatch
 }
@@ -428,9 +436,29 @@ func (c statusCanvas) drawHourglass(f float64) {
 	c.paint(.86, .70, max(4.5, .079*u), max(6.5, .111*u), turn, flow, statusShapeHourglass, color.RGBA{255, 255, 255, 250})
 }
 
+// Each bubble keeps its path until it dissolves. Only the next rise picks
+// a new origin and size; no gameplay RNG or per-frame particle state.
+func (c statusCanvas) poisonBubbles() {
+	unit := min(c.w, c.h)
+	for k := 0; k < 10; k++ {
+		s := float64(c.salt*37 + k)
+		age := c.clock/(1.24+.86*hashNoise(s+11)) + hashNoise(s)
+		cycle := math.Floor(age)
+		t := age - cycle
+		seed := s + cycle*79
+		r := unit * (.031 + .053*hashNoise(seed+28)) * (.68 + .36*spellStep(0, .6, t))
+		x := c.x + c.w*(.09+.82*hashNoise(seed+53)) + unit*.052*math.Sin(6*t+seed)
+		y := c.y + c.h*((.73+.22*hashNoise(seed+61))*(1-t)+.035*t)
+		c.paintAt(x, y, r, r, 0, t, statusShapePoison, color.RGBA{91, 232, 52, 240})
+	}
+}
+
 func (c statusCanvas) build(v statusVisuals) {
 	f := c.clock
 	u := min(c.w, c.h)
+	if v&visualPoison != 0 {
+		c.atAnchor(.5).poisonBubbles()
+	}
 	if v&visualStone != 0 {
 		c.portraitMark(.5, .718, .49*c.w, .27*c.h, statusShapeStone)
 	}
@@ -539,6 +567,7 @@ func (r *Renderer) drawAdditionalMonsterStatusFX(screen *ebiten.Image, s Unified
 	width := min(body.height*.64, (bottom-top)*1.1)
 	c := statusCanvas{dst: screen, x: body.left, y: top, w: width, h: bottom - top,
 		anchorWidth: body.width(),
+		salt:        monsterFXSalt(s.monster.ID),
 		glyphs:      &r.statusGlyphs,
 		clock:       clock,
 		occluder:    statusOccluder{r: r, depth: depth}}
@@ -551,7 +580,7 @@ func (r *Renderer) drawAdditionalMonsterStatusFX(screen *ebiten.Image, s Unified
 		fire.x += (c.w - fire.w) / 2
 		fire.h *= .72
 		unit := math.Sqrt(fire.w * fire.h / (partyCardPanelNativeWidth * partyCardPanelNativeHeight))
-		fire.ignite(float64(monsterFXSalt(s.monster.ID)), unit)
+		fire.ignite(float64(c.salt), unit)
 	}
 	c.build(v)
 	c.glyphs.flushWorld(screen)

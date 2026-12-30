@@ -842,7 +842,7 @@ func (s partyCardEffectSet) any() bool {
 
 // layerCardFx are the timer-driven overlays that paint into the effect layer.
 // fxBlink is absent on purpose: it tints the portrait directly.
-var layerCardFx = [...]cardFx{fxFlame, fxSpark, fxHeal}
+var layerCardFx = [...]cardFx{fxFlame, fxSpark, fxHeal, fxImpact}
 
 // anyTimedCardFxActive reports whether such an overlay is mid-animation.
 func (g *MMGame) anyTimedCardFxActive(characterIndex int) bool {
@@ -1056,7 +1056,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 				ui.game.gameLoop.renderer.drawCardSpell(screen, effects, overlay, portrait, panelX, startY)
 			}
 			if fx.poison {
-				ui.drawCardPoisonBubbles(effects, 0, 0, panelW, panelH)
+				ui.drawCardPoisonBubbles(effects, 0, 0, panelW, panelH, i)
 			}
 			if fx.burn {
 				ui.drawCardIgnite(effects, 0, 0, panelW, panelH, i)
@@ -1068,6 +1068,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 				w: float64(pw), h: float64(ph), clock: ui.partyStatusClock(i)}.drawHUD(&ui.statusGlyphs, fx.status)
 			ui.drawCardFlames(effects, 0, 0, panelW, panelH, i)
 			ui.drawCardSparks(effects, 0, 0, panelW, panelH, i)
+			ui.drawCardImpact(effects, panelW, panelH, i)
 			ui.drawCardHealPlus(effects, 0, 0, panelW, panelH, i)
 			op := &ebiten.DrawImageOptions{}
 			op.GeoM.Translate(float64(panelX), float64(panelY))
@@ -1180,7 +1181,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 }
 
 // drawCardFlames draws rising flame-tongue particles over a party card while
-// that member's Inferno scorch timer burns (set by TriggerPartyFlame). Each
+// that member's generic scorch timer burns (set by TriggerPartyFlame). Each
 // tongue rises on its own phase, flickers sideways, and shifts yellow->red and
 // fades as it climbs; the whole effect dims as the timer runs out.
 func (ui *UISystem) drawCardFlames(screen *ebiten.Image, x, startY, w, h, idx int) {
@@ -1271,25 +1272,10 @@ func (ui *UISystem) drawCardHealPlus(screen *ebiten.Image, x, startY, w, h, idx 
 	}
 }
 
-// drawCardPoisonBubbles draws green bubbles drifting up a poisoned member's card
-// (replaces the old flat green tint). Runs continuously while poisoned.
-func (ui *UISystem) drawCardPoisonBubbles(screen *ebiten.Image, x, startY, w, h int) {
-	b := &ui.statusGlyphs
-	b.reset()
-	defer b.flush2D(screen)
-	t := ui.game.uiSeconds()
-	const n = 6
-	for k := 0; k < n; k++ {
-		phase := math.Mod(t/poisonBubbleSeconds+float64(k)/n, 1) // 0..1 rising loop
-		bx := float64(x) + (float64(k)+0.5)/float64(n)*float64(w) + math.Sin(t*9.6+float64(k))*3
-		by := float64(startY+h) - phase*float64(h)
-		a := uint8(170 * (1 - phase)) // fade as it nears the top ("pops")
-		if a < 12 {
-			continue
-		}
-		r := 1.5 + 2.2*phase // swells as it rises
-		b.quad(bx, by, r, r, 1, 0, statusShapeBubble, color.RGBA{70, 210, 90, a})
-	}
+// Poison fills the panel, not just the portrait.
+func (ui *UISystem) drawCardPoisonBubbles(screen *ebiten.Image, x, y, w, h, i int) {
+	statusCanvas{dst: screen, x: float64(x), y: float64(y), w: float64(w), h: float64(h),
+		clock: ui.partyStatusClock(i), salt: i}.drawHUD(&ui.statusGlyphs, visualPoison)
 }
 
 // drawCardIgnite keeps the heat wash on the card beneath the shared flames.

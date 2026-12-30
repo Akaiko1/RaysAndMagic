@@ -164,7 +164,7 @@ func (g *MMGame) springCrateTrap(npc *character.NPC, crate *config.CrateConfig) 
 	damageType := schools[rand.Intn(len(schools))]
 	damageLabel := uitext.Capitalize(damageType)
 	g.AddColoredCombatMessage(uitext.Text("combat.the_detonates_a_hidden_charge", npc.Name, damageLabel), combatMessageOrange)
-	g.combat.blastParty(false, damageLog{Source: logAbility(npc.Name), School: damageType}, func(int, *character.MMCharacter) int { return crate.TrapDamage })
+	g.combat.blastParty(false, damageLog{Source: logAbility(npc.Name), School: damageType}, cardImpact{}, func(int, *character.MMCharacter) int { return crate.TrapDamage })
 }
 
 // rollCratePool rolls the crate's non-authored loot: each of `rolls` slots

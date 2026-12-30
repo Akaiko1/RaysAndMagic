@@ -24,6 +24,7 @@ const (
 	statusShapeGroundRoot = 17
 	statusShapeEnrageArrow = 18
 	statusShapeStone = 19
+	statusShapePoison = 20
 )
 
 //include basics.kageinc
@@ -136,6 +137,18 @@ func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
 	} else if kind == statusShapeHeat {
 		d = max(abs(p.x),abs(p.y))-1
 		opacity *= smoothstep(-1,.99,p.y)
+	} else if kind == statusShapePoison {
+		// Translucent film, a bright wet lip and two opposing reflections.
+		r := length(p)
+		prism := dot(p,vec2(.48,.86))
+		rim := smoothstep(.54,.91,r)
+		lip := 1.-smoothstep(.03,.17+pixel*.32,abs(r-.79))
+		shine := 1.-smoothstep(.06,.32+pixel*.19,length(p+vec2(.34,.44)))
+		lower := smoothstep(.26,.86,prism)
+		paint = mix(vec3(.014,.26,.115),paint,smoothstep(-.55,.62,prism))
+		paint += vec3(.43,.81,.12)*lip + vec3(.49,.42,.05)*lower + vec3(.92,1.,.81)*shine
+		opacity *= mix(.85,.29+.66*max(max(rim,lip),shine),smoothstep(1.5,4.,radii.x))
+		opacity *= smoothstep(0.,.12,custom.z)*(1.-smoothstep(.51,1.,custom.z))
 	} else if kind == statusShapeBubble {
 		// A meniscus catches light on opposite edges of the rising drops.
 		// At subpixel radii the two reflections collapse to one bright seed.

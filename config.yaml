@@ -680,6 +680,11 @@ characters:
 
 # Graphics and rendering
 graphics:
+  # Incoming impacts by attack key, shared by every caster.
+  party_card_fx:
+    fireburst: burst
+    dragon_breath: breath
+    inferno: inferno
   # Default for Settings > Display. A saved player preference takes precedence.
   props_3d: true
   # Use authored dungeon ceilings. Set false for the original panoramas and walls.
