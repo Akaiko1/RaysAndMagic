@@ -69,7 +69,7 @@ func TestRareFlaskImpactLifecycle(t *testing.T) {
 						t.Fatal("native impact particles never expired")
 					}
 					d, _ := config.GetItemDefinition(key)
-					g.createFlaskImpact(p, x, y, d.BrewColor)
+					g.createFlaskImpact(p, d, x, y)
 					g.clearTransientCombatState()
 					if len(g.spellHitEffects) != 0 {
 						t.Fatal("world reset retained flask particles")
@@ -139,11 +139,11 @@ func TestRareFlaskRetunedGroundFootprint(t *testing.T) {
 	}
 }
 
-func TestRareFlaskGroundVisibility(t *testing.T) {
+func TestRareFlaskSprayVisibility(t *testing.T) {
 	if os.Getenv("RAM_DEBUG_SIM") == "" {
 		t.Skip("requires live Draw frames")
 	}
-	for _, key := range []string{"harm_flask", "venom_flask", "fire_flask"} {
+	for _, key := range []string{"harm_flask", "venom_flask", "fire_flask", "solstice_everflow_retort"} {
 		t.Run(key, func(t *testing.T) {
 			g, _ := rareClassGame(t, character.ClassAlchemist, false)
 			g.camera.FOV, g.camera.ViewDist = math.Pi/2, 1000
@@ -151,18 +151,28 @@ func TestRareFlaskGroundVisibility(t *testing.T) {
 			d, _ := config.GetItemDefinition(key)
 			tile := float64(g.config.GetTileSize())
 			x, y := g.camera.X+4*tile, g.camera.Y
-			p := &FlaskProjectile{Radius: 2 * tile, PoisonFrames: d.Flask.PoisonSeconds[0], BurnFrames: d.Flask.BurnSeconds[0]}
-			g.createFlaskImpact(p, x, y, d.BrewColor)
+			p := &FlaskProjectile{Key: key, Radius: 2 * tile, PoisonFrames: d.Flask.PoisonSeconds[0], BurnFrames: d.Flask.BurnSeconds[0]}
+			g.createFlaskImpact(p, d, x, y)
 			initial := g.spellHitEffects[0]
+			if initial.impact == nil {
+				t.Fatal("missing shader impact")
+			}
 			initial.Particles = append([]SpellHitParticle(nil), initial.Particles...)
 			r := NewRenderer(g)
 			screen := ebiten.NewImage(g.config.GetScreenWidth(), g.config.GetScreenHeight())
 			defer screen.Deallocate()
 			for _, state := range []string{"clear", "wall_surface", "occluded", "behind_camera", "inactive", "expired"} {
-				g.spellHitEffects = []SpellHitEffect{{Active: state != "inactive", Particles: append([]SpellHitParticle(nil), initial.Particles...)}}
+				// Keep the actual emitter and put the moving spray on both sides of the impact plane.
+				fx := initial
+				fx.Particles = append([]SpellHitParticle(nil), initial.Particles...)
+				src := *initial.impact
+				fx.impact = &src
+				fx.Active = state != "inactive"
+				fx.BurstAge = g.framesForSeconds(.19)
+				g.spellHitEffects = []SpellHitEffect{fx}
 				g.depthBuffer = nil
 				if state == "wall_surface" || state == "occluded" {
-					depth := initial.Particles[0].X - g.camera.X
+					depth := x - g.camera.X
 					if state == "occluded" {
 						depth /= 2
 					}
@@ -172,9 +182,7 @@ func TestRareFlaskGroundVisibility(t *testing.T) {
 					}
 				}
 				if state == "behind_camera" {
-					for i := range g.spellHitEffects[0].Particles {
-						g.spellHitEffects[0].Particles[i].X = g.camera.X - tile
-					}
+					src.x = g.camera.X/tile - 4
 				}
 				if state == "expired" {
 					for n := 0; n < 2*g.config.GetTPS(); n++ {
@@ -183,9 +191,7 @@ func TestRareFlaskGroundVisibility(t *testing.T) {
 				}
 				runOnDrawFrame(func(_ *ebiten.Image) {
 					screen.Clear()
-					for _, s := range r.collectPersistentDamageZoneEffects(nil) {
-						r.drawZoneVisual(screen, s)
-					}
+					r.drawImpactSprays(screen, r.collectImpactSprays(nil))
 					pixels := make([]byte, 4*screen.Bounds().Dx()*screen.Bounds().Dy())
 					screen.ReadPixels(pixels)
 					visible := 0

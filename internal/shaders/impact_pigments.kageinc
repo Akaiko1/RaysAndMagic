@@ -1,0 +1,36 @@
+func ink(k int) vec3 {
+	if k == 1 {
+		return vec3(1., .243, .017)
+	}
+	if k == 2 {
+		return vec3(.32, .88, .027)
+	}
+	if k == 3 {
+		return vec3(.59, .15, .97)
+	}
+	return vec3(.012, .678, .94)
+}
+func lit(k int) vec3 {
+	if k == 1 {
+		return vec3(1., .786, .094)
+	}
+	if k == 2 {
+		return vec3(.875, 1., .16)
+	}
+	if k == 3 {
+		return vec3(1., .51, .977)
+	}
+	return vec3(.26, 1., .93)
+}
+func shade(k int) vec3 {
+	if k == 1 {
+		return vec3(.51, .032, .004)
+	}
+	if k == 2 {
+		return vec3(.041, .213, .027)
+	}
+	if k == 3 {
+		return vec3(.126, .024, .282)
+	}
+	return vec3(.006, .129, .32)
+}

@@ -169,8 +169,7 @@ func (cs *CombatSystem) tryCardMoveBurst() {
 	}
 	radiusTiles := cs.game.cardMoveAoeRadiusTiles()
 	cs.cardMoveBurstApply(cs.game.cardMoveAoeDmg(), radiusTiles)
-	// Play the existing ground FX on every successful roll, even over empty
-	// ground. This is only presentation, not an Earthquake spell cast.
+	// A successful step stamps the seal even on empty ground.
 	cs.game.spawnQuakeGroundFx(cs.game.camera.X, cs.game.camera.Y, radiusTiles)
 }
 

@@ -126,7 +126,7 @@ func (r *Renderer) endFace(results []rendering.RaycastResult, hit *RaycastHit, l
 	depth, along := last.Distance/r.game.config.GetTileSize(), 1-last.WallSide
 	tile := [2]int{last.TileX, last.TileY}
 	tile[along] = int(math.Floor([2]float64{camX, camY}[along] + [2]float64{x, y}[along]*depth))
-	if kind := r.game.GetCurrentWorld().GetTileAtGrid(tile[0], tile[1]); texturedWall(kind) {
+	if kind := r.gateWallAt(r.game.GetCurrentWorld(), tile[0], tile[1]); texturedWall(kind) {
 		last.TileX, last.TileY, last.TileType = tile[0], tile[1], kind
 	}
 	return last
@@ -228,7 +228,7 @@ func (r *Renderer) followWall(hit *RaycastHit, step, b int) (last RaycastHit, co
 		side := tile
 		side[other] += along
 		if (camera[other]-at)*float64(along) <= 0 || r.water.opens(side[0], side[1], tile[0], tile[1]) {
-			last.TileX, last.TileY, last.TileType = tile[0], tile[1], r.game.GetCurrentWorld().GetTileAtGrid(tile[0], tile[1])
+			last.TileX, last.TileY, last.TileType = tile[0], tile[1], r.gateWallAt(r.game.GetCurrentWorld(), tile[0], tile[1])
 			last.WallSide, last.WallGridLine = axis, grid
 			return last, column, true
 		}

@@ -832,19 +832,23 @@ func compareFacePaint(a, b *faceSortKey) int {
 	return comparePaintDepth(a.naturalDepth(), b.naturalDepth())
 }
 
+func (m *worldMeshRenderer) paintsBefore(s spritePaintKey) bool {
+	return m.nextFace < len(m.order) && m.faces[m.order[m.nextFace]].paintsBefore(s)
+}
+
 // Merge the face stream with the sprite painter, flushing only at an actual
 // scenery/actor boundary. Transparent openings retain the correct background.
 // A face level with the sprite in depth paints first unless it is pinned
 // after a tree arm the sprite does not follow (paintsBefore).
 func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, sprite spritePaintKey) {
 	m := &r.worldMesh
-	if m.nextFace >= len(m.order) || !m.faces[m.order[m.nextFace]].paintsBefore(sprite) {
+	if !m.paintsBefore(sprite) {
 		return
 	}
 	r.flushCrossSheet()
 	r.flushAuraCurtains(dst)
 	r.flushDeckSides(dst)
-	for m.nextFace < len(m.order) && m.faces[m.order[m.nextFace]].paintsBefore(sprite) {
+	for m.paintsBefore(sprite) {
 		if len(m.vertices) > 60000 {
 			r.flushWorldFaces(dst)
 		}

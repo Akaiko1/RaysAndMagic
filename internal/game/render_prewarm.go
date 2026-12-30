@@ -43,6 +43,8 @@ type mapRenderPrewarmPlan struct {
 	// frame: one per prop model, scale and yaw, every trap's, and one per kind
 	// of monster that stands as a model.
 	propPoses []propPose
+	// buildings are the region's facades that stand as models.
+	buildings []*gateBuilding
 }
 
 type mapNPCPrewarmResource struct {
@@ -801,6 +803,9 @@ func (r *Renderer) collectMapRenderPrewarmPlanAndPriorities(scope mapRenderPrewa
 				plan.propPoses = append(plan.propPoses, pose)
 			}
 		}
+		if building := gateBuildings[npc.FacadeModel]; inScope && building != nil && !slices.Contains(plan.buildings, building) {
+			plan.buildings = append(plan.buildings, building)
+		}
 	}
 
 	// Corpses outlive world.Monsters and must retain their animation resources.
@@ -1241,26 +1246,27 @@ func (p *mapRenderPrewarmer) recordStandeeUploads(key standeeCoreKey) {
 	}
 }
 
-// prepareMapRenderPropTrees builds the face trees of the region's prop
-// models on the standee workers, one result per tree. A tree already being
-// built for a draw is waited for (propPose.faceTree).
-func prepareMapRenderPropTrees(ctx context.Context, poses []propPose, gate *graphics.WorkerGate) <-chan struct{} {
-	type job struct {
-		pose  propPose
-		faces int
-	}
-	var jobs []job
+// prepareMapRenderPropTrees builds the face trees of the region's prop and
+// building models on the standee workers, one result per tree. A tree already
+// being built for a draw is waited for (propPose.faceTree).
+func prepareMapRenderPropTrees(ctx context.Context, poses []propPose, buildings []*gateBuilding, gate *graphics.WorkerGate) <-chan struct{} {
+	var jobs []func() *worldFaceTree
 	for _, pose := range poses {
-		for ; pose.model != nil; pose.model = pose.model.far {
+		for model := pose.model; model != nil; model = model.far {
+			pose := pose
+			pose.model = model
 			for _, faces := range pose.faceTrees() {
-				jobs = append(jobs, job{pose, faces})
+				jobs = append(jobs, func() *worldFaceTree { return pose.faceTree(faces) })
 			}
 		}
 	}
+	for _, building := range buildings {
+		jobs = append(jobs, building.tree)
+	}
 	return graphics.PrepareOrdered(ctx, jobs, gate,
-		func(context.Context, job) (*graphics.PreparationLease, bool) { return nil, true },
-		func(j job, _ *graphics.PreparationLease) struct{} {
-			j.pose.faceTree(j.faces)
+		func(context.Context, func() *worldFaceTree) (*graphics.PreparationLease, bool) { return nil, true },
+		func(build func() *worldFaceTree, _ *graphics.PreparationLease) struct{} {
+			build()
 			return struct{}{}
 		})
 }
@@ -1290,6 +1296,7 @@ func (r *Renderer) resetMapRenderResourceResidency() {
 	// Inventory the old world before dropping its manifests. GPU commits remain
 	// private until publication and are cancelled separately on this owner.
 	r.refreshRenderResourceRegistry()
+	r.releaseGateLayers()
 	r.worldMesh.projectedProps = nil
 	if sheet := r.worldMesh.monitors.sheet; sheet != nil {
 		r.queueRenderRelease(sheet)
@@ -2056,7 +2063,7 @@ func (r *Renderer) startNextMapRenderPrewarm() {
 			}
 		}
 		task.preparedSkies = prepareMapRenderSkies(ctx, missingSkies, task.queueBudget)
-		task.preparedPropTrees = prepareMapRenderPropTrees(ctx, task.plan.propPoses, r.standeeGate)
+		task.preparedPropTrees = prepareMapRenderPropTrees(ctx, task.plan.propPoses, task.plan.buildings, r.standeeGate)
 		r.mapRenderResourcePrewarmActive = task
 		break
 	}

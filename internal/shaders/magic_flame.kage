@@ -4,6 +4,7 @@ package main
 
 //include magic_math.kageinc
 //include magic_kinds.kageinc
+//include magic_motes.kageinc
 
 var Time float
 
@@ -41,22 +42,7 @@ func Fragment(dst vec4, uv vec2, tint vec4, info vec4) vec4 {
 
 	}
 	if k == fxDust {
-		p := uv
-		c := tint.rgb
-		alpha := tint.a
-		life := info.y
-		seed := info.z
-		r := length(uv)
-		cap := squareFade(uv)
-		var o vec4 = vec4(0.)
-		// Dust and steam
-		var xy vec2 = p*2.4 + seed
-		var q float = cloud(xy + vec2(life*.31, life*1.27))
-		var h float = sat(1. - r*r + .86*(q-.64))
-		var dust vec3 = c * (.56 + .67*q - .24*p.y)
-		o = vec4(dust*h, h*.97)
-		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
-
+		return magicDust(uv, tint, info)
 	}
 	if k == fxInferno || k == fxWall {
 		p := uv

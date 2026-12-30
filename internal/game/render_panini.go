@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"image"
 	"math"
 
@@ -59,10 +60,13 @@ type paniniRasterizer struct {
 	// attributeDrift replaces surfaceSplitError while a soft material is
 	// projected; zero keeps the default.
 	attributeDrift float64
-	vertices       []ebiten.Vertex
-	indices        []uint32
-	uniform        [4]float32
-	centerUniform  [1]float32
+	// knotError replaces paniniKnotError in the raster of a mesh that shares no
+	// edge with the rest of the world; zero keeps the default.
+	knotError     float64
+	vertices      []ebiten.Vertex
+	indices       []uint32
+	uniform       [4]float32
+	centerUniform [1]float32
 	// uniformValue and centerValue are uniform and centerUniform as the
 	// uniform map stores them; they alias the arrays above.
 	uniformValue, centerValue any
@@ -105,13 +109,14 @@ func (p *paniniRasterizer) configure(dst *ebiten.Image, projection paniniProject
 	// Column shaders reconstruct rows from the exact inverse, so their
 	// geometry can use the full error budget between consecutive cuts.
 	reach := max(math.Abs(float64(p.bounds.Min.Y)-projection.horizon), math.Abs(float64(p.bounds.Max.Y)-projection.horizon))
+	knotError := cmp.Or(p.knotError, paniniKnotError)
 	fits := func(a, b float64) bool {
 		ia, ib := 1/projection.columnMagnification(a), 1/projection.columnMagnification(b)
 		for i := 1; i < 16; i++ {
 			t := float64(i) / 16
 			x := a + (b-a)*t
 			gap := math.Abs(1/(ia+(ib-ia)*t) - projection.columnMagnification(x))
-			if gap*max(math.Abs(x-projection.center), reach) > paniniKnotError*.99 {
+			if gap*max(math.Abs(x-projection.center), reach) > knotError*.99 {
 				return false
 			}
 		}
@@ -862,8 +867,8 @@ func (p *paniniRasterizer) presentAt(x, y, scale float64) (float64, float64) {
 // on another face's edge lands on that edge. With the projection's own scale
 // at every vertex an edge bent away from such a corner, and single pixels of
 // the scene behind showed through. Between knots a point lies within
-// paniniKnotError of the projection's on views up to 172 degrees (configure
-// spaces the knots for it; RENDERING.md says what wider ones keep).
+// knotError of the projection's on views up to 172 degrees (configure spaces
+// the knots for it; RENDERING.md says what wider ones keep).
 //
 // A column material takes the projection's own scale instead: its shader
 // reads its rows back through that projection's inverse (paniniSourcePoint),

@@ -214,7 +214,7 @@ func (cs *CombatSystem) detonateFlask(p *FlaskProjectile, x, y float64) {
 		}
 		cs.finishIndirectKill(m)
 	})
-	cs.game.createFlaskImpact(p, x, y, d.BrewColor)
+	cs.game.createFlaskImpact(p, d, x, y)
 }
 
 // smartTechniqueReady is shared by actor selection and dispatch. A picker

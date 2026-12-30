@@ -75,6 +75,10 @@ func (r *Renderer) collectTerrainEdges() {
 			if tile == nil || tile.TerrainEdge == "" {
 				continue
 			}
+			// A hidden obstacle owns its bank, drift or vines as well.
+			if len(r.gateBounds) > 0 && (r.gateTileHidden(x, y) || r.gateHiddenCrosses[[2]int{x, y}]) {
+				continue
+			}
 			tx, ty := TileCenterFromTile(x, y, ts)
 			dx, dy := g.camera.X-tx, g.camera.Y-ty
 			distance := math.Hypot(dx, dy)

@@ -60,6 +60,10 @@ func TestFacadeSegmentsDrawTheirOwnColumns(t *testing.T) {
 	for _, turn := range []float64{55, 62, 70, -55, -62, -70} {
 		poses = append(poses, facadePose{x: bx + nx*1.5*ts, y: by + ny*1.5*ts, angle: math.Atan2(-ny, -nx) + turn*math.Pi/180})
 	}
+	// Standee slices draw through drawNPCToken. A 3D building instead
+	// queues its depth intervals before the sorted pass.
+	props := false
+	cfg.PlayerProps3D = &props
 	posed, failure := false, ""
 	for _, pose := range poses {
 		g.combatPreferences.WideView = pose.edgeOn
@@ -145,6 +149,74 @@ func TestFacadeSegmentsDrawTheirOwnColumns(t *testing.T) {
 			t.Fatal(failure)
 		}
 		if posed {
+			props = true
+			runOnDrawFrame(func(_ *ebiten.Image) {
+				r := g.gameLoop.renderer
+				dst := ebiten.NewImage(W, H)
+				defer dst.Deallocate()
+				r.RenderFirstPersonView(dst)
+				m := r.gateFor(npc)
+				if m == nil || !m.ready {
+					failure = "missing 3D model at the oblique facade"
+					return
+				}
+				// All sorted intervals, including ones between the arms of
+				// a cross, must cover the entire unsplit silhouette.
+				shape := ebiten.NewImage(g.worldWidth(), g.worldHeight())
+				defer shape.Deallocate()
+				m.mask(shape, g.config.GetTileSize())
+				whole := make([]byte, 4*g.worldWidth()*g.worldHeight())
+				shape.ReadPixels(whole)
+				shape.Clear()
+				for i := range m.batches {
+					m.draw(shape, &m.batches[i])
+				}
+				drawn := make([]byte, len(whole))
+				shape.ReadPixels(drawn)
+				pixels := 0
+				for i := 3; i < len(whole); i += 4 {
+					if whole[i] == 0 {
+						continue
+					}
+					pixels++
+					if drawn[i] == 0 {
+						failure = fmt.Sprintf("missing 3D sample at pixel %d", i/4)
+						return
+					}
+				}
+				if pixels == 0 {
+					failure = "empty 3D silhouette"
+					return
+				}
+				// The pointer and the hover rim go by the same silhouette.
+				w := g.worldWidth()
+				full := func(x, y int) int { // of the nine pixels about this one
+					n := 0
+					for i := range 9 {
+						if whole[4*((y+i/3-1)*w+x+i%3-1)+3] != 0 {
+							n++
+						}
+					}
+					return n
+				}
+				for y := 4; y < g.worldHeight()-4; y += 11 {
+					for x := 4; x < w-4; x += 11 {
+						if n := full(x, y); n%9 == 0 && g.npcScreenHitTest(npc, bx, by, x, y) != (n == 9) {
+							failure = fmt.Sprintf("the pointer at (%d, %d) misses what is drawn: %d of 9 pixels show the building", x, y, n)
+							return
+						}
+					}
+				}
+				tok := npcToken{s: UnifiedSpriteRenderData{npc: npc, facade: &facadePart{}}}
+				flat, _, _ := r.drawNPCToken(shape, &tok, 1, false)
+				r.captureHoverHalo(shape, nil, flat, func(mask *ebiten.Image) { r.drawNPCToken(mask, &tok, 1, true) })
+				if !r.hoverHalo.shaped {
+					failure = "no hover rim on the 3D building"
+				}
+			})
+			if failure != "" {
+				t.Fatal(failure)
+			}
 			break
 		}
 	}

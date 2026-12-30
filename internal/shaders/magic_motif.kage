@@ -4,6 +4,7 @@ package main
 
 //include magic_math.kageinc
 //include magic_kinds.kageinc
+//include magic_motes.kageinc
 //include magic_point.kageinc
 
 var Time float
@@ -38,57 +39,8 @@ func Fragment(dst vec4, src vec2, tint vec4, info vec4) vec4 {
 		c += vec3(.35, .52, .54) * (seam*(.18+.18*info.y) + glint*.37 + streak*.78)
 		return vec4(c, 1.) * tint.a
 	}
-	if k == fxShade {
-		return vec4(tint.rgb, 1.) * tint.a * soft(1.66*length(uv))
-	}
-	if k == fxGlow {
-		c := tint.rgb
-		alpha := tint.a
-		b := info.w
-		r := length(uv)
-		cap := squareFade(uv)
-		var o vec4 = vec4(0.)
-		// Soft radiance
-		o = light(c, soft(2.23*r), b*soft(2.2*r))
-		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
-
-	}
-	if k == fxGlint {
-		c := tint.rgb
-		alpha := tint.a
-		b := info.w
-		f := abs(uv)
-		r := length(uv)
-		w := max(.001, min(.09, length(fwidth(uv))*.56))
-		cap := squareFade(uv)
-		var o vec4 = vec4(0.)
-		// Faceted spark
-		var rays float = max(f.x, f.y) + min(f.x, f.y)*(3.+5.*b)
-		var core float = stripe(rays, .75+w*2.)
-		var l float = soft(3.2*r) + core*1.4 + soft(9.*r)
-		o = light(c, l, .38*l)
-		o.rgb += milk() * core * .91
-		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
-
-	}
-	if k == fxThread {
-		p := uv
-		c := tint.rgb
-		alpha := tint.a
-		b := info.w
-		xx := .5 + uv.x*.5
-		w := max(.001, min(.09, length(fwidth(uv))*.56))
-		cap := squareFade(uv)
-		var o vec4 = vec4(0.)
-		// Tapered filament
-		var v float = abs(p.y)
-		var g float = mix(1., 1.-xx, b)
-		var e float = pow(max(0., 1.-p.x*p.x), .24) * g
-		var wire float = stripe(v, .085+w*1.25)
-		o = light(c, (soft(v*2.85)+.33*soft(v*1.62))*e, .37*e*soft(v*3.))
-		o.rgb += milk() * .89 * wire * e
-		return vec4(max(vec3(0.), o.rgb), sat(o.a)) * cap * alpha
-
+	if fragment, ok := magicMote(uv, tint, info, k); ok {
+		return fragment
 	}
 	if k == fxLanding {
 		c := tint.rgb

@@ -73,10 +73,10 @@ type NPC struct {
 	VisitedSprite  string // optional art swap once Visited (an emptied barrel closes)
 	NoSpin         bool   // pin a non-person token to a fixed pose
 	// GridSpanTiles >=2: render a fixed grid-aligned facade spanning this many
-	// tiles. Its span and sprite aspect set its visual geometry; normal size and
-	// spin settings are invalid for this mode.
+	// tiles, as tall as SizeClass says.
 	WallBacked       bool
 	CrystalShimmer   *CrystalShimmer
+	FacadeModel      string
 	GridSpanTiles    int
 	GridSpanDir      string // span direction from the anchor tile: "e"|"s" (the slab runs along it)
 	RenderCategory   string // render class (standee/animated/wall_mounted/landmark/scenery/door/invisible); required, validated at load

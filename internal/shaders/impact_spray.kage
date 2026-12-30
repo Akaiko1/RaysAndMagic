@@ -1,0 +1,186 @@
+//kage:unit pixels
+package main
+
+//include magic_math.kageinc
+//include magic_kinds.kageinc
+//include magic_motes.kageinc
+
+//include impact_pigments.kageinc
+func jet(p vec2, t, seed, w float, k int) vec4 {
+	// Liquid under tension. A continuous foot narrows and opens into a split crest.
+	y := .5 - .5*p.y
+	fade := smoothstep(.03, .22, y)
+	if fade <= 0. {
+		return vec4(0.)
+	}
+	b := lit(k)
+	m := ink(k)
+	shade0 := shade(k)
+	h := p.x + .14*sin(5.*y+seed-3.*t)*y + .063*cos(12.*y+seed)*y
+	u := vec2(h*2.52+seed, y*2.23-2.12*t)
+	n := cloud(u)
+	fold := 0. // magic has none
+	if k != 3 {
+		fold = cloud(u*1.83 + vec2(.12-t, .87+1.4*n))
+	}
+	cap := squareFade(p)
+	if k == 1 {
+		heat := .52*n + .66*fold + .47 - abs(h)*.81 - y*1.13 - .31*smoothstep(.64, .94, y) - .32*smoothstep(.61, .97, abs(h))
+		flame := smoothstep(-.038, .09, heat)
+		col := mix(shade0, m, smoothstep(.02, .24, heat))
+		col = mix(col, b, smoothstep(.19, .447, heat))
+		col = mix(col, milk(), smoothstep(.52, .84, heat))
+		return vec4(col*flame+.29*m*soft(5.*heat), flame*.96) * cap * fade * (.78 + .22*smoothstep(.2, .39, y))
+	}
+	if k == 3 {
+		h = p.x + .13*(y-.5)
+		edge := max(abs(h)+.77*y-.84, y-.941+abs(h)*.87)
+		shade1 := sat(.21 + step(h, 0.)*.48 + .19*n + .25*y)
+		col := mix(shade0, m, shade1)
+		facet := stripe(abs(h+.17*y-.1)-.34+.42*y, .049+w)
+		col += b * (.57*stripe(edge, .046+w) + .38*facet + .25*stripe(h, .036+w))
+		part := 1. - smoothstep(-w, w, edge)
+		return vec4(col*part+m*.31*soft(edge*8.), .84*part) * fade * cap
+	}
+	if k == 4 {
+		h += .17 * sin(6.*y-3.4*t+seed)
+	}
+	y1 := .72 - .51*abs(h) + .36*(n-.5) + .14*(fold-.5) + .125*sin(seed+h*5.) + .047*sin(14.*h+seed+t*5.)
+	if k == 2 {
+		y1 = .75 - 1.14*h*h + .22*(fold-.51) + .14*(n-.5) + .08*sin(8.*h+seed+t)
+	}
+	dist := max(y-y1, abs(h)-.78*(1.-y*.67))
+	inside := 1. - smoothstep(-w, w, dist)
+	edge := stripe(dist+.038, .035+w)
+	body := .57*fold + .43*n + .21*h
+	caustic := stripe(body-.63, .048+w)
+	gleam := .49 * soft(20.*(dist+.152+.073*fold))
+	col := mix(shade0, m, smoothstep(.13, .67, body))
+	col += b * (.62*edge + .22*caustic + .15*y + .64*gleam)
+	col += milk() * stripe(dist+.015, .016+w) * .51
+	if k == 4 {
+		col += vec3(.5, .72, .88) * smoothstep(.45, .8, y) * fold
+	}
+	return vec4(col*inside+m*.12*soft(9.*dist), .86*inside) * cap * fade
+}
+func billowShape(r, t, n, folds float) float {
+	return .68 - r + .55*(n-.52) + .43*(folds-.51) - .36*t*t
+}
+func billowBody(shape float) float {
+	return smoothstep(-.058, .13, shape)
+}
+
+func billow(p vec2, t, seed, w float, k int) vec4 {
+	r := length(p)
+	m := ink(k)
+	haze := m*soft(r*1.6)*(1.-t)*.19
+	// Even with zero coverage the haze contributes additive light.
+	if billowBody(billowShape(r, t, 1., 1.)) <= 0. {
+		return vec4(haze, 0.) * squareFade(p)
+	}
+	swirl := turn((.8*t+.43*r)*sin(seed+1.)) * p
+	n := cloud(swirl*2.3 + vec2(seed, t*1.83))
+	if billowBody(billowShape(r, t, n, 1.)) <= 0. {
+		return vec4(haze, 0.) * squareFade(p)
+	}
+	folds := cloud(swirl*4.4 + vec2(seed+.83*n, 2.4*n+t*2.47))
+	shape := billowShape(r, t, n, folds)
+	body := billowBody(shape)
+	if body <= 0. {
+		return vec4(haze, 0.) * squareFade(p)
+	}
+	light1 := .46*folds + .54*n - .186*p.y + .18*shape
+	b := lit(k)
+	deep := shade(k)
+	curl := soft(18.*(shape-.094))*.61 + soft(17.*(folds-.58))*.38
+	energy := sat(light1 + .21*shape - .37*t - .071)
+	col := mix(deep*.56, m, smoothstep(.16, .52, energy))
+	col = mix(col, b, smoothstep(.48, .75, energy))
+	col = mix(col, milk(), smoothstep(.79, 1.09, energy))
+	if k == 1 {
+		col = mix(col, vec3(1., .76, .16), .76*soft(2.39*r)*(1.-smoothstep(.21, .58, t)))
+		col = mix(col, vec3(.23, .113, .109)*(.84+.6*folds), smoothstep(.46, .88, t+.25*(n-.55)))
+	} else if k == 3 {
+		flash := stripe(shape-.1, .037+w)
+		col += vec3(1., .72, 1.) * (.45*flash + .33*curl)
+		body *= .67
+	}
+	return vec4(col*body+haze+(.09*curl)*b*body, .97*body) * squareFade(p)
+}
+
+func Fragment(dst vec4, uv vec2, tint vec4, info vec4) vec4 {
+	id := int(info.x + .5)
+	if id == fxDust {
+		return magicDust(uv, tint, info)
+	}
+	if id != fxSpray {
+		v, _ := magicMote(uv, tint, info, id)
+		return v
+	}
+	p := uv
+	t := info.y
+	seed := info.z
+	c := tint.rgb
+	w := clamp(.48*length(fwidth(p)), .007, .23)
+	k := int(info.w + .5)
+	alpha := tint.a * squareFade(p)
+	if k == 1 {
+		// Eroded slabs with a highlighted upper facet and an undercut base.
+		grain := noise(p*4. + seed)
+		v := p + vec2(.05*(grain-.5), .08*(grain-.5))
+		q := max(abs(v.x+.16*v.y)-.76, abs(v.y-.23*v.x)-.62)
+		q = max(q, max(abs(v.x*.72+v.y*.73)-.78, abs(v.x*.78-v.y*.65)-.78))
+		coverage := alpha * (1. - smoothstep(-w, w, q))
+		fraction := v.y + .17*v.x + .23*abs(v.x+.19) + .08*grain
+		h := .42 + .18*grain + .58*(1.-smoothstep(-.17-w, -.17+w, fraction)) + .22*step(v.x, -.23)
+		h -= .26 * step(.3, fraction)
+		edge := stripe(q+.055, .052+w) * smoothstep(-.4, .6, -v.x-v.y)
+		vein := stripe(fraction+.17, .025+w)
+		return vec4(c*h+vec3(1., .67, .2)*(.46*edge+.43*vein)*(1.-t), 1.) * coverage
+	}
+	if k == 2 {
+		p.x += .187 * (1. - p.y*p.y)
+		rim := .62 * (1. - abs(p.y)*.83 - p.y*p.y*.32)
+		cover := alpha * (1. - smoothstep(-w, w, abs(p.x)-rim))
+		col := mix(vec3(.139, .22, .03), c, .47+.34*step(p.x, 0.)-.23*p.y)
+		col += vec3(.83, .64, .16) * (.7*stripe(p.x, .052+w) + .32*stripe(abs(p.x)-rim, .062+w))
+		return vec4(col, 1.) * cover
+	}
+	if k == 3 {
+		h := .5 + .5*p.y
+		m := soft(p.x*3.1) * h * h
+		return vec4(c*(m+.61*h*soft(p.x*10.)), m*.58) * alpha
+	}
+	if k == 4 {
+		q := vec2(p.x*(1.19+.36*p.y), p.y)
+		r := length(q)
+		cut := 1. - smoothstep(.78-w, .78+w, r)
+		rim := smoothstep(.41, .81, r)
+		body := c * (.74 + .73*rim + .24*p.y)
+		body += vec3(.91, 1., .93) * (.81*soft(length(q+vec2(.19, .32))*3.8) + .52*stripe(r-.65, .073+w))
+		return vec4(body, .92) * alpha * cut
+	}
+	if k == 5 {
+		edge := max(abs(p.x+.23*p.y)+abs(p.y)*.78-.78, p.y-.63)
+		col := mix(c*.38, c*1.51, step(.0, p.x-.12*p.y))
+		col += vec3(.77, .89, 1.) * (.63*stripe(edge, .093+w) + .38*stripe(p.x-.12*p.y, .071+w))
+		return vec4(col, .88) * alpha * (1. - smoothstep(-w, w, edge))
+	}
+	if k == 15 {
+		r := length(p)
+		size := .68 + .21*smoothstep(.81, 1., t)
+		rim := stripe(r-size, .062+w)
+		gloss := soft(6. * length(p+vec2(.25, .36)))
+		fade := 1. - smoothstep(.78, .93, t)
+		body := (1. - smoothstep(size-w, size+w, r)) * fade
+		col := mix(vec3(.013, .15, .014), c, .32+.52*p.y)
+		return vec4(col*body+lit(2)*rim*.76+milk()*.93*gloss*fade, .65*body+.32*rim) * alpha
+	}
+	if k >= 6 && k <= 9 {
+		return jet(uv, t, seed, w, k-5) * tint.a
+	}
+	if k >= 11 && k <= 14 {
+		return billow(uv, t, seed, w, k-10) * tint.a
+	}
+	return vec4(0.)
+}

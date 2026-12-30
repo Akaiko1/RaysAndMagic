@@ -866,6 +866,7 @@ npcs:
     name: "Solstice Approach"
     type: "encounter"
     sprite: "solstice_ruins_facade"
+    facade_model: solstice
     render_category: "wide_landmark"
     grid_span_tiles: 4
     grid_span_dir: "s"
@@ -902,6 +903,7 @@ npcs:
     name: "Calibration Vestibule"
     type: "encounter"
     sprite: "solstice_ruins_facade"
+    facade_model: solstice
     render_category: "wide_landmark"
     grid_span_tiles: 4
     grid_span_dir: "e"
@@ -1543,6 +1545,7 @@ npcs:
     type: "encounter"
     description: "A sun-baked pyramid with a narrow stairway descending into darkness"
     sprite: "pyramid_facade"
+    facade_model: pyramid
     render_category: wide_landmark
     size_class: structure
     grid_span_tiles: 4
@@ -3395,14 +3398,15 @@ npcs:
           action: "leave"
 
   # --- Clock Tower (2026-07-16): the horologist's dungeon ---
-  # The 2:1 facade on the overworld: a grid-span building (2 tiles wide, solid
-  # on both) - walk up to the gate and enter floor 1.
+  # The facade on the overworld: a grid-span building, solid on all four of its
+  # tiles - walk up to the gate and enter floor 1.
   clock_tower_entrance:
     biomes: ["highlands"]
     name: "The Clock Tower"
     type: "encounter"
     description: "A gearwork tower whose great dial has not moved in years"
     sprite: "clock_tower"
+    facade_model: clock_tower
     render_category: wide_landmark
     size_class: structure
     grid_span_tiles: 4

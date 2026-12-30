@@ -1,0 +1,155 @@
+//include panini.kageinc
+//include basics.kageinc
+//include gate_depth.kageinc
+
+// A building's second pass. Image 0 holds its faces (gate_depth.kageinc), two
+// samples to a pixel each way, image 1 the painted facade. The building's own
+// file says what each face is made of:
+//   masonry(p, rd, mat, side) is the colour at p, a point of the building:
+//   across the facade, up, and into the wall. side is 0 for a front, 1 for a
+//   flank, 2 for a top or an underside.
+//   groundShade(p) is how dark the building's foot leaves the ground.
+var Eye vec3
+var Dirs vec4
+var Scene vec4
+var Center vec2
+var Tint vec3
+var Radius vec2
+var Strength float
+
+// While a pixel is no wider than this on a face, in tiles, one colour does for
+// its four samples; a wider one takes the mean of four. A strong level edge
+// painted on a flank needs a soft rim of its own (line), or it shows steps.
+const gateGrain = .0034
+
+func beam(pixel vec2) vec3 {
+	p := paniniSourcePoint(pixel)
+	r := Dirs.xy + (2.*p.x/Scene.x-1.)*Dirs.zw
+	return vec3(r.x, (Scene.y-p.y)/Scene.z, r.y)
+}
+
+func art(uv vec2) vec4 {
+	p := uv*imageSrc1Size() - .5
+	i := floor(p) + .5 + imageSrc0Origin()
+	t := fract(p)
+	return mix(mix(imageSrc1At(i), imageSrc1At(i+vec2(1, 0)), t.x), mix(imageSrc1At(i+vec2(0, 1)), imageSrc1At(i+vec2(1, 1)), t.x), t.y)
+}
+
+// facadeUV is where the painting shows what lies straight before the point,
+// authored its colour there.
+func facadeUV(p vec2) vec2 { return vec2(.5+.25*p.x, 1.-.5*p.y) }
+func authored(p vec2) vec4 { return art(facadeUV(p)) }
+
+func sat(x float) float     { return clamp(x, 0., 1.) }
+func line(x, w float) float { return 1. - smoothstep(w, w+.003, abs(x)) }
+
+func stone(p, sz vec2, base vec3, edge float) vec3 {
+	q := p / sz
+	q.x += .47 * mod(floor(q.y), 2.)
+	id := floor(q)
+	uv := fract(q)
+	e := min(uv, 1.-uv) * sz
+	d := min(e.x, e.y)
+	scatter := cellHash(id)
+	m := .88 + .21*scatter + .06*cellHash(floor(p*17.)) + .046*cellHash(floor(p*72.))
+	m += .18 * soft((d-edge*1.5)/(edge*.64)) * (uv.y - .5 - uv.x*.43 + .26)
+	m += .048 * uv.y
+	return base * m * mix(.49, 1., smoothstep(.0, edge, d))
+}
+
+func ledge(p vec3, side float) float {
+	if side == 2. {
+		return mix(1.16, .52, step(Eye.y, p.y)) // a top, or an underside
+	}
+	if side == 1. {
+		return mix(.66, .82, step(0., p.x))
+	}
+	return 1.
+}
+
+func terrace(a, b, c float) float {
+	return .86 + .18*smoothstep(.0, .023, a) + .16*soft((a-b)/.006) - .12*soft((a-c)/.012)
+}
+
+// footShade darkens the ground about the building: toe is where its middle
+// part, center wide each way, begins, wing where the rest does.
+func footShade(p vec3, toe, wing, center float) float {
+	d := length(max(vec2(abs(p.x)-2., wing-p.z), vec2(0)))
+	d = min(d, length(max(vec2(abs(p.x)-center, toe-p.z), vec2(0))))
+	return .34*exp(-17.*d) + .19*exp(-7.*d)
+}
+
+// weathered is the colour of a face in the light of the place.
+func weathered(p, rd vec3, code float) vec3 {
+	side := mod(code, 4.)
+	c := masonry(p, rd, floor(code/4.), side)
+	lit := mix(c*vec3(.8, .9, 1.05), c, sat(Scene.w))
+	return lit * Scene.w * (.78 + .22*smoothstep(0., .092, p.y))
+}
+
+// sample is one of a pixel's four: its place on the layer from the pixel's
+// middle.
+func sample(i int) vec2 { return vec2(mod(float(i), 2.), floor(float(i)*.5)) - .5 }
+
+// shown is the depth and the code of a sample, and whether it shows between
+// the depths and before the wall of cut.
+func shown(src, pixel vec2, cut vec4) (float, float, bool) {
+	v := imageSrc0UnsafeAt(src)
+	t, code := gateFace(v)
+	ok := v.a > 0. && t >= cut.x && t < cut.y
+	if ok && t > cut.z {
+		ok = paniniSourcePoint(pixel).y < cut.w
+	}
+	return t + OriginDepth, code, ok
+}
+
+// cut holds the depths shown in this place of the painter's order, counted
+// from the middle of the facade, then the depth and the top of the wall in
+// this column. A color.a of 0 asks for the building's outline alone.
+func Fragment(dst vec4, src vec2, color, cut vec4) vec4 {
+	at := src - imageSrc0Origin()
+	count, shade, middle := 0., 0., vec3(0)
+	kind, near, far := -1., 1000., 0.
+	mixed := false
+	for i := 0; i < 4; i++ {
+		off := sample(i)
+		pixel := (at + off) * .5
+		t, code, ok := shown(src+off, pixel, cut)
+		if !ok {
+			continue
+		}
+		if color.a == 0. {
+			count += step(1., code)
+			continue
+		}
+		p := Eye + beam(pixel)*t
+		if code == 0. {
+			shade += groundShade(p)
+			continue
+		}
+		mixed = mixed || kind >= 0. && code != kind
+		kind = code
+		near, far = min(near, t), max(far, t)
+		middle += p
+		count++
+	}
+	if count == 0. || color.a == 0. {
+		return vec4(0, 0, 0, (count+shade)*.25)
+	}
+	rd := beam(at * .5)
+	// The samples lie half a pixel apart, across the view and into it.
+	if !mixed && length(vec2(near/Scene.z, 2.*(far-near))) < gateGrain {
+		return vec4(weathered(middle/count, rd, kind)*count, count+shade) * .25
+	}
+	sum := vec3(0)
+	for i := 0; i < 4; i++ {
+		off := sample(i)
+		pixel := (at + off) * .5
+		t, code, ok := shown(src+off, pixel, cut)
+		if ok && code > 0. {
+			rd = beam(pixel)
+			sum += weathered(Eye+rd*t, rd, code)
+		}
+	}
+	return vec4(sum, count+shade) * .25
+}

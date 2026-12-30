@@ -58,6 +58,9 @@ func TestOverlayObjectInspectorOnEveryMap(t *testing.T) {
 			check("Spells for sale", n.Type == character.NPCTypeSpellTrader)
 			check("Guild membership", n.Type == character.NPCTypeThievesGuild)
 			check("Facade width (tiles)", n.RenderCategory == "wide_landmark")
+			if n.FacadeModel != "" {
+				check("3D building", true)
+			}
 			drawn := n.RenderCategory != "invisible"
 			check("Sprite", drawn && (n.PropModel == nil || n.PropModel.TakesSprite()))
 			if model := game.SampleModel(n, v.overlay.questDefs) != (game.ModelSample{}); (model || n.Sprite != "") != drawn {
@@ -473,7 +476,7 @@ func TestOverlayObjectPageHidesNothing(t *testing.T) {
 			*n = *overlayClone(character.NPCConfigInstance.NPCs["pyramid_entrance"])
 			n.Type, n.RequiresQuest, n.Sprite = character.NPCTypeMerchant, "solstice_survey", ""
 			n.Dialogue = &character.NPCDialogue{Greeting: "Wares.", QuestGreeting: "Not yet.", ActiveMessage: "Well?", CompletedMessage: "Done.", VisitedMessage: "Again.", QuestMessages: map[string]character.NPCQuestMessages{"solstice_survey": {Offer: "Go."}}}
-			n.WallBacked, n.GridSpanTiles, n.GridSpanDir = true, 3, "e"
+			n.WallBacked, n.GridSpanTiles, n.GridSpanDir, n.FacadeModel = true, 4, "e", "pyramid"
 			n.StockWeaponsRarity, n.StockWeaponsCost, n.StockRefreshWeeks = "common", 5, 2
 			n.Currency, n.Buys, n.SellAvailable = "arena_points", map[string]int{"health_potion": 1}, true
 			n.ShopDialogue, n.ArenaBoard = true, true
@@ -485,7 +488,7 @@ func TestOverlayObjectPageHidesNothing(t *testing.T) {
 		if n.StockWeaponsRarity != "" || n.StockWeaponsCost != 0 || n.StockRefreshWeeks != 0 || n.Currency != "" || len(n.Buys) != 0 || n.SellAvailable || n.ShopDialogue || n.ArenaBoard {
 			t.Errorf("a %s keeps the shop it was: %+v", to, n)
 		}
-		if n.WallBacked || n.GridSpanTiles != 0 || n.GridSpanDir != "" || n.CrystalShimmer != nil {
+		if n.WallBacked || n.GridSpanTiles != 0 || n.GridSpanDir != "" || n.CrystalShimmer != nil || n.FacadeModel != "" {
 			t.Errorf("a %s keeps the facade it was: %+v", to, n)
 		}
 		talk := &character.NPCDialogue{}

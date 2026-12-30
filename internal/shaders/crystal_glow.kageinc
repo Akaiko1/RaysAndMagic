@@ -1,0 +1,5 @@
+// crystalGlow is a stone's own light at q from its middle, in reaches of it.
+func crystalGlow(q vec2, tint vec3) vec3 {
+	d := length(q)
+	return tint*pow(max(0., 1.-d), 2.) + vec3(.7*pow(max(0., 1.-d*1.8), 2.))
+}

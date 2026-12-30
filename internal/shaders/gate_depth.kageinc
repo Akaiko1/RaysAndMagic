@@ -1,0 +1,17 @@
+// The first pass over a building keeps two things of every sample: how far
+// along the view its face lies, counted from the middle of the facade, and
+// what the face is. The second pass colours what shows.
+const gateDepthSpan = 14.0
+
+var OriginDepth float
+
+func packGateFace(t, code float) vec4 {
+	d := floor(clamp((t-OriginDepth)/gateDepthSpan+.5, 0., 1.)*65535. + .5)
+	high := floor(d / 256.)
+	return vec4(high/255., (d-high*256.)/255., floor(code+.5)/255., 1)
+}
+
+// gateFace is the depth from the facade's middle and the code of a sample.
+func gateFace(v vec4) (float, float) {
+	return ((v.r*65280.+v.g*255.)/65535. - .5) * gateDepthSpan, floor(v.b*255. + .5)
+}

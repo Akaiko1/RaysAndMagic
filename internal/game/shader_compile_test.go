@@ -148,6 +148,10 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"receiver_panel.kage": {"receiverEdgeR": receiverEdgeR, "receiverBowlAt": receiverBowlAt, "receiverRimR": receiverRimR},
 		"schedule_disc.kage":  {"boardHalf": boardHalf},
 		"hover_disc.kage":     {"top": discTop, "foot": discFoot},
+		"gate_sand.kage":      {"courseRise": courseRise, "courseInset": courseInset, "stairRise": stairRise},
+		"gate_clock.kage":     {"dialHeight": dialHeight, "lampAcross": lampAcross, "lampDepth": lampDepth},
+		"gate_solstice.kage": {"sunHeight": sunHeight, "sunFront": sunFront, "sunStep": sunStep, "jewelAcross": jewelAcross,
+			"jewelLow": jewelLow, "jewelHigh": jewelHigh, "jewelFace": jewelFace, "railHigh": railHigh},
 	}
 	for name, consts := range floats {
 		for id, want := range consts {

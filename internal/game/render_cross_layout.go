@@ -17,6 +17,14 @@ type crossPlane struct {
 	arms      [2]bool // the +yaw half, the -yaw half
 }
 
+// crossArmSides are the ways a plane's arms run from its middle, in their order.
+var crossArmSides = [2]float64{+1, -1}
+
+// armEnd is where the arm to side ends, of a plane through (x, y) along (dx, dy).
+func (p crossPlane) armEnd(x, y, dx, dy, side float64) (float64, float64) {
+	return x + dx*side*p.footprint/2, y + dy*side*p.footprint/2
+}
+
 // crossLayout is the planes a crossed tile draws. A tree or a built prop is
 // two whole planes; a linked panel raises only the arms that meet a neighbour.
 type crossLayout struct {

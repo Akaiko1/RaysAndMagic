@@ -19,8 +19,14 @@ NPCs live in `assets/npcs.yaml` and are placed in maps. Read
   slides onto the adjacent wall), `door` (a doorway blocker - stands ACROSS the
   opening between two flanking walls; `door_behavior` determines whether a lock
   or a living arena champion keeps it closed), `wide_landmark` (fixed facade using `grid_span_tiles` and `grid_span_dir`),
-  or `invisible` (no sprite). A `wide_landmark` omits `size_class` and uses
-  a span of at least two tiles; an invisible anchor also omits `size_class`.
+  or `invisible` (no sprite). A `wide_landmark` spans two to four tiles, takes its
+  height from a prop `size_class` and must not set `no_spin`; an invisible
+  anchor omits `size_class`.
+- `facade_model: clock_tower`, `pyramid` or `solstice` stands a solid building in
+  place of a `wide_landmark` while 3D props are on. It needs `grid_span_tiles: 4`
+  and is as deep as it is wide; walls and scenery it covers are not drawn then,
+  and still block. The sprite is still required: the building is coloured from it,
+  and it is what the game draws with 3D props off.
 - Size: people use `size_class: person`. Props and landmarks select one of
   `tiny_prop`, `small_prop`, `medium_prop`, `full_tile`, `tall_prop`,
   `large_prop`, or `structure`. The target visible heights live once under

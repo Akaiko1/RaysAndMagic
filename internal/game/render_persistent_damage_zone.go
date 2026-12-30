@@ -182,7 +182,7 @@ func (r *Renderer) collectPersistentDamageZoneEffects(sprites []UnifiedSpriteRen
 	}
 	for i := range g.spellHitEffects {
 		fx := &g.spellHitEffects[i]
-		if !fx.Active || len(fx.Particles) == 0 {
+		if !fx.Active || len(fx.Particles) == 0 || fx.impact != nil {
 			continue
 		}
 		p := fx.Particles[0]

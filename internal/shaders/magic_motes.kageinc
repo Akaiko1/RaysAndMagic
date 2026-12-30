@@ -1,0 +1,49 @@
+// The small materials that effects of several programs are strewn with. The
+// second result is false for a material of another file.
+func magicMote(uv vec2, tint, info vec4, k int) (vec4, bool) {
+	if k == fxShade {
+		return vec4(tint.rgb, 1.) * tint.a * soft(1.66*length(uv)), true
+	}
+	if k != fxGlow && k != fxGlint && k != fxThread {
+		return vec4(0.), false
+	}
+	b := info.w
+	w := max(.001, min(.09, length(fwidth(uv))*.56))
+	var o vec4
+	if k == fxGlow {
+		r := length(uv)
+		o = light(tint.rgb, soft(2.23*r), b*soft(2.2*r))
+	} else if k == fxGlint {
+		f := abs(uv)
+		r := length(uv)
+		rays := max(f.x, f.y) + min(f.x, f.y)*(3.+5.*b)
+		core := stripe(rays, .75+w*2.)
+		l := soft(3.2*r) + core*1.4 + soft(9.*r)
+		o = light(tint.rgb, l, .38*l)
+		o.rgb += milk() * core * .91
+	} else {
+		v := abs(uv.y)
+		g := mix(1., 1.-(.5+uv.x*.5), b)
+		e := pow(max(0., 1.-uv.x*uv.x), .24) * g
+		wire := stripe(v, .085+w*1.25)
+		o = light(tint.rgb, (soft(v*2.85)+.33*soft(v*1.62))*e, .37*e*soft(v*3.))
+		o.rgb += milk() * .89 * wire * e
+	}
+	return vec4(max(vec3(0.), o.rgb), sat(o.a)) * squareFade(uv) * tint.a, true
+}
+
+// Dust and steam.
+func dustHeight(r, q float) float {
+	return sat(1. - r*r + .86*(q-.64))
+}
+
+func magicDust(p vec2, tint, info vec4) vec4 {
+	r := length(p)
+	if dustHeight(r, 1.) <= 0. { // the thickest cloud ends before here
+		return vec4(0.)
+	}
+	q := cloud(p*2.4 + info.z + vec2(info.y*.31, info.y*1.27))
+	h := dustHeight(r, q)
+	dust := tint.rgb * (.56 + .67*q - .24*p.y)
+	return vec4(max(vec3(0.), dust*h), sat(h*.97)) * squareFade(p) * tint.a
+}

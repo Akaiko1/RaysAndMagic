@@ -1,0 +1,96 @@
+//kage:unit pixels
+package main
+
+//include gate_stone.kageinc
+
+// As the model has them (render_gate_model.go).
+const courseRise = .0716
+const courseInset = .0704
+const stairRise = .0522
+
+func sandstone(p vec2) vec3 {
+	q := p / vec2(.209, courseRise)
+	q.x += .48*mod(floor(q.y), 2.) + .23*cellHash(vec2(floor(q.y), 2.))
+	f := fract(q)
+	id := floor(q)
+	e := min(f, 1.-f) * vec2(.209, courseRise)
+	d := min(min(e.x, e.y), .64*(e.x+e.y)-.002)
+	shape := smoothstep(0., .004, d)
+	tone := cellHash(id)
+	n := .976 + .042*cellHash(floor(p*41.)) + .032*sin(q.x*50.+sin(q.y*23.))
+	lit := vec3(1., .77, .375)
+	gold := mix(vec3(.91, .52, .167), lit, tone*.67+.23*f.y) * n
+	gold += vec3(.23, .27, .21) * soft((e.y-.006)/.004) * f.y
+	gold *= .81 + .19*smoothstep(0., .10, f.y)
+	return mix(vec3(.46, .216, .062), gold, shape)
+}
+
+// vault is the inside of the passage, which runs into the dark.
+func vault(p vec3) vec3 {
+	c := sandstone(vec2(p.z, p.y+.063))
+	if p.y <= .263 {
+		c = stone(vec2(p.x, p.z), vec2(.22, .116), vec3(.95, .58, .24), .005)
+	}
+	if p.y > .59 {
+		c = sandstone(vec2(p.z, atan2(p.y-.59, p.x)*.21))
+	}
+	return vec3(.034, .014, .022) + c*exp(-4.7*max(.0, p.z-.3))*vec3(.56, .44, .32)
+}
+
+func masonry(p, rd vec3, mat, side float) vec3 {
+	if mat == 10. {
+		return vault(p)
+	}
+	x := abs(p.x)
+	c := vec3(0)
+	if mat == 1. {
+		q := p.xy
+		if side == 1. {
+			q.x = p.z
+		}
+		if side == 2. {
+			q.y = p.z
+		}
+		c = sandstone(q)
+		// A shallow shadow under every lip. The gatehouse casts onto adjacent courses.
+		recess := max(x-.501, p.y-1.055)
+		c *= .62 + .38*smoothstep(.0, .19, recess)
+		course := floor(p.y / courseRise)
+		if side == 2. {
+			course = floor(p.y/courseRise - .5)
+		}
+		c *= .92 + .08*smoothstep(.0, .035, 2.-course*courseInset-x)
+		if side == 1. {
+			c *= vec3(.89, .8, .75)
+		}
+	} else if side == 1. {
+		c = sandstone(vec2(p.z, p.y)) * .86
+		if mat >= 5. {
+			c = mix(c, vec3(1., .65, .268), .4) * (.76 + .25*soft((p.z-.24)/.018))
+		}
+	} else if side == 2. {
+		c = stone(p.xz, vec2(.24, .14), vec3(.99, .68, .318), .005)
+	} else if mat == 8. {
+		c = sandstone(vec2(p.x, p.y*1.372)) * (.73 + .27*smoothstep(0., .02, mod(p.y, stairRise)))
+	} else {
+		c = authored(p.xy).rgb
+		if mat == 6. {
+			c *= .82 + .23*sqrt(max(0., 1.-pow(abs(x-.42)/.09, 2.)))
+			c += vec3(.14, .105, .055) * soft((x-.397)/.012)
+		}
+		if mat == 4. {
+			c *= .75 + .23*smoothstep(0., .038, .341-x)
+			if x < .315 && p.y < .851 && p.y > .264 && length(c) < .25 {
+				c = vec3(.48, .243, .066)
+			}
+		}
+	}
+	if mat == 4. && p.y > .887 && p.y < 1.032 {
+		v := p.xy - vec2(0, .96)
+		c += vec3(.3, .21, .11) * soft(length(v+vec2(.022, -.027)+rd.xy*.026)/.021)
+	}
+	c *= ledge(p, side)
+	return c
+}
+
+func groundShade(p vec3) float { return footShade(p, 0., .339, .51) }

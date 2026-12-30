@@ -323,10 +323,16 @@ type Renderer struct {
 	// The painter sort's keys, and the list it reorders into: the collected
 	// list and this one swap roles every frame.
 	spritePaintKeys []spritePaintKey
+	impacts         impactRenderer
 	sortedSprites   []UnifiedSpriteRenderData
 	// Scenery props drawn this frame, for paintMonstersOverSceneryProps.
 	sceneryPropFronts []sceneryPropFront
 	facadeParts       []facadePart // of this frame's grid-span facades
+	gateViews         []gateView
+	gateBounds        []gateCut
+	gateRaster        paniniRasterizer // bends the buildings' own mesh
+	gateHiddenCrosses map[[2]int]bool
+
 	// This frame's split tree arms, the range of each crossed tile's arms in
 	// that list and the longest arm's reach (placeAmongArms).
 	treeArms     []treeArmBound
@@ -1423,6 +1429,7 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 	numRays := r.rayCount(r.game.worldWidth())
 	r.sizeRays(numRays)
 	r.precomputeRayDirections()
+	r.prepareGateBounds()
 
 	// Perform raycasting in parallel with performance monitoring using precomputed directions
 	raycastTimer := r.game.threading.PerformanceMonitor.StartRaycast()
@@ -1674,7 +1681,7 @@ func (r *Renderer) performMultiHitRaycastWithDirection(rayDirectionX, rayDirecti
 		}
 
 		// Check what tile we've stepped into
-		tileType := currentWorld.GetTileAtGrid(currentTileX, currentTileY)
+		tileType := r.gateWallAt(currentWorld, currentTileX, currentTileY)
 
 		if overSea {
 			if r.water.opens(fromX, fromY, currentTileX, currentTileY) {
@@ -2135,6 +2142,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	r.drawGroundFields(screen, view, vertices[:], quadIndices)
 	r.drawTelegraphFloor(screen, view, vertices[:], quadIndices)
 	r.drawBreathPlane(screen, view, vertices[:], quadIndices)
+	r.drawImpactFloors(screen, view)
 }
 
 const flatTreeFallbackWidthTiles = 1.0
@@ -2864,6 +2872,7 @@ const (
 	SpriteTypeFloatingShape
 	SpriteTypeShade
 	SpriteTypeCardBreath
+	SpriteTypeImpactSpray
 )
 
 // UnifiedSpriteRenderData holds data for rendering any sprite type in a unified sorted pass
@@ -3313,6 +3322,17 @@ func (r *Renderer) prepareCrossedTrees() {
 		// the player walks right up to it. Only the far view-distance cull
 		// applies, and a tile whose arms all lie behind the camera drops.
 		if tree, ok := r.crossedTreeRenderData(td, cam.X, cam.Y, basis, cam.ViewDist*cam.ViewDist); ok {
+			if len(r.gateBounds) > 0 {
+				x, y := TileCenterFromTile(tree.tileX, tree.tileY, tileSize)
+				layout := r.crossLayoutOf(tree, r.game.spriteFootprintWorld(r.crossedProjectedWidth(tree), tree.depthPerp))
+				if r.gateCrossOverlap(x, y, layout) {
+					if r.gateHiddenCrosses == nil {
+						r.gateHiddenCrosses = make(map[[2]int]bool)
+					}
+					r.gateHiddenCrosses[[2]int{tree.tileX, tree.tileY}] = true
+					continue
+				}
+			}
 			sprites = append(sprites, tree)
 		}
 	}
@@ -3519,9 +3539,16 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 				// Fetched for the first drawn segment only: a building out of
 				// view must not request art of a region that is not resident.
 				var sprite *ebiten.Image
+				gate := r.gateFor(npc)
+				if gate != nil {
+					// Beside the building, sort along the visible flank.
+					if fx, fy, fyaw, beside := gate.cut.beside(camX, camY); beside {
+						bx, by, byaw = fx, fy, fyaw
+					}
+				}
 				for i := range npc.GridSpanTiles {
 					part, cx, cy, ok := r.facadePartAt(bx, by, byaw, i, npc.GridSpanTiles)
-					if !ok || DistanceSquared(cx, cy, camX, camY) > viewDistSq {
+					if !ok || gate == nil && DistanceSquared(cx, cy, camX, camY) > viewDistSq {
 						continue
 					}
 					if sprite == nil {
@@ -3644,6 +3671,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	sprites = r.collectProjectiles(sprites, camX, camY, basis, viewDistSq)
 	sprites = r.collectBorrowedShadow(sprites)
 	sprites = r.collectBreath(sprites)
+	sprites = r.collectImpactSprays(sprites)
 	sprites = r.collectPersistentDamageZoneEffects(sprites)
 	sprites = r.collectTechniqueHits(sprites, camX, camY, basis, viewDistSq)
 	sprites = r.collectBossFireTrapBorders(sprites)
@@ -3673,6 +3701,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	// the level arms of one cross by how they turn to the camera (treeArm.order).
 	sprites = r.sortSpritesForPainting(sprites)
 	r.treeCover.orderBy(r.spritePaintKeys)
+	r.prepareGates(sprites)
 
 	// Update buffer for next frame
 	r.unifiedSprites = sprites
@@ -3695,7 +3724,11 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	// must draw before their hover mask switches the Panini raster target.
 	// A loading preflight can unwind this pass before its last flush.
 	defer r.crossBatch.reset()
-	for i, s := range sprites {
+	for i := 0; i < len(sprites); i++ {
+		s := sprites[i]
+		if len(r.gateBounds) > 0 {
+			r.drawGateSlot(screen, i)
+		}
 		if s.spriteType == SpriteTypeWallEnd && r.wallEndHidden(&r.wallEnds[s.tileX], i+1) ||
 			s.spriteType == SpriteTypeDeckSide && r.deckSideHidden(&r.water.sides[s.tileX], i+1) {
 			continue // before it parts a run of trees
@@ -3722,6 +3755,10 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 		r.flushAuraCurtains(screen)
 		switch s.spriteType {
+		case SpriteTypeImpactSpray:
+			end := r.sprayRunEnd(sprites, i)
+			r.drawImpactSprays(screen, sprites[i:end])
+			i = end - 1
 		case SpriteTypeCardBreath:
 			r.drawBreathBand(screen, s.tileX)
 		case SpriteTypeDoorLintel:
@@ -3791,6 +3828,9 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 	}
 	r.flushCrossSheet()
 	r.flushDeckSides(screen)
+	if len(r.gateBounds) > 0 {
+		r.drawGateSlot(screen, len(sprites))
+	}
 	r.drawWorldFacesBefore(screen, spritePaintKey{paint: math.Inf(-1)})
 	r.flushAuraCurtains(screen)
 }
@@ -4043,6 +4083,9 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 		// through to a centred standee when no wall is adjacent.
 		if world.GlobalTileManager != nil && world.GlobalTileManager.IsWallMounted(s.tileType) {
 			if wx, wy, wyaw, ok := r.game.wallStickPose(worldX, worldY); ok {
+				if r.gateStandeeTouches(wx, wy, wyaw, s, false) {
+					return
+				}
 				wkey := makeStandeeCoreKey(r.prefixedStandeeKeyName(wallPropStandeePrefix, name), frame, false)
 				// Centre on the wall, not floor-anchored: bottom = horizon + half
 				// height puts the sprite centre on the horizon (the wall's mid-line).
@@ -4069,13 +4112,20 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 		// spinning in place - same monument treatment as the landmark NPCs (they
 		// spin, unlike ordinary scenery which only faces the camera).
 		if world.GlobalTileManager != nil && world.GlobalTileManager.GetRenderType(s.tileType) == config.TileRenderLandmarkStandee {
-			if r.drawLandmarkStandee(screen, frame, r.prefixedStandeeKeyName(landmarkStandeePrefix, name), worldX, worldY, r.scenerySpin(s.tileX, s.tileY, noSpin), s.depthPerp, s.sizeF, s.bottomF, b) {
+			pose := r.scenerySpin(s.tileX, s.tileY, noSpin)
+			if r.gateStandeeTouches(worldX, worldY, pose.yaw, s, true) {
+				return
+			}
+			if r.drawLandmarkStandee(screen, frame, r.prefixedStandeeKeyName(landmarkStandeePrefix, name), worldX, worldY, pose, s.depthPerp, s.sizeF, s.bottomF, b) {
 				return
 			}
 		}
 		pose := standeePose{yaw: standeeStaticYaw}
 		if !noSpin {
 			pose = facingViewer(r, &r.standeeEnvYaw, [2]int{s.tileX, s.tileY}, worldX, worldY)
+		}
+		if r.gateStandeeTouches(worldX, worldY, pose.yaw, s, false) {
+			return
 		}
 		// Key the silhouette by the tile's RESOLVED sprite variant (grass0/1/...),
 		// not the base name: variants share dimensions, and a base-name key let
@@ -4543,6 +4593,14 @@ func (r *Renderer) drawNPCToken(dst *ebiten.Image, t *npcToken, br float32, mask
 			}
 		}
 		if part := s.facade; part != nil {
+			if m := r.gateFor(s.npc); m != nil && m.ready {
+				// The sorted pass has already drawn the depth slices. Only
+				// the hover pass needs the full, unsplit silhouette here.
+				if mask {
+					m.mask(dst, r.game.config.GetTileSize())
+				}
+				return &m.rim, hoverHaloColumns{lo: part.lo, hi: part.hi, set: true}, true
+			}
 			// Grid-span building (clock tower, pyramid): ONE grid-aligned facade
 			// slab that owns its whole footprint - length forced to the span,
 			// height from its size_class by the walls' formula, bottom on the

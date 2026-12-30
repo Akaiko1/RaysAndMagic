@@ -1,0 +1,142 @@
+//kage:unit pixels
+package main
+
+//include gate_stone.kageinc
+
+// As the model has them (render_gate_model.go).
+const dialHeight = 1.25
+const lampAcross = .509
+const lampDepth = .123
+
+func slate(q vec2) vec3 {
+	t := vec2(.094, .051)
+	v := stone(q, t, vec3(.205, .253, .33), .004)
+	f := fract(q.y / t.y)
+	return v*(.74+.39*f) + vec3(.15, .15, .145)*soft((f-.83)/.08)
+}
+func clockMasonry(q vec2) vec3 {
+	return stone(q, vec2(.165, .088), vec3(.38, .346, .30), .005) * (.95 + .06*sin(7.*q.x+2.*q.y))
+}
+func towerGallery(p vec3) vec3 {
+	c := clockMasonry(p.zy)
+	u := mod(p.z-.16, .54) - .27
+	y := p.y
+	if y > 1.49 {
+		return slate(p.zy)
+	}
+	if abs(u) < .117 && y > .79 && y < 1.434 {
+		q := vec2(.51+u, .79+(y-.79)*.948)
+		return authored(q).rgb
+	}
+	c *= 1. + .24*(line(y-.7125, .026)+line(y-1.3995, .018))
+	c *= .69 + .31*smoothstep(.0, .073, .268-abs(u))
+	if abs(u) > .227 {
+		c = clockMasonry(vec2(u+.32, p.y)) * terrace(abs(u)-.227, .008, .071)
+		c *= 1. + .25*(line(y, .1685)+line(y-.6765, .035)+line(y-1.355, .0235))
+	}
+	if y > .18 && y < .592 && abs(u) < .084 {
+		c = authored(vec2(1.01+u, y)).rgb
+	}
+	return c
+}
+
+// lamp is the porch's lantern: bronze ribs about the lit panes.
+func lamp(p vec3, side float) vec3 {
+	u, v := abs(p.x)-lampAcross, p.z-lampDepth
+	r := max(abs(u), abs(v))
+	c := vec3(.373, .196, .071) * (.84 + .32*line(p.y-.476, .004) + .33*line(p.y-.37, .003))
+	if p.y > .386 && p.y < .463 {
+		if side == 1. {
+			u = v
+		}
+		pane := smoothstep(.0, .009, r-abs(u)) * (1. - line(u, .001))
+		c += vec3(.94, .627, .151) * pane * (.76 + .43*soft((p.y-.415)/.021))
+		c += vec3(.54, .384, .183) * soft(length(vec2(u*1.44, p.y-.422))/.016)
+	}
+	return c
+}
+
+// lampLight is what the lamp throws on the stone about it.
+func lampLight(p vec3) vec3 {
+	return vec3(.252, .134, .032) * soft(length(vec2(abs(p.x)-lampAcross, p.y-.419))/.112) * (1. - smoothstep(.14, .54, p.z))
+}
+
+func masonry(p, rd vec3, mat, side float) vec3 {
+	if mat == 15. {
+		return lamp(p, side) + lampLight(p)
+	}
+	x := abs(p.x)
+	c := vec3(0)
+	if side == 1. {
+		c = towerGallery(p)
+		if mat == 10. {
+			c = slate(vec2(p.z, p.y*1.18))
+		}
+		if mat == 13. || mat == 16. || mat == 5. {
+			c = clockMasonry(p.zy)
+		}
+	} else if side == 2. {
+		c = stone(p.xz, vec2(.152, .127), vec3(.53, .456, .337), .005)
+	} else {
+		at := p.xy
+		if mat == 20. {
+			// A turned cap: its edge takes what is painted inside the outline.
+			middle := .5*step(.25, x) + 1.301*step(1.1, x)
+			at.x = sign(p.x) * (middle + .8*(x-middle))
+		}
+		col := authored(at)
+		c = col.rgb
+		// The dial stands before the hall, its roof and its gable.
+		if (mat == 4. || mat == 8. || mat == 10.) && length(p.xy-vec2(0, dialHeight)) < .316 {
+			c = clockMasonry(p.xy) * .72
+		} else if col.a < .82 {
+			c = clockMasonry(p.xy)
+			if mat == 20. {
+				c = vec3(.38, .25, .1)
+			} else if p.y > 1.425 || mat == 10. {
+				c = slate(p.xy)
+			}
+		}
+	}
+	if mat == 11. {
+		if side == 2. {
+			c = stone(p.xz, vec2(.23, .158), vec3(.41, .351, .29), .004) * (.72 + .26*smoothstep(0., .055, .434-p.z))
+		}
+		if side == 0. {
+			c = stone(p.xy, vec2(.23, .036), vec3(.38, .316, .26), .004)
+		}
+	}
+	if mat == 23. {
+		a := p.z - .315
+		c = vec3(.438, .254, .117) * (.58 + .59*sat(p.y-1.) + .58*line(a-.018, .008) + .49*line(a-.098, .006) + .22*line(a-.055, .011))
+		c += vec3(.186, .115, .038) * soft((p.y-1.433)/.08)
+		c *= .68 + .32*smoothstep(.0, .04, .178-a)
+	}
+	if mat == 13. && side == 0. && p.y < .55 && p.y > .275 && abs(x-lampAcross) < .049 {
+		c = clockMasonry(p.xy) * .98
+	}
+	if mat == 19. {
+		c = clockMasonry(vec2(p.z, abs(p.x)+p.y)) * (.71 - 1.72*(p.z-.232))
+	} else if mat == 4. && side == 0. && p.y < .65 && x < .362 {
+		c *= .43 + .51*smoothstep(.0, .125, .357-length(vec2(x, max(.0, p.y-.263)*1.164)))
+	} else if mat == 1. {
+		c *= .56 + .44*smoothstep(.0, .16, min(x-.649, 1.68-x))
+	} else if mat == 4. && side == 0. {
+		c *= .67 + .33*smoothstep(.0, .132, length(p.xy-vec2(.022, 1.226))-.31)
+	}
+	if mat == 17. {
+		vec := p.xy - vec2(0., dialHeight)
+		c += vec3(.092, .104, .106) * soft((vec.x+.69*vec.y+.074+rd.x*.24)/.082)
+		c += vec3(.43, .298, .116) * soft((length(vec)-.287)/.009) * soft((vec.x+.11+rd.x*.12)/.052)
+	}
+	if mat == 16. && side == 0. {
+		c = clockMasonry(p.xy) * 1.14
+	}
+	if mat == 10. && side == 1. {
+		c *= 1.13
+	}
+	c *= ledge(p, side)
+	return c + lampLight(p)
+}
+
+func groundShade(p vec3) float { return footShade(p, .12, .725, .67) }

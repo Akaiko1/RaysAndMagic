@@ -153,8 +153,8 @@ func (r *Renderer) faceWay(tile [2]int, axis int, grid float64, step int) (next 
 	before := front
 	before[1-axis] += step
 	tile[1-axis] += step
-	next = place.GetTileAtGrid(tile[0], tile[1])
-	if solidWall(place.GetTileAtGrid(before[0], before[1])) {
+	next = r.gateWallAt(place, tile[0], tile[1])
+	if solidWall(r.gateWallAt(place, before[0], before[1])) {
 		if !r.water.opens(front[0], front[1], before[0], before[1]) {
 			return next, false, true
 		}

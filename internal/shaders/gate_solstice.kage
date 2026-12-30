@@ -1,0 +1,189 @@
+//kage:unit pixels
+package main
+
+//include gate_stone.kageinc
+//include crystal_glow.kageinc
+
+// As the model has them (render_gate_model.go).
+const sunHeight = 1.531
+const sunFront = .098
+const sunStep = .044
+const jewelAcross = .7105
+const jewelLow = .54
+const jewelHigh = 1.0203
+const jewelFace = .312
+const railHigh = .443
+
+func sunStone(q vec2, grey float) vec3 {
+	base := mix(vec3(.306, .392, .346), vec3(.66, .617, .492), grey)
+	c := stone(q, vec2(.264, .181), base, .006)
+	moss := smoothstep(.75, 1., .48+.26*sin(8.7*q.x+1.7*sin(11.*q.y))+.23*sin(q.y*21.+q.x*12.)+.18*cellHash(floor(q*39.)))
+	return mix(c, vec3(.245, .31, .096), .4*moss)
+}
+
+func bronze(n float) vec3 { return mix(vec3(.23, .137, .054), vec3(1., .787, .321), sat(n)) }
+
+func fromSun(p vec3) vec2 { return p.xy - vec2(0, sunHeight) }
+func fromJewel(p vec3) vec2 {
+	return vec2(abs(p.x)-jewelAcross, p.y-mix(jewelLow, jewelHigh, step(.5*(jewelLow+jewelHigh), p.y)))
+}
+
+// behind reports a place on the wall that a part standing before it hides
+// from the front. The painting has that part there once more.
+func behind(p vec3, mat float) bool {
+	sun := abs(fromSun(p))
+	if length(sun) < .42 || max(sun.x, sun.y) < .46 && min(sun.x, sun.y) < .042 {
+		return true
+	}
+	x := abs(p.x)
+	if mat == 8. {
+		q := abs(fromJewel(p))
+		return x > .85 || x < .593 || q.x < .115 && q.y < .14 && q.x+q.y < .19
+	}
+	pedestal := p.y < .45 && x > .96 && x < 1.3
+	return mat == 9. && pedestal || mat == 2. && (x < 1.17 || pedestal)
+}
+
+// sunBody is where the calendar's drum begins, behind its four rings.
+func sunBody() float { return sunFront + 4.*sunStep }
+
+// flank is a face seen from the side.
+func flank(p vec3, mat float) vec3 {
+	if mat == 24. {
+		// The jewel's frame: a lip, a groove and the foot.
+		z := p.z - jewelFace
+		return bronze(.3+.36*soft((z-.012)/.012)+.2*soft((z-.142)/.012)) * (.72 + .4*sat((p.y-.45)*.9)) * (1. - .45*soft((z-.045)/.007))
+	}
+	if mat == 21. {
+		// The rims of the calendar's rings and its body, lit from above, and the
+		// sides of the four pointers.
+		q := fromSun(p)
+		r := length(q)
+		up := q.y / max(r, .001)
+		if min(abs(q.x), abs(q.y)) < .033 && r > .235 && (p.z < sunBody() || r > .42) {
+			return bronze(.34 + .2*up)
+		}
+		z := (p.z - sunBody()) / .158
+		if r < .39 {
+			z = fract((p.z - sunFront) / sunStep)
+		}
+		wear := .9 + .14*cellHash(floor(vec2(atan2(q.y, q.x)*21., p.z*23.)))
+		return bronze(.27+.22*up+.42*soft((z-.06)/.06)) * (1. - .4*line(z-.3, .035)) * (.62 + .38*smoothstep(1., .55, z)) * wear
+	}
+	if mat == 14. {
+		return bronze(.3)
+	}
+	if mat == 12. {
+		return bronze(.27 + .41*soft((p.y-railHigh+.026)/.012) + .17*soft((p.z-.095)/.006))
+	}
+	c := sunStone(p.zy, 1.)
+	if mat <= 4. {
+		c = sunStone(p.zy, .05)
+		u := mod(p.z-.67, .67)
+		if u < .096 {
+			c = sunStone(p.zy, 1.) * (.8 + .25*soft((u-.023)/.022))
+		}
+		c = mix(c, bronze(.39+.49*soft((p.y-.89)/.009)), line(p.y-.88, .0235))
+	}
+	if mat == 13. || mat == 16. {
+		c *= .79 - .42*sat(p.z-.3)
+		if abs(p.z-.69) < .021 || abs(p.z-1.117) < .021 {
+			c = bronze(.35 + .27*soft((p.z-.674)/.009))
+		}
+	}
+	if mat == 9. || mat == 11. {
+		c *= .68 + .32*smoothstep(0., .061, .53-p.z)
+	}
+	if mat == 9. {
+		c *= .79 + .24*soft((p.z-.305)/.031)
+	}
+	if mat == 13. {
+		c *= .72 + .2*soft((p.z-.381)/.052)
+	}
+	return c
+}
+
+// front is a face turned to the visitor: the painting, in the shade of what
+// stands before it.
+func front(p, rd vec3, mat float) vec3 {
+	x := abs(p.x)
+	if mat == 7. {
+		c := stone(p.xy, vec2(.367, .0416), vec3(.515, .493, .405), .004)
+		c *= .72 + .27*smoothstep(.0, .024, mod(p.y, .0416))
+		return c + .08*line(mod(p.y, .0416)-.036, .002)
+	}
+	if mat == 15. {
+		c := authored(vec2(p.x, .222+.826*(p.y-.21))).rgb
+		c *= .51 + .35*smoothstep(.0, .172, .441-x)
+		c *= .77 + .21*smoothstep(.0, .19, 1.255-p.y)
+		return c + vec3(.16, .113, .048)*line(x-.038, .005)
+	}
+	tex := authored(p.xy)
+	c := tex.rgb
+	if mat == 21. {
+		q := fromSun(p)
+		r := length(q)
+		if tex.a < .76 {
+			c = bronze(.3)
+		}
+		c += vec3(.35, .231, .071) * soft((q.x+.35*q.y+.015+rd.x*.071)/.041) * (.15 + line(r-.062, .013) + line(r-.384, .012) + line(r-.2, .006))
+		if p.z > sunBody()-.5*sunStep {
+			c *= .78
+		}
+		return c
+	}
+	if mat == 22. || mat == 24. {
+		q := fromJewel(p)
+		c += vec3(.29, .227, .131) * soft((q.x+.4*q.y+rd.x*.058+.027)/.014) * soft(length(q)/.108)
+		if Strength > 0. {
+			c += Strength * crystalGlow((facadeUV(p.xy)-Center)/Radius, Tint)
+		}
+		return c
+	}
+	if tex.a < .76 || behind(p, mat) {
+		c = sunStone(p.xy, step(9., mat))
+		if mat == 8. || mat == 9. {
+			c *= .6
+		}
+	}
+	if mat == 2. {
+		c *= .62 + .38*smoothstep(.0, .155, x-1.163)
+		if x < 1.27 && p.y > 1.216 {
+			c *= 1.39
+		}
+	}
+	if mat == 8. {
+		c *= .67 + .33*smoothstep(0., .112, min(x-.533, .902-x))
+		c *= 1. - .38*soft((abs(fromJewel(p).y)-.122)/.063)*soft((x-.69)/.157)
+	}
+	return c * (.68 + .32*smoothstep(0., .128, length(p.xy-vec2(.02, 1.49))-.38))
+}
+
+func masonry(p, rd vec3, mat, side float) vec3 {
+	if mat == 6. || mat == 7. && side == 2. {
+		c := stone(p.xz, vec2(.32, .102), vec3(.493, .455, .345), .006)
+		c *= .94 - .34*smoothstep(.4, 1.2, p.z)
+		c *= .7 + .3*smoothstep(0., .044, min(abs(p.z-.36), .919-abs(p.x)))
+		return c * ledge(p, side)
+	}
+	c := vec3(0)
+	if side == 0. {
+		c = front(p, rd, mat)
+	} else if side == 1. {
+		c = flank(p, mat)
+	} else {
+		c = sunStone(p.xz, .57)
+		if mat == 14. || mat == 12. { // the rod's blocks and the rail
+			c = bronze(.4)
+		}
+	}
+	if mat == 16. {
+		c *= .63
+	}
+	if mat == 21. || mat == 24. {
+		return c
+	}
+	return c * ledge(p, side)
+}
+
+func groundShade(p vec3) float { return footShade(p, 0., .33, 1.32) }

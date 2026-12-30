@@ -525,60 +525,6 @@ func (g *MMGame) spawnQuakeFx(cx, cy, radiusTiles float64) {
 	g.quakeFaults(cx, cy, radiusTiles)
 }
 
-// spawnQuakeGroundFx kicks a shower of earth off every patch in sight of a
-// movement proc, without shaking the camera: each clod jumps off the floor,
-// arcs, and drops back into it.
-func (g *MMGame) spawnQuakeGroundFx(cx, cy, radiusTiles float64) {
-	soil := mixColor(spellFXColors[monsterPkg.DamageEarth.String()], [3]int{40, 26, 14}, 0.45) // dark turned earth
-	dust := [3]int{150, 126, 92}                                                               // dry dust off the same ground
-	ground := g.groundOffsetY()
-	perTileHeight := g.offsetYPerTileHeight()
-	g.spawnTileScatterFx(cx, cy, radiusTiles, func(wx, wy float64) []SpellHitParticle {
-		clods := 4 + rand.Intn(3)
-		particles := make([]SpellHitParticle, 0, clods+1)
-		for i := 0; i < clods; i++ {
-			life := g.framesBetween(.167, .3)
-			// Thrown a third of a tile up at most, then gravity drops it back
-			// into the floor it came off.
-			hop := (0.16 + rand.Float64()*0.20) * perTileHeight
-			gravity := 2736.0
-			particles = append(particles, SpellHitParticle{
-				X:        wx,
-				Y:        wy,
-				OffsetX:  (rand.Float64() - 0.5) * 26,
-				OffsetY:  ground - rand.Float64()*3, // sits on the floor, not at eye level
-				VelX:     (rand.Float64() - 0.5) * 144,
-				VelY:     -math.Sqrt(2 * gravity * hop), // up; OffsetY grows downward
-				Gravity:  gravity,
-				Color:    mixColor(soil, dust, rand.Float64()*0.5),
-				LifeTime: life,
-				MaxLife:  life,
-				Size:     SpellParticleSize - 1 + rand.Intn(3),
-				Solid:    true, // a clod of earth, not a spark
-				Active:   true,
-			})
-		}
-		// One slow dust puff per patch, hanging where the ground broke.
-		life := g.framesBetween(.317, .4)
-		particles = append(particles, SpellHitParticle{
-			X:        wx,
-			Y:        wy,
-			OffsetX:  (rand.Float64() - 0.5) * 14,
-			OffsetY:  ground - 0.06*perTileHeight,
-			VelX:     (rand.Float64() - 0.5) * 48,
-			VelY:     -(30 + rand.Float64()*42),
-			Gravity:  172.8,
-			Color:    mixColor(dust, [3]int{198, 180, 150}, rand.Float64()),
-			LifeTime: life,
-			MaxLife:  life,
-			Size:     SpellParticleSize + 2,
-			Solid:    true,
-			Active:   true,
-		})
-		return particles
-	})
-}
-
 // UpdateHitEffects updates all hit effects (called from game loop)
 func (g *MMGame) UpdateHitEffects() {
 	dt := 1 / float64(g.tickRate())

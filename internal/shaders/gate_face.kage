@@ -1,0 +1,14 @@
+//kage:unit pixels
+package main
+
+//include gate_depth.kageinc
+
+// face carries the reciprocal depth of a building's face times the scale the
+// view gives this column, the face's code, and that scale. Nothing at all
+// empties the sample.
+func Fragment(dst vec4, src vec2, color, face vec4) vec4 {
+	if face.x <= 0. {
+		return vec4(0)
+	}
+	return packGateFace(face.z/face.x, face.y)
+}

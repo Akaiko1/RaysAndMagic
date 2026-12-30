@@ -499,19 +499,49 @@ func worldDropCollinear(poly worldFacePolygon) worldFacePolygon {
 	return poly
 }
 
-// appendWorldFan appends a convex polygon as a fan of triangles, skipping
-// slivers.
+// appendWorldFan appends a convex polygon as triangles, skipping slivers: a
+// fan about its first corner, or for a disc the bands between upright lines
+// across it. A disc's fan is all blades from side to side, and the view
+// projection cuts each at every strip it crosses.
 func appendWorldFan(dst []worldModelTriangle, poly worldFacePolygon) []worldModelTriangle {
-	for k := 1; k+1 < len(poly.points); k++ {
-		a, b, c := poly.points[0], poly.points[k], poly.points[k+1]
+	const disc = 9 // corners
+	n := len(poly.points)
+	side := 0
+	if n >= disc {
+		along := poly.face.normal.cross(worldModelPoint{0, 0, 1})
+		if along.dot(along) < 1e-12 {
+			along = worldModelPoint{1, 0, 0}
+		}
+		for k, p := range poly.points {
+			if p.minus(poly.points[side]).dot(along) < 0 {
+				side = k
+			}
+		}
+	}
+	// The corners from side on, by turns this way round and that.
+	turn := func(k int) int {
+		if k%2 == 1 {
+			return (side + (k+1)/2) % n
+		}
+		return (side + n - k/2) % n
+	}
+	for k := 1; k+1 < n; k++ {
+		i, j, l := 0, k, k+1
+		if n >= disc {
+			i, j, l = turn(k-1), turn(k), turn(k+1)
+			if k%2 == 0 {
+				j, l = l, j
+			}
+		}
+		a, b, c := poly.points[i], poly.points[j], poly.points[l]
 		if n := worldTriangleNormal(a, b, c); n.dot(n) < 1e-24 {
 			continue
 		}
 		f := *poly.face
 		f.points = [3]worldModelPoint{a, b, c}
-		f.uv = [3][2]float64{poly.uv[0], poly.uv[k], poly.uv[k+1]}
+		f.uv = [3][2]float64{poly.uv[i], poly.uv[j], poly.uv[l]}
 		if f.rounded {
-			f.round = [3]worldModelPoint{poly.round[0], poly.round[k], poly.round[k+1]}
+			f.round = [3]worldModelPoint{poly.round[i], poly.round[j], poly.round[l]}
 		}
 		f.center = worldTriangleCenter(a, b, c)
 		dst = append(dst, f)
@@ -1040,18 +1070,26 @@ func worldClipPolygonToSolid(poly worldFacePolygon, normals []worldModelPoint, o
 // worldPolygonInside reports whether poly passes through the solid's inside:
 // its centre lies behind every plane, off all of them.
 func worldPolygonInside(poly worldFacePolygon, normals []worldModelPoint, offsets []float64) bool {
-	var c worldModelPoint
-	for _, p := range poly.points {
-		c.x, c.y, c.z = c.x+p.x, c.y+p.y, c.z+p.z
-	}
-	n := float64(len(poly.points))
-	c = worldModelPoint{c.x / n, c.y / n, c.z / n}
+	c := middleOf(poly.points)
 	for k, normal := range normals {
 		if worldPlaneDistance(normal, offsets[k], c) >= -worldFacePlaneEpsilon {
 			return false
 		}
 	}
 	return true
+}
+
+// middleOf is the mean of the points of these outlines.
+func middleOf(outlines ...[]worldModelPoint) worldModelPoint {
+	var sum worldModelPoint
+	n := 0.
+	for _, points := range outlines {
+		for _, p := range points {
+			sum = sum.along(p, 1)
+			n++
+		}
+	}
+	return worldModelPoint{sum.x / n, sum.y / n, sum.z / n}
 }
 
 // worldPieceClosed reports a watertight piece: every edge is shared by two of

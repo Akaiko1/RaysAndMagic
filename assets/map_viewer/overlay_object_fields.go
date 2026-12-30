@@ -21,7 +21,7 @@ import (
 var overlayPresentations = []string{"npc", "scenery", "wall_mounted", "landmark", "wide_landmark", "invisible"}
 
 func overlayPresentationHelp() string {
-	return "npc: a person who turns to face the party. scenery: a prop that slowly spins in place. wall_mounted: hangs on the nearest wall. landmark: a tall solid monument. wide_landmark: a flat facade spanning several tiles. invisible: no sprite, only an interaction point."
+	return "npc: a person who turns to face the party. scenery: a prop that slowly spins in place. wall_mounted: hangs on the nearest wall. landmark: a tall solid monument. wide_landmark: a facade spanning several tiles. invisible: no sprite, only an interaction point."
 }
 
 // overlayPresentationDefaults keeps size, sprite and facade fields valid for the
@@ -44,7 +44,7 @@ func overlayPresentationDefaults(n *character.NPCData, category string) {
 		}
 		n.NoSpin = false
 	} else {
-		n.GridSpanTiles, n.GridSpanDir, n.WallBacked, n.CrystalShimmer = 0, "", false, nil
+		n.GridSpanTiles, n.GridSpanDir, n.WallBacked, n.CrystalShimmer, n.FacadeModel = 0, "", false, nil, ""
 	}
 }
 
@@ -574,8 +574,20 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			n.GridSpanDir = map[string]string{"east": "e", "south": "s"}[s]
 			return nil
 		}
-		add(overlayInt("Facade width (tiles)", &n.GridSpanTiles, "2 to 4 tiles."), dirField,
+		width := overlayInt("Facade width (tiles)", &n.GridSpanTiles, "2 to 4 tiles.")
+		applyWidth := width.apply
+		width.apply = func(s string) error {
+			err := applyWidth(s)
+			if !slices.Contains(game.FacadeModels(n.GridSpanTiles), n.FacadeModel) {
+				n.FacadeModel = ""
+			}
+			return err
+		}
+		add(width, dirField,
 			overlayBool("Backed by a wall", &n.WallBacked, "Draw the facade flush against the wall behind it."))
+		if models := game.FacadeModels(n.GridSpanTiles); len(models) > 0 {
+			add(overlayString("3D building", &n.FacadeModel, "The solid building that stands here while 3D Props is on, as deep as it is wide. Walls and scenery it covers are not drawn then. (none): the flat picture.", append([]string{""}, models...)...))
+		}
 		if s := n.CrystalShimmer; s == nil {
 			add(overlayAction("Add crystal shimmer", "Animated glints on crystals in the facade art.", edit(func(x *character.NPCData) {
 				x.CrystalShimmer = &character.CrystalShimmer{IntervalSeconds: 6, DurationSeconds: 1.5, Crystals: []character.FacadeCrystal{{Center: [2]float64{0.5, 0.5}, Radius: [2]float64{0.1, 0.1}, Color: [3]int{200, 230, 255}}}}

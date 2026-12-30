@@ -6,7 +6,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// A batch never spans a depth-sorted sprite. Source coordinates are material
+// Only adjacent sprays share a batch across sprites. Source coordinates are material
 // coordinates, while Custom carries the material, age, seed and shape parameter.
 type magicBatch struct {
 	cutMesh
@@ -78,10 +78,13 @@ const (
 	fxGranite
 	fxJade
 	fxShade
+	fxSpray
 )
 
 func (k magicInk) program() string {
 	switch k {
+	case fxSpray:
+		return "impact_spray.kage"
 	case fxCombust, fxInferno, fxDart, fxWall, fxEmber, fxDust:
 		return "magic_flame.kage"
 	case fxAcid, fxVoid, fxRibbon, fxEye, fxSpiral, fxSeal, fxWake, fxEclipse, fxLance, fxBolt, fxCharge, fxAlien, fxIris, fxPsy:
@@ -146,7 +149,7 @@ func (b *magicBatch) flush() {
 // school does not wait for its pipeline.
 func (r *Renderer) drawMagicWarm(dst *ebiten.Image) {
 	b := r.magicBatch(dst, 0, 0)
-	for k := fxGlow; k <= fxShade; k++ {
+	for k := fxGlow; k <= fxSpray; k++ {
 		b.submit(k, []ebiten.Vertex{
 			magicVertex(0, 0, -1, -1, k, 0, 0, 0, 0, 0), magicVertex(1, 0, 1, -1, k, 0, 0, 0, 0, 0), magicVertex(0, 1, -1, 1, k, 0, 0, 0, 0, 0),
 		})
@@ -180,6 +183,10 @@ func magicVertex(x, y, u, v float64, k magicInk, c int, alpha, age, seed, shape 
 }
 
 func (b *magicBatch) quad(k magicInk, x, y, rx, ry, angle float64, c int, alpha, age, seed, shape float64) {
+	b.quadAs(k, k, x, y, rx, ry, angle, c, alpha, age, seed, shape)
+}
+
+func (b *magicBatch) quadAs(program, k magicInk, x, y, rx, ry, angle float64, c int, alpha, age, seed, shape float64) {
 	if alpha <= .001 || rx*b.unit <= .05 || ry*b.unit <= .05 {
 		return
 	}
@@ -201,7 +208,7 @@ func (b *magicBatch) quad(k magicInk, x, y, rx, ry, angle float64, c int, alpha,
 		u, v := p[0], p[1]
 		verts[i] = magicVertex(x+dx*u+ex*v, y+dy*u+ey*v, u, v, k, c, alpha, age, seed, shape)
 	}
-	b.submit(k, verts[:])
+	b.submit(program, verts[:])
 }
 
 func (b *magicBatch) disk(k magicInk, x, y, r float64, c int, a, age, seed float64) {

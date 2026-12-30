@@ -1293,12 +1293,11 @@ func (r *Renderer) crossedStandeeArms(worldX, worldY float64, layout crossLayout
 	for slabIdx, plane := range layout.planes[:layout.count] {
 		dx, dy := math.Cos(plane.yaw), math.Sin(plane.yaw)
 		footprint := plane.footprint
-		for sideIndex, side := range [2]float64{+1, -1} {
+		for sideIndex, side := range crossArmSides {
 			if !plane.arms[sideIndex] {
 				continue
 			}
-			cornerX := worldX + dx*side*footprint/2
-			cornerY := worldY + dy*side*footprint/2
+			cornerX, cornerY := plane.armEnd(worldX, worldY, dx, dy, side)
 			// Segment projection, not point projection: pressed up against the
 			// cross, the CENTER (or a corner) sits behind the camera plane while
 			// the arm is still on screen. A failed point projection here used to

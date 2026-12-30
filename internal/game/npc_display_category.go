@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"ugataima/internal/character"
@@ -114,6 +115,9 @@ func ValidateNPCVisualSizes(npcs map[string]*character.NPCData, classes map[stri
 		}
 		if npc.WallBacked && category != catWideLandmark {
 			return fmt.Errorf("NPC %q wall_backed requires wide_landmark", key)
+		}
+		if npc.FacadeModel != "" && !slices.Contains(FacadeModels(npc.GridSpanTiles), npc.FacadeModel) {
+			return fmt.Errorf("NPC %q: facade_model %q requires a known model and grid_span_tiles %d", key, npc.FacadeModel, facadeModelTiles)
 		}
 		if s := npc.CrystalShimmer; s != nil {
 			if category != catWideLandmark || s.IntervalSeconds <= 0 || s.DurationSeconds <= 0 || s.DurationSeconds > s.IntervalSeconds || len(s.Crystals) == 0 {

@@ -64,11 +64,11 @@ type NPCData struct {
 	Guild         *GuildServiceConfig `yaml:"guild,omitempty"`
 	VisitedSprite string              `yaml:"visited_sprite,omitempty"` // art swap once Visited (an emptied barrel closes)
 	NoSpin        bool                `yaml:"no_spin,omitempty"`        // pin a non-person token to a fixed pose
-	// GridSpanTiles >=2 makes a fixed, grid-aligned facade spanning N tiles.
-	// Its span and sprite aspect are its complete visual-size contract, so it is
-	// mutually exclusive with size_class and no_spin.
+	// GridSpanTiles >=2 makes a fixed, grid-aligned facade spanning N tiles, as
+	// tall as its size_class. It never spins: no_spin is refused beside it.
 	WallBacked       bool            `yaml:"wall_backed,omitempty"`
 	CrystalShimmer   *CrystalShimmer `yaml:"crystal_shimmer,omitempty"`
+	FacadeModel      string          `yaml:"facade_model,omitempty"` // solid building that stands in its place while 3D props are on
 	GridSpanTiles    int             `yaml:"grid_span_tiles,omitempty"`
 	GridSpanDir      string          `yaml:"grid_span_dir,omitempty"` // span direction from the anchor tile: e|s
 	RenderCategory   string          `yaml:"render_category"`         // render class (standee/animated/wall_mounted/landmark/scenery/door/invisible); required, validated at load
@@ -739,6 +739,7 @@ func NewNPCFromData(key string, data *NPCData, x, y float64) *NPC {
 		NoSpin:           data.NoSpin,
 		WallBacked:       data.WallBacked,
 		CrystalShimmer:   data.CrystalShimmer,
+		FacadeModel:      data.FacadeModel,
 		GridSpanTiles:    data.GridSpanTiles,
 		GridSpanDir:      data.GridSpanDir,
 		RejectsLich:      data.RejectsLich,

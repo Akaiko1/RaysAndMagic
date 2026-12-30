@@ -52,4 +52,5 @@ const (
 	fxGranite = 50
 	fxJade = 51
 	fxShade = 52
+	fxSpray = 53
 )

@@ -1,0 +1,117 @@
+//kage:unit pixels
+package main
+
+//include panini.kageinc
+//include floor_projection.kageinc
+//include magic_math.kageinc
+var Burst vec4
+var Brew vec4
+
+func vein(x, width, w float) float { return 1. - smoothstep(max(.0, width-.53*w), width+.53*w, abs(x)) }
+func crest(p vec2, r, t, reach, w float) vec4 {
+	a := atan2(p.y, p.x+.00001)
+	n := cloud(p * 3.)
+	edge := t*16. - r
+	show := smoothstep(-.23, .08, edge) * (1. - smoothstep(reach-.22, reach, r)) * (1. - smoothstep(.45, .96, t+.125*(n-.5)))
+	gold := vec3(1., .685, .19)
+	jade := vec3(.063, .96, .514)
+	// A stepped stone frieze inside two radiating borders.
+	u := (fract(a*3.8197186+.5) - .5) * 2.
+	v := (r - 2.63) / .39
+	q := abs(u)
+	steppe := min(3., floor(q*4.)) * .36
+	line := abs(v - .53 + steppe)
+	shape := min(line, abs(v-.23+steppe))
+	teeth := abs(fract(q*4.+.5)-.5) * .25
+	glyph := min(.36*shape, max(.56*teeth, .39*abs(v-.38+steppe)-.065))
+	band := abs(r - 2.63)
+	pattern := vein(glyph, .017, w) * (1. - smoothstep(.29, .36, band))
+	eye := abs(v+.24)*.33 + q*.43
+	pattern += vein(eye-.127, .019, w) + .76*vein(eye, .043, w)
+	outline := vein(band-.39, .024, w) + vein(band-.46, .012, w)
+	diamond := abs(r-3.85) + q*.45
+	jewel := vein(diamond-.29, .036, w) + .58*vein(diamond, .131, w)
+	ray := vein(q*r*.13, .024, w) * smoothstep(3.12, 3.45, r) * (1. - smoothstep(3.52, 3.87, r))
+	ring := vein(abs(r-4.34)-.051, .018, w) + vein(r-1.79, .028, w)
+	mask := sat(pattern + outline + ring + ray + jewel)
+	pulse := soft((edge-.12)*3.5) + .47*soft((edge-.59)*8.)
+	glow := soft((band-.398)*9.) + .84*soft((r-4.31)*8.) + .61*soft((r-1.79)*8.) + .81*soft(diamond*3.)
+	cut := 1. - smoothstep(.35, .43, band)
+	radiance := .73 + .31*sin(8.*a-8.*t) + .16*n
+	strength := .5 + .5*(1.-smoothstep(.34, .74, t))
+	rock := vec3(.078, .19, .084) * cut * (.68 + .45*n)
+	col := rock + mix(gold, jade, step(3.2, r)*.86)*mask*(.77+.51*radiance)*strength
+	col += jade*(.25*glow+.16*cut*n)*radiance + gold*(pulse+.22*glow)
+	return vec4(col, sat(.078+.72*mask+.69*cut+.39*glow+.52*pulse)) * show
+}
+
+//include impact_pigments.kageinc
+
+func spill(p vec2, r, t, reach, w float) vec4 {
+	k := int(Brew.w + .5)
+	c := mix(Brew.rgb, ink(k), .69)
+	fire := lit(k)
+	deep := shade(k)
+	a := atan2(p.y, p.x+.00001)
+	f := p / max(.05, r)
+	s := r / reach
+	n := cloud(p*4. + vec2(1.3, .8))
+	b := cloud(f*5.7 + p*1.8)
+	life := 1. - smoothstep(.39, .88, t+.28*(b-.48))
+	if life <= 0. {
+		return vec4(0.)
+	}
+	scales := noise(p * 11.)
+	stir := cloud(p*3.1 - f*t*2.1 + vec2(n, b))
+	border := s + .29*(n-.52) + .39*(b-.52) + .068*(scales-.44)
+	ring := s + .083*(n-.52) + .064*(b-.52)
+	tide := smoothstep(.0, .43, t+.065)
+	edge := ring - tide*.963
+	clip := 1. - smoothstep(.91, 1., s)
+	echo := ring - .86*smoothstep(.055, .53, t)
+	cap := soft(edge*32.) + .31*soft(echo*50.)
+	swash := soft(edge*8.) + .34*soft(echo*9.)
+	if k == 1 || k == 3 {
+		light := soft(32.*(s-tide*.66)) * .77 * stir
+		lobe := soft(10.*(s-tide*.67)) * .61 * stir
+		rays := pow(sat(.5+.5*cos(18.*a+7.*n)), 6.) * b
+		core := soft(s*1.84) * (1. - smoothstep(.19, .67, t))
+		col := c*(swash*.64+core*.92+.97*lobe) + fire*(cap+light+.31*core)
+		col += fire * (.49 * rays * smoothstep(.01, .25, -edge))
+		return vec4(col*.84, sat(.36*swash+.38*cap+.39*core+.31*lobe)) * life * clip
+	}
+	progress := .13 + .68*(1.-pow(1.-sat(t/.385), 3.))
+	wet := border - progress + .37*smoothstep(.36, .87, t)
+	paint := 1. - smoothstep(-w, w, wet)
+	corona := vein(wet-.005, .013, w)
+	bubbles := soft(16. * (stir - .62))
+	shift := soft(20. * (border + .11*stir - .6*progress))
+	shiver := soft(25. * (ring - .52*progress + .16*stir + .2*sin(t*10.)))
+	frost := .41*bubbles + .44*shift + .42*shiver
+	col := mix(deep, c, sat(.22+.57*stir+.12*cos(19.*s-6.*t+6.*n)))
+	col += fire * (.64*frost + .28*swash + .16*scales)
+	col *= paint * .76
+	col += fire*(.73*corona+.48*cap) + .29*c*swash
+	return vec4(col, sat(.84*paint+.68*corona+.38*swash)) * life * clip
+}
+
+func Fragment(dst vec4, uv vec2, tint, bounds vec4) vec4 {
+	px := paniniSourcePoint(dst.xy - imageDstOrigin())
+	_, depth, _, x, y := floorPosition(px)
+	point := vec2(x, y) / TileSize
+	p := point - Burst.xy
+	r := length(p)
+	w := clamp(.56*length(fwidth(p)), .003, .08)
+	if r > Burst.z || r < .001 {
+		return vec4(0.)
+	}
+	// Runs in the same draw share the material but own disjoint floor cells.
+	if point.x < bounds.x || point.y < bounds.y || point.x >= bounds.z || point.y >= bounds.w {
+		return vec4(0.)
+	}
+	if Brew.w == 0. {
+		scale := 5. / Burst.z
+		return crest(p*scale, r*scale, Burst.w, 5., w*scale) * fieldFade(depth)
+	}
+	return spill(p, r, Burst.w, Burst.z, w) * fieldFade(depth)
+}

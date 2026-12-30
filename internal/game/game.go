@@ -207,6 +207,7 @@ type SpellHitParticle struct {
 
 // SpellHitEffect represents a burst of particles from a spell impact
 type SpellHitEffect struct {
+	impact *groundImpact // shared by the live floor patches of one impact
 	// An authored spell burst uses one stationary emitter in the sorted pass.
 	contact             int  // spell* or contact* kind, 0 for a burst of school particles
 	fromHand            bool // the bolt came from a hero's hand
@@ -1525,15 +1526,18 @@ func (g *MMGame) nearestNPCAtScreen(clickX, clickY int, maxDist float64) (npc *c
 	return npc, bestDist
 }
 
-// npcScreenHitTest projects the NPC with the same metrics the renderer uses
-// and tests the point against its billboard rect (inset horizontally so the
-// mostly-transparent sprite margins don't catch clicks). ex/ey is the NPC's
-// effective (rendered) position - see npcEffectivePos. Occlusion is checked
-// against the wall depth buffer at the sprite's centre column.
+// npcScreenHitTest tests a model's faces or the sprite's rect, inset so that
+// its mostly transparent margins don't catch clicks. ex/ey is where the sprite
+// is drawn (npcEffectivePos); a wall hides it by the depth at its centre column.
 func (g *MMGame) npcScreenHitTest(npc *character.NPC, ex, ey float64, x, y int) bool {
 	defer g.beginDrawnCameraSwap()()
 	if g.usesPropModel(npc) {
 		return g.propModelHitTest(npc, x, y)
+	}
+	if g.gameLoop != nil && g.gameLoop.renderer != nil {
+		if m := g.gameLoop.renderer.gateFor(npc); m != nil {
+			return m.hit(g, x, y)
+		}
 	}
 	distance := Distance(g.camera.X, g.camera.Y, ex, ey)
 	screenX, screenY, spriteSize, visible := g.renderHelper.NPCSpriteMetrics(npc, ex, ey, distance)
@@ -2132,6 +2136,7 @@ func (g *MMGame) Shutdown() {
 	if g.gameLoop != nil && g.gameLoop.renderer != nil {
 		r := g.gameLoop.renderer
 		r.releaseEquipmentLayers()
+		r.releaseGateLayers()
 		r.releaseStandeeLayers()
 		r.hoverHalo.release()
 		r.damageDigits.release()
