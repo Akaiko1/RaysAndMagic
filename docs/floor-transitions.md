@@ -191,9 +191,10 @@ losing its direction. Seas have their own surface.
 | `blossom` | Pond lilies in the shallows, decorative koi in ordinary water, open deep water |
 | `seafloor` | Submerged pools with a rocky shelf and drifting lights |
 
-On a sea, a wall face bordering the water shows open ocean up to the horizon.
-The wall still blocks movement and sight. The land side keeps its wall art.
-The sea floor slopes away from shore towards the open faces of that body.
+On a sea, a wall that no land touches shows open ocean up to the horizon.
+It still blocks movement and sight. A wall between land and sea stands there
+whole and keeps its wall art on every side.
+The sea floor slopes away from shore towards the walls around that body.
 The same slope continues beyond the wall. Surface ripples refract the view of
 the stones and lamps, and deeper water absorbs more light.
 Set `seabed_lamps_until: water_purge` on a sea to show the rows of Alien lamps described

@@ -24,7 +24,7 @@ func TestSeaRaysStopAtThePhysicalWall(t *testing.T) {
 		name         string
 		x, y, dx, dy int
 	}{
-		{"hedge east", 14, 8, 1, 0}, {"hedge north", 12, 6, 0, -1},
+		{"hedge east", w.Width - 2, 8, 1, 0}, {"hedge north", 12, 1, 0, -1},
 		{"edge west", 0, 10, -1, 0}, {"edge south", 16, w.Height - 1, 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -37,8 +37,10 @@ func TestSeaRaysStopAtThePhysicalWall(t *testing.T) {
 			tx, ty := x+tc.dx, y+tc.dy
 			w.Tiles[y][x] = deep
 			inside := tx >= 0 && tx < w.Width && ty >= 0 && ty < w.Height
-			if inside {
-				w.Tiles[ty][tx] = wall
+			if inside { // the hedge along the map's edge
+				for i := -1; i <= 1; i++ {
+					w.Tiles[ty+i*tc.dx][tx+i*tc.dy] = wall
+				}
 			}
 			g.camera.X, g.camera.Y = (float64(x)+.5)*ts, (float64(y)+.5)*ts
 			mc := wm.MapConfigs[wm.CurrentMapKey]
@@ -98,11 +100,18 @@ func TestSeaRaysStopAtThePhysicalWall(t *testing.T) {
 			if r.water.ocean[0].plane[hit.WallSide] != 2 {
 				t.Fatal("the lamps did not return in a different save")
 			}
-			if inside {
-				g.camera.X += 2 * float64(tc.dx) * ts
-				g.camera.Y += 2 * float64(tc.dy) * ts
-				if back := cast(-tc.dx, -tc.dy); back.Course != fullWall {
-					t.Fatalf("land side opened: %+v", back)
+			if inside { // land beside the wall: it stands, and nothing opens from there
+				lx, ly := tx+tc.dy, ty+tc.dx
+				w.Tiles[ly][lx] = world.TileEmpty
+				r.buildFloorColorMap(w.Width, w.Height)
+				if hit := cast(tc.dx, tc.dy); hit.Course != fullWall || hit.TileX != tx || hit.TileY != ty {
+					t.Fatalf("wall between land and sea gave way: %+v", hit)
+				}
+				g.camera.X, g.camera.Y = (float64(lx)+.5)*ts, (float64(ly)+.5)*ts
+				for _, to := range [][2]int{{-tc.dy, -tc.dx}, {tc.dx, tc.dy}} { // that wall, and out into the void
+					if hit := cast(to[0], to[1]); hit.Course != fullWall || hit.TileX != lx+to[0] || hit.TileY != ly+to[1] {
+						t.Fatalf("opened to the land: %+v", hit)
+					}
 				}
 			}
 		})

@@ -128,14 +128,14 @@ func (m *waterSurface) isOpen(x, y int) bool {
 
 // opens reports whether a look over the sea goes on from a cell into the next:
 // through the walls that give way to it, and out into the void. Any other wall
-// stands there with its full thickness, and from the land side they all do.
+// stands there with its full thickness.
 func (m *waterSurface) opens(fromX, fromY, x, y int) bool {
 	return len(m.open) > 0 && m.isOpen(fromX, fromY) && (m.isOpen(x, y) || m.place.InVoid(x, y))
 }
 
 // openEdges settles which cells the sea shows through. An edge wall gives way
-// where it stands against the water, and in a corner of the coast that no land
-// touches.
+// where no land touches it. One between land and sea is seen from the land, so
+// it keeps its side towards the water.
 func (m *waterSurface) openEdges() {
 	m.open = make([]bool, m.cells.Rect.Dx()*m.cells.Rect.Dy())
 	beside := [4]image.Point{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}}
@@ -147,12 +147,11 @@ func (m *waterSurface) openEdges() {
 				m.open[i] = seaCell(m.at(x, y))
 				continue
 			}
-			sea, land := false, false
+			land := false
 			for _, d := range beside {
-				sea = sea || seaCell(m.at(x+d.X, y+d.Y))
-				land = land || world.GlobalTileManager.IsTransparent(m.place.GetTileAtGrid(x+d.X, y+d.Y))
+				land = land || !seaCell(m.at(x+d.X, y+d.Y)) && world.GlobalTileManager.IsTransparent(m.place.GetTileAtGrid(x+d.X, y+d.Y))
 			}
-			m.open[i] = sea || !land
+			m.open[i] = !land
 		}
 	}
 }
@@ -193,7 +192,7 @@ func waterSurfaceAt(w *world.World3D, x, y int) byte {
 	return waterDry
 }
 
-// Sum the open wall normals of each connected sea, including map edges.
+// Sum the wall normals of each connected sea, including map edges.
 // Use a grid direction so neighboring cells encode exactly the same plane
 // even after a region is rotated into the open world.
 type seaCoast struct {
