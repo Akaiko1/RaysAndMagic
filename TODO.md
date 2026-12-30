@@ -1,5 +1,9 @@
 # TODO
 
+NPC: non-player character. FX: effects. FPS: frames per second, ms: a
+thousandth of a second. GPU: graphics processor, GC: garbage collection,
+FXC: the Windows shader compiler. UI: user interface. HP: hit points.
+
 - [ ] Campaign difficulties (first). Keep Normal and existing saves as they
   play today. See [Hard and Impossible](docs/campaign-difficulty.md) for the
   encounter proposal, measurements and playtest criteria.
@@ -14,6 +18,10 @@
     Assign shared moves by native actions, attack cadence and actual allies.
   - [x] Count [additional Impossible elites](docs/campaign-roster.md#impossible-elite-counts-on-first-placement)
     separately from authored elites, including the castle and its night pack.
+  - [x] Design [weighted monster actions](docs/campaign-bestiary.md#choosing-an-action)
+    with separate native, basic, difficulty and signature shares.
+  - [ ] Verify a third and fourth move, unavailable outcomes, attached
+    effects, multi-hit costs, Normal random draws and mode switches.
   - [ ] Implement the [color-matched reflection](docs/campaign-bestiary.md#difficulty-elite-reflection)
     with promotions. Verify selected colors in motion and include the same
     effect in the editor's existing monster FX group.
@@ -38,7 +46,7 @@
   a shared starting budget, branching encounters, run-only talents, rewards
   and one resumable run. Keep campaign storage and records separate.
 
-- [ ] Main storyline: the Noble/Selfish ending (E4) remains; the story events,
+- [ ] Main storyline: the Noble/Selfish ending (item E4 of the plan) remains; the story events,
   main quest line, guiding NPCs and the watching captain are built. Plan and
   decisions in docs/story-plan.md.
 
@@ -67,6 +75,32 @@
   window (the flash fades over .04-.48, the petals open over .067-.51), so
   the petals are almost open once they show.
   Compare in motion before and after, and check the FPS.
+
+- [ ] Jump and closed passages. A jump asks only about the tile it lands on
+  (`tryPartyJump`, combat_spells_terrain.go), so it carries the party over
+  whatever stands between: Jump over one tile, the Translocator over two.
+  `refreshNPCBlocks` makes these solid, so they stop Fly but not a jump:
+  - locked doors and gates;
+  - the arena portcullis while a champion lives;
+  - the shield on Oruun's ship, where Fly never works for want of a sky;
+  - the silk across the Sakura Garden's ways in;
+  - buildings.
+
+  Let them stop a jump too, spell and device alike. Walls, trees, water,
+  chasms and other terrain stay jumpable; the maps' `gate: jump` spots rely
+  on it.
+
+- [ ] Map editor, FX page: put the list in order (`FxPreview.Items`,
+  `combatExhibits`, `statusVisualCatalog`).
+  - [ ] Remove the hero states nothing in the game applies: Diseased, Cursed,
+    Asleep, Fear, Paralyzed, Stone, Dead.
+  - [ ] "Card" now means both the hero's panel and a monster card, and hero
+    states are split between `[card]` and `[status]`. Group the list by hero
+    panel, monster cards, states and monsters.
+  - [ ] Add what is missing: the Gorilla Titan blow, the Aureth blast, the
+    Vaelith lightning, the element flash on a hero's portrait, burning and
+    stun stars over a monster, and the ground warnings of 17 monsters
+    (`[monster]` shows only the Bell Wraith).
 
 - [ ] Unify status RUNTIME the way monster abilities are (one row per kind,
   like `abilityRows`). Names, short names, side texts and mechanic numbers

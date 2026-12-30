@@ -18,68 +18,247 @@ hunter leaps before contact. A Revenant protects a Lich. A marked tile
 offers a choice between moving and finishing the caster. An enemy with
 an existing jump, attack sequence or warning keeps that sequence.
 
+## Terms and abbreviations
+
+| Term | Meaning |
+| --- | --- |
+| AC | Armor class: an actor's armor rating. |
+| AI | Artificial intelligence: the code that picks a monster's next action. |
+| FX | Effects: what an action draws. |
+| HP | Hit points. |
+| ID | Identifier: the key that names one actor. |
+| pp | Percentage points: 25% raised by 10 pp is 35%. |
+| XP | Experience points. |
+
 ## Choosing an action
 
-Use the [Bell Wraith decision](../internal/game/bell_wraith.go) for
-**Quick** and **Cast** moves. Read them in roster order, ignoring all
-other types. These are shares of the first eligible ordinary action per
-round. A quick move replaces one ordinary strike. A warned cast takes
-an action to warn and another to release. The [opening rule](#opening-and-pressure-limits)
-is the sole exception.
+**A monster keeps its own decisions. Difficulty can spend only the
+share that would normally produce a basic attack or a normal approach.**
+Use named actions and a fixed percentage for each group. Within a group,
+split that percentage by relative weight. A third or fourth move needs
+no new slot, priority branch or reroll. Normal keeps the current order,
+timing, fallback behavior and random draws.
 
-| State | If two active moves, A / B | If one, A | Signature | Ordinary when active moves exist |
-| --- | ---: | ---: | ---: | ---: |
-| Hard | 25% / 15% | 40% | 0% | 60% |
-| Impossible | 35% / 25% | 60% | 0% | 40% |
-| Impossible elite after opening | 25% / 20% | 45% | 25% | 30% |
+### What can compete
 
-- With no active replacement, ordinary actions stay ordinary. After
-  its opener such an elite puts 25% into its signature and keeps 75%.
-  A blocked move gives its entire share to ordinary behavior. Never
-  reroll. On approach, ordinary behavior is the usual movement.
-- Respect scripted phases and a pending release first. Keep the native
-  [attack selection](../internal/game/combat.go), including native heals,
-  pounces, telegraphs and specials. A committed native move and its
-  fallback cannot turn into a second special. If a native chance simply
-  misses, the ordinary branch may be divided as above. Preserve jammed
-  actions, remaining attacks, fractional swing credit and summon turns.
-- Once per round means one full party round or 3 real-time seconds.
-  Quick moves have a two-round personal cooldown, casts three rounds
-  and signatures four, from commitment. A one-use move stays spent.
-  Extra passes and individual projectiles give no additional new rolls.
-  An approach choice and a subsequent contact choice share that limit.
-- A percentage hit uses the attacker's own normal damage band before
-  defenses. Unless specified, keep the delivery and school of the
-  replaced hit. No bonus crit, true component, riders, chained procs
-  or random elemental conversion on new moves. A native upgrade edits
-  only its named property, keeping original delivery, riders, true
-  component and per-target defense resolution. Round new amounts to
-  nearest, halves up. A change in pp adds percentage points, capped at
-  100%. Never stack two new damage bonuses on one hit. Use the larger
-  and consume both applicable charges.
-- A projectile move requires legal projectile delivery at that moment.
-  A knife thrower in adjacent melee loses its ranged options. A ship
-  guard can still shoot at close range. [Native strike selection](../internal/monster/monster_ai.go)
-  and line of attack apply. A caster who is silenced cannot gain a
-  replacement spell. Keep the hero, tile, range and school visible.
-- Native improvements apply only to the first qualifying opportunity
-  each round unless tied to a specific release. A native area or
-  control action counts against available new pressure for the round
-  but is never denied by a full budget. A reaction can arm once per
-  actor per round. Duplicate marks, tethers or links never stack.
+| Event | Treatment | Current examples |
+| --- | --- | --- |
+| Script, ongoing warning or forced action | Keep the current owner and timing. No difficulty roll on that event. | Boss waves, summon, phase shift, telegraph start or release, native pounce |
+| Whole attack | Respect the native commitment and number of swings it costs. | [Boss spellbook](../internal/game/boss_spellbook.go), jams |
+| Companion effect | Keep its own trigger, never buy another action with it. | [Party root and rear blink](../internal/game/monster_party_abilities.go), [Judgment and Toll](../internal/game/boss_accounts.go) |
+| Strike replacement | Resolve in the native order. Only an open basic result can take a difficulty replacement. | Ally heal, Death Knell, Soul Drain, breath, Piercing Shot |
+| Quick or Cast | Compete inside the difficulty move group. | Rend, Arc, Take Aim |
+| Native upgrade | Change a named property of the existing move at its own trigger. No new ticket. | Surge, Venom, Mending, Deep Toll |
+| Passive, reaction or on-hit effect | Keep its event, including the original target and defense checks. | Swarm, Sacrifice, Avenge, poison, dispel |
 
-**Church check.** At or above half HP the Wraith still rolls 40% Death
-Knell and 60% Dark Whisper. Below half, it rolls 30% Death Knell, 30%
-Soul Drain and 40% Dark Whisper. Deep Toll adjusts damage only. An elite
-with its opener spent can take 10 points of that last 40 for a ready
-signature. A failed Knell always returns its whole share to Whisper.
-Keep the existing [shared field and recovery](../internal/game/shared_telegraph.go).
+Judgment can accompany a blow. Toll can spend it. Neither belongs in
+the random list. A committed native action, including a real blink or
+root, precludes a new difficulty move on that action. Leave its other
+native effects intact. Excluded actors and attacks against other monsters
+keep the existing rules.
 
-**Forest check.** Three non-elite wolves, each at three tiles with a
-clear approach, ready Pounce and no existing pressure, have a 57.8%
-chance on Hard and 72.5% on Impossible of at least one leap. This is
-one minus the probability all three miss A. It assumes all three can
-act. A preemptive kill changes that calculation.
+### Weights
+
+Read the percentages **inside the open basic share**. Apply the
+[elite opener](#opening-and-pressure-limits) separately. The signature
+is the one chosen at birth, never a new draw among all eight spells.
+
+| Profile | Keep basic | Shared moves | Signature |
+| --- | ---: | ---: | ---: |
+| Normal | 100% | 0% | 0% |
+| Hard | 60% | 40% | 0% |
+| Impossible | 40% | 60% | 0% |
+| Impossible elite with a ready signature after its opener | 30% | 45% | 25% |
+
+Before the opener, during signature recovery and on approach decisions,
+an elite uses the regular Impossible profile. This keeps its ordinary
+moves as frequent as a regular's during recovery. A ready signature that fails
+a range, target, warning or team limit gives its share to basic. Never
+change profiles after drawing. With no shared moves, their entire budget
+stays basic. Thus an elite with native upgrades only has 75% basic and
+25% signature within an open branch when ready.
+
+A move's absolute probability is the product of the open share, the
+group share and its weight divided by the group's total weight.
+Weights belong to named references, independent of list position. The
+starting pairs below reproduce the original two-move proposals. The
+first name in each pair uses the lead profile, the second the support
+profile. A sole move takes its entire group. Future assignments may
+specify any positive integer weight per profile.
+
+| Weight reference | Hard | Impossible | Elite ready |
+| --- | ---: | ---: | ---: |
+| Lead | 5 | 7 | 5 |
+| Support | 3 | 5 | 4 |
+
+| Lead move | Paired support moves in the initial roster |
+| --- | --- |
+| Pounce | Hunting Cry or Rend |
+| Entangle | Rend or Crushing Blow |
+| Split Shot | Take Aim |
+| Arc | Take Aim or Life Tap |
+| Shield Breaker | Shockwave or Follow Through |
+| Volley | Rend |
+
+**A future third move.** An injured Lich at legal casting range with
+two targets can use Arc and Life Tap. Adding a hypothetical third spell
+with weight 3 in the Impossible profile gives the following results.
+The signature is outside this group. The example grants no new spell.
+
+| Situation | Basic | Arc | Life Tap | Third spell | Signature |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hard, weights 5 and 3 | 60% | 25% | 15% | 0% | 0% |
+| Impossible, weights 7 and 5 | 40% | 35% | 25% | 0% | 0% |
+| Impossible, weights 7, 5 and 3 | 40% | 28% | 20% | 12% | 0% |
+| Same three, Lich at full HP | 60% | 28% | 0% | 12% | 0% |
+| Elite ready, weights 5, 4 and 3 | 30% | 18.75% | 15% | 11.25% | 25% |
+
+### What happens on a roll
+
+1. Check life, allegiance, legal targets, line of attack, action readiness,
+   jam, scripts and a pending release at their current boundaries. An
+   opening announcement cannot displace a native action. An interrupted
+   or missed release never opens another roll.
+2. At a real decision, distinguish a normal approach from a strike.
+   A voluntary approach within a move's reach can substitute Pounce,
+   Hunting Cry, Volley, Entangle, Shockwave or Crushing Blow if assigned.
+   No roll on patrol, pathfinding ticks, forced movement or a walk
+   outside every assigned approach range. Restrict repeat signatures
+   to attack choices. An unavailable approach option becomes normal
+   movement. Apply the same pool weights in both contexts. A melee-only
+   move on approach yields movement, retaining the other moves' odds.
+3. Use the first committed attack's **first strike only** or the first
+   qualifying approach, whichever comes first. Spend the opportunity
+   even if a native special wins or a selected option is blocked.
+   Later swings keep every native roll. A second enemy pass, closing
+   to melee within the same round and a mode switch never grant another
+   chance. A full party round is three real-time seconds for this limit.
+4. Preserve the current [per-strike resolution](../internal/game/combat.go).
+   A successful heal spends the strike. With no legal patient its
+   existing check falls through. A Bell action that selected an unavailable
+   spell ends in a **locked** Dark Whisper. A naturally selected Dark
+   Whisper is **open**. Keep this distinction until the action is committed.
+5. On an open result make one weighted difficulty choice, including basic.
+   Assign shares before checking individual move cooldowns, targets,
+   ranges and team limits. Redirect
+   a blocked share directly to the corresponding basic behavior. Never
+   normalize the survivors or repeat a native roll. A stunned caster
+   or vanished target cannot create an illegal fallback hit.
+6. Commit once. Quick spends one swing or one approach. Cast spends the
+   whole attack to warn and another to release. Never start a full cast
+   midway through a burst. Keep the [attack ledger](../internal/game/monster_attack_commit.go),
+   fractional swing credit, real-time recovery and reactions. Pay
+   personal cooldowns at commitment, including canceled casts. Quick
+   takes two rounds, Cast three and signature four. One-use moves stay
+   spent. Impacts, secondary targets and field ticks open no decisions.
+   Never multiply a roll by attack speed. For a new whole-action cast
+   on a fast actor, pay the attacks that action would have consumed in
+   both modes, using the [spellbook precedent](../internal/game/boss_spellbook.go).
+   A hit bonus never pays a whole action.
+
+### Native compatibility
+
+- Keep the [ordered attack checks](../internal/game/monster_party_attacks.go)
+  for existing content. Two successive independent chances of 30% and
+  20% would yield 30%, 14% and 56% basic when both are legal. Raising
+  the first to 40% would cut the second to 12%. Report that impact
+  whenever tuning a legacy chain. Preserve the original random
+  sequence on Normal. Never evaluate a native attack twice for the preview
+  and the live hit.
+- Give new native skills a named trigger and an explicit funding source.
+  A fixed native chance reserves a specified percentage of the full
+  choice, taken from the open basic share. Reject an overdraw.
+  A weighted native group instead divides a fixed reserve among its
+  members. For example a 30% native reserve with weights 2 and 1 gives
+  20% and 10%. Adding weight 3 gives 10%, 5% and 15%. In both versions
+  the open 70% still funds the same difficulty choices. No automatic
+  dilution of fixed native chances. Ordered legacy checks remain explicit.
+- Choose one applicable HP or phase profile before drawing. Do not merge
+  overlapping profiles. A general [telegraph](../internal/game/monster_telegraphs.go)
+  already starts when eligible. A [Bell telegraph](../internal/game/bell_wraith.go)
+  starts from the attack table. Give each move a single owner. The
+  current Bell profile excludes ally healing and attack-triggered party
+  hits. A combined future profile must explicitly replace that ownership.
+- Apply native upgrades once at their named trigger. Increase chances
+  in percentage points, capped at 100%. Keep later swings at base odds.
+  A first eligible poison roll is an impact event, separate from the
+  first-strike decision. Preserve the [shared warning cooldown](../internal/game/shared_telegraph.go).
+  Scripted or native moves never lose their chance to a difficulty cap.
+
+### Damage and attached effects
+
+Use the source attack band before defenses. Keep delivery, immunity,
+dodge and resistance checks. New moves do not gain extra true damage,
+critical rolls, random elemental conversion or chained attacks.
+Keep native payloads on native upgrades. A move's legality follows the
+current [delivery rules](../internal/monster/monster_ai.go). An
+adjacent knife thrower uses melee. A point-blank ship guard can shoot.
+Silence blocks replacement spells. Round new amounts to nearest,
+halves up. When two new bonuses compete on a hit, use the larger and
+consume the applicable charges. Duplicate marks, links and tethers
+never stack. A reaction may arm once per actor per round.
+
+A replacement defaults to no inherited effects. Permit a named on-hit
+effect on the original primary target only when replacing a legal hit
+of the corresponding delivery. Pick that target before spreading damage.
+Keep normal proc order, Forewarning, immunity and hit requirements.
+Never transfer a missed primary roll to another hero. The current
+exceptions use the same rule for any matching ability pair.
+
+| Replacement | Allowed native effect | Excluded |
+| --- | --- | --- |
+| Shield Breaker in melee | Poison | The later attack benefiting from the armor break gains no poison from it |
+| Shockwave replacing a contact swing | Poison on one primary hero | Other heroes and a wave used while approaching |
+| Arc replacing a projectile | Dispel on one primary hero | The bounce |
+
+Against a Troll in contact on Impossible a wave has 60% weight and
+the first Venom roll has 48% chance. If only ordinary hits could poison,
+the chance before defenses would be 0.40 x 0.48 = 19.2%, below the
+original 33%. With the primary rule the chance stays 48% assuming a
+qualifying hit. A two-tile wave cannot poison from outside contact.
+
+### Checks against current enemies
+
+An elite's row is a decision after its opener, with the signature ready again.
+
+| Decision, all indicated moves ready | Expected result |
+| --- | --- |
+| Elite Bell Wraith at exactly 50% HP | 40% Death Knell, 45% Dark Whisper, 15% signature |
+| Same elite below half | 30% Knell, 30% Soul Drain, 30% Whisper, 10% signature |
+| Same low HP, Knell blocked | 30% Drain, 60% Whisper, 10% signature. The locked 30% never enters the elite pool |
+| Impossible Masked Hexer with a patient and two ranged targets | 25% heal, 45% Arc, 30% basic. No patient gives 60% Arc and 40% basic |
+| Elite Vengeful Ningyo with a patient | First swing 15% heal, 38.25% Follow Through, 21.25% signature, 25.5% basic. The second swing if still owed uses only the native heal and attack checks |
+| Impossible Green Dragon with two swings | First eligible breath roll 43%, second 33%. No extra roll for Surge |
+| Ship Turret | Four shots in a full turn-based action. Sustained Fire modifies one basic hit. No random promotion or extra attacks |
+| Impossible Bandit at contact | Both ranged moves are blocked. The ordinary action is a melee swing |
+
+Three ordinary wolves at three tiles each have a 25% Hard or 35%
+Impossible Pounce share. With a clear approach and no prior pressure,
+the chance of at least one leap is 57.8% or 72.5%. An unavailable
+Hunting Cry stays movement. The estimate assumes all three can act.
+
+### Authoring and validation
+
+For implementation, put shared group percentages and weight presets in
+[balance](../assets/balance.yaml). Reference moves by stable ID in
+[monster definitions](../assets/monsters.yaml). Keep each existing
+ability's native chance, school, cooldown, target and clock in its
+current definition. A new reference declares the trigger, group,
+weights by profile, cost, target predicate, blocked outcome, shared
+lock and any inherited primary effect. Use one resolved distribution
+for combat, inspection, encounter analysis and the editor. Expose both
+conditional and total chances, including why a share is blocked.
+
+Require one basic outcome per decision. Reject duplicate IDs, missing
+references, conflicting owners, overlapping phases, impossible delivery
+or cost combinations, incompatible effects, incomplete percentages,
+nonpositive weights and an empty group with no fallback. Resolve ties
+and intervals by stable ID. Calculate with unrounded weights and round
+only the display. Reordering references must leave every outcome stable.
+Snapshot the committed action, its cost, trigger, chosen target and
+remaining timers through mode changes and restoration. Never reroll a
+pending cast. Check the same choices with a third and fourth move before
+shipping the first two.
 
 ## Shared moves
 
@@ -94,14 +273,14 @@ The roster names the recipients. These values are proposed tuning.
 | Swarm | Passive | 25% HP per partner, cap 25% | 25% HP per partner, cap 50% | Only a real calm band counts. Lock the largest pre-contact count through scatter and deaths. Engage before they gather. | 6 |
 | Volley | Quick | 100% + 25% per partner | 100% + 40% per partner | Within 3 tiles throw at one hero. Count at most two other engaged Volley users within 2 tiles. Thin the cluster. | 3 |
 | Sacrifice | Reaction | One direct hit within 3 tiles | One direct hit within 4 tiles | Link once per life to a ranged ally for 2 rounds. See the cover rule. Use an area attack, control or a cheap hit. | 4 |
-| Shield Breaker | Quick | 120% then ignore 35% of AC | 135% then ignore 50% of AC | Strike in melee. On HP loss the next physical hit on that hero within 2 rounds uses reduced AC. Protect the exposed hero. | 7 |
+| Shield Breaker | Quick | 120% then ignore 35% of AC | 135% then ignore 50% of AC | Melee. Retain native poison on this hit. On HP loss the next physical hit on that hero within 2 rounds uses reduced AC. | 7 |
 | Rend | Quick | 135% or 165% if wounded | 150% or 190% if wounded | Melee on the usual target. Wounded means below half HP. Heal out of range of the bonus. | 7 |
-| Shockwave | Quick | 40% per hero | 50% per hero | Physical burst within 2 tiles. Use physical protection or distance. No status rolls. | 2 |
+| Shockwave | Quick | 40% per hero | 50% per hero | Physical burst within 2 tiles. Only a replaced melee swing can pass poison to its primary target. Use protection or distance. | 2 |
 | Entangle | Quick | 70% exit hit | 110% exit hit | From up to 3 tiles tether one hero for 1 round. Deal 70% physical now. Voluntarily stepping costs the exit hit, then breaks the tether. Stay or disable the source. No root. | 6 |
-| Crushing Blow | Cast | 220% physical | 260% physical | Mark the party tile within 3 tiles. Hit one announced hero there. Move or interrupt. | 1 |
+| Crushing Blow | Cast | 220% physical | 260% physical | Mark the party tile within 3 tiles. Hit one announced hero there, from up to those same 3 tiles. Started on approach, the warning spends that approach. Move or interrupt. | 1 |
 | Take Aim | Cast | 220% shot | 240% shot | Announce a hero and tile. One hit at normal firing range, in its native school. Step, interrupt or break sight. | 6 |
 | Split Shot | Quick | Two hits of 75% | Two hits of 85% | Requires two distinct heroes and legal ranged weapon delivery. No extra riders. Get into melee when possible. | 3 |
-| Arc | Quick | 115% primary, 45% secondary | 125% primary, 55% secondary | Spell in the shooter's school with two distinct living targets. Only at legal projectile range. Use school resistance, cover or interrupt. | 11 |
+| Arc | Quick | 115% primary, 45% secondary | 125% primary, 55% secondary | Two living heroes in legal projectile delivery. Keep native dispel on the primary only. Use school resistance or interrupt. | 11 |
 | Life Tap | Quick | 120% damage, return 50% | 140% damage, return 65% | Only while hurt at legal projectile range. Deal Dark to one hero and regain the stated share of actual HP lost. Guard or resist Dark. | 3 |
 | Follow Through | Quick | 125% one hit | 150% one hit | Enhance one ordinary hit in its school. Later swings keep their native rolls. Break contact. | 4 |
 | Ambush | Native | Landing hit at 120% | Landing hit at 140% | Only the first native landing hit. Keep cooldowns and swing counts. Block the landing. | 3 |
@@ -166,7 +345,9 @@ the first hit gets Ambush.
   or three on Impossible per round**, with at most one or two respectively
   using the same new move. Charge on commitment, including openings, never on
   release. Signature and boss casts use only the overall limit. Normal attacks
-  and native skills keep their action limits. Mixed packs and extra enemy
+  and native skills keep their own action limits. Each native area or
+  control action reduces remaining room for new moves by one, down to
+  zero, regardless of hits or targets. Mixed packs and extra enemy
   passes share these budgets. Use stable action order for ties.
 - Allow one new offensive warning or tether at a time across species.
   Leave one complete round free of new warnings and tethers after it ends.
@@ -179,7 +360,8 @@ the first hit gets Ambush.
   against the budget. Reactions and passive effects never add an action.
 - Never force a step into blocked terrain. If no legal safe tile exists,
   do not start a tile warning. Cancel a new tile warning if native
-  control removes all opportunity to step before it releases. A hero mark travels with the hero. A tile
+  control removes all opportunity to step before it releases. A hero
+  mark travels with the hero. A tile
   mark stays on its original cells. The four heroes occupy one tile and
   stepping can end the entire turn. An attack followed by a step can grant
   enemies an extra pass, which must not skip the response window.
@@ -317,7 +499,7 @@ Announce the party tile at first legal contact after that point. Release
 one 80% physical attack against each hero remaining there. Moving or
 interrupting prevents it. On Hard, once per
 life. On Impossible, repeat after 4 rounds from release or cancellation
-if legal. Repeats cost both a warning action and a release action. Native
+if legal. This count is its own: other casts count from commitment. Repeats cost both a warning action and a release action. Native
 phases and defenses take priority. Measure the HP change separately
 before enabling this cast in trials.
 
