@@ -11,8 +11,8 @@ import (
 	"ugataima/internal/world"
 )
 
-// Every active magnitude belongs to the running buff, even when current YAML
-// differs from the cast or saved value. Static utility mechanics stay visible.
+// The HUD reports each running magnitude once. Saved per-stat values persist,
+// while static spell resistances refresh from YAML on load.
 func TestBuffHoverEffectsAppearOnce(t *testing.T) {
 	cases := []struct {
 		name, key string
@@ -32,7 +32,7 @@ func TestBuffHoverEffectsAppearOnce(t *testing.T) {
 		}},
 		{"flat_soak", "stone_skin", false, func(g *MMGame, _ spells.SpellDefinition) []string {
 			b, _ := g.combatBuffByID("stone_skin")
-			return []string{uitext.Text("spell.party_takes_damage_per_hit", b.InReduce)}
+			return []string{uitext.Text("spell.party_takes_damage_per_hit", b.InReduce), "Only against Physical / Body damage."}
 		}},
 		{"incoming_damage", "day_of_the_gods", false, func(g *MMGame, _ spells.SpellDefinition) []string {
 			b, _ := g.combatBuffByID("day_of_the_gods")
@@ -117,6 +117,9 @@ func TestBuffHoverEffectsAppearOnce(t *testing.T) {
 							g.buffStatuses = nil
 							g.restoreSavedEffects(&save)
 							g.restoreSavedEffectPresentation(wm, &save)
+							if rebalance && tc.key == "fire_shield" {
+								want = []string{uitext.Text("spell.party_resists_for_the_duration", config.TitleWords(authored.ResistBuffSchool), authored.ResistBuffSchoolPct)}
+							}
 						}
 						rail, ok := g.spellStatusRail()
 						if !ok || len(rail.statuses) != 1 || rail.statuses[0].ID != string(def.ID) {

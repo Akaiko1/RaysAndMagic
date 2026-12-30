@@ -561,7 +561,7 @@ func TestHourOfPower_DamageBuffs(t *testing.T) {
 	if cast.outBonus <= 0 || cast.inCut <= 0 {
 		t.Fatalf("hour_of_power grants no bonus: %+v", cast)
 	}
-	if out, in := game.combatBuffOutBonusForDamageType("fire"), game.combatBuffInReduce(); out != cast.outBonus || in != cast.inCut {
+	if out, in := game.combatBuffOutBonusForDamageType("fire"), game.combatBuffInReduce("fire"); out != cast.outBonus || in != cast.inCut {
 		t.Fatalf("hour_of_power: out=%d in=%d (want %d/%d)", out, in, cast.outBonus, cast.inCut)
 	}
 	m := game.party.Members[0]

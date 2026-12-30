@@ -78,6 +78,7 @@ type SpellDefinition struct {
 	OutgoingDamageBonus                int // Hour of Power: flat outgoing damage bonus
 	OutgoingDamageBonusGrandmaster     int // optional GM-scaled outgoing damage cap
 	OutgoingDamageType                 string
+	IncomingDamageTypes                damagecalc.Schools
 	IncomingDamageReduction            int // base flat incoming damage reduction
 	IncomingDamageReductionGrandmaster int // optional GM-scaled flat reduction cap
 	// Bind Undead and Charm are two DISTINCT control spells (never mixed):
@@ -173,6 +174,7 @@ func GetSpellDefinitionByID(spellID SpellID) (SpellDefinition, error) {
 		OutgoingDamageBonus:                configDef.OutgoingDamageBonus,
 		OutgoingDamageBonusGrandmaster:     configDef.OutgoingDamageBonusGrandmaster,
 		OutgoingDamageType:                 strings.ToLower(strings.TrimSpace(configDef.OutgoingDamageType)),
+		IncomingDamageTypes:                configDef.IncomingDamageTypes,
 		IncomingDamageReduction:            configDef.IncomingDamageReduction,
 		IncomingDamageReductionGrandmaster: configDef.IncomingDamageReductionGrandmaster,
 		BindUndead:                         configDef.BindUndead,
@@ -458,6 +460,9 @@ func (d SpellDefinition) effectLinesAtMastery(view effectView, tier int) []strin
 		} else {
 			out = append(out, uitext.Text("spell.party_takes_damage_per_hit", d.IncomingDamageReduction))
 		}
+		if len(d.IncomingDamageTypes) > 0 {
+			out = append(out, uitext.Text("damage.flat_reduction_scope", DamageTypeNames(d.IncomingDamageTypes)))
+		}
 	}
 	if d.LightRadiusTiles > 0 {
 		out = append(out, uitext.Text("spell.light_radius_tiles", d.LightRadiusTiles))
@@ -488,6 +493,15 @@ func (d SpellDefinition) effectLinesAtMastery(view effectView, tier int) []strin
 		out = append(out, PerStatBonusLines(d.StatBonuses)...)
 	}
 	return out
+}
+
+// DamageTypeNames lists the covered schools in the spell's authored order.
+func DamageTypeNames(schools damagecalc.Schools) string {
+	names := make([]string, len(schools))
+	for i, school := range schools {
+		names[i] = config.TitleWords(school.String())
+	}
+	return strings.Join(names, " / ")
 }
 
 // OutgoingDamageTarget names what a party damage buff boosts, by the same

@@ -74,8 +74,8 @@ const (
 	SkillHalflingGuile
 	SkillDarkElfBinding
 	// SkillSpellAbsorption: Battle Mage passive - a hostile SPELL hit has a
-	// per-tier chance to be absorbed outright (no damage, HP+SP restored by the
-	// spell's own damage). Numbers in assets/skills.yaml.
+	// per-tier chance to be absorbed outright (no damage, HP and SP restored
+	// as percentages of the spell's raw damage). Numbers in assets/skills.yaml.
 	SkillSpellAbsorption
 	// SkillStrongMagic: Battle Mage passive - every offensive cast burns extra
 	// HP (a per-tier percent of the spell's SP cost) and boosts the spell's

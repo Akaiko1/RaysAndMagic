@@ -9,6 +9,7 @@ import (
 	"ugataima/internal/config"
 	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/items"
+	"ugataima/internal/spells"
 	"ugataima/internal/stats"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -87,7 +88,19 @@ func (g *MMGame) characterSheetOf(member *character.MMCharacter) characterSheet 
 	}
 
 	m := g.combat.PhysicalMitigationBreakdown(member)
-	flat := uitext.Text("damage.flat_reduction_summary", m.SkillFlat+m.FlatBuff)
+	var flat, restricted string
+	for i := range g.combatBuffs {
+		b := &g.combatBuffs[i]
+		if b.hasRestrictedReduction() {
+			restricted += uitext.Text("damage.flat_reduction_extra", b.InReduce, spells.DamageTypeNames(b.InReduceTypes))
+		}
+	}
+	total := m.SkillFlat + m.UniversalBuffFlat
+	if restricted == "" {
+		flat = uitext.Text("damage.flat_reduction_summary", total)
+	} else {
+		flat = uitext.Text("damage.flat_reduction_combined", total, restricted)
+	}
 	s.combat = []sheetRow{
 		{text: uitext.Text("ui.sheet_offense"), heading: true},
 		{text: uitext.Text("ui.sheet_physical_bonus", g.combatBuffOutBonusForDamageType(damagecalc.Physical.String()))},
@@ -101,7 +114,7 @@ func (g *MMGame) characterSheetOf(member *character.MMCharacter) characterSheet 
 		{text: uitext.Text("ui.sheet_physical_resist", m.ResistPct)},
 		{text: flat, card: func() character.CardRows {
 			return character.PlainCardRows([]string{flat,
-				uitext.Text("damage.flat_reduction_sources", m.SkillFlat, m.FlatBuff),
+				uitext.Text("damage.flat_reduction_sources", m.SkillFlat, m.UniversalBuffFlat) + restricted,
 				uitext.Text("damage.flat_reduction_rules")})
 		}},
 		// The strongest reflector guards every hero, so the sheet shows the party value.

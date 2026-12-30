@@ -2925,22 +2925,23 @@ func (cs *CombatSystem) scaledStatusFrames(target *character.MMCharacter, frames
 
 // tryAbsorbSpellHit is Spell Absorption's SINGLE gate: a hostile SPELL hit on
 // a member holding the skill has a per-tier chance to be eaten whole - it
-// deals no damage and its own (pre-mitigation) damage returns as both HP and
-// SP. Both monster->character sinks consult it before dealing anything; the
+// deals no damage and restores HP and SP from separate shares of the raw
+// damage. Both monster->character sinks consult it before dealing anything; the
 // hostile-spell flag comes from the hit's origin, never from a name heuristic.
 func (cs *CombatSystem) tryAbsorbSpellHit(member *character.MMCharacter, parts damagecalc.Parts, hostileSpell bool, sourceName string) bool {
 	if !hostileSpell || member == nil || !member.HasSkill(character.SkillSpellAbsorption) {
 		return false
 	}
-	chance := config.Skills().SpellAbsorption.ChancePct.At(member.SkillTier(character.SkillSpellAbsorption))
+	absorption := config.Skills().SpellAbsorption
+	chance := absorption.ChancePct.At(member.SkillTier(character.SkillSpellAbsorption))
 	if rand.Intn(100) >= chance {
 		return false
 	}
-	restored := parts.Total()
+	raw := parts.Total()
 	hpBefore := member.HitPoints
-	member.HitPoints = min(member.HitPoints+restored, member.MaxHitPoints)
+	member.HitPoints = min(member.HitPoints+raw*absorption.RestoreHPPct/100, member.MaxHitPoints)
 	hpRestored := member.HitPoints - hpBefore
-	spRestored := member.GainSP(restored)
+	spRestored := member.GainSP(raw * absorption.RestoreSPPct / 100)
 	if sourceName == "" {
 		sourceName = "the hostile"
 	} else {
@@ -2997,11 +2998,23 @@ func (cs *CombatSystem) damagePartyMemberSchools(idx int, member *character.MMCh
 		}
 		mitigated[i] = cs.scaleCharacterParts(p.parts, p.school, member, defense)
 	}
-	flat, total := cs.flatDefense(member), 0
+	// Spend each restricted buff once, before universal defenses can use up
+	// the only share that buff covers.
+	for i := range cs.game.combatBuffs {
+		buff := &cs.game.combatBuffs[i]
+		if !buff.hasRestrictedReduction() {
+			continue
+		}
+		left := buff.InReduce
+		for j, p := range packets {
+			if buff.InReduceTypes.Covers(convertToMonsterDamageType(p.school)) {
+				left = mitigated[j].Soak(left)
+			}
+		}
+	}
+	flat, total := cs.flatDefense(member, ""), 0
 	for i := range mitigated {
-		cut := min(flat, mitigated[i].Normal)
-		mitigated[i].Normal -= cut
-		flat -= cut
+		flat = mitigated[i].Soak(flat)
 		total += mitigated[i].Total()
 	}
 	if total <= 0 {
@@ -4627,7 +4640,7 @@ func (cs *CombatSystem) mitigateCharacterParts(
 ) damagecalc.Parts {
 	parts = cs.scaleCharacterParts(parts, damageTypeStr, char, defense)
 	if char != nil {
-		parts.Normal = max(0, parts.Normal-cs.flatDefense(char))
+		parts.Soak(cs.flatDefense(char, convertToMonsterDamageType(damageTypeStr)))
 	}
 	return parts
 }
@@ -4668,8 +4681,8 @@ func (cs *CombatSystem) scaleCharacterParts(
 // flatDefense is what a hero takes off a hit's normal damage after the
 // percentage steps: Disarm Trap and Impenetrable Defense, plus Hour of Power
 // or Stone Skin.
-func (cs *CombatSystem) flatDefense(char *character.MMCharacter) int {
-	return personalSkillDamageReduction(char) + cs.game.combatBuffInReduce()
+func (cs *CombatSystem) flatDefense(char *character.MMCharacter, school damagecalc.Type) int {
+	return personalSkillDamageReduction(char) + cs.game.combatBuffInReduce(school)
 }
 
 func personalSkillDamageReduction(char *character.MMCharacter) int {
@@ -4683,16 +4696,15 @@ func personalSkillDamageReduction(char *character.MMCharacter) int {
 	return reduction
 }
 
-// PhysicalMitigation is the breakdown of how an incoming PHYSICAL hit is reduced,
-// in the exact order mitigateCharacterParts applies it. The percentage steps and
-// the floor make the result depend on the incoming hit, so the UI renders the
-// pipeline, not a single total.
+// PhysicalMitigation gives the sheet physical percentages and the flat
+// reductions common to all schools. The sheet lists restricted buffs with
+// their schools separately, since their contribution depends on the hit.
 type PhysicalMitigation struct {
-	ArmorClass int // total AC across equipped armor
-	ArmorPct   int // armor % mitigation vs physical (capped 75)
-	ResistPct  int // physical resistance % (capped at 100 before attacker pierce)
-	SkillFlat  int // combined personal skill reduction, applied AFTER the % steps with FlatBuff
-	FlatBuff   int // flat reduction applied after the % steps (Hour of Power / Stone Skin)
+	ArmorClass        int // total AC across equipped armor
+	ArmorPct          int // armor % mitigation vs physical (capped 75)
+	ResistPct         int // physical resistance % (capped at 100 before attacker pierce)
+	SkillFlat         int // personal skills
+	UniversalBuffFlat int // party buffs covering all schools
 }
 
 // PhysicalMitigationBreakdown decomposes physical mitigation for the character
@@ -4703,11 +4715,11 @@ func (cs *CombatSystem) PhysicalMitigationBreakdown(char *character.MMCharacter)
 		return PhysicalMitigation{}
 	}
 	return PhysicalMitigation{
-		ArmorClass: cs.CalculateTotalArmorClass(char),
-		ArmorPct:   cs.armorMitigationPct(char, true),
-		SkillFlat:  personalSkillDamageReduction(char),
-		ResistPct:  cs.game.schoolResistPct(char, monsterPkg.DamagePhysical.String()),
-		FlatBuff:   cs.game.combatBuffInReduce(),
+		ArmorClass:        cs.CalculateTotalArmorClass(char),
+		ArmorPct:          cs.armorMitigationPct(char, true),
+		SkillFlat:         personalSkillDamageReduction(char),
+		ResistPct:         cs.game.schoolResistPct(char, monsterPkg.DamagePhysical.String()),
+		UniversalBuffFlat: cs.game.combatBuffInReduce(""),
 	}
 }
 

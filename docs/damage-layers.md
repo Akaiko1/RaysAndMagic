@@ -10,6 +10,17 @@ same unit and one shared helper.
 
 When a monster hits a hero, `mitigateCharacterParts` applies
 `scaleCharacterParts` for armor and resistance, then `flatDefense`.
+Stone Skin reduces only normal Physical and Body damage. On a mixed hit,
+each restricted buff spends its reduction once across matching shares,
+then Hour of Power and personal skills reduce the remaining normal damage
+across all schools. Flat reductions never apply to true damage or
+to the ticks of poison and burning. Burning ground strikes as a hit, so they do
+apply to it.
+
+Spell Absorption can cancel a hostile spell hit before mitigation. Its HP
+and SP gains each use the full raw hit (normal plus true), scaled by the
+respective percentage in `skills.yaml` and rounded down independently.
+
 The Sage's Prediction and Read the Signs cut the monster's normal damage
 at its source (`Monster3D.OutgoingDamage`, after Weaken; only the stronger of
 the two, `monsterActionScope`), Forewarning lowers the chance of the
@@ -33,6 +44,7 @@ strongest Fire charge until they spend it or the encounter expires.
 | Term | Meaning |
 | --- | --- |
 | HP | Hit points: what a hit takes from its target. |
+| SP | Spell points: what casting costs. |
 | YAML | YAML Ain't Markup Language: the text format of the content files. |
 | normal part | Damage that armor, flat soak and dodge reduce (`damage.Parts.Normal`). |
 | true part | Damage that skips armor, soak and dodge but still meets resistance (`damage.Parts.True`). |
@@ -149,7 +161,7 @@ never rings a Second Toll (`secondToll.answeredBy`).
 | 14c | Card victim bonus (spells too); a Field Study bonus on its foe for the studying hero's every hit and for a Marginalia carrier's own weapon hits, pages, spells and flasks (one charge per action, on the first normal damage that takes HP), in one product | `cardVictimMultiplier`, `stunnedBonusMultiplier`, `studyMultiplier`, `landPartyPacket` | `card_bonus_vs`, `card_bonus_vs_stunned`; techniques.yaml study `power`, notes `power` |
 | 14d | Melee cards, after armor | `weaponMeleeDamageAfterArmor` | `card_melee_dmg_pct` |
 | 14e | Primary weapon hit only. Apply another hero's guard mark once across normal shares, then append the stored Fire as a separate normal share. | `contactBonus.apply` | `expose_guard`, `banked_ember` |
-| 15 | Resistance per school with the chip floor, then Tinder Dust on the fire share, then flat soak | `TakeDamagePacket`, `damage.Parts.Resisted`, `RelicState.TinderPct` | `resistances`, `card_tinder_pct`, Stone Skin |
+| 15 | Resistance per school with the chip floor, then Tinder Dust on the fire share, then flat soak once across eligible schools | `TakeDamagePacket`, `damage.Parts.Resisted`, `RelicState.TinderPct` | `resistances`, `card_tinder_pct`, Stone Skin |
 | 16 | HP loss, encounter effects, vampiric drain and the hit's riders (Crumbling, Tinder stacks, procs, armor shred including Fault Line, Crosscut) | `encounterContact`, `settleVampiricHit`, `settlePartyHit`, `markWeaponHit`, `landStrike` | rider fields; skills.yaml `jewelers_eye.grandmaster_shred_pct` |
 
 Steps 14a to 14d run in `partyMonsterDamageOptions.PostArmorNormal` on the normal

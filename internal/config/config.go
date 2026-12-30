@@ -1166,13 +1166,14 @@ type SpellDefinitionConfig struct {
 
 	// Party combat buffs (applied for `duration` seconds). Optional Grandmaster
 	// fields make the magnitude scale linearly by spell-school mastery.
-	ResistBuffPct                      int    `yaml:"resist_buff_pct,omitempty"`                       // base % reduction of incoming hit damage across all schools
-	ResistBuffPctGrandmaster           int    `yaml:"resist_buff_pct_grandmaster,omitempty"`           // optional GM-scaled % reduction cap
-	OutgoingDamageBonus                int    `yaml:"outgoing_damage_bonus,omitempty"`                 // base flat add to party outgoing damage
-	OutgoingDamageBonusGrandmaster     int    `yaml:"outgoing_damage_bonus_grandmaster,omitempty"`     // optional GM-scaled outgoing damage cap
-	OutgoingDamageType                 string `yaml:"outgoing_damage_type,omitempty"`                  // empty/"all" applies to all damage; a type name only to hits of that type ("physical": weapons, arrows, physical spells such as Shrapmetal)
-	IncomingDamageReduction            int    `yaml:"incoming_damage_reduction,omitempty"`             // base flat reduction of normal hit damage (floors at 0)
-	IncomingDamageReductionGrandmaster int    `yaml:"incoming_damage_reduction_grandmaster,omitempty"` // optional GM-scaled flat reduction cap
+	ResistBuffPct                      int                `yaml:"resist_buff_pct,omitempty"`                       // base % reduction of incoming hit damage across all schools
+	ResistBuffPctGrandmaster           int                `yaml:"resist_buff_pct_grandmaster,omitempty"`           // optional GM-scaled % reduction cap
+	OutgoingDamageBonus                int                `yaml:"outgoing_damage_bonus,omitempty"`                 // base flat add to party outgoing damage
+	OutgoingDamageBonusGrandmaster     int                `yaml:"outgoing_damage_bonus_grandmaster,omitempty"`     // optional GM-scaled outgoing damage cap
+	OutgoingDamageType                 string             `yaml:"outgoing_damage_type,omitempty"`                  // empty/"all" applies to all damage; a type name only to hits of that type ("physical": weapons, arrows, physical spells such as Shrapmetal)
+	IncomingDamageReduction            int                `yaml:"incoming_damage_reduction,omitempty"`             // base flat reduction of normal hit damage (floors at 0)
+	IncomingDamageReductionGrandmaster int                `yaml:"incoming_damage_reduction_grandmaster,omitempty"` // optional GM-scaled flat reduction cap
+	IncomingDamageTypes                damagecalc.Schools `yaml:"incoming_damage_types,omitempty"`                 // omitted means all schools
 
 	// Bind Undead: on hit, takes control of an UNDEAD target for the duration - it
 	// hunts other monsters and ignores the party. No effect on non-undead. Dies
@@ -1213,7 +1214,7 @@ type SpellDefinitionConfig struct {
 	// the party's region (Inferno), and the party as PartyAoeRadiusTiles says.
 	MapWide bool `yaml:"map_wide,omitempty"`
 
-	// Per-school party resist buff (Fire Shield: fire +50 for the duration).
+	// Per-school party resist buff (for example, Fire Shield).
 	// Distinct from ResistBuffPct, which reduces incoming hits of every school.
 	ResistBuffSchool    string `yaml:"resist_buff_school,omitempty"`
 	ResistBuffSchoolPct int    `yaml:"resist_buff_school_pct,omitempty"`
@@ -3553,6 +3554,18 @@ func validateSpellAuthoring(cfg *SpellSystemConfig) error {
 			return fmt.Errorf("spell '%s': unsupported outgoing_damage_type %q", id, def.OutgoingDamageType)
 		}
 		def.OutgoingDamageType = outgoingType
+		if types := def.IncomingDamageTypes; types != nil {
+			if len(types) == 0 || def.IncomingDamageReduction <= 0 {
+				return fmt.Errorf("spell %q: incoming_damage_types needs at least one school and positive incoming_damage_reduction", id)
+			}
+			for i, raw := range types {
+				school, err := damagecalc.ParseType(raw.String())
+				if err != nil || slices.Contains(types[:i], school) {
+					return fmt.Errorf("spell %q: unknown or duplicate incoming_damage_types entry %q", id, raw)
+				}
+				types[i] = school
+			}
+		}
 		if err := def.validateDelivery(); err != nil {
 			return fmt.Errorf("spell %q: %w", id, err)
 		}

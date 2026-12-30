@@ -242,6 +242,9 @@ func spellCurrentEffects(def spells.SpellDefinition, char *character.MMCharacter
 			return scaledMasteryValueAt(def.IncomingDamageReduction, def.IncomingDamageReductionGrandmaster, t)
 		})
 		effects.Add("%s", uitext.Text("damage.flat_reduction_value", tierValueText(hero, tier, values)))
+		if len(def.IncomingDamageTypes) > 0 {
+			effects.Add("%s", uitext.Text("damage.flat_reduction_scope", spells.DamageTypeNames(def.IncomingDamageTypes)))
+		}
 		effects.AddDetail("%s", uitext.Text("damage.flat_reduction_rules"))
 	}
 	return effects

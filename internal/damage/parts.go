@@ -14,6 +14,14 @@ func (p Parts) Total() int {
 	return p.Normal + p.True
 }
 
+// Soak spends flat defense on this share and returns the unused amount
+// for later shares of the same hit. True damage is never eligible.
+func (p *Parts) Soak(amount int) int {
+	spent := min(amount, p.Normal)
+	p.Normal -= spent
+	return amount - spent
+}
+
 // ApplyResistance applies one school's resistance to a damage amount.
 // Positive resistance may be pierced; negative resistance remains a
 // vulnerability and intentionally amplifies both normal and true damage.

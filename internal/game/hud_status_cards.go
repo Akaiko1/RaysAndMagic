@@ -116,6 +116,9 @@ func (g *MMGame) activeBuffEffectLines(id string) []string {
 	}
 	if b.InReduce > 0 {
 		out = append(out, uitext.Text("spell.party_takes_damage_per_hit", b.InReduce))
+		if len(b.InReduceTypes) > 0 {
+			out = append(out, uitext.Text("damage.flat_reduction_scope", spells.DamageTypeNames(b.InReduceTypes)))
+		}
 	}
 	if b.ResistSchoolPct > 0 && b.ResistSchool != "" {
 		out = append(out, uitext.Text("spell.party_resists_for_the_duration", config.TitleWords(b.ResistSchool), b.ResistSchoolPct))

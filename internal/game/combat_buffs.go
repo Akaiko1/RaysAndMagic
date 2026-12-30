@@ -18,15 +18,16 @@ type TimedCombatBuff struct {
 	ExtraActions       int
 	DeferFirstTurnTick bool
 
-	ID            string           // source id: spell, config.TechniqueID, config.CrateID or draught item (HUD status + replace-on-recast key)
-	SourceID      string           // optional owner for system-granted cleanup
-	Clock         status.DualClock // time remaining; idle for a charge- or absorb-limited buff
-	OutBonus      int              // flat add to party outgoing damage
-	OutPercent    int              // strongest active draught per school; static item data
-	OutDamageType string           // empty/"all" applies to all damage; "physical" applies only to physical attacks
-	InReduce      int              // flat reduction of incoming damage (after ResistPct)
-	ResistPct     int              // % reduction of incoming damage (applied before InReduce)
-	// Per-school resistance (Fire Shield: fire +50): joins the party's gear and
+	ID            string             // source id: spell, config.TechniqueID, config.CrateID or draught item (HUD status + replace-on-recast key)
+	SourceID      string             // optional owner for system-granted cleanup
+	Clock         status.DualClock   // time remaining; idle for a charge- or absorb-limited buff
+	OutBonus      int                // flat add to party outgoing damage
+	OutPercent    int                // strongest active draught per school; static item data
+	OutDamageType string             // empty/"all" applies to all damage; "physical" applies only to physical attacks
+	InReduceTypes damagecalc.Schools // omitted for universal defenses
+	InReduce      int                // flat reduction of incoming damage (after ResistPct)
+	ResistPct     int                // % reduction of incoming damage (applied before InReduce)
+	// Per-school resistance (Fire Shield): joins the party's gear and
 	// card resists in that school's mitigation slot, not the all-damage slot.
 	ResistSchool    string
 	ResistSchoolPct int
@@ -91,6 +92,7 @@ func timedCombatBuffFromSpell(spellID spells.SpellID, def spells.SpellDefinition
 		OutBonus:        scaledSpellMasteryValue(def, caster, def.OutgoingDamageBonus, def.OutgoingDamageBonusGrandmaster),
 		OutDamageType:   def.OutgoingDamageType,
 		InReduce:        scaledIncomingDamageReduction(def, caster),
+		InReduceTypes:   def.IncomingDamageTypes,
 		ResistPct:       scaledSpellMasteryValue(def, caster, def.ResistBuffPct, def.ResistBuffPctGrandmaster),
 		ResistSchool:    def.ResistBuffSchool,
 		ResistSchoolPct: def.ResistBuffSchoolPct,
@@ -159,11 +161,18 @@ func (g *MMGame) combatBuffOutBonusForDamageType(damageType string) int {
 	return total
 }
 
-// combatBuffInReduce sums the flat incoming-damage reduction from all active buffs.
-func (g *MMGame) combatBuffInReduce() int {
+func (b *TimedCombatBuff) hasRestrictedReduction() bool {
+	return b.InReduce > 0 && len(b.InReduceTypes) > 0
+}
+
+// combatBuffInReduce counts only universal buffs when school is empty.
+func (g *MMGame) combatBuffInReduce(school damagecalc.Type) int {
 	total := 0
 	for i := range g.combatBuffs {
-		total += g.combatBuffs[i].InReduce
+		b := &g.combatBuffs[i]
+		if b.InReduceTypes.Covers(school) {
+			total += b.InReduce
+		}
 	}
 	return total
 }
@@ -315,6 +324,8 @@ func restoreCombatBuffs(saves []CombatBuffSave) []TimedCombatBuff {
 			}
 			b.OutDamageType = def.OutgoingDamageType
 			b.ResistSchool = def.ResistBuffSchool
+			b.ResistSchoolPct = def.ResistBuffSchoolPct
+			b.InReduceTypes = def.IncomingDamageTypes
 		} else if def, key, ok := savedCombatBuffItem(s); ok {
 			if itemBuff, valid := timedCombatBuffFromItem(key, def, s.Frames); valid {
 				b = itemBuff

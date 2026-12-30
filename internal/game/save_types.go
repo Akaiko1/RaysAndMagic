@@ -458,6 +458,7 @@ type MonsterSave struct {
 	ChampionTier        string                                 `json:"champion_tier,omitempty"`
 	OpeningSpellDone    bool                                   `json:"opening_spell_done,omitempty"`
 	EnrageAnnounced     bool                                   `json:"enrage_announced,omitempty"`
+	SoakSpell           *string                                `json:"soak_spell,omitempty"` // nil in legacy saves, empty for ally shields
 	SoakDamage          int                                    `json:"soak_damage,omitempty"`
 	Soak                *status.DualClock                      `json:"soak_clock,omitempty"`
 	EncounterID         int                                    `json:"encounter_id,omitempty"`

@@ -5,6 +5,8 @@ package game
 // are exercised by the generic projectile path already.
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"ugataima/internal/character"
@@ -184,11 +186,53 @@ func TestPartyBuffs_Stack(t *testing.T) {
 	if out := game.combatBuffOutBonusForDamageType("physical"); out != wantOut {
 		t.Errorf("outgoing bonus should stack to %d, got %d", wantOut, out)
 	}
-	if in := game.combatBuffInReduce(); in != wantIn {
+	if in := game.combatBuffInReduce("physical"); in != wantIn {
 		t.Errorf("incoming reduction should stack to %d, got %d", wantIn, in)
 	}
 	if n := len(game.combatBuffs); n != 3 {
 		t.Errorf("expected 3 distinct active buffs, got %d", n)
+	}
+}
+
+// The sheet and the hover card must account for the same reductions, even
+// when a restricted buff is the party's only defense.
+func TestPartyBuffs_FlatReductionSheet(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		spells         []string
+		skill          bool
+		total, sources string
+	}{
+		{"none", nil, false, "0", "Skills: 0 / Buffs: 0"},
+		{"universal", []string{"hour_of_power"}, false, "5", "Skills: 0 / Buffs: 5"},
+		{"restricted", []string{"stone_skin"}, false, "0 + 10 (Physical / Body)", "Skills: 0 / Buffs: 0 + 10 (Physical / Body)"},
+		{"both", []string{"hour_of_power", "stone_skin"}, false, "5 + 10 (Physical / Body)", "Skills: 0 / Buffs: 5 + 10 (Physical / Body)"},
+		{"with skill", []string{"stone_skin", "hour_of_power"}, true, "15 + 10 (Physical / Body)", "Skills: 10 / Buffs: 5 + 10 (Physical / Body)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := advancedSupportGame(t, false)
+			ch := g.party.Members[0]
+			for _, id := range tc.spells {
+				castAdvancedSupport(t, g, id, int(character.MasteryGrandMaster), nil)
+			}
+			if tc.skill {
+				ch.Skills[character.SkillImpenetrableDefense] = &character.Skill{Mastery: character.MasteryGrandMaster}
+			}
+			for _, restored := range []bool{false, true} {
+				if restored {
+					g.combatBuffs = restoreCombatBuffs(buildCombatBuffSaves(g.combatBuffs))
+				}
+				rows := g.characterSheetOf(ch).combat
+				i := slices.IndexFunc(rows, func(r sheetRow) bool { return strings.HasPrefix(r.text, "Flat ") })
+				if i < 0 || rows[i].card == nil {
+					t.Fatal("flat reduction row or tooltip missing")
+				}
+				card := rows[i].card().Lines()
+				if !strings.HasSuffix(rows[i].text, ": "+tc.total) || !slices.Contains(card, rows[i].text) || !slices.Contains(card, tc.sources) {
+					t.Errorf("restored=%v: sheet %q, card %q, want %s and %s", restored, rows[i].text, card, tc.total, tc.sources)
+				}
+			}
+		})
 	}
 }
 

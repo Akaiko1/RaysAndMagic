@@ -430,7 +430,8 @@ func (s SkillType) effectDescription() string {
 	case SkillDarkElfBinding:
 		return uitext.Text("skill.dark_elf_binding", config.Skills().DarkElfBinding.ChancePct, config.ImmuneTypesText(config.ImmuneDarkElfBinding))
 	case SkillSpellAbsorption:
-		return uitext.Text("skill.spell_absorption", masteryProgression(config.Skills().SpellAbsorption.ChancePct.At))
+		a := config.Skills().SpellAbsorption
+		return uitext.Text("skill.spell_absorption", masteryProgression(a.ChancePct.At), a.RestoreHPPct, a.RestoreSPPct)
 	case SkillStrongMagic:
 		return uitext.Text("skill.strong_magic", masteryProgression(config.Skills().StrongMagic.Pct.At), masteryProgression(config.Skills().StrongMagic.Pct.At))
 	default:

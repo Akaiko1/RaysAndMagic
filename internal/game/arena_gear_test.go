@@ -501,6 +501,12 @@ func TestFireShieldBuff(t *testing.T) {
 	if got := game.combatBuffSchoolResistPct("water"); got != 0 {
 		t.Fatalf("water resist buff = %d, want 0 (fire only)", got)
 	}
+	saved := buildCombatBuffSaves(game.combatBuffs)
+	saved[0].ResistSchoolPct = 50 // original Fire Shield in an older save
+	game.combatBuffs = restoreCombatBuffs(saved)
+	if b, ok := game.combatBuffByID("fire_shield"); !ok || b.ResistSchoolPct != def.ResistBuffSchoolPct || b.Clock.Frames != saved[0].Frames {
+		t.Fatalf("restored Fire Shield = %+v, want current strength with saved time", b)
+	}
 }
 
 func finishDayNightSkip(t *testing.T, game *MMGame) {

@@ -121,6 +121,7 @@ not spell-lifetime multipliers.
 
 - healing: `heal_amount`, `heal_party` (Mass Heal), `revive` + `full_heal` (Resurrect), `revive_hp_pct` (Raise Dead)
 - party buffs: `stat_bonus`, `resist_buff_pct`, `outgoing_damage_bonus`, `incoming_damage_reduction`, `duration_by_mastery`
+- Set `incoming_damage_types` to a nonempty list of distinct damage schools to restrict `incoming_damage_reduction`. Omit the list for all schools. Mixed hits spend the reduction once across matching normal damage.
 - AoE: `stun_radius_tiles` + `stun_duration_seconds` (Stun/Darkness), `party_aoe_radius_tiles` (Inferno nova), `zone_radius_tiles` + `zone_tick_damage` + `zone_tick_seconds` (Hot Steam)
 - world: `water_walk`, `water_breathing`, `vision_bonus` (see note below), `awaken`
 - presentation: `message`, `status_icon` (HUD icon for active utility spells)

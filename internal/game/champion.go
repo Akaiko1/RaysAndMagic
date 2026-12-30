@@ -927,7 +927,7 @@ func (cs *CombatSystem) championCastSpell(m *monster.Monster3D, ch *character.MM
 	switch {
 	case def.IncomingDamageReduction > 0:
 		frames, rounds := config.EffectClock(cs.CalculateSpellDurationSeconds(spellID, ch), cs.game.config.GetTPS())
-		m.ApplySoak(scaledIncomingDamageReduction(def, ch), frames, rounds)
+		m.ApplySpellSoak(string(spellID), scaledIncomingDamageReduction(def, ch), frames, rounds)
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.s_skin_hardens_to", logSlot, logSlot), logMonsterName(m), logKeyword("defense", "stone"))
 
 	case def.StunRadiusTiles > 0:

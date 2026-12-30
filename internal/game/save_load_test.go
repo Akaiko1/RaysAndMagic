@@ -12,6 +12,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/quests"
@@ -332,6 +333,45 @@ func TestSavedFrameCountsAreTagged(t *testing.T) {
 	}
 	walk(reflect.TypeOf(GameSave{}))
 	walk(reflect.TypeOf(stash.Stash{}))
+}
+
+func TestSaveLoad_ChampionStoneSkin(t *testing.T) {
+	g, _, tile := tbBehaviorGame(t, 8, 8)
+	primeTestChampions(t, g)
+	wm := world.NewWorldManager(g.config)
+	wm.LoadedMaps = map[string]*world.World3D{"forest": g.world}
+	wm.CurrentMapKey = "forest"
+	m := monster.NewMonster3DFromConfig(2*tile, 2*tile, "wild_druid", g.config)
+	m.ChampionTier, m.OpeningSpellDone = "normal", true
+	g.world.Monsters = []*monster.Monster3D{m}
+	g.combat.championCastSpell(m, g.championTemplate(m.ChampionKey, m.ChampionTier), "stone_skin", monsterAttackDestination{})
+	if m.SoakDamage <= 0 || m.SoakSpell != "stone_skin" {
+		t.Fatalf("champion cast gave %d soak from %q", m.SoakDamage, m.SoakSpell)
+	}
+	saved := auditSaveJSON(t, g.buildSave(wm))
+	if spell := saved.MapMonsters["forest"][0].SoakSpell; spell == nil || *spell != m.SoakSpell {
+		t.Fatal("save lost the spell that granted soak")
+	}
+	for _, legacy := range []bool{false, true} {
+		if legacy {
+			saved.MapMonsters["forest"][0].SoakSpell = nil
+		}
+		g.restoreSavedMonsters(wm, &saved)
+		loaded := g.world.Monsters[0]
+		loaded.Resistances = nil
+		loaded.HitPoints = 1000
+		fire := monster.DamageComponent{Parts: damagecalc.Parts{Normal: 20}, DamageType: damagecalc.Fire}
+		body := monster.DamageComponent{Parts: damagecalc.Parts{Normal: 1, True: 3}, DamageType: damagecalc.Body}
+		physical := monster.DamageComponent{Parts: damagecalc.Parts{Normal: 20}, DamageType: damagecalc.Physical}
+		got := loaded.TakeDamagePacket([]monster.DamageComponent{fire, body, physical})
+		if got.Total() != 44-m.SoakDamage || got.Shares[0].Parts.Total() != 20 || got.Shares[1].Parts.Total() != 3 {
+			t.Fatalf("legacy=%v, mixed damage through %d soak = %+v", legacy, m.SoakDamage, got)
+		}
+		loaded.ApplySoak(5, 120, 2)
+		if got := loaded.TakeDamagePacket([]monster.DamageComponent{fire}).Total(); got != 15 {
+			t.Fatalf("replacement ally shield let through %d fire, want 15", got)
+		}
+	}
 }
 
 func TestSaveLoad_PersistsDualClockExchangeRates(t *testing.T) {

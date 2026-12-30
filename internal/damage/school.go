@@ -2,6 +2,7 @@ package damage
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -36,6 +37,14 @@ var types = [...]Type{
 
 func (t Type) String() string {
 	return string(t)
+}
+
+// Schools restricts an effect to the listed damage types. An omitted list
+// covers every school. Only unrestricted effects cover the empty type.
+type Schools []Type
+
+func (schools Schools) Covers(school Type) bool {
+	return len(schools) == 0 || slices.Contains(schools, school)
 }
 
 // Types returns a copy of the closed damage-school catalog.

@@ -263,6 +263,10 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 				SummonedBy:              mon.SummonedBy,
 				SummonerName:            mon.SummonerName,
 			}
+			if mon.Soak.Active() {
+				spell := mon.SoakSpell
+				saveEntry.SoakSpell = &spell
+			}
 			scaleLevel := mon.AdventureScaleLevel
 			saveEntry.AdventureScaleLevel = &scaleLevel
 			saveEntry.SpawnPosition = &[2]float64{mon.SpawnX, mon.SpawnY}

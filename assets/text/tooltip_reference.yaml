@@ -48,7 +48,7 @@ skill.quickening: "RT recovery -%s%%; TB +%s shared actions each round from the 
 tempo.bonus_cap: "at most %d extra per hero"
 tempo.bonus_cap_class: "%s %d"
 tempo.bonus_cap_except: "%s (%s)"
-skill.spell_absorption: "%s%% chance to absorb a hostile spell hit. Restores its damage before defenses as both HP and SP instead."
+skill.spell_absorption: "%s%% chance to absorb a hostile spell hit. Restores %d%% of its damage before defenses as HP and %d%% as SP."
 skill.weapon: "%s +%s true damage (resistance applies); it still lands when the target Perfect Dodges."
 skill.technique: "%s (level %d): %s."
 skill.flask_geometry: "%s: range %d tiles; radius %d tiles."

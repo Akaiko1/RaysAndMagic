@@ -705,10 +705,9 @@ type Monster3D struct {
 	// opening_spell) has been cast. PERSISTED in saves - the config contract is
 	// one opener per DUEL, so a mid-duel reload must not grant a second one.
 	OpeningSpellDone bool
-	// SoakDamage is a flat reduction of every incoming hit (champion Stone
-	// Skin - the mob dual of the party's incoming_damage_reduction buff),
-	// active while its dual-clock timers run (stun convention: RT frames,
-	// TB turns).
+	// SoakDamage reduces a hit once while Soak is active. Spell-backed
+	// shields use the spell's school list. An ally shield covers all schools.
+	SoakSpell  string
 	SoakDamage int
 	Soak       status.DualClock
 }
@@ -882,13 +881,18 @@ func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
 
 	// Flat soak (champion Stone Skin) after resists, like the party's
 	// incoming-damage-reduction buff ordering. True damage bypasses it; the
-	// soak comes off the shares' normal damage in packet order.
-	if m.SoakDamage > 0 && (m.Soak.Active()) {
+	// soak comes off eligible shares' normal damage in packet order.
+	if m.SoakDamage > 0 && m.Soak.Active() {
 		soak := m.SoakDamage
+		var schools damagecalc.Schools
+		if def, ok := config.GetSpellDefinition(m.SoakSpell); ok {
+			schools = def.IncomingDamageTypes
+		}
 		for i := range dealt.Shares {
-			taken := min(soak, dealt.Shares[i].Parts.Normal)
-			dealt.Shares[i].Parts.Normal -= taken
-			soak -= taken
+			share := &dealt.Shares[i]
+			if schools.Covers(share.DamageType) {
+				soak = share.Parts.Soak(soak)
+			}
 		}
 	}
 	for _, share := range dealt.Shares {
@@ -1156,6 +1160,7 @@ func (m *Monster3D) TickDebuffs(turn bool) {
 	tickRatedPercent(&m.SlowPct, &m.Slow, &m.slowPctThisTurn, turn)
 	tickRatedPercent(&m.WeakenPct, &m.Weaken, &m.weakenPctThisTurn, turn)
 	if m.Soak.Tick(turn) {
+		m.SoakSpell = ""
 		m.SoakDamage = 0
 	}
 	m.TickRetaliation(turn)
@@ -1371,15 +1376,20 @@ func (m *Monster3D) RestoreTurnDebuffLatches(rootHeld bool, slowPct, weakenPct i
 	m.weakenPctThisTurn = max(0, min(100, weakenPct))
 }
 
-// ApplySoak activates or refreshes a champion's Stone Skin. The effect uses the
-// same rated dual-clock contract as stun/root so changing combat mode cannot
-// restore time already spent in the other mode.
+// ApplySoak replaces any previous shield with an unrestricted ally shield.
 func (m *Monster3D) ApplySoak(damage, frames, turns int) {
+	m.ApplySpellSoak("", damage, frames, turns)
+}
+
+// ApplySpellSoak refreshes both the shield's source and its dual clock.
+func (m *Monster3D) ApplySpellSoak(spell string, damage, frames, turns int) {
 	if m == nil {
 		return
 	}
+	m.SoakSpell = spell
 	m.SoakDamage = damage
 	if !m.Soak.Refresh(frames, turns) {
+		m.SoakSpell = ""
 		m.SoakDamage = 0
 	}
 }

@@ -113,6 +113,14 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 				m.OpeningSpellDone = ms.OpeningSpellDone
 				m.SoakDamage = ms.SoakDamage
 				m.Soak = savedClock(ms.Soak, status.DualClock{Frames: ms.SoakFrames, Turns: ms.SoakTurns, Rate: ms.SoakRate})
+				if ms.SoakSpell != nil {
+					m.SoakSpell = *ms.SoakSpell
+				} else if m.Soak.Active() && m.IsChampion() && m.OpeningSpellDone {
+					// Legacy duel saves only recorded whether the opener fired.
+					if def := config.GetChampionDefinition(m.ChampionKey); def != nil && championOpensWith(def, championTierOf(m)) {
+						m.SoakSpell = def.OpeningSpell
+					}
+				}
 				if m.IsChampion() {
 					// Mirror at restore (not next frame): the first post-load
 					// input tick must already see tier HP pool and real armor.

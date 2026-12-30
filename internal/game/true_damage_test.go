@@ -109,6 +109,63 @@ func TestPartyMitigation_TwoSchoolHitTakesFlatOnce(t *testing.T) {
 	}
 }
 
+func TestPartyMitigation_StoneSkinSchools(t *testing.T) {
+	g := advancedSupportGame(t, false)
+	ch := g.party.Members[0]
+	g.party.Members = g.party.Members[:1]
+	for _, id := range []string{"shield", "day_of_the_gods", "stone_skin"} {
+		castAdvancedSupport(t, g, id, int(character.MasteryGrandMaster), nil)
+	}
+	m := mkTestMonster("Archer", 1000)
+	for _, restored := range []bool{false, true} {
+		if restored {
+			g.combatBuffs = restoreCombatBuffs(buildCombatBuffSaves(g.combatBuffs))
+		}
+		for _, school := range damagecalc.Types() {
+			hit := hitFromMonster(m, 100, school.String(), false, 0, false, false)
+			hit.Projectile = true
+			ch.HitPoints = ch.MaxHitPoints
+			g.combat.monsterHitCharacter(m, ch, m.Name, hit)
+			want := 49 // 100 through GM Shield, then GM Day of the Gods
+			if school == damagecalc.Physical || school == damagecalc.Body {
+				want -= 10
+			}
+			if got := ch.MaxHitPoints - ch.HitPoints; got != want {
+				t.Errorf("restored=%v, %s shot dealt %d, want %d", restored, school, got, want)
+			}
+		}
+	}
+}
+
+func TestPartyMitigation_StoneSkinMixedHit(t *testing.T) {
+	g := advancedSupportGame(t, false)
+	ch := g.party.Members[0]
+	g.party.Members = g.party.Members[:1]
+	castAdvancedSupport(t, g, "stone_skin", 0, nil)
+	castAdvancedSupport(t, g, "hour_of_power", 0, nil)
+	physical := schoolParts{"physical", damagecalc.Parts{Normal: 2, True: 5}}
+	fire := schoolParts{"fire", damagecalc.Parts{Normal: 20}}
+	body := schoolParts{"body", damagecalc.Parts{Normal: 20}}
+	for _, tc := range []struct {
+		name          string
+		first, second schoolParts
+		want          int
+	}{
+		{"restricted first", physical, fire, 24}, // 2 absorbed, fire loses 1, true passes
+		{"restricted last", fire, physical, 24},
+		{"both eligible", physical, body, 22}, // 27 - 4 once - 1 once
+		{"body", body, fire, 35},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ch.HitPoints = ch.MaxHitPoints
+			got, _ := g.combat.damagePartyMemberSchools(0, ch, []schoolParts{tc.first, tc.second}, false, nil)
+			if got != tc.want || ch.MaxHitPoints-ch.HitPoints != tc.want {
+				t.Fatalf("resolved %d, lost %d HP, want %d", got, ch.MaxHitPoints-ch.HitPoints, tc.want)
+			}
+		})
+	}
+}
+
 // An area event strikes each hero once: a protector that a Sacrifice share
 // felled earlier in the same event is not struck again at its turn.
 func TestAreaHitSkipsHeroFelledEarlierInIt(t *testing.T) {

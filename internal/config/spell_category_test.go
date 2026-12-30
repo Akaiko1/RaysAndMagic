@@ -3,6 +3,8 @@ package config
 import (
 	"strings"
 	"testing"
+
+	damagecalc "ugataima/internal/damage"
 )
 
 func TestValidateSpellAuthoring_Category(t *testing.T) {
@@ -42,6 +44,31 @@ func TestValidateSpellAuthoring_Category(t *testing.T) {
 			err := validateSpellAuthoring(cfg)
 			if (err != nil) != tc.wantError {
 				t.Fatalf("validate category %q: err=%v, wantError=%v", tc.category, err, tc.wantError)
+			}
+		})
+	}
+}
+
+func TestValidateSpellAuthoring_IncomingDamageTypes(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		schools   damagecalc.Schools
+		reduction int
+		valid     bool
+	}{
+		{"general", nil, 4, true},
+		{"specific", damagecalc.Schools{"physical", "body"}, 4, true},
+		{"empty", damagecalc.Schools{}, 4, false},
+		{"duplicate", damagecalc.Schools{" Physical ", "physical"}, 4, false},
+		{"unknown", damagecalc.Schools{"ice"}, 4, false},
+		{"no reduction", damagecalc.Schools{"body"}, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &SpellDefinitionConfig{Category: "buff", IsSpecial: true, DurationByMastery: []int{3, 3, 3, 3},
+				ResistBuffPct: 5, IncomingDamageTypes: tc.schools, IncomingDamageReduction: tc.reduction}
+			err := validateSpellAuthoring(&SpellSystemConfig{Spells: map[string]*SpellDefinitionConfig{"ward": d}})
+			if (err == nil) != tc.valid || (err != nil && !strings.Contains(err.Error(), "incoming_damage_types")) {
+				t.Fatalf("valid=%v, validation error = %v", tc.valid, err)
 			}
 		})
 	}

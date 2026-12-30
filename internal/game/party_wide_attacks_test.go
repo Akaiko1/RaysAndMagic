@@ -17,14 +17,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// A hostile stun wave is one spell for the ward and one hit per hero for
-// absorption, dodge and diminishing returns, whichever caster delivered it.
-func TestPartyStunWaveDefenses(t *testing.T) {
-	fresh := newTestCombatFactory(t)
+func forceSpellAbsorption(t *testing.T) {
+	t.Helper()
 	// Load a temporary catalog for deterministic absorption, leaving the
-	// original read-only values intact.
+	// original read-only values intact. A novice never absorbs.
 	skills := *config.Skills()
-	skills.SpellAbsorption.ChancePct = config.Tiers{100, 100, 100, 100}
+	skills.SpellAbsorption.ChancePct = config.Tiers{0, 100, 100, 100}
 	data, err := yaml.Marshal(skills)
 	if err != nil {
 		t.Fatal(err)
@@ -41,6 +39,13 @@ func TestPartyStunWaveDefenses(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+// A hostile stun wave is one spell for the ward and one hit per hero for
+// absorption, dodge and diminishing returns, whichever caster delivered it.
+func TestPartyStunWaveDefenses(t *testing.T) {
+	fresh := newTestCombatFactory(t)
+	forceSpellAbsorption(t)
 
 	for _, id := range []spells.SpellID{"stun", "darkness"} {
 		def, err := spells.GetSpellDefinitionByID(id)

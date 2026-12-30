@@ -135,8 +135,10 @@ spiritual_training:
   proc_pct: [10, 20, 30, 40]
 
 spell_absorption:
-  # Chance to absorb a hostile spell hit.
-  chance_pct: [15, 30, 45, 60]
+  # A hostile spell is canceled. Each resource gains its share of raw damage.
+  chance_pct: [10, 15, 20, 30]
+  restore_hp_pct: 50
+  restore_sp_pct: 100
 
 strong_magic:
   # Share of a damaging spell's SP cost burned as HP, and the same share

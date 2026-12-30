@@ -27,14 +27,11 @@ func absorptionTestMember(cs *CombatSystem, tier character.SkillMastery) *charac
 	return member
 }
 
-// The Spell Absorption rule, one row per damage channel: only spell-labeled
-// channels can be absorbed, and an absorbed hit deals nothing while restoring
-// HP and SP equal to the packet's own damage. Non-spell rows are deterministic;
-// spell rows sample the real roll (miss probability at GM over 400 tries is
-// 0.4^400, i.e. never). Projectile rows fly a real monster dart or bolt into
-// the party, so the absorber is only one of the weighted targets - still far
-// past any chance of 400 misses.
+// Resolve one guaranteed roll per channel with a single projectile target.
+// The shipped chance ladder is checked separately by the skill card audit.
 func TestSpellAbsorptionChannelTable(t *testing.T) {
+	fresh := newTestCombatFactory(t)
+	forceSpellAbsorption(t)
 
 	// Channel labeling at the constructors (the "spell label revision" rows).
 	mob := mkTestMonster("Goblin", 1000)
@@ -53,78 +50,73 @@ func TestSpellAbsorptionChannelTable(t *testing.T) {
 		channel    string
 		spell      bool // label for the "hit" and "parts" channels
 		absorbable bool
+		novice     bool
 	}{
 		{name: "melee hit is never absorbed", channel: "hit", spell: false, absorbable: false},
 		{name: "weapon dart is never absorbed", channel: "dart", absorbable: false},
+		{name: "direct spell hit is absorbed", channel: "hit", spell: true, absorbable: true},
 		{name: "spell projectile can be absorbed", channel: "bolt", absorbable: true},
 		{name: "fireburst channel can be absorbed", channel: "parts", spell: true, absorbable: true},
 		{name: "crate trap channel is never absorbed", channel: "parts", spell: false, absorbable: false},
+		{name: "the hero's own rank decides", channel: "hit", spell: true, novice: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cs := newTestCombatSystemWithConfig(t)
+			cs := fresh(t)
 			g := cs.game
-			member := absorptionTestMember(cs, character.MasteryGrandMaster)
+			tier := character.MasteryGrandMaster
+			if tt.novice {
+				tier = character.MasteryNovice
+			}
+			member := absorptionTestMember(cs, tier)
 			mob := mkTestMonster("Goblin", 1000)
 			parts := damagecalc.Parts{Normal: 10, True: 5}
-			absorbed := false
-			for try := 0; try < 400; try++ {
-				member.HitPoints, member.SpellPoints = 100, 10
-				id := fmt.Sprintf("absorb_%s_%d", tt.channel, try)
-				switch tt.channel {
-				case "hit":
-					hit := monsterCharacterHit{Parts: parts, DamageType: "fire", Spell: tt.spell}
-					cs.monsterHitCharacter(mob, member, "Test Mob", hit)
-				case "parts":
-					cs.damagePartyMemberParts(0, member, parts, "fire", tt.spell)
-				case "dart":
-					g.arrows = append(g.arrows[:0], Arrow{
-						ID: id, X: g.camera.X, Y: g.camera.Y, Damage: parts.Normal, TrueDamage: parts.True,
-						LifeTime: 10, Active: true, DamageType: "fire",
-						Owner: ProjectileOwnerMonster, SourceName: mob.Name, SourceMonster: mob,
-					})
-				case "bolt":
-					g.magicProjectiles = append(g.magicProjectiles[:0], MagicProjectile{
-						ID: id, X: g.camera.X, Y: g.camera.Y, Damage: parts.Normal, TrueDamage: parts.True,
-						LifeTime: 10, Active: true, SpellType: "firebolt",
-						Owner: ProjectileOwnerMonster, SourceName: mob.Name, SourceMonster: mob,
-					})
-				}
-				if tt.channel == "dart" || tt.channel == "bolt" {
-					g.collisionSystem.RegisterEntity(collision.NewEntity(id, g.camera.X, g.camera.Y, 8, 8, collision.CollisionTypeProjectile, false))
-					cs.CheckProjectilePlayerCollisions()
-				}
-				if member.HitPoints > 100 || member.SpellPoints > 10 {
-					absorbed = true
-					if member.HitPoints != 100+parts.Total() {
-						t.Fatalf("absorb restored %d HP, want +%d", member.HitPoints-100, parts.Total())
-					}
-					if member.SpellPoints != 10+parts.Total() {
-						t.Fatalf("absorb restored %d SP, want +%d", member.SpellPoints-10, parts.Total())
-					}
-					break
-				}
+			g.party.Members = []*character.MMCharacter{member}
+			id := "absorb_" + tt.channel
+			switch tt.channel {
+			case "hit":
+				hit := monsterCharacterHit{Parts: parts, DamageType: "fire", Spell: tt.spell}
+				cs.monsterHitCharacter(mob, member, "Test Mob", hit)
+			case "parts":
+				cs.damagePartyMemberParts(0, member, parts, "fire", tt.spell)
+			case "dart":
+				g.arrows = append(g.arrows[:0], Arrow{
+					ID: id, X: g.camera.X, Y: g.camera.Y, Damage: parts.Normal, TrueDamage: parts.True,
+					LifeTime: 10, Active: true, DamageType: "fire",
+					Owner: ProjectileOwnerMonster, SourceName: mob.Name, SourceMonster: mob,
+				})
+			case "bolt":
+				g.magicProjectiles = append(g.magicProjectiles[:0], MagicProjectile{
+					ID: id, X: g.camera.X, Y: g.camera.Y, Damage: parts.Normal, TrueDamage: parts.True,
+					LifeTime: 10, Active: true, SpellType: "firebolt",
+					Owner: ProjectileOwnerMonster, SourceName: mob.Name, SourceMonster: mob,
+				})
 			}
-			if absorbed != tt.absorbable {
-				t.Fatalf("absorbed = %v, want %v", absorbed, tt.absorbable)
+			if tt.channel == "dart" || tt.channel == "bolt" {
+				g.collisionSystem.RegisterEntity(collision.NewEntity(id, g.camera.X, g.camera.Y, 8, 8, collision.CollisionTypeProjectile, false))
+				cs.CheckProjectilePlayerCollisions()
+			}
+			if tt.absorbable {
+				if member.HitPoints != 107 || member.SpellPoints != 25 {
+					t.Fatalf("absorbed 10 normal + 5 true: HP/SP = %d/%d, want 107/25", member.HitPoints, member.SpellPoints)
+				}
+			} else if member.HitPoints >= 100 || member.SpellPoints != 10 {
+				t.Fatalf("not absorbed: HP/SP = %d/%d, want HP loss and no SP gain", member.HitPoints, member.SpellPoints)
 			}
 		})
 	}
 
 	t.Run("no skill: a spell hit always lands", func(t *testing.T) {
-		cs := newTestCombatSystemWithConfig(t)
+		cs := fresh(t)
 		member := cs.game.party.Members[0]
 		member.Luck = 0
 		member.HitPoints, member.SpellPoints = 100, 10
 		delete(member.Skills, character.SkillSpellAbsorption)
 		mob := mkTestMonster("Goblin", 1000)
-		for try := 0; try < 50; try++ {
-			hit := monsterCharacterHit{Parts: damagecalc.Parts{Normal: 10}, DamageType: "fire", Spell: true}
-			cs.monsterHitCharacter(mob, member, "Test Mob", hit)
-			if member.HitPoints > 100 || member.SpellPoints > 10 {
-				t.Fatal("a member without the skill absorbed a spell")
-			}
-			member.HitPoints = 100
+		hit := monsterCharacterHit{Parts: damagecalc.Parts{Normal: 10}, DamageType: "fire", Spell: true}
+		cs.monsterHitCharacter(mob, member, "Test Mob", hit)
+		if member.HitPoints >= 100 || member.SpellPoints != 10 {
+			t.Fatal("a member without the skill did not take the spell hit")
 		}
 	})
 
@@ -136,41 +128,36 @@ func TestSpellAbsorptionChannelTable(t *testing.T) {
 		wantHPGain, wantSPGain int
 		wantMessage            string
 	}{
-		{name: "neither resource capped", maxHP: 200, maxSP: 200, wantHPGain: 50, wantSPGain: 50, wantMessage: "+50 HP, +50 SP"},
+		{name: "neither resource capped", maxHP: 200, maxSP: 200, wantHPGain: 25, wantSPGain: 50, wantMessage: "+25 HP, +50 SP"},
 		{name: "HP capped only", maxHP: 105, maxSP: 200, wantHPGain: 5, wantSPGain: 50, wantMessage: "+5 HP, +50 SP"},
-		{name: "SP capped only", maxHP: 200, maxSP: 12, wantHPGain: 50, wantSPGain: 2, wantMessage: "+50 HP, +2 SP"},
+		{name: "SP capped only", maxHP: 200, maxSP: 12, wantHPGain: 25, wantSPGain: 2, wantMessage: "+25 HP, +2 SP"},
 		{name: "both resources capped", maxHP: 105, maxSP: 12, wantHPGain: 5, wantSPGain: 2, wantMessage: "+5 HP, +2 SP"},
 	} {
 		t.Run("reported restoration/"+tt.name, func(t *testing.T) {
-			cs := newTestCombatSystemWithConfig(t)
+			cs := fresh(t)
 			member := absorptionTestMember(cs, character.MasteryGrandMaster)
 			member.MaxHitPoints, member.MaxSpellPoints = tt.maxHP, tt.maxSP
 			parts := damagecalc.Parts{Normal: 50}
-			for try := 0; try < 400; try++ {
-				member.HitPoints, member.SpellPoints = 100, 10
-				if !cs.tryAbsorbSpellHit(member, parts, true, "Test") {
-					continue
-				}
-				if got := member.HitPoints - 100; got != tt.wantHPGain {
-					t.Fatalf("HP gain = %d, want %d", got, tt.wantHPGain)
-				}
-				if got := member.SpellPoints - 10; got != tt.wantSPGain {
-					t.Fatalf("SP gain = %d, want %d", got, tt.wantSPGain)
-				}
-				last := cs.game.combatLogHistory[len(cs.game.combatLogHistory)-1].Text
-				if !strings.Contains(last, tt.wantMessage) {
-					t.Fatalf("absorption message %q does not report %q", last, tt.wantMessage)
-				}
-				return
+			if !cs.tryAbsorbSpellHit(member, parts, true, "Test") {
+				t.Fatal("guaranteed spell absorption failed")
 			}
-			t.Fatal("no absorb in 400 tries at 60% - the roll is broken")
+			if got := member.HitPoints - 100; got != tt.wantHPGain {
+				t.Fatalf("HP gain = %d, want %d", got, tt.wantHPGain)
+			}
+			if got := member.SpellPoints - 10; got != tt.wantSPGain {
+				t.Fatalf("SP gain = %d, want %d", got, tt.wantSPGain)
+			}
+			last := cs.game.combatLogHistory[len(cs.game.combatLogHistory)-1].Text
+			if !strings.Contains(last, tt.wantMessage) {
+				t.Fatalf("absorption message %q does not report %q", last, tt.wantMessage)
+			}
 		})
 	}
 
 	// Inferno is a spell, but its party splash belongs to the party caster. It
 	// must never enter the hostile-spell absorption gate.
 	t.Run("friendly Inferno self-splash is never absorbed", func(t *testing.T) {
-		cs := newTestCombatSystemWithConfig(t)
+		cs := fresh(t)
 		cs.game.world = newTestWorldSized(cs.game.config, 20, 20)
 		ts := float64(cs.game.config.GetTileSize())
 		cs.game.camera.X, cs.game.camera.Y = 5.5*ts, 5.5*ts
@@ -180,14 +167,12 @@ func TestSpellAbsorptionChannelTable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("inferno definition: %v", err)
 		}
-		for try := 0; try < 100; try++ {
-			member.HitPoints = member.MaxHitPoints
-			if !cs.tryCastPartyNova(def, member) {
-				t.Fatal("inferno was not handled")
-			}
-			if member.HitPoints >= member.MaxHitPoints {
-				t.Fatalf("friendly Inferno was absorbed on try %d", try+1)
-			}
+		member.HitPoints = member.MaxHitPoints
+		if !cs.tryCastPartyNova(def, member) {
+			t.Fatal("inferno was not handled")
+		}
+		if member.HitPoints >= member.MaxHitPoints {
+			t.Fatal("friendly Inferno was absorbed")
 		}
 	})
 }

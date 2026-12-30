@@ -255,10 +255,10 @@ func TestSpellCardsStateAuditedMechanics(t *testing.T) {
 			return []string{fmt.Sprintf("Current physical damage bonus: +%d", e.scaled(e.def.OutgoingDamageBonus, e.def.OutgoingDamageBonusGrandmaster))},
 				[]string{fmt.Sprintf("deal +%d to +%d", e.def.OutgoingDamageBonus, e.def.OutgoingDamageBonusGrandmaster)}
 		}},
-		{id: "stone_skin", want: []string{"Does not reduce true damage or damage over time"}, derive: func(e spellCardEnv) ([]string, []string) {
+		{id: "stone_skin", want: []string{"Physical / Body", "Does not reduce true damage or damage over time"}, derive: func(e spellCardEnv) ([]string, []string) {
 			return []string{fmt.Sprintf("Flat damage reduction: %d per hit (party)", e.scaled(e.def.IncomingDamageReduction, e.def.IncomingDamageReductionGrandmaster))}, nil
 		}},
-		{name: "stone_skin/compact", id: "stone_skin", compact: true, tier: character.MasteryGrandMaster, derive: func(e spellCardEnv) ([]string, []string) {
+		{name: "stone_skin/compact", id: "stone_skin", want: []string{"Physical / Body"}, compact: true, tier: character.MasteryGrandMaster, derive: func(e spellCardEnv) ([]string, []string) {
 			return []string{fmt.Sprintf("Flat damage reduction: %d per hit (party)", e.scaled(e.def.IncomingDamageReduction, e.def.IncomingDamageReductionGrandmaster))},
 				[]string{fmt.Sprintf("Flat damage reduction: %d to %d", e.def.IncomingDamageReduction, e.def.IncomingDamageReductionGrandmaster)}
 		}},

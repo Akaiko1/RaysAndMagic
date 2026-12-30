@@ -97,7 +97,9 @@ type SkillsConfig struct {
 		ProcPct Tiers `yaml:"proc_pct"`
 	} `yaml:"spiritual_training"`
 	SpellAbsorption struct {
-		ChancePct Tiers `yaml:"chance_pct"`
+		ChancePct    Tiers `yaml:"chance_pct"`
+		RestoreHPPct int   `yaml:"restore_hp_pct"`
+		RestoreSPPct int   `yaml:"restore_sp_pct"`
 	} `yaml:"spell_absorption"`
 	StrongMagic struct {
 		Pct Tiers `yaml:"pct"`
@@ -214,6 +216,9 @@ var skills = newRuleFile(SkillsPath, assets.SkillsYAML, func(s *SkillsConfig) er
 		{"meditation.grandmaster_sp_cost_reduction_pct", s.Meditation.GrandmasterSPCostReductionPct},
 		{"merchant.price_pct_per_tier", s.Merchant.PricePctPerTier.At(3)},
 		{"dual_wielding.cooldown_reduction_pct_per_tier", s.DualWielding.CooldownReductionPctPerTier.At(3)},
+		{"spell_absorption.chance_pct", s.SpellAbsorption.ChancePct.At(3)},
+		{"spell_absorption.restore_hp_pct", s.SpellAbsorption.RestoreHPPct},
+		{"spell_absorption.restore_sp_pct", s.SpellAbsorption.RestoreSPPct},
 		{"elemental_mastery.pierce_pct", s.ElementalMastery.PiercePct.At(3)},
 		{"sacrifice.redirect_pct", s.Sacrifice.RedirectPct.At(3)},
 		{"field_medicine.poison_reduction_pct", s.FieldMedicine.PoisonReductionPct.At(3)},

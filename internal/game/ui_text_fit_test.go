@@ -223,6 +223,13 @@ func TestShippedCharacterSheetsStandWhole(t *testing.T) {
 		m := character.CreateCharacter("Lysander", class, kits.config) // the widest shipped name
 		heroes = append(heroes, hero{class.String(), m.Name, kits.characterSheetOf(m), classAutoBuilds(class, kits.config)})
 	}
+	// The restricted and universal reductions share one combat row.
+	warded := advancedSupportGame(t, false)
+	for _, id := range []string{"stone_skin", "hour_of_power"} {
+		castAdvancedSupport(t, warded, id, int(character.MasteryGrandMaster), nil)
+	}
+	member := warded.party.Members[0]
+	heroes = append(heroes, hero{"under both flat reductions", member.Name, warded.characterSheetOf(member), nil})
 	// A hero under every condition a living one can carry at once.
 	afflicted := character.CreateCharacter("Lysander", character.ClassKnight, kits.config)
 	for c := character.ConditionPoisoned; c <= character.ConditionStunned; c++ {

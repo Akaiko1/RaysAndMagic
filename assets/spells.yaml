@@ -65,7 +65,7 @@ spells:
     graphics: {cast_overlay: shield}
     mechanic:
       kind: "shield"
-      power_by_mastery: [20, 30, 40, 50]
+      power_by_mastery: [15, 20, 25, 30]
       summary: "Party takes {power}% less ranged weapon damage for {duration}s; not spells or melee."
 
   acid_burst:
@@ -974,12 +974,13 @@ spells:
   stone_skin:
     duration_by_mastery: [300, 360, 420, 480]
     name: "Stone Skin"
-    description: "Hardens the party's skin to stone, granting Flat damage reduction"
+    description: "Hardens the party's skin against blows."
     school: "earth"
     spell_points_cost: 10
     category: buff
     is_special: true
     incoming_damage_reduction: 4
+    incoming_damage_types: [physical, body]
     incoming_damage_reduction_grandmaster: 10
     status_icon: "stone_skin"
     buff_fx_sprite: "buff_fx_stone_archer"
@@ -1216,13 +1217,13 @@ spells:
     graphics: {cast_overlay: fire_shield}
     duration_by_mastery: [300, 360, 420, 480]
     name: "Fire Shield"
-    description: "Wreathes the party in tame flame: +50 Fire resistance for all"
+    description: "Wreathes the party in tame flame to resist fire."
     school: "fire"
     spell_points_cost: 10
     category: buff
     is_special: true
     resist_buff_school: "fire"
-    resist_buff_school_pct: 50
+    resist_buff_school_pct: 30
     status_icon: "fire_shield"
     message: "Flames curl around the party without burning!"
 

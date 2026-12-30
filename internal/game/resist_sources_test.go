@@ -29,7 +29,7 @@ func cappedResistPct(resist int) int {
 // expectedResistMitigation independently replays mitigateCharacterDamage's
 // post-armor pipeline. The expected resistance comes from the authored source,
 // not schoolResistPct, so this catches a bad source aggregation.
-func expectedResistMitigation(g *MMGame, member *character.MMCharacter, base, resist int) int {
+func expectedResistMitigation(g *MMGame, member *character.MMCharacter, school string, base, resist int) int {
 	if resist >= 100 {
 		return 0
 	}
@@ -38,7 +38,7 @@ func expectedResistMitigation(g *MMGame, member *character.MMCharacter, base, re
 		d = 1
 	}
 	d -= member.DisarmTrapTier() * int(config.Skills().DisarmTrap.DamageReductionPerTier)
-	d -= g.combatBuffInReduce()
+	d -= g.combatBuffInReduce(convertToMonsterDamageType(school))
 	if d < 0 {
 		d = 0
 	}
@@ -54,7 +54,7 @@ func assertResistSource(t *testing.T, cs *CombatSystem, member *character.MMChar
 	if got := cs.game.schoolResistPct(member, school); got != wantResist {
 		t.Errorf("%s resistance = %d%%, want %d%%", school, got, wantResist)
 	}
-	if got, want := cs.mitigateCharacterDamage(resistTestDamage, school, member, true), expectedResistMitigation(cs.game, member, resistTestDamage, wantResist); got != want {
+	if got, want := cs.mitigateCharacterDamage(resistTestDamage, school, member, true), expectedResistMitigation(cs.game, member, school, resistTestDamage, wantResist); got != want {
 		t.Errorf("%s mitigation = %d, want %d at %d%% resistance", school, got, want, wantResist)
 	}
 	if school == "physical" {
