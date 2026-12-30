@@ -1,5 +1,43 @@
 # TODO
 
+- [ ] Campaign difficulties (first). Keep Normal and existing saves as they
+  play today. See [Hard and Impossible](docs/campaign-difficulty.md) for the
+  encounter proposal, measurements and playtest criteria.
+  - [x] Screen the proposed stat increases in staged real-time and turn-based
+    battles with the starter party and 19 saved parties. Record the results.
+  - [x] Replace individual kits and fixed elite placements with
+    [universal monster rules](docs/campaign-bestiary.md). Cover the
+    current catalog, new monsters, elite selection and shared boss HP.
+  - [x] Draft shared active moves, elite casts and party-wide warning
+    limits. Check opening damage against collection equipment and cards.
+  - [x] Review the [full roster and encounter sources](docs/campaign-roster.md).
+    Assign shared moves by native actions, attack cadence and actual allies.
+  - [x] Count [additional Impossible elites](docs/campaign-roster.md#impossible-elite-counts-on-first-placement)
+    separately from authored elites, including the castle and its night pack.
+  - [ ] Implement the [color-matched reflection](docs/campaign-bestiary.md#difficulty-elite-reflection)
+    with promotions. Verify selected colors in motion and include the same
+    effect in the editor's existing monster FX group.
+  - [ ] Playtest after design approval. Start with Forest goblins and
+    wolves. Compare fresh parties and [equipped parties](docs/campaign-difficulty.md#collection-benchmarks).
+    Count kills before first action, casts resolved and deliberate interrupts.
+  - [ ] Verify native attack odds, mixed pulls, tank cover, burst weapons,
+    summon exclusions, elite density and reloads in both combat modes.
+  - [ ] Test shared HP on all bosses. Isolate the new cast on the three
+    bosses with a guaranteed first summon and damage enrage.
+    Record opening kills, weapon executes, skipped phases and extra waves.
+  - [ ] Decide rewards, shared stash rules and score separation. Verify
+    save/load, respawns, mode switches and Normal parity before rollout.
+
+- [ ] New Game +1 through +10 (later). After the victory screen, offer the
+  next cycle or continued free play. Preserve the finished save. Plan party,
+  gear and card carryover, world resets, regional levels, cycle-specific
+  encounters and rewards. Check travel shortcuts and duplicate transfers.
+
+- [ ] Separate roguelike (later). Build a four-hero starting loadout from
+  gear and cards found in this mode only. Plan permanent unlocks, duplicates,
+  a shared starting budget, branching encounters, run-only talents, rewards
+  and one resumable run. Keep campaign storage and records separate.
+
 - [ ] Main storyline: the Noble/Selfish ending (E4) remains; the story events,
   main quest line, guiding NPCs and the watching captain are built. Plan and
   decisions in docs/story-plan.md.
