@@ -1,0 +1,518 @@
+# The dialogue frame is 1:2. Paintings are 512 pixels wide including side bleed.
+# Marker coordinates are in the complete source PNG, before the edge fade.
+# Eyes and details use centre X, Y and horizontal and vertical radii.
+# Clouds use one or two clear strips of sky [left, top, right, bottom].
+# Positive drift moves right, in source pixels per second.
+# Eye tilt is the vertical rise across one radius for each eye, in pixels.
+# A mouth follows its own closed seam at 13 evenly spaced X positions.
+# Open is the vertical gap at five stations from left to right at full voice.
+# The first and last are 0; a beak opens by the first one and hinges at the last.
+# Upper is the fraction of that gap contributed by the upper lip.
+# Rate in letters per second. Pause is a comma in ms, doubled for a full stop.
+# Each look follows the preceding one after delay_ms. X and Y are fractions
+# of the eye radii. A blink is optional and can close a single named lid.
+letters_per_second: 48
+pause_ms: 125
+reply_hold_ms: 360
+
+portraits:
+  solstice_velna:
+    art: dialogue_solstice_velna
+    letters_per_second: 46
+    pause_ms: 125
+    looks:
+      - {delay_ms: 1220, x: -0.08, y: 0.03}
+      - {delay_ms: 640, x: 0, y: 0, blink_ms: 175}
+      - {delay_ms: 3540, x: 0.03, y: 0}
+      - {delay_ms: 1050, x: 0, y: 0, blink_ms: 220}
+    left: [190, 312, 35, 13]
+    right: [320, 312, 33, 13]
+    tilt: [6, -7]
+    mouth:
+      span: [223, 295]
+      seam: [416.7, 417.7, 417.6, 417.3, 416.6, 417.1, 418.1, 417.5, 416.4, 416.7, 417.3, 417.4, 416.6]
+      open: [0, 6, 11, 6, 0]
+      upper: 0.19
+    breeze: [378, 437, 58, 119]
+    leaves: [111, 32, 110, 32]
+
+  solstice_tovan:
+    art: dialogue_solstice_tovan
+    letters_per_second: 41
+    pause_ms: 145
+    looks:
+      - {delay_ms: 2580, x: 0.02, y: 0.09, blink_ms: 234}
+      - {delay_ms: 1270, x: 0, y: 0}
+      - {delay_ms: 3860, x: 0, y: 0, blink_ms: 185}
+    left: [204, 235, 31, 12]
+    right: [317, 232, 30, 12]
+    tilt: [0, -1]
+    mouth:
+      span: [213, 312]
+      seam: [340.1, 341.1, 341.2, 340.2, 339.0, 339.1, 339.4, 338.5, 337.6, 338.1, 338.2, 338.2, 336.2]
+      open: [0, 5, 12, 6, 0]
+      upper: 0.12
+    leaves: [83, 42, 82, 42]
+
+  mtrader0:
+    art: dialogue_mtrader0
+    letters_per_second: 58
+    pause_ms: 94
+    looks:
+      - {delay_ms: 840, x: 0.11, y: -0.03, blink_ms: 145}
+      - {delay_ms: 256, x: 0, y: 0, blink_ms: 133}
+      - {delay_ms: 1690, x: -0.12, y: 0}
+      - {delay_ms: 550, x: 0, y: 0}
+      - {delay_ms: 2270, x: 0, y: 0, blink_ms: 174}
+    left: [188, 331, 43, 21]
+    right: [331, 322, 43, 21]
+    tilt: [3, -5]
+    mouth:
+      span: [220, 310]
+      seam: [416.9, 420.0, 422.2, 423.3, 423.7, 424.2, 424.4, 423.4, 422.1, 420.6, 418.6, 416.2, 411.9]
+      open: [0, 11, 17, 11, 0]
+      upper: 0.23
+    glint: [398, 139, 24, 24]
+    breeze: [133, 409, 55, 70]
+    clouds: [[18, 0, 145, 69]]
+    drift_px_per_s: 3.1
+
+  quest_elder:
+    art: dialogue_quest_elder
+    letters_per_second: 42
+    pause_ms: 143
+    looks:
+      - {delay_ms: 3540, x: 0, y: 0, blink_ms: 244}
+      - {delay_ms: 1440, x: -0.06, y: -0.02}
+      - {delay_ms: 650, x: 0, y: 0}
+      - {delay_ms: 2620, x: 0, y: 0, blink_ms: 186}
+    left: [210, 261, 33, 14]
+    right: [332, 260, 34, 14]
+    tilt: [5, -4]
+    mouth:
+      span: [240, 309]
+      seam: [367.3, 367.6, 367.3, 366.4, 365.7, 366.3, 366.8, 365.9, 365.3, 365.4, 366.1, 366.1, 365.5]
+      open: [0, 6, 13, 7, 0]
+      upper: 0.22
+    glint: [273, 170, 16, 20]
+    breeze: [367, 509, 42, 84]
+    leaves: [389, 25, 65, 25]
+
+  mage_tower:
+    art: dialogue_mage_tower
+    letters_per_second: 33
+    pause_ms: 189
+    glint: [256, 647, 34, 34]
+    stars: [124, 96, 110, 95]
+    clouds: [[0, 187, 155, 457], [358, 169, 512, 440]]
+    drift_px_per_s: 4.5
+
+  dragon_cliffs_ranger:
+    art: dialogue_dragon_cliffs_ranger
+    letters_per_second: 52
+    pause_ms: 107
+    looks:
+      - {delay_ms: 950, x: -0.13, y: -0.03}
+      - {delay_ms: 370, x: 0.11, y: 0}
+      - {delay_ms: 620, x: 0, y: 0, blink_ms: 154}
+      - {delay_ms: 3420, x: 0, y: 0, blink_ms: 169}
+    left: [194, 282, 36, 13]
+    right: [318, 279, 35, 13]
+    tilt: [7, -6]
+    mouth:
+      span: [223, 292]
+      seam: [388.2, 388.2, 388.2, 387.5, 387.3, 387.7, 388.6, 387.4, 386.6, 386.5, 387.0, 386.8, 386.5]
+      open: [0, 5, 10, 6, 0]
+      upper: 0.15
+    glint: [362, 556, 20, 20]
+    breeze: [118, 227, 52, 88]
+    clouds: [[0, 0, 177, 54]]
+    drift_px_per_s: -5.3
+
+  dragon_cliffs_bone_hermit:
+    art: dialogue_dragon_cliffs_bone_hermit
+    letters_per_second: 34
+    pause_ms: 186
+    looks:
+      - {delay_ms: 2340, x: 0, y: 0.07, blink_ms: 302}
+      - {delay_ms: 1150, x: 0, y: 0}
+      - {delay_ms: 2610, x: 0, y: 0, blink_ms: 263}
+      - {delay_ms: 4300, x: 0, y: 0, blink_ms: 241}
+    left: [208, 387, 29, 12]
+    right: [318, 386, 29, 12]
+    tilt: [0, 0]
+    mouth:
+      span: [221, 309]
+      seam: [497.1, 495.6, 493.7, 491.9, 490.9, 491.2, 491.7, 491.2, 490.5, 491.3, 492.8, 494.7, 496.2]
+      open: [0, 4, 8, 4, 0]
+      upper: 0.09
+    breeze: [156, 588, 46, 119]
+    clouds: [[0, 0, 252, 108]]
+    drift_px_per_s: 3.6
+
+  culverts_oldman:
+    art: dialogue_culverts_oldman
+    letters_per_second: 61
+    pause_ms: 83
+    looks:
+      - {delay_ms: 610, x: 0.14, y: 0}
+      - {delay_ms: 380, x: -0.12, y: 0}
+      - {delay_ms: 566, x: 0, y: 0, blink_ms: 116}
+      - {delay_ms: 412, x: 0, y: 0, blink_ms: 119}
+      - {delay_ms: 1440, x: -0.08, y: 0.05}
+      - {delay_ms: 442, x: 0, y: 0}
+      - {delay_ms: 1930, x: 0, y: 0, blink_ms: 142}
+    left: [192, 389, 32, 17]
+    right: [337, 385, 31, 18]
+    tilt: [8, -8]
+    mouth:
+      span: [226, 309]
+      seam: [540.7, 540.5, 539.8, 538.8, 537.6, 536.3, 535.1, 535.8, 536.7, 537.7, 538.7, 538.9, 539.3]
+      open: [0, 3, 7, 3, 0]
+      upper: 0.04
+    glint: [73, 177, 14, 16]
+    lamp: [115, 167, 99, 110]
+
+  castle_oldman:
+    art: dialogue_castle_oldman
+    letters_per_second: 37
+    pause_ms: 190
+    looks:
+      - {delay_ms: 4470, x: 0, y: 0, blink_ms: 230}
+      - {delay_ms: 2710, x: -0.03, y: 0.02}
+      - {delay_ms: 1530, x: 0, y: 0, blink_ms: 203}
+    left: [200, 495, 33, 11]
+    right: [325, 495, 32, 11]
+    tilt: [1, 0]
+    mouth:
+      span: [217, 310]
+      seam: [619.4, 619.2, 618.5, 617.6, 617.1, 617.5, 618.7, 617.7, 616.8, 617.1, 618.0, 618.7, 619.1]
+      open: [0, 4, 8, 4, 0]
+      upper: 0.08
+    clouds: [[0, 0, 339, 73]]
+    drift_px_per_s: 4.3
+
+  miko_shiori:
+    art: dialogue_miko_shiori
+    letters_per_second: 40
+    pause_ms: 156
+    looks:
+      - {delay_ms: 1300, x: -0.04, y: 0.12, blink_ms: 243}
+      - {delay_ms: 1130, x: 0, y: 0.04}
+      - {delay_ms: 702, x: 0, y: 0, blink_ms: 202}
+      - {delay_ms: 3600, x: 0.06, y: 0}
+      - {delay_ms: 684, x: 0, y: 0, blink_ms: 225}
+    left: [194, 275, 34, 13]
+    right: [322, 272, 33, 14]
+    tilt: [2, -4]
+    mouth:
+      span: [227, 295]
+      seam: [390.6, 391.0, 390.6, 389.6, 389.3, 389.8, 390.6, 390.1, 388.8, 389.0, 389.5, 389.7, 389.5]
+      open: [0, 5, 10, 5, 0]
+      upper: 0.24
+    breeze: [109, 493, 57, 106]
+    petals: [93, 61, 70, 60]
+
+  pond_keeper_ayame:
+    art: dialogue_pond_keeper_ayame
+    letters_per_second: 50
+    pause_ms: 105
+    looks:
+      - {delay_ms: 1910, x: 0.1, y: 0.07, blink_ms: 170}
+      - {delay_ms: 666, x: 0, y: 0}
+      - {delay_ms: 2248, x: 0, y: 0, blink_ms: 185}
+      - {delay_ms: 1570, x: -0.07, y: 0}
+      - {delay_ms: 840, x: 0, y: 0, blink_ms: 155}
+    left: [183, 443, 38, 17]
+    right: [319, 434, 35, 17]
+    tilt: [2, -5]
+    mouth:
+      span: [215, 306]
+      seam: [551.8, 554.1, 555.4, 555.8, 556.0, 556.5, 556.8, 555.0, 553.5, 552.3, 550.6, 548.2, 544.3]
+      open: [0, 10, 16, 9, 0]
+      upper: 0.23
+    breeze: [113, 502, 45, 125]
+    petals: [122, 131, 108, 131]
+    water: [79, 645, 46, 70]
+
+  tengu_exile_kuroha:
+    art: dialogue_tengu_exile_kuroha
+    letters_per_second: 39
+    pause_ms: 195
+    looks:
+      - {delay_ms: 4100, x: 0, y: 0, blink_ms: 123}
+      - {delay_ms: 5620, x: 0, y: 0, blink_ms: 148}
+    right: [239, 415, 25, 16]
+    tilt: [0, -13]
+    mouth:
+      span: [69, 216]
+      seam: [543, 531, 522, 514, 506, 499, 492, 486, 481, 477, 473, 470, 466]
+      open: [12, 13, 10, 5, 0]
+      upper: 0
+      beak: true
+    breeze: [424, 391, 59, 127]
+    clouds: [[165, 0, 512, 161]]
+    drift_px_per_s: 6.7
+    petals: [78, 242, 78, 230]
+
+  onmyoji_hina:
+    art: dialogue_onmyoji_hina
+    letters_per_second: 56
+    pause_ms: 92
+    looks:
+      - {delay_ms: 1130, x: -0.09, y: 0.12}
+      - {delay_ms: 769, x: 0, y: 0, blink_ms: 151}
+      - {delay_ms: 318, x: 0, y: 0, blink_ms: 144}
+      - {delay_ms: 2170, x: 0.09, y: 0}
+      - {delay_ms: 511, x: 0, y: 0}
+      - {delay_ms: 1542, x: 0, y: 0, blink_ms: 172}
+    left: [187, 301, 35, 16]
+    right: [327, 298, 35, 17]
+    tilt: [5, -6]
+    mouth:
+      span: [225, 295]
+      seam: [420.6, 421.1, 420.6, 420.0, 419.9, 421.4, 421.5, 420.5, 419.3, 419.5, 419.8, 419.6, 418.6]
+      open: [0, 5, 11, 6, 0]
+      upper: 0.24
+    breeze: [98, 389, 41, 89]
+    petals: [78, 75, 75, 74]
+
+  elf_city_archive:
+    art: dialogue_elf_city_archive
+    letters_per_second: 43
+    pause_ms: 162
+    looks:
+      - {delay_ms: 3310, x: 0.065, y: 0, blink_ms: 213}
+      - {delay_ms: 1415, x: 0, y: 0}
+      - {delay_ms: 3955, x: 0, y: 0, blink_ms: 241}
+    left: [197, 286, 36, 12]
+    right: [326, 284, 36, 12]
+    tilt: [3, -4]
+    mouth:
+      span: [222, 302]
+      seam: [402.6, 403.1, 402.2, 400.7, 399.7, 399.4, 400.5, 399.8, 399.0, 399.8, 401.0, 401.9, 401.8]
+      open: [0, 6, 13, 6, 0]
+      upper: 0.23
+    glint: [264, 177, 16, 19]
+    breeze: [136, 451, 56, 95]
+    stars: [112, 94, 49, 79]
+
+  nomad_city_safiya:
+    art: dialogue_nomad_city_safiya
+    letters_per_second: 49
+    pause_ms: 108
+    looks:
+      - {delay_ms: 1330, x: -0.14, y: 0.08}
+      - {delay_ms: 450, x: -0.04, y: 0.07}
+      - {delay_ms: 592, x: 0, y: 0, blink_ms: 162}
+      - {delay_ms: 2430, x: 0, y: 0, blink_ms: 174}
+      - {delay_ms: 3355, x: 0, y: 0, blink_ms: 180}
+    left: [189, 297, 37, 14]
+    right: [327, 296, 38, 15]
+    tilt: [9, -9]
+    mouth:
+      span: [224, 297]
+      seam: [408.9, 409.7, 410.1, 410.4, 410.6, 411.5, 412.6, 411.6, 410.5, 410.3, 409.7, 409.5, 408.9]
+      open: [0, 7, 12, 6, 0]
+      upper: 0.18
+    glint: [142, 370, 12, 16]
+    breeze: [118, 457, 41, 90]
+    clouds: [[0, 0, 138, 65]]
+    drift_px_per_s: -3.4
+
+  nomad_city_trainer:
+    art: dialogue_nomad_city_trainer
+    letters_per_second: 54
+    pause_ms: 116
+    looks:
+      - {delay_ms: 3560, x: 0.06, y: 0}
+      - {delay_ms: 532, x: 0, y: 0, blink_ms: 143}
+      - {delay_ms: 1880, x: 0, y: 0, blink_ms: 162}
+    left: [201, 457, 30, 14]
+    right: [320, 456, 33, 14]
+    tilt: [7, -8]
+    mouth:
+      span: [221, 303]
+      seam: [553.7, 556.0, 557.4, 558.2, 558.2, 559.3, 560.2, 559.0, 557.7, 557.3, 556.5, 555.0, 551.5]
+      open: [0, 8, 14, 9, 0]
+      upper: 0.21
+    glint: [132, 539, 11, 14]
+    breeze: [119, 433, 29, 71]
+    clouds: [[0, 0, 464, 110]]
+    drift_px_per_s: -8.5
+
+  nomad_city_spells:
+    art: dialogue_nomad_city_spells
+    letters_per_second: 38
+    pause_ms: 167
+    looks:
+      - {delay_ms: 2800, x: 0.05, y: 0.025, blink_ms: 270}
+      - {delay_ms: 1730, x: 0, y: 0}
+      - {delay_ms: 2630, x: 0, y: 0, blink_ms: 251}
+    left: [208, 366, 36, 15]
+    right: [337, 363, 35, 15]
+    tilt: [4, -5]
+    mouth:
+      span: [237, 319]
+      seam: [477.1, 478.4, 478.7, 478.2, 477.4, 478.0, 479.0, 477.8, 476.6, 476.7, 477.1, 476.4, 474.7]
+      open: [0, 8, 15, 8, 0]
+      upper: 0.2
+    glint: [269, 317, 14, 22]
+    stars: [124, 67, 109, 66]
+    lamp: [62, 241, 56, 66]
+
+  clockmaker:
+    art: dialogue_clockmaker
+    letters_per_second: 55
+    pause_ms: 99
+    looks:
+      - {delay_ms: 1170, x: 0.08, y: 0.13}
+      - {delay_ms: 845, x: 0, y: 0, blink_ms: 173}
+      - {delay_ms: 2124, x: -0.08, y: 0.1}
+      - {delay_ms: 510, x: 0, y: 0, blink_ms: 151}
+      - {delay_ms: 243, x: 0, y: 0, blink_ms: 135}
+      - {delay_ms: 2928, x: 0, y: 0}
+    left: [188, 294, 35, 14]
+    right: [310, 286, 35, 14]
+    tilt: [5, -8]
+    mouth:
+      span: [215, 297]
+      seam: [382.6, 384.7, 386.1, 386.4, 386.3, 386.3, 386.6, 385.5, 384.2, 383.2, 382.1, 380.1, 376.9]
+      open: [0, 10, 15, 9, 0]
+      upper: 0.22
+    breeze: [391, 429, 46, 120]
+    glint: [310, 121, 17, 20]
+    lamp: [108, 72, 92, 72]
+
+  forest_peasant_wenna:
+    art: dialogue_forest_peasant_wenna
+    letters_per_second: 50
+    pause_ms: 119
+    looks:
+      - {delay_ms: 1520, x: -0.074, y: 0.03}
+      - {delay_ms: 480, x: 0, y: 0, blink_ms: 190}
+      - {delay_ms: 2560, x: 0.065, y: 0.045}
+      - {delay_ms: 730, x: 0, y: 0, blink_ms: 166}
+      - {delay_ms: 3210, x: 0, y: 0, blink_ms: 202}
+    left: [198, 303, 38, 16]
+    right: [330, 290, 35, 16]
+    tilt: [5, -7]
+    mouth:
+      span: [229, 324]
+      seam: [406.1, 407.8, 408.6, 408.5, 407.9, 407.4, 407.2, 405.5, 404.0, 402.6, 401.1, 398.6, 394.5]
+      open: [0, 10, 16, 11, 0]
+      upper: 0.2
+    glint: [105, 197, 15, 19]
+    breeze: [393, 409, 57, 101]
+    leaves: [149, 31, 91, 31]
+
+  lake_bather_ilsa:
+    art: dialogue_lake_bather_ilsa
+    letters_per_second: 47
+    pause_ms: 130
+    looks:
+      - {delay_ms: 1350, x: 0.05, y: 0, blink_ms: 325, lid: left}
+      - {delay_ms: 728, x: 0, y: 0}
+      - {delay_ms: 3150, x: 0, y: 0, blink_ms: 182}
+      - {delay_ms: 2620, x: -0.06, y: 0.01}
+      - {delay_ms: 590, x: 0, y: 0, blink_ms: 163}
+    left: [199, 376, 34, 13]
+    right: [312, 360, 35, 13]
+    tilt: [3, -8]
+    mouth:
+      span: [234, 313]
+      seam: [463.4, 465.8, 467.5, 468.1, 468.2, 468.3, 468.4, 466.4, 464.2, 461.7, 459.4, 455.6, 450.6]
+      open: [0, 9, 14, 8, 0]
+      upper: 0.19
+    breeze: [138, 544, 49, 127]
+    leaves: [106, 87, 103, 87]
+    water: [69, 380, 37, 96]
+
+  desert_pilgrim_sylwen:
+    art: dialogue_desert_pilgrim_sylwen
+    letters_per_second: 45
+    pause_ms: 137
+    looks:
+      - {delay_ms: 1650, x: -0.1, y: -0.04}
+      - {delay_ms: 1445, x: 0, y: 0, blink_ms: 195}
+      - {delay_ms: 3680, x: 0, y: 0, blink_ms: 217}
+    left: [189, 448, 34, 15]
+    right: [309, 431, 34, 15]
+    tilt: [6, -9]
+    mouth:
+      span: [224, 300]
+      seam: [537.9, 539.6, 540.2, 539.6, 539.3, 539.3, 539.2, 537.4, 535.7, 534.5, 533.2, 531.3, 527.3]
+      open: [0, 8, 13, 8, 0]
+      upper: 0.17
+    breeze: [120, 361, 67, 102]
+    clouds: [[0, 0, 512, 113]]
+    drift_px_per_s: 5.8
+
+  tower_envoy:
+    art: dialogue_tower_envoy
+    letters_per_second: 36
+    pause_ms: 165
+    looks:
+      - {delay_ms: 2290, x: 0.04, y: 0.1, blink_ms: 243}
+      - {delay_ms: 1260, x: 0, y: 0}
+      - {delay_ms: 3550, x: 0, y: 0, blink_ms: 214}
+      - {delay_ms: 3060, x: 0, y: 0, blink_ms: 230}
+    left: [198, 384, 34, 11]
+    right: [319, 381, 34, 11]
+    tilt: [-1, 1]
+    mouth:
+      span: [212, 313]
+      seam: [502.6, 503.1, 502.1, 500.9, 500.1, 499.6, 500.6, 499.8, 498.7, 499.3, 499.6, 500.2, 499.3]
+      open: [0, 5, 9, 4, 0]
+      upper: 0.07
+    glint: [298, 776, 16, 20]
+    clouds: [[0, 0, 512, 101]]
+    drift_px_per_s: 6.1
+
+  sister_mira:
+    art: dialogue_sister_mira
+    letters_per_second: 44
+    pause_ms: 134
+    looks:
+      - {delay_ms: 1110, x: 0.05, y: 0.09, blink_ms: 209}
+      - {delay_ms: 730, x: 0, y: 0}
+      - {delay_ms: 3035, x: 0, y: 0, blink_ms: 185}
+      - {delay_ms: 2220, x: 0, y: 0, blink_ms: 199}
+    left: [205, 406, 33, 15]
+    right: [328, 401, 32, 15]
+    tilt: [6, -4]
+    mouth:
+      span: [231, 309]
+      seam: [506.7, 508.3, 508.6, 508.4, 508.2, 508.5, 509.1, 508.0, 506.7, 506.5, 506.1, 505.3, 503.1]
+      open: [0, 7, 13, 7, 0]
+      upper: 0.15
+    breeze: [119, 316, 72, 91]
+    clouds: [[0, 0, 512, 93]]
+    drift_px_per_s: 7.5
+
+  # The four recordings project the same witness reading from her board.
+  solstice_records_fire_record: &sera
+    art: dialogue_solstice_sera
+    quoted_only: true
+    letters_per_second: 42
+    pause_ms: 148
+    looks:
+      - {delay_ms: 820, x: 0.13, y: 0.11}
+      - {delay_ms: 1120, x: -0.11, y: 0.09, blink_ms: 170}
+      - {delay_ms: 960, x: 0.09, y: 0.12}
+      - {delay_ms: 820, x: -0.08, y: 0.08}
+      - {delay_ms: 1250, x: 0, y: 0.09, blink_ms: 230}
+    left: [211, 382, 38, 12]
+    right: [346, 397, 32, 11]
+    tilt: [7, -3]
+    mouth:
+      span: [235, 299]
+      seam: [497.5, 498.5, 498.5, 498.5, 498.5, 499.5, 500.5, 501.5, 500.5, 500.5, 501.5, 502.5, 502.5]
+      open: [0, 7, 10, 7, 0]
+      upper: 0.18
+    glint: [124, 727, 22, 23]
+    stars: [117, 68, 117, 68]
+    breeze: [395, 490, 51, 83]
+  solstice_records_water_record: *sera
+  solstice_records_earth_record: *sera
+  solstice_records_air_record: *sera

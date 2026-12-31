@@ -15,3 +15,6 @@ var BalanceYAML []byte
 //
 //go:embed skills.yaml
 var SkillsYAML []byte
+
+//go:embed dialogue_portraits.yaml
+var DialoguePortraitsYAML []byte

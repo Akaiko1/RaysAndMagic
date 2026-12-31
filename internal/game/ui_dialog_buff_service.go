@@ -86,6 +86,8 @@ func (g *MMGame) buffIconName(buff string) string {
 	return ""
 }
 
+var buffServiceTabs = []string{"Service", "Talk"}
+
 // drawBuffServiceDialog renders the service tab (icon rows: buff, span, price)
 // and delegates the Quests tab to the shared dialogue body.
 func (ui *UISystem) drawBuffServiceDialog(screen *ebiten.Image, dialogX, dialogY, dialogWidth, dialogHeight int) {
@@ -94,7 +96,7 @@ func (ui *UISystem) drawBuffServiceDialog(screen *ebiten.Image, dialogX, dialogY
 	drawUIText(screen, clipUIText(npc.Name, layout.title.w), layout.title.x, layout.title.y)
 
 	if ui.game.npcDialogHasTalkTab(npc) {
-		ui.drawDialogFolderTabs(screen, dialogX, dialogY, []string{"Service", "Talk"})
+		ui.drawDialogFolderTabs(screen, dialogX, dialogY, buffServiceTabs)
 		if ui.game.dialogTab == 1 {
 			ui.drawDialogueChoicesBody(screen, npc, dialogX, dialogY+50, dialogWidth)
 			return

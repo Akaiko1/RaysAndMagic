@@ -746,6 +746,7 @@ npcs:
           confirmation_quote: "\"I drove those posts into bedrock. Today they're closer together.\""
           confirmation_body: "Measure the ground at {target_count} survey markers on the approach to the Solstice Ruins. Report the distances to Velna."
           offer: "My markers have not moved, and the distance between them has. Pace out all three before I accuse my compass."
+          accepted: "Count out loud. Pell lost his place at thirty and blamed the wind."
           active: "Pace them yourself. If you only read the plates, you will bring me my own numbers."
           completed: "Thirty-one for forty, sixty-two for eighty, ninety-three for a hundred and twenty. Nine paces gone in every forty, at all three posts. A compass is not that neat."
         solstice_expedition:
@@ -753,6 +754,7 @@ npcs:
           confirmation_quote: "\"The tents I can understand. Why would they leave the measuring wheel?\""
           confirmation_body: "Search both abandoned camps for the measuring wheel and three pages of Pell's journal. Bring them to Velna."
           offer: "My crew went through that door and did not come back. They left two camps, a measuring wheel and three pages of Pell's journal. Bring me all of it. Leave the flour."
+          accepted: "Thank you. Keep the pages flat, and do not let Tovan wrap anything in them."
           active: "The wheel and three pages. Pell wrote on loose sheets, so look at both camps."
           completed: "That is Pell's hand. He bars his sevens so nobody reads them as ones. They went in on green flour, and I signed for that flour. Tovan will open his chest to you."
         solstice_anchors:
@@ -760,6 +762,7 @@ npcs:
           confirmation_quote: "\"Pell says the ball went past his ear. Mind your heads.\""
           confirmation_body: "Take the four shapes from their stands on the approach. Set each in its own hollow in the receiver by the door, then return to Velna."
           offer: "Pell's second page is about the receiver by that door. It takes four shapes, and then the door opens. When the door shuts they fly home to their stands. All four stands are on this approach. Fetch the shapes and set them again."
+          accepted: "Good. When that door shuts, do not stand between a shape and its stand. They come home in a straight line."
           active: "A pyramid, a cube, a ball and an eight-sided one. The hollows are cut to fit. Pell needed an afternoon for that, and he can read."
           completed: "Open. I have put a rock under it, so the shapes will stay where you set them. Pell never thought of a rock."
         solstice_schedule:
@@ -767,6 +770,7 @@ npcs:
           confirmation_quote: "\"Same doorway, different rooms. That disc knows which.\""
           confirmation_body: "Press every safe plate on the Schedule Disc by the door and leave the dead ones alone. The sun stand and the moon stand beside it show which plates are safe. Return to Velna."
           offer: "The disc by the door is the engineers' timetable: which room, and at what hour. Clear its plates. Some of them are dead, and a dead one bites. The sun stand shows you half of the safe ones by day, the moon stand the other half after dark."
+          accepted: "Write down what each stand shows you. My crew were all sure they would remember."
           active: "You can wait for the sun and the moon, or you can press and count. Pell counted. He found a dead one with his thumb."
           completed: "Seven positions, two phases. Now I can say which room is behind that door before anybody walks into it. My crew could not."
         solstice_connection:
@@ -774,6 +778,7 @@ npcs:
           confirmation_quote: "\"Both landings are sound. It's the step between them I can't account for.\""
           confirmation_body: "Cross the gap in the vestibule from the west with Jump or Fold Step. Turn the Receiving Anchor on the far side and report to Velna."
           offer: "The hall behind that door has a hole in its floor. I threw six stones over it. Four landed. Cross from the west, by Jump or Fold Step, and turn the bronze anchor on the far side."
+          accepted: "Count how long you are in the air, if you can. I never got a stone to tell me."
           active: "Two of my stones have still not come down. Cross from the west, by Jump or Fold Step, and turn the anchor."
           completed: "The step is back, and so are my two stones. And you say a voice in there is keeping first watch. Nobody has touched that bronze in a thousand years. Somebody should have relieved it by now."
         solstice_records:
@@ -781,6 +786,7 @@ npcs:
           confirmation_quote: "\"If the engineers made a mistake, I'd like to read about it before we make it again.\""
           confirmation_body: "Defeat the four regulators and read Sera's record in each chamber. Return to Velna."
           offer: "That voice left a record in each of the four chambers, and a regulator stands over every one. Beat all four and read them. My crew walked into the middle of that work. I want to know what it did to them."
+          accepted: "Read every line, even the dull ones. The mistake is always in a dull one."
           active: "Four chambers, four records. Check the hour before you go through, or you will get the wrong room."
           completed: "Read me the water one again. The clock in there loses time against the clock out here, so I have been counting their days wrong. And this blew out of the door while you were away. It is Pell's hand, and the ink is wet."
       choices: [{"text": "We will investigate: The Surveyor's Contradiction.", "action": "give_quest", "quest_id": "solstice_survey"}, {"text": "Report: The Surveyor's Contradiction.", "action": "turn_in_quest", "quest_id": "solstice_survey"}, {"text": "We will investigate: The Missing Expedition.", "action": "give_quest", "quest_id": "solstice_expedition", "requires_quest": "solstice_survey"}, {"text": "Report: The Missing Expedition.", "action": "turn_in_quest", "quest_id": "solstice_expedition", "requires_quest": "solstice_survey"}, {"text": "We will investigate: The Empty Receiver.", "action": "give_quest", "quest_id": "solstice_anchors", "requires_quest": "solstice_expedition"}, {"text": "Report: The Empty Receiver.", "action": "turn_in_quest", "quest_id": "solstice_anchors", "requires_quest": "solstice_expedition"}, {"text": "We will investigate: The Engineers' Schedule.", "action": "give_quest", "quest_id": "solstice_schedule", "requires_quest": "solstice_anchors"}, {"text": "Report: The Engineers' Schedule.", "action": "turn_in_quest", "quest_id": "solstice_schedule", "requires_quest": "solstice_anchors"}, {"text": "We will investigate: The Broken Connection.", "action": "give_quest", "quest_id": "solstice_connection", "requires_quest": "solstice_schedule"}, {"text": "Report: The Broken Connection.", "action": "turn_in_quest", "quest_id": "solstice_connection", "requires_quest": "solstice_schedule"}, {"text": "We will investigate: The Four Experiment Records.", "action": "give_quest", "quest_id": "solstice_records", "requires_quest": "solstice_connection"}, {"text": "Report: The Four Experiment Records.", "action": "turn_in_quest", "quest_id": "solstice_records", "requires_quest": "solstice_connection"}, {"text": "Leave.", "action": "leave"}]
@@ -819,18 +825,22 @@ npcs:
           confirmation_art: quest_offer_solstice_fire_commission
           confirmation_quote: "\"I used to carry them in a leather pouch. You can still see the holes.\""
           confirmation_body: "Bring Tovan {item_count} Heat Resistant Fangs from Cinder Hounds for a Heat Draught and {gold} gold."
+          accepted: "Let them cool before you pack them, and keep them away from anything you mean to eat."
         solstice_water_commission:
           confirmation_art: quest_offer_solstice_water_commission
           confirmation_quote: "\"The first one froze a cup of tea. I was still holding it.\""
           confirmation_body: "Bring Tovan {item_count} Coldwater Glands from Cistern Eels for a Flow Draught and {gold} gold."
+          accepted: "Wrap each one by itself. Two in one cloth freeze into a lump, and I cannot sell a lump."
         solstice_earth_commission:
           confirmation_art: quest_offer_solstice_earth_commission
           confirmation_quote: "\"I wore out a file on one of these. The trick is to work along the grain.\""
           confirmation_body: "Bring Tovan {item_count} Mineral Plates from Shardback Burrowers for an Anchor Draught and {gold} gold."
+          accepted: "Whole plates, please. I have a shelf of chips already, and nobody has ever asked me for a chip."
         solstice_air_commission:
           confirmation_art: quest_offer_solstice_air_commission
           confirmation_quote: "\"I tried signing a receipt with one. I can still smell the smoke.\""
           confirmation_body: "Bring Tovan {item_count} Charged Quills from Storm Kites for a Vector Draught and {gold} gold."
+          accepted: "Hold them by the dull end. If your hair stands up, put one down."
       choices: [{"text": "Teach Jump ({cost} gold).", "action": "teach_spell", "spell": "jump", "cost": 1000, "no_learner": "Jump takes Air Magic, and none of you has it. Buy my Translocator. It takes the whole party, and farther than Jump.", "requires_quest": "solstice_schedule"}, {"text": "Accept Fire supply commission.", "action": "give_quest", "quest_id": "solstice_fire_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Heat Resistant Fangs.", "action": "prop", "quest_id": "solstice_fire_commission", "prop": {"tag": "solstice_fire_commission", "token": "delivery", "not_yet": &commission_not_yet "Take the commission first.", "took": &commission_taken "Tovan checks the consignment.", "completed": &commission_done "The supplies are in order. Here is your payment."}}, {"text": "Accept Water supply commission.", "action": "give_quest", "quest_id": "solstice_water_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Coldwater Glands.", "action": "prop", "quest_id": "solstice_water_commission", "prop": {"tag": "solstice_water_commission", "token": "delivery", "not_yet": *commission_not_yet, "took": *commission_taken, "completed": *commission_done}}, {"text": "Accept Earth supply commission.", "action": "give_quest", "quest_id": "solstice_earth_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Mineral Plates.", "action": "prop", "quest_id": "solstice_earth_commission", "prop": {"tag": "solstice_earth_commission", "token": "delivery", "not_yet": *commission_not_yet, "took": *commission_taken, "completed": *commission_done}}, {"text": "Accept Air supply commission.", "action": "give_quest", "quest_id": "solstice_air_commission", "requires_quest": "solstice_records"}, {"text": "Deliver {item_count} Charged Quills.", "action": "prop", "quest_id": "solstice_air_commission", "prop": {"tag": "solstice_air_commission", "token": "delivery", "not_yet": *commission_not_yet, "took": *commission_taken, "completed": *commission_done}}, {"text": "Leave.", "action": "leave"}]
 
   solstice_camp:
@@ -1006,6 +1016,7 @@ npcs:
           confirmation_art: quest_offer_forest_wolf_cull
           confirmation_quote: "\"Every time I swing the hammer, something in the reeds growls.\""
           confirmation_body: "Kill every Wolf in the Elvish Forest. Mira lays the bridge to Liora's shrine when the last one falls. Return to her for payment."
+          accepted: "Thank you! I'll sort my nails while you're gone. When the growling stops, I'll start hammering."
       choices:
         - text: "Walk us over the water"
           action: "cast_buff"
@@ -1311,11 +1322,8 @@ npcs:
           confirmation_art: quest_offer_archmage_trial
           confirmation_quote: "\"One of you may bear the Light. Once kindled, it stays with you.\""
           confirmation_body: "Slay the Lich King in the Lich Nexus. Return to the Mage Tower to raise one hero to Archmage."
-          accepted: "Trial accepted: slay the Lich King, then return to the tower."
-          already_active: "The trial is already underway - return when the Lich King is slain."
-          not_completed: "The Lich King still draws breath. Return when the deed is done."
+          accepted: "'Then go to the Lich Nexus and destroy him. This door will know you when you return.'"
           ineligible: "No one in your party can walk the Archmage's path."
-          rejected_undead: "The tower's wards reject the undead."
       choices:
         - text: "What trial does the tower offer?"
           action: "info"
@@ -1360,6 +1368,7 @@ npcs:
           confirmation_art: quest_offer_dragon_cliffs_troll_cull
           confirmation_quote: "\"I thought the bridge was clear. Then one of the boulders stood up.\""
           confirmation_body: "Kill {target_count} of the Mountain Trolls on the Dragon Cliffs. Report back to Maera Cliffwatch."
+          accepted: "Good. I'll hold the caravans at the ridge until I hear from you. If you come to a boulder, give it a poke first."
       choices:
         - text: "What kind of trouble?"
           action: "info"
@@ -1404,6 +1413,7 @@ npcs:
           confirmation_art: quest_offer_dragon_cliffs_ember_rites
           confirmation_quote: "\"Twice I saw the rock light up. Both times it waited for the mages to finish.\""
           confirmation_body: "Kill {target_count} of the Archmages performing the rite on the Dragon Cliffs. Return to Varric."
+          accepted: "Off you go, then. I'll keep an ear to the rock. When the knocking stops, I'll get my purse out."
       choices:
         - text: "What is knocking in the rock?"
           action: "info"
@@ -1768,6 +1778,7 @@ npcs:
           confirmation_art: quest_offer_culverts_valves
           confirmation_quote: "\"A thief with six legs and a taste for gold. Let's see how it likes a dry cellar.\""
           confirmation_body: "Shut all {target_count} sluice valves in the Seabright Culverts to drain the lair. Return to Grist."
+          accepted: "Count them as you go, I always lose one. The wheels are stiff. Spit on your hands if you must, but not in my channel."
       choices:
         - text: "What glitters down here? (ask Grist)"
           action: "info"
@@ -1933,6 +1944,7 @@ npcs:
           confirmation_art: quest_offer_castle_armory
           confirmation_quote: "\"I have watched my dead lord's fingers close around the hilt of an absent sword.\""
           confirmation_body: "Empty all {target_count} katana racks behind the castle's paper screens to wake the Samurai Warlord. Return to Shozo."
+          accepted: "Then I will wait at the gate. Take the swords down with both hands. Good soldiers carried them."
       choices:
         - text: "Who sleeps in the keep above?"
           action: "info"
@@ -2268,6 +2280,7 @@ npcs:
           confirmation_art: quest_offer_silent_bells
           confirmation_quote: "\"Last night our bells went hopping down the hill.\""
           confirmation_body: "Strike the parasols by the bamboo. Kill {target_count} Kasa Obake. Return to Shiori."
+          accepted: "Thank you. When you come back, I will untie the clappers. I should like to ring one myself for once."
       choices:
         - text: "Who keeps ringing your bells?"
           action: "info"
@@ -2306,6 +2319,7 @@ npcs:
           confirmation_art: quest_offer_stolen_water_seal
           confirmation_quote: "\"This morning the koi swam through my best irises.\""
           confirmation_body: "Find the dishes in the Moon Pond. Kill {target_count} Kappa. Return to Ayame."
+          accepted: "Help yourselves to my cucumbers. I meant them for pickling, but I'd sooner have the seals. And go around the irises, please."
       choices:
         - text: "What did the kappa take?"
           action: "info"
@@ -2344,6 +2358,7 @@ npcs:
           confirmation_art: quest_offer_feathers_false_oath
           confirmation_quote: "\"I knew every voice in that oath. It cost me my home.\""
           confirmation_body: "Challenge the ridge sentries. Kill {target_count} Karasu Tengu. Return to Kuroha."
+          accepted: "They will not yield. A tengu does not. If one of them asks who sent you, say that Kuroha still keeps the watch."
       choices:
         - text: "What oath did you refuse?"
           action: "info"
@@ -2385,6 +2400,7 @@ npcs:
           confirmation_art: quest_offer_fivefold_web
           confirmation_quote: "\"My master followed one strand into the orchard. His papers end there.\""
           confirmation_body: "Burn the orchard silk. Slay the Sakura Jorogumo. Return to Hina."
+          accepted: "Take my lighter. Stand well back when you use it, because dry silk goes up all at once. I will keep a lamp burning here until you return."
       choices:
         - text: "What is wrong with the garden?"
           action: "info"
@@ -2740,6 +2756,7 @@ npcs:
           confirmation_art: quest_offer_archive_missing_volumes
           confirmation_quote: "\"The books are overdue. For once I'm quite content to let you destroy them.\""
           confirmation_body: "Destroy {target_count} of the Possessed Tomes in the Clock Tower's Gearworks. Return to Ilthaea to open the restricted shelves."
+          accepted: "Excellent. Please do not attempt to read them first. I shall leave the ledger open at their page."
       choices:
         - text: "Why will you not sell to us?"
           action: "info"
@@ -2820,6 +2837,7 @@ npcs:
           confirmation_art: quest_offer_toll_of_blades
           confirmation_quote: "\"I asked for a receipt. The fellow put a knife through my ledger.\""
           confirmation_body: "Hunt {target_count} Desert Dervishes in the Scorching Desert. Look for them by day. Return to Safiya."
+          accepted: "Then I'll enter you under expenses. Do try to stay out of the red ink."
         weigher_of_the_dunes:
           confirmation_art: quest_offer_weigher_of_the_dunes
           confirmation_quote: "\"Three names struck from my ledger. The best fighter on each wagon.\""
@@ -2828,7 +2846,6 @@ npcs:
           accepted: "Destroy the Weigher and I will pay what three good guards cost me. It weighs whoever strikes hardest, so do not let one of you carry the fight."
           active: "The Weigher still stands on the pyramid road. Destroy it and come back; I am keeping the page open."
           completed: "Destroyed. I will enter that in black ink for once. Here is what three good guards cost me. The drivers who passed its body say there is a glass eye behind the mask, and that it still turns to follow them."
-          not_completed: "It is still out there. The road says so."
           level_locked: "You are brave, but light. The Weigher would not even stop you on the road. Come back with more weight to you."
       choice_prompt: "Safiya holds her place with one ink-stained finger."
       choices:
@@ -2918,6 +2935,7 @@ npcs:
           confirmation_art: quest_offer_pit_standing
           confirmation_quote: "\"You can tell me how good you are when you've got the sand out of your teeth.\""
           confirmation_body: "Win {target_count} duels at any stakes in the Grand Arena. Return to Nadira in Dunehold for Grandmaster lessons if you hold Master rank."
+          accepted: "Start with the small stakes if you like. A win is a win. And keep your chin down. Everybody forgets the chin."
       choices:
         - text: "Why the arena?"
           action: "info"
@@ -2964,6 +2982,7 @@ npcs:
           confirmation_art: quest_offer_shrine_lamps
           confirmation_quote: "\"I lent a lamp to each pilgrim. I still set a place for each of them.\""
           confirmation_body: "Recover one lamp on each of the Pyramid's {target_count} floors. Bring them to Yusra to reopen the shrine's spell shop."
+          accepted: "Thank you. If you meet three pilgrims in there, tell them I am not angry about the lamps."
       choices:
         - text: "Why is the shrine dark?"
           action: "info"
@@ -3713,7 +3732,6 @@ npcs:
           accepted: "Silence Old Tally and I will pay you. Mind the chimes. Each one is a blow it still owes you."
           active: "Old Tally still walks the Belfry Halls. Silence it and come back to me."
           completed: "Quiet. I can hear my own clocks again. Here is your pay. It climbs back onto its beam in three days; it always has."
-          not_completed: "I can still hear it from here."
       choices:
         - text: "What rings upstairs?"
           action: "info"
@@ -3856,6 +3874,7 @@ npcs:
           confirmation_quote: "\"She took my basket. I let go when I saw what she had in her other hand.\""
           confirmation_body: "Kill {target_count} of the Goblins in the thicket west of the forest tavern and return to Wenna the Herb-Picker."
           offer: "You've brought swords. Good. I was about to try a broom. Goblins have taken over my herb paths west of the tavern, and I could use your help."
+          accepted: "Bless you. If you see a wicker basket, it's mine. No, leave it. I don't care to know what they've kept in it."
           active: "Hunt the Goblins west of the tavern, then come back for your pay. Keep an eye on the thicket."
           completed: "That takes care of the goblins. Here is your pay. I can gather herbs west of the tavern again, but there is trouble on the north road too."
         wolf_pack:
@@ -3863,6 +3882,7 @@ npcs:
           confirmation_quote: "\"I used to know the hour by the carts on the north road. It's been a long morning.\""
           confirmation_body: "Hunt down {target_count} of the Wolves on the north forest road and report back to Wenna."
           offer: "Now for the north road. The carters have stopped using it, and I cannot reach the meadow. Have you time for another job?"
+          accepted: "Good. I'll tell the carters to harness up, and they'll tell me to wait until you're back."
           active: "Hunt the Wolves on the north forest road, then return to me. They've frightened off every carter who uses it."
           completed: "The carters can use the north road again. Here's your pay. With both paths open, I can get back to gathering herbs."
       choice_prompt: "Wenna shifts her basket."
@@ -3919,6 +3939,7 @@ npcs:
           confirmation_art: quest_offer_lake_spiders
           confirmation_quote: "\"I'd be grateful for my boots. Just give them a good shake first.\""
           confirmation_body: "Kill {target_count} spiders of any kind in the forest, then return to Ilsa at the lake. More come each night."
+          accepted: "Thank you! Look up as well as down. The pale ones keep to the trees. And watch where you step; my clothes are somewhere in those reeds."
       choices:
         - text: "Tell us about the spiders."
           action: "info"
@@ -3951,6 +3972,7 @@ npcs:
       visited_message: "My watch is over. I keep looking at the road east, wondering how far I could walk before sundown."
       quest_messages:
         dragon_slayer:
+          accepted: "That is the oath. Did you hear it? Something clicked inside the stone. It never did that for the other three parties."
           level_locked: "Sylwen looks you over and shakes her head. 'An Elder Dragon would burn all four of you before your first blow. Come back stronger. The Tower has work for you until then.'"
       choice_prompt: "Sylwen keeps a hand on the warm stone."
       choices:
@@ -3995,6 +4017,7 @@ npcs:
       quest_messages:
         main_tower_letter:
           offer: "Corwin, envoy of the Mage Tower. The Tower is hiring ash-walkers, and I am told you are four of them. This letter must reach the Tower's gate in the Misty Highlands."
+          accepted: "Keep it dry, and keep the seal whole. I was not told what is in it, so there is no use asking me."
           active: "Leave the forest by the west road and go north into the Misty Highlands. Speak at the Tower's gate. The letter does the rest."
           completed: "The Tower has its letter. What it asks of you now is the Tower's business. Good luck, ash-walkers."
       choice_prompt: "Corwin holds out a sealed letter."
@@ -4077,6 +4100,8 @@ npcs:
           confirmation_art: quest_offer_unbroken_mountain
           confirmation_quote: "\"Sen's sandals came home without him. His work still needs doing.\""
           confirmation_body: "Your vow calls the Bronze Gatekeeper and Gale Novice to Brae Meadow, down the stream that leaves the lake. Defeat both, then claim your gear in the journal."
+          accepted: "Then the vow is made, and they will be waiting for you in Brae Meadow. I shall have this sandal mended by the time you are back."
+          level_locked: "Not yet, I think. The Gatekeeper put Sen on his back for three winters before he let him pass. Come and see me again when you are stronger."
         unbroken_desert:
           active: "The wheels are scattered across the desert, far beyond the oasis. Follow the open paths north and south. Open the spring first, the travelers basin next, and the monastery last. Leave our cistern thirsty before you leave a traveler so."
           completed: "You gave the first water to the road. The monastery can wait; it has had centuries of practice. Your next two seals are ready."

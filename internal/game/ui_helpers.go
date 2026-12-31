@@ -472,6 +472,7 @@ func (ui *UISystem) topModalSnapshot() modalLayerSnapshot {
 		s.state[10] = g.rosterSelectedActive
 		s.state[11] = g.merchantBuyCategory
 		s.state[12] = g.merchantSellCategory
+		s.state[13] = int(g.speech.phase)
 	case modalLayerVictory:
 		s.state[0] = boolInt(g.victoryScoreSaved)
 		s.state[1] = boolInt(g.victoryPanelUp())

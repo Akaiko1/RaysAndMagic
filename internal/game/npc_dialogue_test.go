@@ -2,7 +2,6 @@ package game
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -21,26 +20,28 @@ func TestQuestActionUsesNPCReplies(t *testing.T) {
 	}
 	dialogue := character.NPCConfigInstance.NPCs["mage_tower"].Dialogue
 	words := dialogue.QuestMessages["archmage_trial"]
+	words.RejectedUndead = "No dead hand crosses this door." // the Tower itself turns such a party away before a word
 	for _, tc := range []struct {
-		name, action, want          string
-		active, completed           bool
-		promotion                   character.Promotion
-		questID                     string
-		minLevel                    int
-		unknown, noReply, noManager bool
+		name, action, want string
+		active, completed  bool
+		promotion          character.Promotion
+		questID            string
+		minLevel           int
+		unknown, noManager bool
+		preyGone           bool
+		nextChapterLevel   int
 	}{
 		{name: "accepted", action: "give_quest", want: words.Accepted},
 		{name: "ordinary accepted", action: "give_quest", questID: "ordinary", want: words.Accepted},
-		{name: "ordinary active", action: "give_quest", questID: "ordinary", want: words.AlreadyActive, active: true},
-		{name: "ordinary completed", action: "give_quest", questID: "ordinary", want: words.AlreadyActive, active: true, completed: true},
+		{name: "ordinary active", action: "give_quest", questID: "ordinary", want: uitext.Text("dialog.you_are_already_on_that_quest"), active: true},
 		{name: "ordinary level gate", action: "give_quest", questID: "ordinary", minLevel: 99, want: "This quest requires party level 99."},
 		{name: "promotion level gate", action: "give_quest", minLevel: 99, want: "This quest requires party level 99."},
 		{name: "unknown quest", action: "give_quest", questID: "ordinary", unknown: true, want: "unknown quest \"ordinary\""},
 		{name: "unavailable manager", action: "give_quest", questID: "ordinary", noManager: true, want: "quest manager is unavailable"},
-		{name: "active fallback", action: "give_quest", questID: "ordinary", active: true, noReply: true, want: uitext.Text("dialog.you_are_already_on_that_quest")},
+		{name: "prey already dead", action: "give_quest", questID: "ordinary", preyGone: true, want: dialogue.CompletedMessage},
 
-		{name: "already active", action: "give_quest", want: words.AlreadyActive, active: true},
-		{name: "incomplete", action: "turn_in_quest", want: words.NotCompleted, active: true},
+		{name: "incomplete", action: "turn_in_quest", questID: "ordinary", want: "Cannot claim reward: quest not completed: ordinary", active: true},
+		{name: "next chapter too hard", action: "turn_in_quest", questID: "ordinary", nextChapterLevel: 99, want: "Cannot start next chapter: This quest requires party level 99.", active: true, completed: true},
 		{name: "ineligible offer", action: "give_quest", want: words.Ineligible, promotion: character.PromotionArchmage},
 		{name: "ineligible turn in", action: "turn_in_quest", want: words.Ineligible, active: true, completed: true, promotion: character.PromotionArchmage},
 		{name: "undead offer", action: "give_quest", want: words.RejectedUndead, promotion: character.PromotionLich},
@@ -66,6 +67,13 @@ func TestQuestActionUsesNPCReplies(t *testing.T) {
 			if tc.unknown {
 				delete(definitions, questID)
 			}
+			if tc.preyGone {
+				definitions[questID].Type, definitions[questID].TargetMonster = quests.QuestTypeKill, "lich_king"
+			}
+			if tc.nextChapterLevel > 0 {
+				definitions[questID].NextQuest = "next"
+				definitions["next"] = &quests.QuestDefinition{Name: "Next", Type: quests.QuestTypeInteract, TargetCount: 1, MinPartyLevel: tc.nextChapterLevel}
+			}
 			g.questManager = quests.NewQuestManager(&quests.QuestConfig{Quests: definitions})
 			quests.GlobalQuestManager = g.questManager
 			for _, hero := range g.party.Members {
@@ -82,28 +90,37 @@ func TestQuestActionUsesNPCReplies(t *testing.T) {
 			if tc.completed {
 				g.questManager.MarkCompleted(questID)
 			}
-			replies := words
-			if tc.noReply {
-				replies = character.NPCQuestMessages{}
-			}
 			copy := *dialogue
 			row := &character.NPCDialogueChoice{Action: tc.action, QuestID: questID}
 			copy.Choices = []*character.NPCDialogueChoice{row}
-			copy.QuestMessages = map[string]character.NPCQuestMessages{questID: replies}
+			if tc.preyGone {
+				copy.Choices = append(copy.Choices, &character.NPCDialogueChoice{Action: "turn_in_quest", QuestID: questID})
+			}
+			copy.QuestMessages = map[string]character.NPCQuestMessages{questID: words}
 			g.dialogNPC = &character.NPC{DialogueData: &copy}
 			if tc.noManager {
 				g.questManager = nil
 			}
 			g.dialogActive = true
 			dialogActions[tc.action].run(&InputHandler{game: g}, g.dialogNPC, row)
-			if tc.want == words.Accepted {
-				if g.pendingQuestOffer == nil || g.questManager.Taken(questID) || slices.Contains(g.GetCombatMessages(), tc.want) {
+			if tc.want == words.Accepted || tc.preyGone {
+				if g.pendingQuestOffer == nil || g.questManager.Taken(questID) || g.npcDialogueText(g.dialogNPC) == tc.want {
 					t.Fatal("expected an offer before the acceptance reply")
 				}
 				g.resolveQuestOffer(true)
 			}
-			if g.dialogActive || !slices.Contains(g.GetCombatMessages(), tc.want) {
-				t.Fatalf("dialogue open=%v, messages=%v, want authored %q", g.dialogActive, g.GetCombatMessages(), tc.want)
+			// The answer stands in the open window. An errand over at once goes on
+			// to its reward row; any other answer leaves only the way out.
+			next := "leave"
+			if tc.preyGone {
+				next = "turn_in_quest"
+			}
+			rows := g.visibleNPCChoices(g.dialogNPC)
+			if text := g.npcDialogueText(g.dialogNPC); !g.dialogActive || text != tc.want || len(rows) != 1 || rows[0].Action != next {
+				t.Fatalf("dialogue open=%v says %q with rows %v, want authored %q and one %s row", g.dialogActive, text, rows, tc.want, next)
+			}
+			if tc.completed && !g.questManager.AwaitingClaim(questID) {
+				t.Fatal("a refused turn-in took the reward away")
 			}
 		})
 	}

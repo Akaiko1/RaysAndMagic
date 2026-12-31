@@ -36,10 +36,14 @@ func (ui *UISystem) drawArenaGladiatorDialog(screen *ebiten.Image, dialogX, dial
 	case ui.game.serviceBoardTabOpen():
 		ui.drawArenaBoardContent(screen, dialogX+20, dialogY+20, dialogX+dialogWidth-20, dialogY+dialogHeight-20)
 	default:
-		ui.game.arenaBoardScroll = 0   // leaving the board resets the view
-		ui.game.arenaBoardStale = true // re-entry re-reads the board file
+		ui.game.resetArenaBoardView()
 		ui.drawEncounterDialog(screen, dialogX, dialogY, dialogWidth, dialogHeight)
 	}
+}
+
+func (g *MMGame) resetArenaBoardView() {
+	g.arenaBoardScroll = 0
+	g.arenaBoardStale = true // re-entry re-reads the board file
 }
 
 type arenaBoardLine struct {

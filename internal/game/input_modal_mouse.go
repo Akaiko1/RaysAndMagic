@@ -52,6 +52,17 @@ func (ih *InputHandler) handleEncounterMouseInput() {
 	if npc == nil || npc.DialogueData == nil {
 		return
 	}
+	if ih.game.speech.phase != speechReady {
+		dlg := npcDialogLayout(ih.game)
+		close := npcDialogCloseRect(dlg)
+		if x, y, ok := ih.game.leftClickPosition(); ok && isMouseHoveringBox(x, y, close.x, close.y, close.right(), close.bottom()) {
+			return
+		}
+		if ih.game.consumeLeftClickIn(dlg.x, dlg.y, dlg.right(), dlg.bottom()-55) {
+			ih.game.advanceSpeech()
+		}
+		return
+	}
 	ih.consumeEncounterMouseInput(npc, ih.game.visibleNPCChoices(npc))
 }
 
@@ -67,7 +78,7 @@ func (ih *InputHandler) consumeEncounterMouseInput(npc *character.NPC, choices [
 		if ih.game.consumeLeftClickIn(x, y, x+w, y+h) {
 			ih.game.selectedChoice = i
 			if ih.dialogDoubleClick("encounter_choice", i) {
-				ih.executeEncounterChoice()
+				ih.chooseEncounterReply(choices)
 				ih.resetDialogDoubleClick()
 			}
 			return true

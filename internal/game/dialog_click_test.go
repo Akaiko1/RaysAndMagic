@@ -53,6 +53,8 @@ func TestSpellTraderQuestTab_ChoiceNeedsDoubleClick(t *testing.T) {
 	h := newDisplayedModalHarness(t, 1024, 768)
 	g := h.g
 	g.questManager = quests.GlobalQuestManager
+	ts := float64(g.config.GetTileSize())
+	spawnMonsterAtTile(g, "wolf", TileIndex(g.camera.X, ts)+5, TileIndex(g.camera.Y, ts), ts) // prey, or the quest is done as it is taken
 
 	npc := aldricLikeNPC()
 	npc.DialogueData.QuestMessages = map[string]character.NPCQuestMessages{
@@ -98,8 +100,8 @@ func TestSpellTraderQuestTab_ChoiceNeedsDoubleClick(t *testing.T) {
 	queueClickAtChoice(g, npc, 0)
 	h.ui.dispatchDisplayedInput()
 	h.clicks(false, l.yes.x+5, l.yes.y+5, 2)
-	if !g.questManager.Taken("forest_wolf_cull") || g.dialogActive || g.pendingQuestOffer != nil {
-		t.Fatal("accept should activate the quest and retire the whole conversation")
+	if !g.questManager.Taken("forest_wolf_cull") || !g.dialogActive || g.dialogTab != 1 || g.currentDialogNode() == nil || g.pendingQuestOffer != nil {
+		t.Fatal("accept should activate the quest and leave the giver's answer on the same tab")
 	}
 }
 
@@ -136,7 +138,8 @@ func TestQuestOfferHoldsConversation(t *testing.T) {
 			if branch == nil {
 				t.Fatal("missing nested offer")
 			}
-			g.dialogNodePath = []*character.NPCDialogueChoice{branch}
+			h.loop.inputHandler.runDialogRow(npc, branch)
+			g.advanceSpeech()
 			row := -1
 			for i, c := range g.visibleNPCChoices(npc) {
 				if c.Action == "give_quest" && c.QuestID == id {
@@ -172,6 +175,15 @@ func TestQuestOfferHoldsConversation(t *testing.T) {
 					}
 				}
 				press(ebiten.KeyEnter)
+				if g.speech.phase != speechParty || g.pendingQuestOffer != nil {
+					t.Fatal("the party must speak before the offer opens")
+				}
+				press(ebiten.KeySpace)
+				if g.speech.phase != speechHold {
+					t.Fatal("skip must first reveal the reply")
+				}
+				h.pointerStep()
+				press(ebiten.KeySpace)
 				if g.dialogClicks.pending() {
 					t.Fatal("the offer kept a pending row click")
 				}
@@ -197,8 +209,18 @@ func TestQuestOfferHoldsConversation(t *testing.T) {
 					h.clicks(false, l.close.x+2, l.close.y+2, 1)
 				case "accept":
 					press(ebiten.KeyY)
-					if q := g.questManager.GetQuest(id); q == nil || q.Target() != 1 || g.dialogActive || g.frameCount != frame {
-						t.Fatal("accepted the wrong quota or advanced before redraw")
+					words := npc.DialogueData.QuestMessages[id].Accepted
+					if q := g.questManager.GetQuest(id); q == nil || q.Target() != 1 || g.npcDialogueText(npc) != words || g.speech.phase != speechNPC || g.frameCount != frame {
+						t.Fatal("accepted the wrong quota, lost the parting words or advanced the world")
+					}
+					// Space shows the whole line, Enter leaves.
+					press(ebiten.KeySpace)
+					if !g.dialogActive || g.speech.phase != speechReady {
+						t.Fatal("skipping the parting words closed the conversation")
+					}
+					press(ebiten.KeyEnter)
+					if g.dialogActive || g.frameCount != frame {
+						t.Fatal("the way out left the conversation open or advanced before redraw")
 					}
 					h.pointerStep()
 					if g.frameCount == frame {

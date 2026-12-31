@@ -964,7 +964,7 @@ func (ui *UISystem) drawGameplayUI(screen *ebiten.Image) {
 func (ui *UISystem) drawDebugInfo(screen *ebiten.Image) {
 	ui.drawInstructions(screen)
 	if ui.game.showFPS {
-		ui.fpsLabels.draw(screen, ui.fpsPanelLines(), fpsPanelX, fpsPanelY)
+		ui.fpsLabels.drawPanel(screen, ui.fpsPanelLines(), fpsPanelX, fpsPanelY)
 	}
 }
 
@@ -1305,8 +1305,7 @@ func (ui *UISystem) drawCardStunStars(screen *ebiten.Image, x, startY, w, h int)
 
 // drawPartyProgressionBadgeShadow lifts a badge off the portrait beneath it.
 // It is a drop shadow only: the badge PNGs already carry their own dark button
-// and gold rim, and compositing a second frame for one icon is forbidden (see
-// AGENTS.md, Icons).
+// and gold rim, and one icon never gets a second frame.
 func drawPartyProgressionBadgeShadow(screen *ebiten.Image, x, y, w, h int) {
 	if w <= 0 || h <= 0 {
 		return
@@ -2033,27 +2032,32 @@ func textPanelSize(font *uiGlyphAtlas, lines []string) (w, h int) {
 	return w + 2*textPanelPadding, len(lines)*textPanelLineHeight + 2*textPanelPadding
 }
 
-// The live counters can produce hundreds of distinct strings per second.
+// liveLabelSheet holds lines whose text keeps changing: the live counters, a
+// spoken line while it is printed. They make up to hundreds of strings a second.
 // Keep two small targets instead of evicting labels from the shared text cache
 // and clearing their atlas regions in a single frame after garbage collection.
-type fpsLabelSheet struct {
+type liveLabelSheet struct {
 	masks, labels *ebiten.Image
 	font          *uiGlyphAtlas
-	rows          []fpsLabelRow
+	ink           color.Color
+	rows          []liveLabelRow
 }
 
-type fpsLabelRow struct {
+type liveLabelRow struct {
 	text   string
 	bounds image.Rectangle
 }
 
 // prepare paints the changed masks first, then their outlined labels. Leave
 // a transparent texel around each label for filtering at fractional scales.
-func (s *fpsLabelSheet) prepare(font *uiGlyphAtlas, lines []string) (width, height int) {
+// room is the widest text the caller expects; a wider one replaces the targets.
+func (s *liveLabelSheet) prepare(font *uiGlyphAtlas, lines []string, room int, ink color.Color) {
 	const gutter = 1
 	const stride = uiLabelMaskH + 2*(uiLabelRadius+gutter)
-	width, height = textPanelSize(font, lines)
-	size := image.Pt(font.labelMaskWidth(width-2*textPanelPadding)+2*(uiLabelRadius+gutter), len(lines)*stride)
+	for _, line := range lines {
+		room = max(room, font.width(line))
+	}
+	size := image.Pt(font.labelMaskWidth(room)+2*(uiLabelRadius+gutter), len(lines)*stride)
 	if s.labels == nil || size.X > s.labels.Bounds().Dx() || size.Y > s.labels.Bounds().Dy() {
 		if s.labels != nil {
 			old := s.labels.Bounds().Size()
@@ -2065,10 +2069,10 @@ func (s *fpsLabelSheet) prepare(font *uiGlyphAtlas, lines []string) (width, heig
 		opts := &ebiten.NewImageOptions{Unmanaged: true}
 		s.labels = ebiten.NewImageWithOptions(image.Rectangle{Max: size}, opts)
 		s.masks = ebiten.NewImageWithOptions(image.Rectangle{Max: size}, opts)
-		s.rows = make([]fpsLabelRow, size.Y/stride)
+		s.rows = make([]liveLabelRow, size.Y/stride)
 	}
-	if s.font != font {
-		s.font = font
+	if s.font != font || s.ink != ink {
+		s.font, s.ink = font, ink
 		clear(s.rows)
 	}
 	dirty := false
@@ -2101,21 +2105,30 @@ func (s *fpsLabelSheet) prepare(font *uiGlyphAtlas, lines []string) (width, heig
 		row.text = line
 		row.bounds = image.Rect(gutter, y, gutter+font.labelMaskWidth(font.width(line))+2*uiLabelRadius, y+stride-2*gutter)
 		dst := s.labels.RecyclableSubImage(row.bounds)
-		normalText.paintLabel(dst, s.masks, row.bounds.Inset(uiLabelRadius), uiLabelRadius, color.White)
+		normalText.paintLabel(dst, s.masks, row.bounds.Inset(uiLabelRadius), uiLabelRadius, ink)
 		dst.Recycle()
 	}
-	return width, height
 }
 
-// draw puts the panel's top left corner at x, y, so the text keeps its place
-// while the numbers change width.
-func (s *fpsLabelSheet) draw(screen *ebiten.Image, lines []string, x, y int) {
-	w, h := s.prepare(activeUIFont(), lines)
+// drawRow draws a prepared line as drawUITextColored would.
+func (s *liveLabelSheet) drawRow(screen *ebiten.Image, i, x, y int) {
+	if s.rows[i].text == "" {
+		return
+	}
+	src := s.labels.RecyclableSubImage(s.rows[i].bounds)
+	drawLabelImage(screen, src, s.font, x, y, 1)
+	src.Recycle()
+}
+
+// drawPanel puts the panel's top left corner at x, y, so the text keeps its
+// place while the numbers change width.
+func (s *liveLabelSheet) drawPanel(screen *ebiten.Image, lines []string, x, y int) {
+	font := activeUIFont()
+	w, h := textPanelSize(font, lines)
+	s.prepare(font, lines, w-2*textPanelPadding, color.White)
 	uiFillRect(screen, float32(x), float32(y), float32(w), float32(h), color.RGBA{0, 0, 0, 120}, false)
 	for i := range lines {
-		src := s.labels.RecyclableSubImage(s.rows[i].bounds)
-		drawLabelImage(screen, src, s.font, x+textPanelPadding, y+textPanelPadding+i*textPanelLineHeight, 1)
-		src.Recycle()
+		s.drawRow(screen, i, x+textPanelPadding, y+textPanelPadding+i*textPanelLineHeight)
 	}
 }
 

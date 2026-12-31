@@ -69,7 +69,7 @@ func ValidateWallPictures(tiles map[string]*config.TileData, paths map[string]st
 		}
 		var sizes [2]image.Point
 		for i, sprite := range [...]string{d.Sprite, d.WallUpperSprite} {
-			size, ok := pngSize(paths[sprite])
+			size, ok := PNGSize(paths[sprite])
 			if !ok {
 				return fmt.Errorf("tile %q: no picture %s.png", key, sprite)
 			}

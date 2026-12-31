@@ -34,7 +34,7 @@ func (sm *SpriteManager) SourceSize(name string) (image.Point, bool) {
 	}
 	var size image.Point
 	for _, path := range sm.sourcePaths(name) {
-		part, ok := pngSize(path)
+		part, ok := PNGSize(path)
 		if !ok || (size.X != 0 && size.X != part.X) {
 			return image.Point{}, false
 		}
@@ -43,8 +43,8 @@ func (sm *SpriteManager) SourceSize(name string) (image.Point, bool) {
 	return size, size.X > 0
 }
 
-// pngSize reads a picture's size from its header.
-func pngSize(path string) (image.Point, bool) {
+// PNGSize reads the size of a picture from its header.
+func PNGSize(path string) (image.Point, bool) {
 	f, err := os.Open(path)
 	if err != nil {
 		return image.Point{}, false

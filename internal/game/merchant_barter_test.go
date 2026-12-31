@@ -307,6 +307,7 @@ func TestCommissionDeliveryPaysAtTheGiver(t *testing.T) {
 		t.Fatal("fire commission should offer the item quota before accepting")
 	}
 	g.resolveQuestOffer(true)
+	g.backConversation() // from Tovan's parting words
 	if got := rows(); slices.Contains(got, accept) || !slices.Contains(got, deliver) {
 		t.Fatalf("commission under way: %q", got)
 	}
@@ -316,6 +317,7 @@ func TestCommissionDeliveryPaysAtTheGiver(t *testing.T) {
 		t.Fatal("the water commission did not offer its own quest")
 	}
 	g.resolveQuestOffer(true)
+	g.backConversation()
 	for _, want := range []string{deliver, "Deliver 3 Coldwater Glands.", "Accept Earth supply commission.", "Accept Air supply commission."} {
 		if got := rows(); !slices.Contains(got, want) {
 			t.Fatalf("parallel commissions: no %q in %q", want, got)
@@ -390,6 +392,7 @@ func TestCommissionDeliveryPaysAtTheGiver(t *testing.T) {
 		ih.executeEncounterChoice()
 	}
 	choose("Light the lamps.")
+	g.backConversation()
 	choose(lampRow.Text)
 	if got := keeperRows(); keeper.Visited || !slices.Contains(got, lampRow.Text) || !slices.Contains(got, other) {
 		t.Fatalf("a partial delivery closed the giver: visited=%v rows %q", keeper.Visited, got)

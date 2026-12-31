@@ -22,6 +22,7 @@ import (
 // offscreen scene. Single source of truth by construction - the editor never
 // re-implements an effect, it plays the game's own.
 type FxPreview struct {
+	speech    speechTrack
 	g         *MMGame
 	scene     *ebiten.Image
 	portrait  *ebiten.Image
@@ -51,6 +52,7 @@ const (
 	FxAbyss
 	FxMonster
 	FxGear
+	FxDialogue
 )
 
 // FxItem is one selectable effect in the editor's FX tab.
@@ -68,10 +70,12 @@ type FxItem struct {
 	charged bool
 	beacon  beaconAction
 	abyss   *config.Abyss
-	source  *config.ItemDefinitionConfig
-	actor   string
-	bell    int
-	fall    character.Condition
+	// greeting is what a painted speaker reads out.
+	greeting string
+	source   *config.ItemDefinitionConfig
+	actor    string
+	bell     int
+	fall     character.Condition
 }
 
 const fxStageMapKey = "fx_stage"
@@ -310,6 +314,13 @@ func (p *FxPreview) Items() []FxItem {
 			out = append(out, FxItem{Kind: FxStatus, Key: "hero_" + e.key, Label: "Hero card: " + e.label(), status: e.flag, onHero: true})
 		}
 	}
+	if catalog := character.NPCConfigInstance; catalog != nil {
+		for _, key := range sortedMapKeys(dialogueMotion.Portraits) {
+			if npc := catalog.NPCs[key]; npc != nil && npc.Dialogue != nil {
+				out = append(out, FxItem{Kind: FxDialogue, Key: key, Label: npc.Name, greeting: npc.Dialogue.Greeting})
+			}
+		}
+	}
 	return append(out, p.g.combatExhibits()...)
 }
 
@@ -348,6 +359,10 @@ func (p *FxPreview) Select(item FxItem) {
 	p.clearTransient()
 	holes := &p.g.gameLoop.renderer.abysses
 	holes.clear()
+	if item.Kind == FxDialogue {
+		p.speech = dialogueMotion.Portraits[item.Key].Pace.track([]string{item.greeting}, 0, 1)
+		return
+	}
 	if item.Kind == FxAbyss {
 		holes.open(p.arena, fxAbyssSample(item.abyss), fxAbyssHole(item.abyss))
 	}
@@ -774,6 +789,10 @@ func (p *FxPreview) Step() {
 	g := p.g
 	gl := g.gameLoop
 	g.updateInterfacePresentation()
+	if p.sel.Kind == FxDialogue {
+		p.tick++
+		return
+	}
 	g.frameCount++
 	gl.updateSpecialEffects()
 	gl.updateProjectilesAndImpacts()
@@ -858,6 +877,18 @@ func (p *FxPreview) Scene() *ebiten.Image {
 		p.scene = ebiten.NewImage(cw, ch)
 	}
 	p.scene.Clear()
+	if p.sel.Kind == FxDialogue {
+		p.scene.Fill(choiceInk)
+		// Alternate speaking and listening on the same clock as the dialog.
+		ui := p.g.gameLoop.ui
+		t := float64(p.tick) / float64(p.g.tickRate())
+		var jaw, round float32
+		if n := len(p.speech.letters); n > 0 {
+			jaw, round = p.speech.voice(math.Mod(t, p.speech.letters[n-1]+1))
+		}
+		ui.drawDialoguePortrait(p.scene, centeredRect(cw, ch, ch/2, ch), p.sel.Key, t, jaw, round)
+		return p.scene
+	}
 	p.g.gameLoop.renderer.RenderFirstPersonView(p.scene)
 	// Show only the HUD elements involved in the selected spell.
 	if p.sel.Kind == FxSpell {

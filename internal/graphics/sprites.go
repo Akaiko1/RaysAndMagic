@@ -1308,7 +1308,7 @@ func AnimationSheetFrames(path string) []image.Rectangle {
 	if path == "" {
 		return nil
 	}
-	size, ok := pngSize(path)
+	size, ok := PNGSize(path)
 	if !ok {
 		return nil
 	}

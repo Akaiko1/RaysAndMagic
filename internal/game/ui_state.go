@@ -47,6 +47,8 @@ func (g *MMGame) closeMainMenu() {
 // double-click identity beneath it. Modal priority and redraw gating remain in
 // topModalLayerFor/topModalSnapshot; this owner only controls its own lifetime.
 type dialogState struct {
+	portraitTime         float64
+	speech               dialogueSpeech
 	guildLedger          [3][]guildLedgerEntry
 	guildScroll          int
 	dialogClicks         doubleClickTracker[dialogClickKey]

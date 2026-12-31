@@ -8,10 +8,13 @@ reminders, and rewards.
 
 - Author NPC voices and location-specific messages in `assets/npcs.yaml`, not
   the shared UI catalog. `quest_messages.<quest_id>` holds both conversation
-  bodies (`offer`, `active`, `completed`) and optional action replies
-  (`accepted`, `already_active`, `not_completed`, `ineligible`, `rejected_undead`,
-  `level_locked` for a party below the quest's `min_party_level`).
-  Missing optional replies use neutral UI feedback; they never change gates.
+  bodies (`offer`, `active`, `completed`) and the answers the NPC gives in the
+  open window. `accepted` holds the parting words as the party takes the errand
+  and is required of every NPC that gives one: the game does not start, and the
+  map editor does not save, without it. The refusals are optional: `ineligible`
+  and `rejected_undead` for a promotion no hero can take, `level_locked` for a
+  party below the quest's `min_party_level`. A missing one uses neutral UI
+  feedback. No answer changes a gate.
 - Paid wait and tavern-rest choices require a complete `response`. Write
   `{cost}` for the choice's price there and in the `text` of any choice with a
   `cost`, never the number; other placeholders are rejected. Percent signs in

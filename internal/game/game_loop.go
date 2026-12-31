@@ -181,6 +181,11 @@ func (gl *GameLoop) updateExploration() {
 	// Handle all input first (menus/panels may pause gameplay)
 	if !gl.game.leaving() {
 		gl.inputHandler.HandleInput()
+		// Speech may commit a reply. Only advance it on interactive updates
+		// after the current page has actually reached the screen.
+		if gl.ui == nil || !gl.ui.modalRedrawBarrierActive() {
+			gl.game.tickDialogueSpeech()
+		}
 	}
 
 	// Ease the rendered view angle toward the (snapped) camera angle - smooth TB

@@ -173,8 +173,10 @@ Notes on encounters:
 ### Other services and encounters
 
 For quest offer/turn-in choices, state-dependent dialogue, and service unlocks,
-use the [quest guide](docs/adding-quests.md). A new dialogue `action` needs an
-implemented handler; arbitrary action names do not create mechanics.
+use the [quest guide](docs/adding-quests.md). A quest giver also needs a
+[dialogue portrait](docs/adding-quests.md#connect-an-npc). A new dialogue
+`action` needs an implemented handler; arbitrary action names do not create
+mechanics.
 
 `stock_refresh_weeks` refills authored finite stock on the calendar schedule.
 `stock_weapons_rarity` with positive `stock_weapons_cost` supplies a generated

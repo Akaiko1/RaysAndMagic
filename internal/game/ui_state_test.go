@@ -23,7 +23,7 @@ func staleConversation(npc *character.NPC) dialogState {
 }
 
 func TestConversationLifetimeEntryPoints(t *testing.T) {
-	for _, entry := range []string{"leave", "escape", "quest", "roster", "wipe", "title", "reopen_same", "reopen_other", "trainer_escape"} {
+	for _, entry := range []string{"leave", "escape", "roster", "wipe", "title", "reopen_same", "reopen_other", "trainer_escape"} {
 		t.Run(entry, func(t *testing.T) {
 			g, _ := summonTileWorld(t)
 			setTestWorldManager(t, nil)
@@ -42,8 +42,6 @@ func TestConversationLifetimeEntryPoints(t *testing.T) {
 				}
 				ih.keys = keytracker.NewWithSource(escKeyboard())
 				ih.HandleInput()
-			case "quest":
-				ih.handleGiveQuest("")
 			case "roster":
 				ih.handleOpenRoster()
 				if !g.rosterScreenOpen {

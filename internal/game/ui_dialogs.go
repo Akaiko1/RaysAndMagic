@@ -763,6 +763,27 @@ func (ui *UISystem) drawNPCDialog(screen *ebiten.Image) {
 	// Draw semi-transparent overlay
 	drawFilledRect(screen, 0, 0, screenWidth, screenHeight, color.RGBA{0, 0, 0, 128})
 
+	// The original tab strips remain anchored to their service window.
+	if ui.game.illustratedDialogue(ui.game.dialogNPC) {
+		defer ui.useMetal(frameGold)()
+		drawFilledRect(screen, dlg.x, dlg.y, dlg.w, dlg.h, choiceInk)
+		ui.drawSpeakerPortrait(screen, dlg)
+		ui.drawFrameArt(screen, frameGold, panelFrame, dlg, ebiten.ColorScale{})
+		ui.drawCornerDecor(screen, dlg, decorAllCorners)
+		ui.drawDialogueSpeech(screen, dlg)
+		dialogX = (screenWidth - npcDialogWidth) / 2
+		switch kind {
+		case dialogKindSpellTrader:
+			ui.drawDialogFolderTabs(screen, dialogX, dialogY, spellTraderTabs)
+		case dialogKindBuffService:
+			ui.drawDialogFolderTabs(screen, dialogX, dialogY, buffServiceTabs)
+		case dialogKindArenaGladiator:
+			ui.drawShopFolderTabs(screen, dialogX, dialogY, ui.game.merchantServiceTabs())
+			ui.game.resetArenaBoardView()
+		}
+		return
+	}
+
 	// Draw dialog background
 	ui.drawThemeFrame(screen, dialogX, dialogY, dialogWidth, dialogHeight)
 	if kind.drawsShop() || kind == dialogKindThievesGuild {
@@ -1023,6 +1044,8 @@ func (ui *UISystem) spellTraderTooltipRows(spellKey string, char *character.MMCh
 	return lines
 }
 
+var spellTraderTabs = []string{"Spells", "Quests"}
+
 // drawSpellTraderDialog draws an icon-based spell trader UI: 4-character
 // portrait strip at top, icon grid for spells below, tooltip on hover.
 func (ui *UISystem) drawSpellTraderDialog(screen *ebiten.Image, dialogX, dialogY, dialogWidth, dialogHeight int) {
@@ -1034,7 +1057,7 @@ func (ui *UISystem) drawSpellTraderDialog(screen *ebiten.Image, dialogX, dialogY
 	// dialog's top edge (same sprites as the party menu); Tab key also switches
 	// (see handleSpellTraderInput).
 	if ui.game.npcDialogHasTalkTab(ui.game.dialogNPC) {
-		ui.drawDialogFolderTabs(screen, dialogX, dialogY, []string{"Spells", "Quests"})
+		ui.drawDialogFolderTabs(screen, dialogX, dialogY, spellTraderTabs)
 		if ui.game.dialogTab == 1 {
 			ui.drawDialogueChoicesBody(screen, ui.game.dialogNPC, dialogX, dialogY+50, dialogWidth)
 			return
@@ -2091,37 +2114,39 @@ func questRewardSummary(gold, arenaPoints, experience int) string {
 	return strings.Join(parts, " / ")
 }
 
-// claimQuestReward claims a completed quest's reward and marks it claimed.
-// This is the single source of truth for the quest journal (J, giver nil) and
-// NPC turn-in; a promotion nobody can take refuses before anything commits.
+// claimQuestReward pays a quest where no conversation is open to say why not
+// (the journal, giver nil, and a delivery): a refusal goes to the log.
 func (g *MMGame) claimQuestReward(questID string, giver *character.NPC) bool {
-	if g.questManager == nil {
-		return false
+	refusal := g.payQuest(questID, giver)
+	if refusal != "" {
+		g.AddCombatMessage(refusal)
 	}
+	return refusal == ""
+}
+
+// payQuest pays a completed quest and marks it claimed, or returns why it cannot:
+// everything that may refuse is asked before anything is paid.
+func (g *MMGame) payQuest(questID string, giver *character.NPC) (refusal string) {
 	if q := g.questManager.GetQuest(questID); q != nil {
-		if reply := g.promotionRefusal(questPromotion(q.Definition.Rewards), giver, questID); reply != "" {
-			g.AddCombatMessage(reply)
-			return false
+		if refusal := g.promotionRefusal(questPromotion(q.Definition.Rewards), giver, questID); refusal != "" {
+			return refusal
 		}
 	}
 	if q := g.questManager.GetQuest(questID); q != nil && q.Definition.NextQuest != "" && g.questManager.GetQuest(q.Definition.NextQuest) == nil {
 		if err := g.canActivateQuest(q.Definition.NextQuest); err != nil {
-			g.AddCombatMessage(uitext.Text("combat.cannot_start_next_chapter", err.Error()))
-			return false
+			return uitext.Text("combat.cannot_start_next_chapter", err.Error())
 		}
 	}
 	var loot []items.Item
 	if quest := g.questManager.GetQuest(questID); quest != nil && quest.Definition != nil {
 		var err error
 		if loot, err = questItemRewards(quest.Definition.Rewards); err != nil {
-			g.AddCombatMessage(uitext.Text("combat.cannot_claim_reward", err))
-			return false
+			return uitext.Text("combat.cannot_claim_reward", err)
 		}
 	}
 	rewards, err := g.questManager.ClaimRewards(questID, g.currentQuestDay())
 	if err != nil {
-		g.AddCombatMessage(uitext.Text("combat.cannot_claim_reward", err.Error()))
-		return false
+		return uitext.Text("combat.cannot_claim_reward", err.Error())
 	}
 	g.syncQuestProps()
 	g.recordProfileQuestResolution(g.questManager.GetQuest(questID))
@@ -2140,7 +2165,7 @@ func (g *MMGame) claimQuestReward(questID string, giver *character.NPC) bool {
 			}
 		}
 	}
-	return true
+	return ""
 }
 
 // questItemRewards materializes a quest's reward items before the claim

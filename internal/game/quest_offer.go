@@ -111,7 +111,7 @@ func validateQuestOfferPresentation(qm *quests.QuestManager, fonts []config.UIFo
 	return nil
 }
 
-// Refusals and unillustrated quests still go straight to handleGiveQuest.
+// Refusals and unillustrated quests are answered at once (takeQuestRow).
 // Only a live, eligible offer waits for a decision. No quest is activated
 // or given credit while the player is reading.
 func (g *MMGame) holdForQuestOffer(row *character.NPCDialogueChoice) bool {
@@ -158,5 +158,5 @@ func (g *MMGame) resolveQuestOffer(accept bool) {
 		return
 	}
 	// Recheck eligibility and apply the original acceptance effects exactly once.
-	NewInputHandler(g).handleGiveQuest(offer.row.QuestID)
+	NewInputHandler(g).takeQuestRow(offer.row)
 }

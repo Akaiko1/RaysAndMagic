@@ -777,15 +777,13 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 						set("confirmation quote", &msg.ConfirmationQuote, "The giver's line above the objective."),
 						set("confirmation body", &msg.ConfirmationBody, "Objective. Use {target_count}, {item_count} for a single delivery, or {gold} for the reward."))
 				}
-				add(set("accepted", &msg.Accepted, "Shown when the party accepts it."),
+				add(set("accepted", &msg.Accepted, "The giver's parting words, said in the open conversation as the party accepts. Required for a quest given here. Skipped when taking it completes it at once."),
 					set("in progress", &msg.Active, "Shown while it is in progress."),
-					set("not finished", &msg.NotCompleted, "Shown when turning in too early."),
-					set("already active", &msg.AlreadyActive, "Shown when offering it again while active."),
 					set("completed", &msg.Completed, "Shown after it is completed."),
 					set("ineligible", &msg.Ineligible, "Shown when the party cannot take it yet."),
 					set("party too young", &msg.LevelLocked, "Shown when the party is below the quest's minimum level."),
 					set("refuses undead", &msg.RejectedUndead, "Shown when the quest refuses an undead party."),
-					nested(overlayAction("Remove messages for "+id, "Use the default quest texts.", edit(func(x *character.NPCData) { delete(x.Dialogue.QuestMessages, id) }))))
+					nested(overlayAction("Remove messages for "+id, "Use the default quest texts. A quest given here still needs its parting words.", edit(func(x *character.NPCData) { delete(x.Dialogue.QuestMessages, id) }))))
 			}
 			if len(ownQuests) > 0 {
 				add(overlayAction("+ Add quest messages", "Custom texts for one quest this object offers or takes in.", func() {

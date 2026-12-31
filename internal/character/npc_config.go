@@ -187,9 +187,8 @@ type NPCDialogue struct {
 	Choices       []*NPCDialogueChoice `yaml:"choices,omitempty"`
 }
 
-// NPCQuestMessages holds bodies and optional action replies for one quest.
-// Lifecycle state selects Offer, Active or Completed; action replies override
-// neutral feedback only, never eligibility or completion rules.
+// NPCQuestMessages holds the bodies and the answers for one quest. Lifecycle
+// state selects Offer, Active or Completed.
 type NPCQuestMessages struct {
 	Offer     string `yaml:"offer,omitempty"`
 	Active    string `yaml:"active,omitempty"`
@@ -198,10 +197,10 @@ type NPCQuestMessages struct {
 	ConfirmationArt   string `yaml:"confirmation_art,omitempty"`
 	ConfirmationQuote string `yaml:"confirmation_quote,omitempty"`
 	ConfirmationBody  string `yaml:"confirmation_body,omitempty"`
-	// Action replies override neutral UI feedback without changing quest gates.
+	// What the NPC answers in the open conversation when the party takes the errand
+	// or cannot. Accepted is required of whoever gives the quest; the others replace
+	// neutral words, never a gate.
 	Accepted       string `yaml:"accepted,omitempty"`
-	AlreadyActive  string `yaml:"already_active,omitempty"`
-	NotCompleted   string `yaml:"not_completed,omitempty"`
 	Ineligible     string `yaml:"ineligible,omitempty"`
 	RejectedUndead string `yaml:"rejected_undead,omitempty"`
 	LevelLocked    string `yaml:"level_locked,omitempty"` // the party is below the quest's min_party_level
@@ -487,6 +486,17 @@ func validateLoadedNPCConfig(cfg *NPCConfig) error {
 	// weapon for free - fail the load instead.
 	for key, npc := range cfg.NPCs {
 		if npc != nil && npc.Dialogue != nil {
+			if err := npc.Dialogue.WalkChoices(func(c *NPCDialogueChoice) error {
+				if c.Action != "give_quest" || c.QuestID == "" {
+					return nil
+				}
+				if words := npc.Dialogue.QuestMessages[c.QuestID].Accepted; strings.TrimSpace(words) == "" || !config.IsASCII(words) {
+					return fmt.Errorf("NPC %q gives quest %q: write its parting words, in ASCII, in quest_messages.%s.accepted", key, c.QuestID, c.QuestID)
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
 			for id, m := range npc.Dialogue.QuestMessages {
 				if m.ConfirmationArt == "" && m.ConfirmationQuote == "" && m.ConfirmationBody == "" {
 					continue

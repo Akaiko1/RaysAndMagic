@@ -113,10 +113,10 @@ func EditorTimedBuffIDs() []string {
 }
 
 // ValidateNPCCatalog runs the boot's checks on a loaded NPC catalog that need
-// no game: presentation, commerce, doors, duel tiers, fights and item currencies kept
-// off alchemy recipes. The game adds validateNPCDispatch when it starts.
+// no game: presentation, commerce, doors, duel tiers, fights, portraits of the
+// speakers and item currencies kept off alchemy recipes. The game adds validateNPCDispatch when it starts.
 func ValidateNPCCatalog(npcs map[string]*character.NPCData, classes map[string]float64) error {
-	for _, check := range []func(map[string]*character.NPCData) error{ValidateNPCRenderCategories, ValidateNPCCommerce, ValidateDoorNPCs, validateDuelChoices, validateEncounters} {
+	for _, check := range []func(map[string]*character.NPCData) error{ValidateNPCRenderCategories, ValidateNPCCommerce, ValidateDoorNPCs, validateDuelChoices, validateEncounters, validateNPCPortraits} {
 		if err := check(npcs); err != nil {
 			return npcFileError(err)
 		}
@@ -235,6 +235,9 @@ func ValidateEditorCampaign(cfg *config.Config, wm *world.WorldManager, npcs []b
 	}
 	catalog := character.NPCConfigInstance.NPCs
 	if err := ValidateDrops(character.NPCConfigInstance); err != nil {
+		return err
+	}
+	if err := validatePortraitSpeakers(dialogueMotion.Portraits, catalog); err != nil {
 		return err
 	}
 	if err := validateNPCBoot(catalog, cfg.Graphics.SizeClasses); err != nil {

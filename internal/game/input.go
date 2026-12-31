@@ -1918,6 +1918,10 @@ func (ih *InputHandler) handleDialogInput() {
 			ih.handleSpellTraderInput()
 		case dialogKindSkillTrainer:
 			ih.handleSkillTrainerInput()
+		case dialogKindGeneric:
+			if ih.game.illustratedDialogue(ih.game.dialogNPC) {
+				ih.handleEncounterInput()
+			}
 		case dialogKindChoices:
 			ih.handleEncounterInput()
 		case dialogKindArenaGladiator:
@@ -2715,6 +2719,17 @@ func (ih *InputHandler) handleEncounterInput() {
 		return
 	}
 
+	if ih.game.speech.phase != speechReady {
+		skip := ih.keys.Consume(ebiten.KeySpace)
+		skip = ih.keys.Consume(ebiten.KeyEnter) || skip
+		for key := ebiten.Key1; key <= ebiten.Key9; key++ {
+			skip = ih.keys.Consume(key) || skip
+		}
+		if skip {
+			ih.game.advanceSpeech()
+		}
+		return
+	}
 	// Only the choices valid in the NPC's current state. None -> concluded /
 	// non-actionable; ESC leaves.
 	choices := ih.game.visibleNPCChoices(npc)
@@ -2744,16 +2759,27 @@ func (ih *InputHandler) handleEncounterInput() {
 	// choice replaces the window's choice list, and a key still held past the
 	// input cooldown would fire again on the NEXT window.
 	if ih.keys.Consume(ebiten.KeyEnter) {
-		ih.executeEncounterChoice()
+		ih.chooseEncounterReply(choices)
 		return
 	}
 	for i := 0; i < len(choices) && i < 9; i++ {
 		if ih.keys.Consume(ebiten.Key1 + ebiten.Key(i)) {
 			ih.game.selectedChoice = i
-			ih.executeEncounterChoice()
+			ih.chooseEncounterReply(choices)
 			break
 		}
 	}
+}
+
+// All keyboard and pointer selections arrive here. Only spoken rows
+// (dialogAction) wait for playback.
+func (ih *InputHandler) chooseEncounterReply(choices []*character.NPCDialogueChoice) {
+	choice := choices[ih.game.selectedChoice]
+	if dialogActions[choice.Action].spoken && ih.game.illustratedDialogue(ih.game.dialogNPC) {
+		ih.game.startDialogueSpeech(choice)
+		return
+	}
+	ih.executeEncounterChoice()
 }
 
 // executeEncounterChoice executes the selected encounter choice
@@ -2771,7 +2797,6 @@ func (ih *InputHandler) executeEncounterChoice() {
 	// requires_quest cannot be reached from here at all: that filter IS the gate,
 	// not merely the presentation of it.
 	choice := choices[ih.game.selectedChoice]
-
 	ih.runDialogRow(npc, choice)
 }
 
@@ -2818,65 +2843,57 @@ func (g *MMGame) creditClearedKillQuests(npc *character.NPC) {
 	}
 }
 
-// handleGiveQuest activates a quest offered by an NPC (e.g. the Archmage trial).
-func (ih *InputHandler) handleGiveQuest(questID string) {
+// takeQuestRow takes the errand of an offer's row and lets the NPC answer.
+func (ih *InputHandler) takeQuestRow(row *character.NPCDialogueChoice) {
+	ih.game.answerQuestRow(row, ih.handleGiveQuest(row.QuestID))
+}
+
+// handleGiveQuest activates a quest offered by an NPC (e.g. the Archmage trial)
+// and returns the NPC's answer: its parting words, or why it refuses. "" means
+// the errand was done before it was taken (its prey already dead).
+func (ih *InputHandler) handleGiveQuest(questID string) string {
 	g := ih.game
 	npc := g.dialogNPC
-	g.closeConversation()
-	if questID == "" || quests.GlobalQuestManager == nil {
-		return
-	}
 	// A promotion quest is refused while no one can take the rank.
-	if def := quests.GlobalQuestManager.Definitions()[questID]; def != nil {
-		if reply := g.promotionRefusal(questPromotion(def.Rewards), npc, questID); reply != "" {
-			g.AddCombatMessage(reply)
-			return
+	if g.questManager != nil {
+		if def := g.questManager.Definitions()[questID]; def != nil {
+			if refusal := g.promotionRefusal(questPromotion(def.Rewards), npc, questID); refusal != "" {
+				return refusal
+			}
 		}
 	}
 
-	// Activation and authored replies share one path after eligibility checks.
 	if err := g.activateQuest(questID); err != nil {
 		reply := err.Error()
 		var locked questLevelLocked
-		switch {
-		case g.questManager != nil && g.questManager.GetQuest(questID) != nil:
-			reply = npcQuestReply(npc, questID, func(m character.NPCQuestMessages) string { return m.AlreadyActive }, reply)
-		case errors.As(err, &locked):
+		if errors.As(err, &locked) {
+			g.AddCombatMessage(reply) // the NPC's own words may name no level
 			reply = npcQuestReply(npc, questID, func(m character.NPCQuestMessages) string { return m.LevelLocked }, reply)
 		}
-		g.AddCombatMessage(reply)
-		return
+		return reply
 	}
-	q := quests.GlobalQuestManager.GetQuest(questID)
-	if q != nil && q.Completed {
-		return // its targets were already gone; completion was announced instead
+	q := g.questManager.GetQuest(questID)
+	if q.Completed {
+		return "" // completion is announced instead
 	}
-	name := questID
-	if q != nil && q.Definition.Name != "" {
-		name = q.Definition.Name
-	}
-	g.AddCombatMessage(npcQuestReply(npc, questID, func(m character.NPCQuestMessages) string { return m.Accepted }, uitext.Text("dialog.quest_accepted", name)))
+	notice := uitext.Text("dialog.quest_accepted", q.Definition.Name)
+	g.AddCombatMessage(notice)
+	return npcQuestReply(npc, questID, func(m character.NPCQuestMessages) string { return m.Accepted }, notice)
 }
 
 // handleTurnInQuest turns a completed quest in at the NPC: the reward (a
-// promotion included) is claimed on the spot and the NPC concludes (Visited)
-// so it stops re-offering.
-func (ih *InputHandler) handleTurnInQuest(questID string) {
+// promotion included) is claimed on the spot, the conversation closes and the
+// NPC concludes (Visited) so it stops re-offering. A refusal is returned for the
+// NPC to say, and the conversation stays.
+func (ih *InputHandler) handleTurnInQuest(questID string) (refusal string) {
 	g := ih.game
 	npc := g.dialogNPC // capture before clearing - we conclude it on success
+	if refusal := g.payQuest(questID, npc); refusal != "" {
+		return refusal
+	}
 	g.closeConversation()
-	if questID == "" || g.questManager == nil {
-		return
-	}
-
-	quest := g.questManager.GetQuest(questID)
-	if quest == nil || !quest.Completed {
-		g.AddCombatMessage(npcQuestReply(npc, questID, func(m character.NPCQuestMessages) string { return m.NotCompleted }, uitext.Text("dialog.that_task_isn_t_finished_yet_return")))
-		return
-	}
-	if g.claimQuestReward(questID, npc) {
-		g.concludeGiverAfterPayout(npc, questID)
-	}
+	g.concludeGiverAfterPayout(npc, questID)
+	return ""
 }
 
 // concludeGiverAfterPayout ends a giver's errand once it is paid. A chain giver

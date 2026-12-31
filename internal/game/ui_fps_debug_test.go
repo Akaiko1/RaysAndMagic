@@ -27,7 +27,7 @@ func TestFPSLabelSheetPixels(t *testing.T) {
 			scales[f.scale] = true
 		}
 	}
-	var sheet fpsLabelSheet
+	var sheet liveLabelSheet
 	forEachUIFont(t, func(t *testing.T) {
 		for scale := range scales {
 			runOnDrawFrame(func(_ *ebiten.Image) {
@@ -45,7 +45,7 @@ func TestFPSLabelSheetPixels(t *testing.T) {
 					{"FPS: 9.9", "TPS: 120.0", "frame p50/95/99: 1.2/2.3/3.4", "  sprites: 0.42ms"},
 				} {
 					dst.Clear()
-					sheet.draw(dst, lines, left, top)
+					sheet.drawPanel(dst, lines, left, top)
 					dst.ReadPixels(got)
 					dst.Clear()
 					widest := 0
@@ -85,14 +85,14 @@ func TestFPSLabelSheetReusesImages(t *testing.T) {
 	if os.Getenv("RAM_DEBUG_SIM") == "" {
 		t.Skip("requires live Draw frames")
 	}
-	var sheet fpsLabelSheet
+	var sheet liveLabelSheet
 	font := activeUIFont()
 	lines := []string{"FPS: 120.0", "TPS: 120.0", "  floor: 100.00ms"}
-	runOnDrawFrame(func(_ *ebiten.Image) { sheet.prepare(font, lines) })
+	runOnDrawFrame(func(_ *ebiten.Image) { sheet.prepare(font, lines, 0, color.White) })
 	labels, masks := sheet.labels, sheet.masks
 	for i := 0; i < 600; i++ {
 		lines[2] = fmt.Sprintf("  floor: %.2fms", float64(i)/100)
-		runOnDrawFrame(func(_ *ebiten.Image) { sheet.prepare(font, lines) })
+		runOnDrawFrame(func(_ *ebiten.Image) { sheet.prepare(font, lines, 0, color.White) })
 		if sheet.labels != labels || sheet.masks != masks || sheet.rows[2].text != lines[2] {
 			t.Fatalf("frame %d: backing changed or stale text", i)
 		}

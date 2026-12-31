@@ -1,0 +1,235 @@
+//kage:unit pixels
+package main
+
+//include basics.kageinc
+//include weapon_noise.kageinc
+
+var Water, Lamp, Petals vec4
+
+// All markers are in the original painting, 512 units wide, before the
+// side bleed is removed. The scene and portrait share a single draw.
+var Motion vec3 // rounding, syllable, seconds since the conversation opened
+var Eyes vec4 // left and right closure, glance in eye radii
+var Left, Right, Glint, Breeze, Leaves, Stars vec4
+var Clouds [2]vec4
+var Drift float
+var Tilt vec2
+var Shape vec4 // horizontal limits, upper lip share, hinged beak
+var Seam [13]float
+var Opening [5]float
+
+func paint(at vec2) vec3 {
+    p := imageSrc0Origin()+at
+    a := floor(p-.5)+.5
+    f := p-a
+    return mix(mix(imageSrc0At(a),imageSrc0At(a+vec2(1,0)),f.x),
+               mix(imageSrc0At(a+vec2(0,1)),imageSrc0At(a+vec2(1)),f.x),f.y).rgb
+}
+
+func weight(p vec2, region vec4) float {
+    q := (p-region.xy)/max(region.zw,vec2(1))
+    return step(1,region.z)*(1-smoothstep(.035,1,dot(q,q)))
+}
+
+// The cheek immediately below each eye supplies the lid pigment. Take a
+// few fixed samples, so a strand of hair cannot turn into a vertical bar.
+func eyelid(p vec2,eye vec4,tilt float,ink vec3,close float) vec3 {
+    if eye.z<=0 {return ink}
+    q:=(p-eye.xy)/eye.zw
+    q.y-=tilt*q.x/eye.w
+    if abs(q.x)>1.24 || abs(q.y)>1.65 {return ink}
+    pupil:=1-smoothstep(.17,.78,dot(q,q))
+    ink=mix(ink,paint(p-Eyes.zw*eye.zw),pupil)
+    if close<=0 {return ink}
+    arch:=max(0,1-q.x*q.x)
+    seam:=.72*arch
+    upper:=mix(-1.21*sqrt(arch),seam,close)
+    lower:=mix(1.09*sqrt(arch),seam,smoothstep(.35,1,close))
+    edge:=dot(q*vec2(.89,.69),q*vec2(.89,.69))
+    mask:=1-smoothstep(.75,1.22,edge)
+    mid:=eye.xy+vec2(0,eye.w*1.78)
+    side:=vec2(eye.z*.43,tilt*.43)
+    cheek:=paint(mid)
+    skin:=mix(paint(mid-side),paint(mid+side),smoothstep(-1,1,q.x))
+    skin=mix(skin,cheek,.5)
+    crease:=vec3(.71,.54,.49)
+    fall:=smoothstep(-1.42,.33,q.y)
+    lid:=skin*mix(crease,vec3(1.03,.97,.94),fall)
+    // Upper lid leads. Keep the still-visible iris fully painted below it.
+    sweep:=1-smoothstep(-.14,.04,min(q.y-upper,lower-q.y))
+    ink=mix(ink,lid,mask*sweep*smoothstep(0,.22,close))
+    lashColor:=min(paint(eye.xy-vec2(0,.75*eye.w)),skin*.39)
+    taper:=max(.01,arch*.22)
+    lash:=(1-smoothstep(taper*.46,taper+.045,abs(q.y-upper)))*smoothstep(0,.26,arch)
+    return mix(ink,lashColor*.67,lash*smoothstep(.04,.25,close))
+}
+
+func mouth(p vec2,ink vec3,jaw float) vec3 {
+    if Shape.y<=Shape.x || jaw<=0 || p.x<Shape.x || p.x>Shape.y {return ink}
+    // The original contact line is shared by both lips. Split the actual
+    // paint there, retaining the corners, highlights and the cupid's bow.
+    u:=(p.x-Shape.x)/(Shape.y-Shape.x)
+    i:=min(11,int(u*12))
+    line:=mix(Seam[i],Seam[i+1],u*12-float(i))
+    y:=p.y-line
+    if abs(y)>50 {return ink}
+    // A cubic through the authored aperture keeps the chin rounded.
+    j:=min(3,int(u*4))
+    f:=u*4-float(j)
+    a:=Opening[max(0,j-1)]
+    b:=Opening[j]
+    c:=Opening[j+1]
+    d:=Opening[min(4,j+2)]
+    spread:=b+.5*f*((c-a)+f*((2*a-5*b+4*c-d)+f*(-a+3*b-3*c+d)))
+    x:=2*u-1
+    round:=Motion.x
+    gap:=jaw*spread*(1-.85*round*x*x)
+    // The bill pivots about the hinge at its right end.
+    if Shape.w>0 {gap=jaw*Opening[0]*(1-u)*smoothstep(0,.017,u)}
+    lift:=Shape.z*gap
+    drop:=gap-lift
+    if gap<.02 {return ink}
+    off:=mix(-lift,drop,step(0,y))
+    jawMove:=Opening[2]*jaw*.64*(1-x*x*x*x)
+    off=mix(off,jawMove,smoothstep(6,23,y)*(1-Shape.w))
+    follow:=1-smoothstep(14,50,abs(y))
+    pinch:=x*(1-x*x)*round*jaw*6*(1-Shape.w)
+    lip:=paint(p-vec2(-pinch,off)*follow)
+    inside:=smoothstep(-.72,.72,min(y+lift,drop-y))
+    // Inherit the seam's pigments, even for a muzzle or a dark bill.
+    shade:=paint(vec2((Shape.x+Shape.y)*.5,Seam[6]))
+    throat:=shade*vec3(.42,.31,.35)
+    if Shape.w==0 {
+        throat+=shade*vec3(.52,.25,.24)*smoothstep(.48,.96,(y+lift)/gap)
+        teeth:=(1-smoothstep(.25,2.3,y+lift))*smoothstep(7,14,gap)
+        throat=mix(throat,vec3(.94,.83,.75),teeth*.36)
+    }
+    return mix(ink,mix(lip,throat,inside),smoothstep(.02,1.25,gap))
+}
+
+// Only clear sky is transported. The join is spatial: as a cloud exits
+// it enters from the other edge. Neither layer reverses or resets in time.
+func skyStrip(p vec2, box vec4, ink vec3, t float) vec3 {
+    if p.x<=box.x || p.x>=box.z || p.y<=box.y || p.y>=box.w {return ink}
+    size:=box.zw-box.xy
+    q:=(p-box.xy)/size
+    // Hide the boundary behind the fixed skyline, not at a canvas edge.
+    fade:=1-smoothstep(.71,1,q.y)
+    if box.y>0 {fade*=smoothstep(0,.17,q.y)}
+    if box.x>0 {fade*=smoothstep(0,.15,q.x)}
+    if box.z<512 {fade*=1-smoothstep(.85,1,q.x)}
+    // Near wisps run ahead of the painted bank. Their lit edges billow
+    // at different rates, with the local sunset or moonlight tint.
+    wind:=Drift*t
+    uv:=(p-vec2(2.24*wind,0))*vec2(.012,.033)
+    coarse:=fxNoise(uv)
+    edge:=fxNoise(uv*2.87+vec2(-t*.038,t*.061))
+    wisp:=smoothstep(.42,.76,.63*coarse+.37*edge)
+    // Cross-fade only the overlapping ends of the source strip. Keep the
+    // seam away from the centre, even when the conversation first opens.
+    cycle:=size.x*.80
+    x:=fract((p.x-box.x-wind)/cycle)*cycle
+    y:=clamp(p.y+(edge-.5)*3.0,box.y+.5,box.w-.5)
+    a:=vec2(box.x+.5+x,y)
+    cloud:=paint(a)
+    overlap:=size.x-cycle-1
+    if x<overlap {
+        cloud=mix(paint(a+vec2(cycle,0)),cloud,smoothstep(0,overlap,x))
+    }
+    lit:=cloud*(.89+.11*coarse)+vec3(.92,.90,.94)*(.11+.18*cloud.r)*wisp
+    return mix(ink,lit,fade)
+}
+
+// Seed by the moving cell, so a petal keeps its own arc and turn speed
+// all the way across the frame. Each layer has a different fall velocity.
+func petal(p vec2, t float, speed float) float {
+    q:=(p-vec2(18,speed)*t)/vec2(83,94)
+    seed:=cellHash(floor(q))
+    a:=seed*tau+t*(1.4+seed)
+    offset:=(fract(q)-.5)*vec2(83,94)
+    offset-=vec2(sin(a)*16+14*(seed-.5),cos(a*.76)*8)
+    r:=turn(a*.7)*offset/vec2(4.7,1.55+1.05*sin(a))
+    return (1-smoothstep(.38,1.2,dot(r,r)))*(.6+.29*cos(a))
+}
+
+func atmosphere(p vec2, ink vec3, t float) vec3 {
+    lit:=ink
+    if Drift!=0 {
+        lit=skyStrip(p,Clouds[0],lit,t)
+        lit=skyStrip(p,Clouds[1],lit,t)
+    }
+    blossom:=weight(p,Petals)
+    if blossom>0 {
+        fall:=petal(p,t,41)+petal(p+vec2(49,75),t,69)
+        lit=mix(lit,vec3(1,.78,.83),min(1,fall*blossom))
+    }
+    ripple:=weight(p,Water)
+    if ripple>0 {
+        // Passing crests break up the reflections in short horizontal glints.
+        q:=vec2(p.x*.042,p.y*.34)
+        swell:=fxNoise(q*.51-vec2(t*.27,t*.86))
+        wave:=fxNoise(q+vec2(swell-t*.45,t*1.24))
+        glimmer:=smoothstep(.49,.83,.42*swell+.58*wave)
+        lit*=1+ripple*(swell-.53)*.31
+        lit+=vec3(.65,.85,1)*glimmer*ripple*.74
+    }
+    light:=weight(p,Lamp)
+    if light>0 {
+        flame:=.6*fxNoise(vec2(2.1*t,7))+.4*fxNoise(vec2(5.6*t,3))
+        lit+=vec3(1,.64,.23)*light*(flame-.27)*.72
+    }
+    night:=weight(p,Stars)
+    if night>0 {
+        // Isolated points scintillate, leaving the moon and masonry intact.
+        cell:=floor(p/39)
+        seed:=cellHash(cell)
+        pt:=fract(p/39)-.19-.62*vec2(seed,cellHash(cell+3))
+        phase:=.5+.5*sin((1.4+seed*2.7)*t+seed*41)
+        spark:=(1-smoothstep(.006,.054,length(pt)))*phase*phase
+        lit+=vec3(.81,.93,1)*spark*night
+        lit*=1+night*smoothstep(.61,.86,ink.b)*.36*(phase-.5)
+    }
+    return lit
+}
+
+func Fragment(dst vec4,src vec2,color vec4) vec4 {
+    uv:=(src-imageSrc0Origin())/imageSrc0Size()
+    h:=imageSrc0Size().y
+    p:=vec2(256+(uv.x-.5)*h*.5,uv.y*h)
+    t:=Motion.z
+    at:=p
+    air:=weight(p,Breeze)
+    if air>0 {
+        y:=(p.y-Breeze.y)/Breeze.w
+        gust:=fxNoise(vec2(.66*t-y*.31,Breeze.x*.13))
+        sway:=sin(1.47*t-1.3*y)+.21*sin(2.5*t-y)
+        tip:=smoothstep(-.9,.43,y)
+        at.x+=sway*3.1*tip*air*(.28+.93*gust)
+    }
+    ink:=paint(at)
+    canopy:=weight(p,Leaves)
+    if canopy>0 {
+        // A gust crosses the canopy. Leaf clusters turn at different
+        // times, exposing their bright sides, then settle between gusts.
+        green:=smoothstep(.008,.083,min(ink.g-.82*ink.r,ink.g-ink.b))
+        gust:=fxNoise(vec2(.012*p.x-.63*t,Leaves.x*.21))
+        flutter:=fxNoise(p*vec2(.047,.027)+vec2(-t*1.76,.42*t))
+        shift:=vec2(3.8*(gust-.39),2.4*(flutter-.5))*canopy*green
+        moved:=paint(p+shift)
+        light:=(gust-.49)*.31+(flutter-.52)*.29
+        ink=moved*(1+light*canopy*green)
+    }
+    ink=atmosphere(p,ink,t)
+    ink=eyelid(p,Left,Tilt.x,ink,Eyes.x)
+    ink=eyelid(p,Right,Tilt.y,ink,Eyes.y)
+    ink=mouth(p,ink,Motion.y)
+    if Glint.z>0 {
+        q:=(p-Glint.xy)/Glint.zw
+        light:=.5+.5*sin(3.2*t)
+        rays:=max(0,1-abs(q.x*q.y)*40)
+        ink+=vec3(.94,.76,.41)*light*light*(.36+rays)*max(0,1-dot(q,q))
+    }
+    alpha:=(1-smoothstep(.76,1,uv.x))*smoothstep(0,.038,uv.x)
+    alpha*=.72+.28*smoothstep(0,.13,min(uv.y,1-uv.y))
+    return vec4(min(ink,vec3(1))*alpha,alpha)
+}

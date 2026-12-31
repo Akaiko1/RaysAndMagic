@@ -63,6 +63,7 @@ var fxCategories = [...]struct {
 	{game.FxStatus, "[status]"},
 	{game.FxMonster, "[monster]"},
 	{game.FxGear, "[gear]"},
+	{game.FxDialogue, "[dialogue]"},
 }
 
 func fxKindTag(k game.FxKind) string {

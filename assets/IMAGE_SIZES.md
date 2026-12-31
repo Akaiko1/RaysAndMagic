@@ -42,6 +42,7 @@ live in [content authoring](../docs/content-authoring.md) and the
 | Small glyph icons | `sprites/interface/icons/` | 24x24 | |
 | HUD mode and domain icons | `sprites/interface/ui/` | 256x256 | `hud_mode_rt`/`hud_mode_tb` draw at 64x64, `hud_domain_<school>` at 48x48 (UI units, top right). Author on a black backing; `hud_icon_key.kage` keys it out at load. |
 | Hero portraits | `sprites/characters/heroes/` | 64x64 and 256x256 | `<hero>.png` for the party card, `<hero>_full.png` for the full portrait. |
+| Dialogue portrait | `sprites/interface/dialogue/` | 512 wide, 768 to 1024 tall | `dialogue_<npc>.png`, head to mid-chest on a painted background. The window shows the middle at 1:2; the sides are bleed. The moving parts are marked in `dialogue_portraits.yaml`. |
 | Monster card art | `sprites/interface/cards/` | 1254x1254 | |
 | Camp and theme backgrounds | `sprites/interface/camping/`, `theme/` | 1536x1024 | |
 | Theme frames | `sprites/interface/theme/` | exact shipped size | The boot check rejects a frame of any other size (for example the 160x160 frames). |

@@ -112,6 +112,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 		log.Fatalf("Monster drops: %v", err)
 	}
 	spritePaths, _ := spritecatalog.BuildIndex()
+	if err := game.LoadDialoguePortraits(spritePaths); err != nil {
+		log.Fatal(err)
+	}
 	if err := game.ValidateMonsterAnimations(monsterCfg, spritePaths); err != nil {
 		log.Fatalf("Monster animation sheets: %v", err)
 	}

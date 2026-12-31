@@ -282,6 +282,9 @@ npcs:
       active_message: "Three goblins, then the path is ours again. Mind the nettles."
       completed_message: "No shouting from the herb beds? Good. Here is your pay."
       visited_message: "The feverleaf is coming back. So are my customers."
+      quest_messages:
+        herb_path_patrol:
+          accepted: "Good. Walk on the stones. The nettles grab whoever steps off them."
       choices:
         - text: "We will clear the path."
           action: give_quest
@@ -293,11 +296,24 @@ npcs:
           action: leave
 ```
 
+Everyone who gives or settles a quest talks in the portrait window, so the NPC
+also needs a painting in `assets/sprites/interface/dialogue/`
+([sizes](../assets/IMAGE_SIZES.md#interface)) and an entry under its key in
+[dialogue_portraits.yaml](../assets/dialogue_portraits.yaml): the reading rate,
+what moves in the background and, for a person, the eyes and the mouth. The
+comments at the top of that file explain each key. The game does not start, and
+the map editor does not save, without the entry.
+
 Use per-choice `requires_quest` to gate the next offer in a chain. Completion
 and claiming the reward are distinct: this gate requires the prior reward to
 have been claimed. NPC-level `requires_quest` withholds a service until that
 condition holds. `quest_messages` supplies per-step dialogue for multi-quest
-NPCs; avoid repeating the entire tutorial in every state.
+NPCs; avoid repeating the entire tutorial in every state. Its `accepted` line is
+required of everyone who gives a quest: the NPC says it in the open window as the
+party takes the errand, so end it on a warning, a wish or a detail of the place,
+not on the objective the journal already holds. It is skipped when taking the
+errand completes it at once (the last of its prey was already dead): the talk goes
+straight to the reward.
 
 ## Rewards, repeats, and world changes
 

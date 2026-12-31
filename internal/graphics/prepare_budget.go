@@ -117,7 +117,7 @@ func ReservePNGPreparation(ctx context.Context, budget *PreparationBudget, paths
 	}
 	var pixels int64
 	for _, path := range paths {
-		if size, ok := pngSize(path); ok {
+		if size, ok := PNGSize(path); ok {
 			pixels += int64(size.X) * int64(size.Y)
 		}
 	}

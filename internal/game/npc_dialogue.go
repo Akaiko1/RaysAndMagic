@@ -155,6 +155,30 @@ func (g *MMGame) backConversation() {
 	}
 	g.selectedChoice = 0
 	g.resetDialogClickTracker()
+	g.startDialogueSpeech(nil)
+}
+
+// openDialogNode goes on to a reply of the NPC and the answers under it.
+func (g *MMGame) openDialogNode(node *character.NPCDialogueChoice) {
+	g.dialogNodePath = append(g.dialogNodePath, node)
+	g.selectedChoice = 0
+	g.resetDialogClickTracker()
+	g.startDialogueSpeech(nil)
+}
+
+// answerQuestRow keeps the conversation open on the NPC's answer to a quest row.
+// Back leads to its start, whatever branch the row stood in; with no answer the
+// talk goes on from there at once.
+func (g *MMGame) answerQuestRow(row *character.NPCDialogueChoice, answer string) {
+	g.dialogNodePath = nil
+	if answer == "" {
+		g.backConversation()
+		return
+	}
+	g.openDialogNode(&character.NPCDialogueChoice{
+		Text: row.Text, Cost: row.Cost, QuestID: row.QuestID, Response: answer,
+		Choices: []*character.NPCDialogueChoice{{Text: uitext.Text("dialog.leave"), Action: "leave"}},
+	})
 }
 
 // npcDialogueText is the body text for the NPC's current state, falling back to
@@ -285,6 +309,7 @@ const (
 )
 
 type dialogueContentLayout struct {
+	speechPanel
 	bodyLines []string
 	// bodyFullLines is the UNCLIPPED wrapped copy; bodyLines may be a truncated
 	// view of it. bodyClipped() reports whether anything was cut.
@@ -308,6 +333,9 @@ func (l dialogueContentLayout) bodyClipped() bool {
 // choice rows, and their hitboxes. It caps the body to the space left by the
 // current choices so authored or generated copy cannot escape the dialog.
 func (g *MMGame) dialogueLayout(npc *character.NPC, dialogWidth, dialogHeight int) dialogueContentLayout {
+	if g.illustratedDialogue(npc) {
+		return g.speechLayout(npc, dialogWidth, dialogHeight)
+	}
 	// Navigation has a fixed footer, outside the scrollable choice list.
 	const navigationHeight = 40
 	backButton := layoutRect{20, dialogHeight - 36, 84, 24}
@@ -383,6 +411,14 @@ func npcDialogLayout(g *MMGame) layoutRect {
 	case kind.drawsShop():
 		height = merchantDialogHeight
 	}
+	if g.illustratedDialogue(g.dialogNPC) {
+		// Preserve the tab rail's vertical position on mixed services.
+		switch g.npcDialogKindFor(g.dialogNPC) {
+		case dialogKindChoices, dialogKindGeneric:
+			height = 512
+		}
+		width = min(g.config.GetScreenWidth()-40, height/2+560)
+	}
 	return centeredRect(g.config.GetScreenWidth(), g.config.GetScreenHeight(), width, height)
 }
 
@@ -401,6 +437,7 @@ func (g *MMGame) switchDialogTab(tab int) {
 	g.rosterSelectedActive = -1
 	g.clearStashDrag()
 	g.resetDialogClickTracker()
+	g.startDialogueSpeech(nil)
 }
 
 // npcDialogKind classifies which dialog UI/input an NPC gets. The input
@@ -510,7 +547,7 @@ func (g *MMGame) npcShopHeaderLine(npc *character.NPC, stock string) string {
 }
 
 // npcQuestReply selects optional NPC prose; otherwise the caller supplies
-// neutral UI feedback. The NPC must be captured before closing its dialog.
+// neutral UI feedback.
 func npcQuestReply(npc *character.NPC, questID string, pick func(character.NPCQuestMessages) string, fallback string) string {
 	if npc != nil && npc.DialogueData != nil {
 		if line := pick(npc.DialogueData.QuestMessages[questID]); line != "" {
@@ -536,9 +573,12 @@ const questPropAction = "prop"
 // and whether the action IS a service - withheld by requires_quest (the
 // tabbed services vanish on their own because the gate downgrades the dialog
 // KIND; these plain rows would otherwise keep working: a gated tavern would
-// still rest the party) and kept after the NPC's errand concludes.
+// still rest the party) and kept after the NPC's errand concludes. A spoken
+// row is said aloud by the party before it runs, where the NPC has a portrait;
+// navigation and services answer at once.
 type dialogAction struct {
 	service bool
+	spoken  bool
 	run     func(*InputHandler, *character.NPC, *character.NPCDialogueChoice)
 }
 
@@ -551,92 +591,100 @@ type dialogAction struct {
 // The reserved prop action is an entry like any other: with the pairing checked
 // at load (prop block <-> action "prop"), a prop row no longer needs to be
 // intercepted ahead of the dispatch.
-var dialogActions = map[string]dialogAction{
-	"disarm_environment": {service: true, run: func(ih *InputHandler, n *character.NPC, c *character.NPCDialogueChoice) {
-		if !ih.game.sceneInteractionInCurrentRegion(n) {
-			return
-		}
-		ih.game.disarmEnvironment(c.Control)
-		ih.game.closeConversation()
-	}},
-	"teach_spell": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) { ih.game.pendingLesson = c }},
-	"enter_schedule": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		if err := ih.game.enterAdventureSchedule(c.Map); err != nil {
-			ih.game.AddCombatMessage(err.Error())
-		} else {
+//
+// Filled at start-up: some rows go on with the talk, whose next rows are read from
+// this same table.
+var dialogActions map[string]dialogAction
+
+func init() {
+	dialogActions = map[string]dialogAction{
+		"disarm_environment": {service: true, run: func(ih *InputHandler, n *character.NPC, c *character.NPCDialogueChoice) {
+			if !ih.game.sceneInteractionInCurrentRegion(n) {
+				return
+			}
+			ih.game.disarmEnvironment(c.Control)
 			ih.game.closeConversation()
-		}
-	}},
-	"adventure_control": {service: true, run: func(ih *InputHandler, n *character.NPC, c *character.NPCDialogueChoice) {
-		if !ih.game.sceneInteractionInCurrentRegion(n) {
-			return
-		}
-		ih.game.useAdventureControl(c.Control)
-		ih.game.closeConversation()
-	}},
-	questPropAction: {run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.handleQuestPropInteract(c.QuestID, c.Prop)
-	}},
-	"info": {run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		// Branch deeper: show this choice's reply + its follow-up choices. The
-		// conversation stays open (no quest taken) until the player picks a
-		// terminal action inside the branch.
-		ih.game.dialogNodePath = append(ih.game.dialogNodePath, c)
-		ih.game.selectedChoice = 0
-	}},
-	"back": {run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
-		ih.game.backConversation()
-	}},
-	"leave": {run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
-		ih.game.closeConversation()
-	}},
-	"combat": {run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
-		ih.startEncounter()
-	}},
-	"enter_map": {run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.enterEncounterMapAt(c.Map, c.ArrivalTile)
-	}},
-	"open_door": {run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.game.openLockedDoor(ih.game.dialogNPC, c.RuntimeOptionIndex)
-	}},
-	"start_arena_duel": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.startArenaDuel(c)
-	}},
-	"give_quest": {run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		if !ih.game.holdForQuestOffer(c) {
-			ih.handleGiveQuest(c.QuestID)
-		}
-	}},
-	"turn_in_quest": {run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.handleTurnInQuest(c.QuestID)
-	}},
-	"tavern_rest": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.handleTavernRest(c)
-	}},
-	"wait_until_night": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.handlePaidWait(c, true)
-	}},
-	"wait_until_dawn": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.handlePaidWait(c, false)
-	}},
-	"buy_food": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.handleBuyFood(c)
-	}},
-	"cast_buff": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
-		ih.handleCastBuff(c)
-	}},
-	"summon_dragon": {run: func(ih *InputHandler, npc *character.NPC, c *character.NPCDialogueChoice) {
-		ih.summonDragonFromStatue(npc, c.RuntimeOptionIndex)
-	}},
-	"open_roster": {service: true, run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
-		ih.handleOpenRoster()
-	}},
-	"manage_stash": {service: true, run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
-		ih.handleManageStash()
-	}},
-	"manage_collections": {service: true, run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
-		ih.handleManageCollections()
-	}},
+		}},
+		"teach_spell": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) { ih.game.pendingLesson = c }},
+		"enter_schedule": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			if err := ih.game.enterAdventureSchedule(c.Map); err != nil {
+				ih.game.AddCombatMessage(err.Error())
+			} else {
+				ih.game.closeConversation()
+			}
+		}},
+		"adventure_control": {service: true, run: func(ih *InputHandler, n *character.NPC, c *character.NPCDialogueChoice) {
+			if !ih.game.sceneInteractionInCurrentRegion(n) {
+				return
+			}
+			ih.game.useAdventureControl(c.Control)
+			ih.game.closeConversation()
+		}},
+		questPropAction: {spoken: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			ih.handleQuestPropInteract(c.QuestID, c.Prop)
+		}},
+		"info": {spoken: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			// Branch deeper: show this choice's reply + its follow-up choices. The
+			// conversation stays open (no quest taken) until the player picks a
+			// terminal action inside the branch.
+			ih.game.openDialogNode(c)
+		}},
+		"back": {run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
+			ih.game.backConversation()
+		}},
+		"leave": {run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
+			ih.game.closeConversation()
+		}},
+		"combat": {run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
+			ih.startEncounter()
+		}},
+		"enter_map": {run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			ih.enterEncounterMapAt(c.Map, c.ArrivalTile)
+		}},
+		"open_door": {run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			ih.game.openLockedDoor(ih.game.dialogNPC, c.RuntimeOptionIndex)
+		}},
+		"start_arena_duel": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			ih.startArenaDuel(c)
+		}},
+		"give_quest": {spoken: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			if !ih.game.holdForQuestOffer(c) {
+				ih.takeQuestRow(c)
+			}
+		}},
+		"turn_in_quest": {spoken: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			if refusal := ih.handleTurnInQuest(c.QuestID); refusal != "" {
+				ih.game.answerQuestRow(c, refusal)
+			}
+		}},
+		"tavern_rest": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			ih.handleTavernRest(c)
+		}},
+		"wait_until_night": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			ih.handlePaidWait(c, true)
+		}},
+		"wait_until_dawn": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			ih.handlePaidWait(c, false)
+		}},
+		"buy_food": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			ih.handleBuyFood(c)
+		}},
+		"cast_buff": {service: true, run: func(ih *InputHandler, _ *character.NPC, c *character.NPCDialogueChoice) {
+			ih.handleCastBuff(c)
+		}},
+		"summon_dragon": {run: func(ih *InputHandler, npc *character.NPC, c *character.NPCDialogueChoice) {
+			ih.summonDragonFromStatue(npc, c.RuntimeOptionIndex)
+		}},
+		"open_roster": {service: true, run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
+			ih.handleOpenRoster()
+		}},
+		"manage_stash": {service: true, run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
+			ih.handleManageStash()
+		}},
+		"manage_collections": {service: true, run: func(ih *InputHandler, _ *character.NPC, _ *character.NPCDialogueChoice) {
+			ih.handleManageCollections()
+		}},
+	}
 }
 
 // choiceSurvivesConclusion reports whether a row outlives the NPC's errand. A
@@ -747,6 +795,10 @@ func (g *MMGame) dialogueChoiceRect(npc *character.NPC, i, dialogX, dialogY, dia
 		return 0, 0, 0, 0
 	}
 	row := i - layout.firstChoice
+	if layout.rows != nil {
+		r := layout.rows[row].rect
+		return dialogX + r.x, dialogY + r.y, r.w, r.h
+	}
 	return dialogX + 20, dialogY + layout.choiceY + row*dialogueChoiceRowH, dialogWidth - 40, dialogueChoiceHitH
 }
 

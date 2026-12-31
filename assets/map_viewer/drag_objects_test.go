@@ -560,6 +560,9 @@ func TestMapsTabKeepsObjectWardsIntact(t *testing.T) {
 		if catalog[key] == nil {
 			catalog[key] = overlayClone(shipped["solstice_camp"])
 			catalog[key].Dialogue = &character.NPCDialogue{Greeting: "Camp."}
+			if real := shipped[key]; real.RenderCategory == "npc" { // its portrait has a mouth
+				catalog[key].RenderCategory, catalog[key].SizeClass = real.RenderCategory, real.SizeClass
+			}
 		}
 	}
 	ferry, err := yaml.Marshal(character.NPCConfig{NPCs: catalog})

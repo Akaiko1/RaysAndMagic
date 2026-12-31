@@ -34,11 +34,10 @@ func TestDragonSlayerAcceptanceDoesNotCompleteBeforeSummons(t *testing.T) {
 	ih := &InputHandler{game: cs.game}
 	// Below level 24 she refuses in her own words and nothing starts.
 	cs.game.dialogNPC = sylwen
-	ih.handleGiveQuest("dragon_slayer")
-	log := cs.game.combatLogHistory
+	answer := ih.handleGiveQuest("dragon_slayer")
 	want := sylwen.DialogueData.QuestMessages["dragon_slayer"].LevelLocked
-	if questManager.GetQuest("dragon_slayer") != nil || want == "" || len(log) == 0 || log[len(log)-1].Text != want {
-		t.Fatalf("under-level party: quest active %v, last line %v; want her level_locked reply", questManager.GetQuest("dragon_slayer") != nil, log)
+	if questManager.GetQuest("dragon_slayer") != nil || want == "" || answer != want {
+		t.Fatalf("under-level party: quest active %v, answer %q; want her level_locked reply", questManager.GetQuest("dragon_slayer") != nil, answer)
 	}
 	cs.game.maxPartyLevel = 24
 	cs.game.dialogNPC = sylwen

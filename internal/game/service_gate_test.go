@@ -149,9 +149,10 @@ func TestGatedTrainerHasNoLiveMasteryClickTargets(t *testing.T) {
 	}
 	g.dialogActive = true
 	g.dialogNPC = npc
-	dlg := npcDialogLayout(g)
-	x, y, w, h := skillTrainerPortraitRect(dlg.x, dlg.y, dlg.w, 0)
+	// The open service has another window than the conversation of the shut one.
 	clickPortrait := func() {
+		dlg := npcDialogLayout(g)
+		x, y, w, h := skillTrainerPortraitRect(dlg.x, dlg.y, dlg.w, 0)
 		g.mouseLeftClicks = []queuedClick{{x: x + w/2, y: y + h/2, at: 1000}}
 		ih.handleDialogMouseInput()
 	}
@@ -205,9 +206,9 @@ func TestGatedTraderHasNoLiveShopClickTargets(t *testing.T) {
 	if len(g.party.Members) < 3 {
 		t.Skip("needs a party of three to move the selection")
 	}
-	dlg := npcDialogLayout(g)
-	x, y, w, h := spellTraderPortraitRect(dlg.x, dlg.y, 2)
 	clickThirdPortrait := func() {
+		dlg := npcDialogLayout(g)
+		x, y, w, h := spellTraderPortraitRect(dlg.x, dlg.y, 2)
 		g.selectedCharIdx = 0
 		g.mouseLeftClicks = []queuedClick{{x: x + w/2, y: y + h/2, at: 1000}}
 		ih.handleDialogMouseInput()
