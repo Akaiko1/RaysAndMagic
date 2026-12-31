@@ -828,9 +828,9 @@ tiles:
     walkable: true
     sprite: ""
     render_type: "floor"
-    floor_color: [23, 56, 51]
+    floor_color: &sakura_koi_bottom [23, 56, 51]
     floor_near_color: [40, 88, 80]
-    floor_texture_group: "koi"
+    floor_texture_group: &sakura_koi_water "koi"
     letter: ";"
     biomes: ["sakura_garden"]
 
@@ -858,9 +858,9 @@ tiles:
     sprite: ""
     render_type: "floor"
     exclude_as_under_floor: true
-    floor_color: [110, 116, 63]
+    floor_color: &sakura_path_color [110, 116, 63]
     floor_near_color: [159, 168, 91]
-    floor_texture_group: "path"
+    floor_texture_group: &sakura_path_group "path"
     letter: "2"
     biomes: ["sakura_garden"]
 
@@ -949,7 +949,7 @@ tiles:
   # Garden trees and rocks: crossed standees (frame width = size_class, height
   # follows the texture aspect), same as every other zone's treeline.
   sakura_tree_large:
-    terrain_edge: grass
+    terrain_edge: blossoms
     name: "Great Sakura"
     type: "nature"
     solid: true
@@ -964,7 +964,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_tree_cluster:
-    terrain_edge: grass
+    terrain_edge: blossoms
     name: "Sakura Cluster"
     type: "nature"
     solid: true
@@ -979,7 +979,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_tree_weeping:
-    terrain_edge: grass
+    terrain_edge: blossoms
     name: "Weeping Sakura"
     type: "nature"
     solid: true
@@ -994,7 +994,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_bamboo_thicket:
-    terrain_edge: grass
+    terrain_edge: bamboo
     name: "Bamboo Thicket"
     type: "nature"
     solid: true
@@ -1009,7 +1009,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_red_maple:
-    terrain_edge: grass
+    terrain_edge: azaleas
     name: "Red Maple"
     type: "nature"
     solid: true
@@ -1024,7 +1024,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_sacred_rock:
-    terrain_edge: scree
+    terrain_edge: irises
     name: "Shimenawa Rock"
     type: "rock"
     solid: true
@@ -1038,7 +1038,7 @@ tiles:
     biomes: ["sakura_garden"]
 
   sakura_moss_outcrop:
-    terrain_edge: scree
+    terrain_edge: irises
     name: "Mossy Outcrop"
     type: "rock"
     solid: true
@@ -1111,6 +1111,8 @@ tiles:
     size_class: structure
     sprite: "sakura_torii_gate"
     render_type: "crossed_prop"
+    floor_color: *sakura_path_color
+    floor_texture_group: *sakura_path_group
     map_color: [190, 70, 50]
     letter: "G"
     biomes: ["sakura_garden"]
@@ -1227,6 +1229,8 @@ tiles:
     size_class: structure
     sprite: "sakura_moon_bridge"
     render_type: "landmark_standee"
+    floor_texture_group: *sakura_koi_water
+    floor_color: *sakura_koi_bottom
     no_spin: true
     map_color: [170, 60, 50]
     letter: "D"

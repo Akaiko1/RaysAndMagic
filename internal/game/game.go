@@ -1228,6 +1228,9 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 		if err := validateCeilingPanoramas(wm.MapConfigs); err != nil {
 			panic(err)
 		}
+		if err := validateFloorPictures(wm.Biomes); err != nil {
+			panic(fmt.Errorf("assets/map_configs.yaml: %w", err))
+		}
 	}
 	// Decode the initial map's backdrops ahead of its first frame.
 	game.prewarmSkyPanoramas()

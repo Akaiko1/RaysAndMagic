@@ -396,7 +396,7 @@ func TestFloorLoadingPublishesAtomicallyAndCancelsPartialImages(t *testing.T) {
 			r := gl.renderer
 			cpu := image.NewRGBA(image.Rect(0, 0, 8, 8))
 			result := make(chan preparedFloor, 1)
-			result <- preparedFloor{pixels: cpu, groups: map[string]floorTextureGroup{}, count: 1, width: 8, height: 8}
+			result <- preparedFloor{pixels: cpu, groups: map[string]floorTextureGroup{}, layout: floorAtlasLayout{count: 1, tileW: 8, tileH: 8, size: cpu.Bounds().Size()}}
 			ctx, cancel := context.WithCancel(context.Background())
 			r.floorPreparation = &floorPreparation{key: "new", cancel: cancel, result: result}
 			r.floorTexturesKey = "old"

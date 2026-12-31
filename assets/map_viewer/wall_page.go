@@ -1,9 +1,9 @@
 package main
 
-// The Edit wall page: it takes the place of the Maps sidebar and sets what
-// stands on the second tile of one wall type. The map stays in view with that
-// wall's tiles outlined and is not painted meanwhile. One draft at a time,
-// saved into tiles.yaml.
+// The page of one tile type: it takes the place of the Maps sidebar and sets
+// what stands on the second tile of a wall, or what grows at the foot of an
+// obstacle. The map stays in view with the type's tiles outlined and is not
+// painted meanwhile. One draft at a time, saved into tiles.yaml.
 
 import (
 	"cmp"
@@ -34,7 +34,7 @@ const (
 	wallDetailH     = 56 // under the answers: what the chosen one shows
 )
 
-// wallPage is the wall type being edited; no key, no page.
+// wallPage is the tile type being edited; no key, no page.
 type wallPage struct {
 	key    string
 	draft  config.TileData
@@ -52,16 +52,28 @@ type wallAnswer struct {
 	pick  func()
 }
 
-// brushWall is the key of the wall on the brush, empty for any other brush.
-func (v *viewer) brushWall() string {
+// brushPage is the tile type on the brush that has a page, with the toolbar's
+// word for it: a wall or an obstacle with a foot to dress. Empty for any other.
+func (v *viewer) brushPage() (key, label string) {
 	if v.brush.kind != brushTile && v.brush.kind != brushGeneral {
-		return ""
+		return "", ""
 	}
-	if d := v.tileDataByKey[v.brush.tileKey]; d == nil || d.RenderType != config.TileRenderWall {
-		return ""
+	switch d := v.tileDataByKey[v.brush.tileKey]; {
+	case d == nil:
+		return "", ""
+	case d.RenderType == config.TileRenderWall:
+		return v.brush.tileKey, "Edit wall..."
+	case d.TakesFootEdge():
+		return v.brush.tileKey, "Edit edge..."
 	}
-	return v.brush.tileKey
+	return "", ""
 }
+
+// setsEdge reports that the open page is an obstacle's: it sets the edge.
+func (v *viewer) setsEdge() bool { return v.wall.draft.TakesFootEdge() }
+
+// wallSets reports whether the open page has anything to set.
+func (v *viewer) wallSets() bool { return v.setsEdge() || len(v.wallAnswers()) > 0 }
 
 func (v *viewer) wallPageOpen() bool { return v.page == pageMaps && v.wall.key != "" }
 
@@ -69,6 +81,7 @@ func (v *viewer) openWallPage(key string) {
 	d := *v.tileDataByKey[key]
 	v.cancelMapGesture()
 	v.browser.focus = ""
+	freePictures(v.edgePictures, nil)
 	v.wall = wallPage{key: key, draft: d, upper: d.WallUpperSprite}
 	if d.WallUpperSprite != "" {
 		_, _, names := v.wallUpperChoices()
@@ -86,7 +99,7 @@ func (v *viewer) leaveWallPage() {
 		v.wall = wallPage{}
 		return
 	}
-	v.overlayConfirm("Leave without saving the wall?", "The change to "+v.wall.draft.Name+" will be lost. Cancel to return and save.",
+	v.overlayConfirm("Leave without saving?", "The change to "+v.wall.draft.Name+" will be lost. Cancel to return and save.",
 		func() { v.wall = wallPage{} })
 }
 
@@ -150,6 +163,9 @@ func (v *viewer) wallPictureTiles(sprite string) int {
 // wallAnswers are the heights the open page offers; the first one whose look the
 // draft has is the chosen one.
 func (v *viewer) wallAnswers() []wallAnswer {
+	if v.setsEdge() {
+		return nil
+	}
 	saved := *v.tileDataByKey[v.wall.key]
 	tall := v.wallTallArt(&saved)
 	if tall && saved.WallLook() == config.WallTallPicture {
@@ -258,6 +274,41 @@ func (v *viewer) chooseWallUpper() {
 	}
 }
 
+const bareFoot = "nothing" // what the page calls an obstacle without an edge
+
+// chooseEdge asks what grows at the foot of the obstacle.
+func (v *viewer) chooseEdge() {
+	labels := append([]string{bareFoot}, config.FootEdges...)
+	style := func(label string) string {
+		if label == bareFoot {
+			return ""
+		}
+		return label
+	}
+	v.catalogChoose("What grows at its foot", labels, func(label string) {
+		v.wall.draft.TerrainEdge, v.wall.note = style(label), ""
+	})
+	v.overlay.modal.focusOn(cmp.Or(v.wall.draft.TerrainEdge, bareFoot))
+	v.overlay.modal.picture = func(screen *ebiten.Image, label string, r rect) {
+		v.drawEdge(screen, style(label), r)
+	}
+}
+
+// drawEdge draws a row of the page's obstacles with this edge in the square r.
+func (v *viewer) drawEdge(screen *ebiten.Image, style string, r rect) {
+	tile, _ := v.tileManager.GetTileTypeFromKey(v.wall.key)
+	sample := game.EdgeSample{Edge: style, Sprite: v.wall.draft.Sprite, Tiles: v.tileManager.GetSizeTiles(tile)}
+	img := v.edgePictures[sample]
+	if img == nil {
+		if v.edgePictures == nil {
+			v.edgePictures = make(map[game.EdgeSample]*ebiten.Image)
+		}
+		img = sample.Picture(drawnPictureSize, v.gameSprites)
+		v.edgePictures[sample] = img
+	}
+	drawImageScaled(screen, img, r.x, r.y, r.w, r.h)
+}
+
 // saveWall writes the draft into tiles.yaml, only the fields that changed, once
 // the file reads back as the game loads it with nothing else changed and the
 // game takes its pictures. A refused save keeps the draft.
@@ -271,7 +322,18 @@ func (v *viewer) saveWall() error {
 	if err := graphics.ValidateWallPictures(map[string]*config.TileData{key: &d}, paths); err != nil {
 		return err
 	}
-	if err := overlayPublish([]overlayWrite{file}, storage.WriteFileAtomic); err != nil {
+	writes := []overlayWrite{file}
+	if v.setsEdge() {
+		// The garden's silk hangs on trees by their edge: the maps must still load.
+		saved := *v.tileDataByKey[key]
+		v.adoptTile(key, d)
+		err = v.validateBoot(writes)
+		v.adoptTile(key, saved)
+		if err != nil {
+			return err
+		}
+	}
+	if err := overlayPublish(writes, storage.WriteFileAtomic); err != nil {
 		return err
 	}
 	v.adoptTile(key, d)
@@ -287,7 +349,7 @@ func (v *viewer) mapBackdrop(m mapInfo) string {
 	return m.Biome.Backdrop()
 }
 
-// wallReach lists where the open page's wall stands, as the maps are in the
+// wallReach lists where the open page's tile type stands, as the maps are in the
 // editor now, wrapped to w: its tiles by map, then the maps it only frames.
 func (v *viewer) wallReach(w int) []string {
 	tile, ok := v.tileManager.GetTileTypeFromKey(v.wall.key)
@@ -317,10 +379,10 @@ func (v *viewer) wallReach(w int) []string {
 	add := func(text string) { out = append(out, wrapTooltipLines(text, cols)...) }
 	switch {
 	case len(on) == 0 && len(frames) == 0:
-		add("No map has this wall yet.")
+		add("No map has it yet.")
 	case len(on) > 0:
 		reach := "It stands in " + game.PluralizeCount(total, "place", "places")
-		if len(v.wallAnswers()) > 0 {
+		if v.wallSets() {
 			reach += ", the change reaches them all"
 		}
 		add(reach + ":")
@@ -372,12 +434,12 @@ func (v *viewer) layoutWallPage(l layout) wallPageLayout {
 		y += wallPagePad / 2
 	}
 	p.detail = row(wallDetailH)
-	if v.wall.draft.WallLook() == config.WallTwoPictures {
+	if v.setsEdge() || v.wall.draft.WallLook() == config.WallTwoPictures {
 		p.change = rect{p.detail.x + p.detail.w - 90, p.detail.y + (wallDetailH-wallPageButton)/2, 90, wallPageButton}
 	}
 
 	end := foot - wallPagePad
-	if len(p.answers) > 0 {
+	if v.wallSets() {
 		end -= wallPageButton
 		p.cancel = rect{x + w - 90, end, 90, wallPageButton}
 		p.save = rect{x, end, w - 90 - wallPagePad, wallPageButton}
@@ -402,13 +464,17 @@ func (v *viewer) wallControls(l layout) []catalogControl {
 				v.drawWallAnswer(screen, r, a.label, a.look == v.wall.draft.WallLook())
 			}})
 	}
-	if p.change.w > 0 {
-		out = append(out, catalogControl{r: p.change, label: "Change...", action: v.chooseWallUpper})
+	saveLabel, change := "Save wall type", v.chooseWallUpper
+	if v.setsEdge() {
+		saveLabel, change = "Save edge", v.chooseEdge
 	}
-	if len(p.answers) == 0 {
+	if p.change.w > 0 {
+		out = append(out, catalogControl{r: p.change, label: "Change...", action: change})
+	}
+	if !v.wallSets() {
 		return out
 	}
-	save := catalogControl{r: p.save, label: "Save wall type", style: commit}
+	save := catalogControl{r: p.save, label: saveLabel, style: commit}
 	if v.wallChanged() {
 		save.action = func() {
 			err := v.saveWall()
@@ -454,14 +520,23 @@ func (v *viewer) drawWallPage(screen *ebiten.Image, l layout) {
 		return len(rows) * wallPageLine
 	}
 	p.name.y += text(p.name, d.Name, overlayAccent)
-	text(p.name, "This wall type, on every map", overlayMuted)
+	text(p.name, "This tile type, on every map", overlayMuted)
 
 	drawFilledRect(screen, p.preview.x, p.preview.y, p.preview.w, p.preview.h, overlayInput)
-	v.drawWallTiles(screen, d, p.preview, wallPreviewCols)
+	if v.setsEdge() {
+		side := p.preview.h
+		v.drawEdge(screen, d.TerrainEdge, rect{p.preview.x + (p.preview.w-side)/2, p.preview.y, side, side})
+	} else {
+		v.drawWallTiles(screen, d, p.preview, wallPreviewCols)
+	}
 	if len(p.answers) > 0 {
 		text(p.question, "How high it stands", overlayText)
 	}
-	if p.change.w > 0 {
+	if v.setsEdge() {
+		at := rect{p.detail.x, p.detail.y, p.change.x - p.detail.x - wallPagePad, 0}
+		at.y += text(at, "At its foot: "+cmp.Or(d.TerrainEdge, bareFoot), overlayText)
+		text(at, "Outdoor maps show it.", overlayMuted)
+	} else if p.change.w > 0 {
 		if img := v.tileSpriteThumbnail(d.WallUpperSprite); img != nil {
 			drawImageScaled(screen, img, p.detail.x, p.detail.y+4, wallDetailH-8, wallDetailH-8)
 		}
@@ -505,7 +580,7 @@ func (v *viewer) wallDetail(d *config.TileData) string {
 	return fmt.Sprintf("Its picture is stretched over %g tiles now.", d.WallHeight())
 }
 
-// drawWallMarks outlines every tile of the edited wall on the map in view.
+// drawWallMarks outlines every tile of the edited type on the map in view.
 func (v *viewer) drawWallMarks(screen *ebiten.Image, m mapInfo, l layout) {
 	tile, ok := v.tileManager.GetTileTypeFromKey(v.wall.key)
 	if !ok {

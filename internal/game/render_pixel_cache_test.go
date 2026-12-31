@@ -28,9 +28,9 @@ func TestFloorAtlasDiskCache(t *testing.T) {
 			if phase == "source_edit" {
 				textures[0].pixels[0] ^= 127
 			}
-			got, w, h, m := prepareCachedFloorAtlas(context.Background(), cache, textures)
-			want, ww, wh, wm := prepareFloorAtlas(textures)
-			if w != ww || h != wh || m != wm || got.Bounds() != want.Bounds() || !bytes.Equal(got.Pix, want.Pix) {
+			got, layout := prepareCachedFloorAtlas(context.Background(), cache, textures)
+			want, expected := prepareFloorAtlas(textures)
+			if layout != expected || got.Bounds() != want.Bounds() || !bytes.Equal(got.Pix, want.Pix) {
 				t.Fatalf("%s %v changed", phase, dims)
 			}
 		}
@@ -140,15 +140,54 @@ func TestFloorAtlasCacheUsesSettings(t *testing.T) {
 	}
 	ctx := context.Background()
 	textures := []floorTexture{{width: 16, height: 16, pixels: cpu.Pix}}
-	expected, _, _, _ := prepareFloorAtlas(textures)
+	expected, _ := prepareFloorAtlas(textures)
 	settings := fmt.Sprintf("%s:mips=%d", floorPixelCacheVersion, maxFloorMipLevels)
 	cache.Store(ctx, graphics.PixelCacheKey(settings, cpu), []*image.RGBA{expected})
-	got, _, _, _ := prepareCachedFloorAtlas(ctx, cache, textures)
+	got, _ := prepareCachedFloorAtlas(ctx, cache, textures)
 	if !reflect.DeepEqual(got, expected) {
 		t.Fatal("settings cache hit changed floor pixels")
 	}
 	files, err := filepath.Glob(filepath.Join(cache.Dir, "*.rgba"))
 	if err != nil || len(files) != 1 {
 		t.Fatalf("preparation missed the full settings key: %d entries, %v", len(files), err)
+	}
+}
+
+func TestFloorAtlasMixedResolution(t *testing.T) {
+	// The extra strip is wider than the regular ladder. The second large
+	// tile and the regular tile must both survive a cache restart.
+	textures := []floorTexture{{width: 128, height: 128}, {width: 128, height: 128}, {width: 64, height: 64}}
+	for i := range textures {
+		tex := &textures[i]
+		tex.pixels = make([]byte, tex.width*tex.height*4)
+		for j := range tex.pixels {
+			tex.pixels[j] = byte(j*7 + j/tex.width + i*41)
+		}
+	}
+	cache := graphics.PixelCache{Dir: t.TempDir()}
+	for range 2 {
+		atlas, layout := prepareCachedFloorAtlas(context.Background(), cache, textures)
+		if layout.doubles != 2 || layout.maxMip != 6 || atlas.Bounds().Size() != layout.size {
+			t.Fatalf("layout: %+v", layout)
+		}
+		for i, tex := range textures {
+			pix, w, h := tex.pixels, tex.width, tex.height
+			for {
+				y0 := 2 * (layout.tileH - h)
+				if y0 < 0 {
+					y0 = -y0
+				}
+				for y := 0; y < h; y++ {
+					start := atlas.PixOffset(i*w, y0+y)
+					if !bytes.Equal(atlas.Pix[start:start+w*4], pix[y*w*4:(y+1)*w*4]) {
+						t.Fatalf("wrong texture %d at %dpx row %d", i, w, y)
+					}
+				}
+				if w == 1 {
+					break
+				}
+				pix, w, h = boxHalve(pix, w, h)
+			}
+		}
 	}
 }

@@ -431,8 +431,8 @@ func TestHoveredPropQueueDrawsLikeItsFaces(t *testing.T) {
 			}
 			own, queued := draw(false, m.order), draw(true, m.order)
 			empty := false
-			for k := range m.hover.ends {
-				empty = empty || m.hoveredFaceStart(k) == m.hover.ends[k]
+			for k := range m.hover.projected.ends {
+				empty = empty || m.hover.projected.start(k) == m.hover.projected.ends[k]
 			}
 			if !empty {
 				t.Errorf("frame %d: the off-screen face still projected to something", frame)

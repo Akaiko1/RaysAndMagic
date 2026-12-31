@@ -2,6 +2,7 @@
 package main
 
 //include world_material.kageinc
+//include petal.kageinc
 
 // None of the warship's finishes comes here (layerBody.ship).
 func shipMaterial(mat float, p vec2, color, custom vec4, wide vec2) vec4 { return vec4(0) }

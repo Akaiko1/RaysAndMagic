@@ -11,31 +11,46 @@ import (
 // Edge materials belong to the painted obstacle, independently of a party's
 // current ability to walk through it.
 const (
-	EdgeGrass = "grass"
-	EdgeScree = "scree"
-	EdgeSand  = "sand"
-	EdgeVines = "vines"
+	EdgeGrass    = "grass"
+	EdgeScree    = "scree"
+	EdgeSand     = "sand"
+	EdgeVines    = "vines"
+	EdgeBlossoms = "blossoms"
+	EdgeBamboo   = "bamboo"
+	EdgeAzaleas  = "azaleas"
+	EdgeIrises   = "irises"
 	// EdgeColumns is the broken rim of an abyss: the tops of its basalt columns.
 	EdgeColumns = "columns"
 )
 
+// FootEdges are the dressings of an obstacle's foot (TakesFootEdge).
+var FootEdges = []string{EdgeGrass, EdgeScree, EdgeSand, EdgeVines, EdgeBlossoms, EdgeBamboo, EdgeAzaleas, EdgeIrises}
+
+// TreeEdges are the ones that grow at a living tree: silk hangs and a parasol
+// leans on an obstacle with one of them.
+var TreeEdges = []string{EdgeGrass, EdgeBlossoms, EdgeBamboo, EdgeAzaleas}
+
+// TakesFootEdge reports a tile whose foot can be dressed: an obstacle that
+// stands on the ground beside it.
+func (d *TileData) TakesFootEdge() bool {
+	return d.RenderType == TileRenderCrossedStandee && !d.Walkable
+}
+
 func (d *TileData) ValidateTerrainEdge() error {
-	switch d.TerrainEdge {
-	case "":
+	switch {
+	case d.TerrainEdge == "":
 		return nil
-	case EdgeGrass, EdgeSand, EdgeScree, EdgeVines:
-		if d.RenderType != TileRenderCrossedStandee || d.Walkable {
-			return fmt.Errorf("terrain_edge requires a non-walkable %s", TileRenderCrossedStandee)
-		}
-		return nil
-	case EdgeColumns:
+	case d.TerrainEdge == EdgeColumns:
 		if len(d.Abyss) == 0 {
 			return fmt.Errorf("terrain_edge %s requires an abyss", EdgeColumns)
 		}
 		return nil
-	default:
+	case !slices.Contains(FootEdges, d.TerrainEdge):
 		return fmt.Errorf("unknown terrain_edge %q", d.TerrainEdge)
+	case !d.TakesFootEdge():
+		return fmt.Errorf("terrain_edge requires a non-walkable %s", TileRenderCrossedStandee)
 	}
+	return nil
 }
 
 type WeatherConfig struct {

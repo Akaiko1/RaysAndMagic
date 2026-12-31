@@ -1,7 +1,9 @@
 // Moon Pond. Each koi follows a curved path below the surface inside
 // one ordinary-water cell. Its tail trails the turn. Nothing is spawned.
 func pondKoi(rgb vec3, f, n, cell vec2, foot float) vec3 {
-	if foot>.048 {return rgb}
+	// Far away the whole fish, its shadow included, melts into the water.
+	near:=1.-smoothstep(.03,.10,foot)
+	if near<=0. {return rgb}
 	seed:=floorHash(cell)
 	t:=WaterPhase
 	turn:=2.
@@ -23,7 +25,7 @@ func pondKoi(rgb vec3, f, n, cell vec2, foot float) vec3 {
 	silhouette:=min(body,min(fin,tail))
 	aa:=max(.002,foot*.57)
 	shadow:=1.-smoothstep(.0,.04+aa,silhouette)
-	rgb*=1.-.32*shadow
+	rgb*=1.-.32*shadow*near
 	if silhouette>aa {return rgb}
 	// Red and white, gold, tricolor, and pearl with a red crown.
 	gold:=vec3(1.,.61,.055)
@@ -51,7 +53,7 @@ func pondKoi(rgb vec3, f, n, cell vec2, foot float) vec3 {
 	tint*=.71+.37*smoothstep(.0,.035,-body)
 	eye:=length(vec2(x-.116,abs(y)-.036))
 	tint*=.18+.82*smoothstep(.004,.01+aa,eye)
-	return mix(rgb,tint,(1.-smoothstep(-aa,aa,silhouette))*(1.-smoothstep(.013,.048,foot))*.93)
+	return mix(rgb,tint,(1.-smoothstep(-aa,aa,silhouette))*near*.93)
 }
 
 // A leaf is a shallow cup with a slit, a light rim and radial veins.

@@ -12,9 +12,9 @@ import (
 )
 
 type preparedFloor struct {
-	pixels                    *image.RGBA
-	groups                    map[string]floorTextureGroup
-	count, width, height, mip int
+	pixels *image.RGBA
+	groups map[string]floorTextureGroup
+	layout floorAtlasLayout
 }
 
 type floorPreparation struct {
@@ -46,7 +46,7 @@ func (r *Renderer) startFloorPreparation(key string, groups map[string][]string)
 	paths := make(map[string][]string, len(groups))
 	for group, names := range groups {
 		for _, name := range names {
-			path, err := filepath.Abs(resolveNamedPNG("assets/sprites/floor", name))
+			path, err := filepath.Abs(floorPicturePath(name))
 			if err == nil {
 				paths[group] = append(paths[group], path)
 			}
@@ -67,9 +67,9 @@ func (r *Renderer) startFloorPreparation(key string, groups map[string][]string)
 		if ctx.Err() != nil {
 			return
 		}
-		pixels, width, height, mip := prepareCachedFloorAtlas(ctx, cache, textures)
+		pixels, layout := prepareCachedFloorAtlas(ctx, cache, textures)
 		select {
-		case result <- preparedFloor{pixels: pixels, groups: mapping, count: len(textures), width: width, height: height, mip: mip}:
+		case result <- preparedFloor{pixels: pixels, groups: mapping, layout: layout}:
 		case <-ctx.Done():
 		}
 	}()
@@ -110,7 +110,7 @@ func (r *Renderer) advanceFloorPreparation(maxBytes int) bool {
 	}
 	r.floorTexAtlas, p.image = p.image, nil
 	r.floorTexGroups, r.floorTexturesKey = prepared.groups, p.key
-	r.floorTexCount, r.floorTexTileW, r.floorTexTileH, r.floorTexMaxMip = prepared.count, prepared.width, prepared.height, prepared.mip
+	r.floorLayout = prepared.layout
 	r.buildFloorColorMap(r.game.world.Width, r.game.world.Height)
 	if gl := r.game.gameLoop; gl != nil && gl.loading != nil && r.floorTexAtlas != nil {
 		gl.loading.uploads = append(gl.loading.uploads, r.floorTexAtlas)

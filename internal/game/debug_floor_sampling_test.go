@@ -45,7 +45,7 @@ func TestDebugSim_FloorMinificationStable(t *testing.T) {
 						cpu.SetRGBA(x, y, color.RGBA{v, byte((y / 4 % 2) * 255), v, 255})
 					}
 				}
-				packed, _, _, _ := prepareFloorAtlas([]floorTexture{{pixels: cpu.Pix, width: 64, height: 64}})
+				packed, _ := prepareFloorAtlas([]floorTexture{{pixels: cpu.Pix, width: 64, height: 64}})
 				atlas = ebiten.NewImageFromImage(packed)
 				base = ebiten.NewImage(32, 32)
 				base.Fill(color.RGBA{128, 128, 128, 255})
@@ -159,7 +159,15 @@ func TestDebugSim_FloorSeamCornersStayInRange(t *testing.T) {
 	if os.Getenv("RAM_DEBUG_SIM") == "" {
 		t.Skip("requires live Draw frames")
 	}
-	px := floorCornerScene(t, shaderProgram(portableFloor), 180)
+	for _, size := range []int{32, 64} {
+		t.Run(fmt.Sprintf("native_%d", size), func(t *testing.T) {
+			checkFloorCorners(t, size)
+		})
+	}
+}
+
+func checkFloorCorners(t *testing.T, size int) {
+	px := floorCornerScene(t, shaderProgram(portableFloor), 180, size)
 	// Rows from 40 down stay inside the world; from about 56 the taps merge.
 	for y := 40; y < px.Rect.Dy(); y++ {
 		for x := 0; x < px.Rect.Dx(); x++ {
@@ -169,7 +177,7 @@ func TestDebugSim_FloorSeamCornersStayInRange(t *testing.T) {
 			}
 		}
 	}
-	if x, y, c, seen := floorCornerLeak(floorCornerScene(t, shaderProgram(portableFloor), 0)); c != 170 || seen < 200 {
+	if x, y, c, seen := floorCornerLeak(floorCornerScene(t, shaderProgram(portableFloor), 0, size)); c != 170 || seen < 200 {
 		t.Fatalf("pixel (%d,%d) = %d by a foreign corner, want 170 grey (%d pixels seen)", x, y, c, seen)
 	}
 }
@@ -212,23 +220,23 @@ const (
 // floorCornerScene draws a floor of texture 1 with every third cell on both
 // axes texture 2, both solid grey 180, looking diagonally across the corners
 // from close by. mark is the grey of texture 1's top left corner.
-func floorCornerScene(t *testing.T, shader *ebiten.Shader, mark byte) *image.RGBA {
+func floorCornerScene(t *testing.T, shader *ebiten.Shader, mark byte, native int) *image.RGBA {
 	t.Helper()
 	const w, h = 1024, 160
 	var px *image.RGBA
 	runOnDrawFrame(func(_ *ebiten.Image) {
 		var textures []floorTexture
-		for k := range 2 {
-			tex := image.NewRGBA(image.Rect(0, 0, 32, 32))
+		for k, size := range []int{native, 32} {
+			tex := image.NewRGBA(image.Rect(0, 0, size, size))
 			for i := range tex.Pix {
 				tex.Pix[i] = 180
-				if x, y := i/4%32, i/4/32; k == 0 && x < 4 && y < 4 && i%4 < 3 {
+				if x, y := i/4%size, i/4/size; k == 0 && x < size/8 && y < size/8 && i%4 < 3 {
 					tex.Pix[i] = mark
 				}
 			}
-			textures = append(textures, floorTexture{pixels: tex.Pix, width: 32, height: 32})
+			textures = append(textures, floorTexture{pixels: tex.Pix, width: size, height: size})
 		}
-		packed, _, _, _ := prepareFloorAtlas(textures)
+		packed, layout := prepareFloorAtlas(textures)
 		index := image.NewRGBA(image.Rect(0, 0, 32, 32))
 		for y := range 32 {
 			for x := range 32 {
@@ -255,7 +263,7 @@ func floorCornerScene(t *testing.T, shader *ebiten.Shader, mark byte) *image.RGB
 			"PlaneCos": float32(-math.Sin(floorCornerAngle)), "PlaneSin": float32(math.Cos(floorCornerAngle)), "ScreenSize": []float32{w, h},
 			"RowDistFactor": float32(floorCornerRowFactor), "TileSize": float32(64), "WorldSize": []float32{32, 32},
 			"ViewDist": float32(99999), "MinBrightness": float32(1), "Ambient": float32(1), "ViewerAmbient": float32(1),
-			"TexCount": float32(2), "TexTileSize": []float32{32, 32}, "MaxMip": float32(5),
+			"TexCount": float32(2), "DoubleTiles": float32(layout.doubles), "TexTileSize": []float32{32, 32}, "MaxMip": float32(5),
 		}
 		verts := []ebiten.Vertex{{}, {DstX: w}, {DstY: h}, {DstX: w, DstY: h}}
 		worldDrawFloorShader(dst, verts, quadIndices, shader, op)
@@ -295,7 +303,7 @@ func TestDebugSim_FloorBackendParity(t *testing.T) {
 					cpu.SetRGBA(x, y, color.RGBA{byte(8 * x), byte(8 * y), byte((x + y) % 2 * 255), 255})
 				}
 			}
-			atlas, _, _, _ := prepareFloorAtlas([]floorTexture{{pixels: cpu.Pix, width: 32, height: 32}})
+			atlas, _ := prepareFloorAtlas([]floorTexture{{pixels: cpu.Pix, width: 32, height: 32}})
 			index := image.NewRGBA(cpu.Bounds())
 			flags := [...]byte{floorBlendNatural, floorBlendNatural | floorBlendShore, floorBlendWater | floorBlendShore | floorOpenWater,
 				floorBlendWater | floorBlendShore | floorSurfWater, floorBlendWater | floorFrozenWater,

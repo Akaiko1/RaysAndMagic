@@ -1362,6 +1362,8 @@ type GraphicsConfig struct {
 	// cursor.
 	ContainerHoverHalo HoverHaloConfig      `yaml:"container_hover_halo"`
 	ImpassableAura     ImpassableAuraConfig `yaml:"impassable_aura"`
+	// FootGrassTiles is how far away the grass at the foot of trees shows.
+	FootGrassTiles int `yaml:"foot_grass_tiles"`
 	// AbyssRimTiles is how far away the columns along a hole still show.
 	AbyssRimTiles int            `yaml:"abyss_rim_tiles"`
 	ColorKey      ColorKeyConfig `yaml:"color_key"`
@@ -3180,8 +3182,13 @@ func parseConfig(data []byte, dir string) (*Config, error) {
 	if err := config.Graphics.NPC.ValveCondensation.Validate("graphics.npc.valve_condensation"); err != nil {
 		return nil, err
 	}
-	if n := config.Graphics.AbyssRimTiles; n < 1 || n > 50 {
-		return nil, fmt.Errorf("graphics.abyss_rim_tiles must be 1 to 50, got %d", n)
+	for _, reach := range []struct {
+		key   string
+		tiles int
+	}{{"foot_grass_tiles", config.Graphics.FootGrassTiles}, {"abyss_rim_tiles", config.Graphics.AbyssRimTiles}} {
+		if reach.tiles < 1 || reach.tiles > 50 {
+			return nil, fmt.Errorf("graphics.%s must be 1 to 50, got %d", reach.key, reach.tiles)
+		}
 	}
 	if err := config.Graphics.ContainerHoverHalo.Validate("graphics.container_hover_halo"); err != nil {
 		return nil, err

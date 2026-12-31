@@ -65,6 +65,7 @@ type paniniRasterizer struct {
 	knotError     float64
 	vertices      []ebiten.Vertex
 	indices       []uint32
+	clip          [2][12]ebiten.Vertex // appendSurfaceMesh's scratch
 	uniform       [4]float32
 	centerUniform [1]float32
 	// uniformValue and centerValue are uniform and centerUniform as the
@@ -351,7 +352,7 @@ const (
 
 func appendSurfaceMesh[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Vertex, is []I, mode paniniMaterial) {
 	columnMaterial, worldMaterial := mode == paniniColumn, mode == paniniWorldMaterial
-	var a, b [12]ebiten.Vertex // clip scratch, zeroed once per submission
+	a, b := &p.clip[0], &p.clip[1]
 	strips := &p.paniniStrips
 	if columnMaterial {
 		strips = &p.analytic
@@ -382,7 +383,7 @@ func appendSurfaceMesh[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Ver
 				}
 			}
 		}
-		minX, maxX := min(tri[0].DstX, tri[1].DstX, tri[2].DstX), max(tri[0].DstX, tri[1].DstX, tri[2].DstX)
+		minX, maxX, minY, maxY := triangleBounds(&tri)
 		lo := max(float64(p.bounds.Min.X), float64(minX))
 		hi := min(float64(p.bounds.Max.X), float64(maxX))
 		if hi <= lo {
@@ -392,8 +393,8 @@ func appendSurfaceMesh[I ~uint16 | ~uint32](p *paniniRasterizer, vs []ebiten.Ver
 			continue
 		}
 		start := strips.stripAt(lo)
-		insideY := min(tri[0].DstY, tri[1].DstY, tri[2].DstY) >= minBoundY && max(tri[0].DstY, tri[1].DstY, tri[2].DstY) <= maxBoundY
-		w, h := hi-lo, float64(max(tri[0].DstY, tri[1].DstY, tri[2].DstY)-min(tri[0].DstY, tri[1].DstY, tri[2].DstY))
+		insideY := minY >= minBoundY && maxY <= maxBoundY
+		w, h := hi-lo, float64(maxY-minY)
 		if hi <= strips.knots[start+1] && minX >= minBoundX && maxX <= maxBoundX && insideY {
 			p.appendSurfaceTriangle(&tri[0], &tri[1], &tri[2], 0, analyticColumn || !columnMaterial && p.keepsWhole(start, w, h))
 			continue

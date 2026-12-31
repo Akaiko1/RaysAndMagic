@@ -120,6 +120,9 @@ func TestTerrainResolvedInputs(t *testing.T) {
 		{"deep water", "forest", "deep_water", "empty", floorBlendWater, false},
 		{"stream", "forest", "forest_stream", "empty", floorBlendWater, false},
 		{"no beach biome", "highlands", "empty", "empty", floorBlendNatural, false},
+		{"court", "sakura_garden", "sakura_garden_paving", "empty", floorBlendNatural, false},
+		{"garden path", "sakura_garden", "sakura_garden_path", "sakura_garden_moss", floorBlendNatural, false},
+		{"garden pool", "sakura_garden", "sakura_garden_koi", "sakura_garden_moss", floorBlendWater, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			checkTerrainInput(t, tc.biome, tc.tile, tc.ground, tc.profile, tc.shore)
@@ -484,5 +487,75 @@ func TestTerrainVariantSelectionAndBoundaries(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTerrainMoonBridgePool(t *testing.T) {
+	wm, _ := loadRealWorldForTest(t, loadTestConfig(t), "sakura_garden")
+	tm, w := world.GlobalTileManager, wm.GetCurrentWorld()
+	bridge := terrainTile(t, "sakura_moon_bridge")
+	td := tm.GetTileData(bridge)
+	if !td.Solid || tm.IsWalkable(bridge) || tm.IsWater(bridge) || td.WaterCrossing {
+		t.Fatal("the bridge must remain solid scenery")
+	}
+	for y, row := range w.Tiles {
+		for x, tile := range row {
+			if tile != bridge {
+				continue
+			}
+			body := w.WaterBody(x, y)
+			if body == nil || body.OriginalSurface || body.Kind != config.WaterBodyPool || waterSurfaceAt(w, x, y) != waterPool {
+				t.Fatalf("no live pool beneath the bridge at %d,%d: %+v", x, y, body)
+			}
+			for _, d := range [][2]int{{0, 1}, {1, 0}, {-1, 0}, {0, -1}} {
+				a, b := x+d[0], y+d[1]
+				if w.Tiles[b][a] == terrainTile(t, "sakura_garden_koi") && w.WaterBody(a, b) == body {
+					if bed := tm.GetTileData(w.Tiles[b][a]); td.FloorTextureGroup != bed.FloorTextureGroup || td.FloorColor != bed.FloorColor {
+						t.Fatal("original surface must also follow the koi pond")
+					}
+					material, _ := wm.Biomes["sakura_garden"].FlowMaterialID()
+					if material != config.FlowBlossom {
+						t.Fatal("koi need the blossom material")
+					}
+					return
+				}
+			}
+			t.Fatal("bridge is disconnected from the koi shallows")
+		}
+	}
+	t.Fatal("missing moon bridge")
+}
+
+func TestTerrainGardenFloorSizes(t *testing.T) {
+	t.Chdir("../..")
+	_, wm, _ := bootOpenWorldGame(t, true)
+	garden := wm.Biomes["sakura_garden"].FloorTextureGroups
+	for _, unified := range []bool{false, true} {
+		sources := garden
+		if unified {
+			sources = openWorldFloorTextureGroups()
+		}
+		textures, groups := prepareFloorTextureGroups(sources)
+		if len(groups) != len(sources) {
+			t.Fatalf("unified %t: kept %d of %d groups", unified, len(groups), len(sources))
+		}
+		layout := layoutFloorAtlas(textures)
+		for name, variants := range garden {
+			key := floorTextureGroupKey("sakura_garden", name, unified)
+			group, ok := groups[key]
+			if !ok || group.count != len(variants) {
+				t.Fatalf("missing variants of %s in the atlas", key)
+			}
+			for i := group.start; i < group.start+group.count; i++ {
+				w, h := layout.tileW, layout.tileH
+				if i < layout.doubles {
+					w *= 2
+					h *= 2
+				}
+				if w != 128 || h != 128 || textures[i].width != w || textures[i].height != h {
+					t.Errorf("no native 128px level for %s in %s", textures[i].name, key)
+				}
+			}
+		}
 	}
 }

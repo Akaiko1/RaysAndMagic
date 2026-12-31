@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
@@ -162,6 +163,7 @@ type viewer struct {
 	modelPictures map[game.ModelSample]*ebiten.Image // of the objects whose shape has no flat form
 	modelAsked    map[game.ModelSample]int64         // the tick each was last asked for
 	beamPictures  map[[3]int]*ebiten.Image           // of the teleporters, by the beam's colour
+	edgePictures  map[game.EdgeSample]*ebiten.Image  // of the open tile page, freed when another opens
 	// story holds the beats read at startup, judged against each save's quests
 	// and maps; the previews never play them.
 	story []game.StoryEventDef
@@ -985,6 +987,9 @@ func appendTileTooltipLines(lines []string, data *config.TileData, biome string)
 	if data.RenderType == config.TileRenderWall {
 		lines = append(lines, wallLookText(data))
 	}
+	if data.TakesFootEdge() {
+		lines = append(lines, "Edge: "+cmp.Or(data.TerrainEdge, bareFoot))
+	}
 	lines = append(lines, fmt.Sprintf("Solid: %t   Walkable: %t   Transparent: %t", data.Solid, data.Walkable, data.Transparent))
 	if data.FloorTextureGroup != "" {
 		lines = append(lines, "Floor group: "+data.FloorTextureGroup)
@@ -1403,7 +1408,8 @@ func (v *viewer) handleMouseClick(mouseX, mouseY int) {
 			case "save":
 				v.openSaveDialog()
 			case "wall":
-				v.openWallPage(v.brushWall())
+				key, _ := v.brushPage()
+				v.openWallPage(key)
 			}
 			return
 		}
@@ -1806,8 +1812,8 @@ func legendSwatchColor(entry legendEntry, tileDataByKey map[string]*config.TileD
 }
 
 // Editing tools stay beside the palette. Save has its own end of the bar,
-// outside the path from a palette row to the eraser. Wall settings never
-// displace these three controls.
+// outside the path from a palette row to the eraser. The page of a tile type
+// never displaces these three controls.
 const (
 	toolbarPad = 8
 	brushArt   = 32
@@ -1817,7 +1823,7 @@ type paintBar struct {
 	save, brush, eraser, wall, name rect
 }
 
-func paintTools(l layout, wall bool) paintBar {
+func paintTools(l layout, page bool) paintBar {
 	x, y := l.toolbarX+toolbarPad, l.toolbarY+toolbarPad
 	h := l.toolbarH - 2*toolbarPad
 	right := x + l.toolbarW - 2*toolbarPad
@@ -1827,7 +1833,7 @@ func paintTools(l layout, wall bool) paintBar {
 		eraser: rect{right - 212, y, 100, h},
 	}
 	end := p.eraser.x - toolbarPad
-	if wall {
+	if page {
 		p.wall = rect{end - 112, y, 112, h}
 		end = p.wall.x - toolbarPad
 	}
@@ -1836,18 +1842,22 @@ func paintTools(l layout, wall bool) paintBar {
 	return p
 }
 
-func (v *viewer) brushNameRect(l layout) rect { return paintTools(l, v.brushWall() != "").name }
+func (v *viewer) brushNameRect(l layout) rect {
+	key, _ := v.brushPage()
+	return paintTools(l, key != "").name
+}
 
 func (v *viewer) toolbarButtons(l layout) []toolbarButton {
 	if v.wallPageOpen() {
 		return nil
 	}
-	p := paintTools(l, v.brushWall() != "")
+	key, pageLabel := v.brushPage()
+	p := paintTools(l, key != "")
 	buttons := []toolbarButton{
 		{"brush", "Brush", p.brush}, {"eraser", "Eraser  E", p.eraser}, {"save", "Save map", p.save},
 	}
 	if p.wall.w > 0 {
-		buttons = append(buttons, toolbarButton{"wall", "Edit wall...", p.wall})
+		buttons = append(buttons, toolbarButton{"wall", pageLabel, p.wall})
 	}
 	return buttons
 }
@@ -1855,7 +1865,7 @@ func (v *viewer) toolbarButtons(l layout) []toolbarButton {
 func (v *viewer) drawToolbar(screen *ebiten.Image, l layout) {
 	panel(screen, rect{l.toolbarX, l.toolbarY, l.toolbarW, l.toolbarH}, overlayBG)
 	if v.wallPageOpen() {
-		game.DrawShadedText(screen, "The map is not painted while a wall is edited.", l.toolbarX+toolbarPad, l.toolbarY+(l.toolbarH-wallPageLine)/2, overlayMuted)
+		game.DrawShadedText(screen, "The map is not painted while a tile type is edited.", l.toolbarX+toolbarPad, l.toolbarY+(l.toolbarH-wallPageLine)/2, overlayMuted)
 		return
 	}
 	for _, b := range v.toolbarButtons(l) {

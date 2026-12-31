@@ -993,6 +993,12 @@ graphics:
     fold_density: 7.75     # classic curtain folds per tile edge (2..8); also a warded boss ring's rays per ring tile
     alpha: 0.5             # loose stone and classic curtain strength (0..1]
 
+  # How far away, in tiles (1-50), the grass at the foot of trees still shows
+  # (terrain_edge: grass in tiles.yaml). Its shade on the ground, like the other
+  # edges, ends at impassable_aura.radius_tiles, its smaller tufts at about two
+  # thirds of that: farther away they would only shimmer.
+  foot_grass_tiles: 10
+
   # How far away, in tiles (1-50), the broken columns along an abyss still show
   # (terrain_edge: columns in tiles.yaml). The grass and stones among them are
   # smaller and end sooner than the other ground dressings: at about two thirds

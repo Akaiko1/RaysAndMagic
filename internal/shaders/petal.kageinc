@@ -1,0 +1,10 @@
+// Both the drift and the bank use this folded petal, with a notch between
+// its two lobes. Return coverage and the distance to the nearest rim.
+func petalEdge(p, across vec2) vec2 {
+	x, y := abs(p.x), .5+.5*p.y
+	side := .98 * pow(sin(1.5708*clamp(y/.62, 0, 1)), .8)
+	tip := min(.80+.20*sqrt(max(0, 1-(x-.45)*(x-.45)/.3025)), .85+.8*x)
+	reach := max(across.x+.5*across.y, .001)
+	inside := clamp((side-x)/reach+.5, 0, 1) * clamp(2*(tip-y)/reach+.5, 0, 1)
+	return vec2(inside, min(side-x, 1.6*(tip-y)))
+}

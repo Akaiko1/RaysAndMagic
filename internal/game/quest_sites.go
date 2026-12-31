@@ -169,7 +169,7 @@ func (g *MMGame) layoutSites(key string, w *world.World3D) ([]*questSite, error)
 				return nil, problem("height_tiles must be finite and positive")
 			}
 			if _, ok := treeBeside(w.Tiles, world.GlobalTileManager, TileIndex(n.X, ts), TileIndex(n.Y, ts)); !ok {
-				return nil, problem(fmt.Sprintf("no grass-edged tree beside %d,%d", TileIndex(n.X, ts), TileIndex(n.Y, ts)))
+				return nil, problem(fmt.Sprintf("no tree beside %d,%d with %s for its terrain_edge", TileIndex(n.X, ts), TileIndex(n.Y, ts), strings.Join(config.TreeEdges, ", ")))
 			}
 			if isBuilding(n) {
 				return nil, problem("ornamental silk must leave the path clear")

@@ -197,11 +197,13 @@ render pool (`ParallelRenderer`) runs the raycast in up to two chunks per
 worker, each at least four rays except the last, which takes the remainder
 (eight rays or fewer run in a loop), the grid of what near trees hide in up to
 four lanes (`RunLanes`), and the projection of the changed prop models in up
-to three. The props' lanes run beside the floor and the walls
-(`startPropModels`), since the game goroutine only waited for them before;
-`collectPropModels` joins them. They read the walls' depths, so those are
-written once, right after the raycast (`writeWallDepths`). Publication and
-every GPU call stay on the game goroutine. The
+to three, with one lane more for what grows at the feet of obstacles
+(`footEdges`: projected, sorted and bent for Panini there). These lanes run
+beside the floor and the walls (`startPropModels`), since the game goroutine
+only waited for them before; `collectPropModels` joins them. The props' lanes
+read the walls' depths, so those are written once, right after the raycast
+(`writeWallDepths`); the feet's lane reads its own list of jobs and nothing of
+the game. Publication and every GPU call stay on the game goroutine. The
 monster update (`EntityUpdater`) has its own pool. Work goes to a pool only
 when it costs more than waking the workers:
 

@@ -47,6 +47,21 @@ func grassTuft(p vec2, ink vec3, seed float, du, dv vec2) vec4 {
 	return vec4(rgb, alpha)
 }
 
+// Alternating pointed paper sheaths wrap the shoot, pale where the lip
+// turns over and chestnut just under it. The last leaf emerges green.
+func shootSheath(p, wide vec2, shade float) vec3 {
+	turn := 6.283185*p.x
+	wrap := 3.2*p.y + .68*sin(turn+.45)+.19*sin(2.*turn)
+	w := 3.2*wide.y+6.67*wide.x
+	t := fract(wrap)
+	lip := smoothstep(.80, .99, t)
+	ridge := templeFade(w)*(.29*lip-.34*(1.-smoothstep(.0,.24,t))+.22*(t-.5))
+	fiber := .065*templeFade(17.*wide.x)*sin(turn*17.+p.y*4.)
+	col := mix(vec3(.55,.34,.22),vec3(.98,.91,.67),smoothstep(.04,.64,p.y))
+	col = mix(col, vec3(.52,.92,.26),smoothstep(.44,.85,p.y+.07*sin(turn*3.)))
+	return col*(.46+.81*shade+ridge+fiber)
+}
+
 // dx and dy are the slopes of p across a pixel.
 func terrainEdge(mat float, p, dx, dy vec2, color vec4, shade, seed float) vec4 {
 	ink := color.rgb
@@ -60,6 +75,48 @@ func terrainEdge(mat float, p, dx, dy vec2, color vec4, shade, seed float) vec4 
 		seed = floor(seed*auraHashSteps+.5)/auraHashSteps
 		tuft := grassTuft(p, ink, seed, vec2(dx.x, dy.x), vec2(dx.y, dy.y))
 		return vec4(tuft.rgb*(.94+.25*shade), tuft.a)*a*smoothstep(0., .055, p.y)
+	} else if mat == worldShoot {
+		ink *= shootSheath(p, abs(dx)+abs(dy), shade)
+	} else if mat == worldBlade {
+		wide := abs(dx)+abs(dy)
+		t := clamp(p.y, 0., 1.)
+		width := 4.*t*(1.-t)*(1.19-.54*t)
+		blur := max(.001, wide.x+abs(4.76-13.84*t+6.48*t*t)*wide.y)
+		a *= clamp(.5+(width-p.x)/blur, 0., 1.)
+		midrib := 1.-smoothstep(.012,.078+blur,p.x)
+		tip := smoothstep(.22,.95,t)
+		vein := templeFade(wide.x*3.)*sin(17.*p.x-3.*t)
+		ink *= mix(vec3(.52,.71,.58),vec3(1.31,1.20,1.),t)
+		ink *= .39+.69*shade+.06*vein+.29*midrib+.15*tip
+	} else if mat == worldPollen {
+		// Seven anthers sit in a ring on the flower's domed heart.
+		wide := abs(dx)+abs(dy)
+		radius := length(p)
+		angle := atan2(p.y,p.x+.00001)*1.114085
+		bud := vec2((fract(angle+.5)-.5)*.49, radius-.56)
+		blur := max(.014, .5*(wide.x+wide.y))
+		pollen := 1.-smoothstep(.086-blur,.143+blur,length(bud))
+		spoke := 1.-smoothstep(.018,.042+blur,abs(bud.x))
+		spoke *= smoothstep(.05,.23,radius)*(1.-smoothstep(.48,.62,radius))
+		ink *= mix(vec3(.84,.23,.12),vec3(1.12,1.18,1.07),max(pollen,spoke*.83))
+		ink *= .79+.38*shade
+		a *= 1.-smoothstep(.59,.88,radius)
+	} else if mat == worldPetal {
+		wide := abs(dx)+abs(dy)
+		edge := petalEdge(p, wide)
+		t := .5+.5*p.y
+		a *= edge.x
+		veins := templeFade(wide.x*3.)*cos(16.*p.x/(.45+.55*t))
+		rim := 1.-smoothstep(0.,.22,edge.y)
+		ink *= mix(vec3(.78,.33,.49),vec3(1.09,1.05,1.08),smoothstep(-.04,.81,t))
+		ink *= .54+.53*shade+.18*rim-.10*(1.-t)*veins
+		// A pale flare and a short gold signal on the iris falls.
+		if color.b > color.r {
+			flare := 1.-smoothstep(.12,.52,abs(p.x)+.54*t)
+			ink = mix(ink,color.b*vec3(1.,.94,.99),flare)
+			signal := (1.-smoothstep(.025,.112+wide.x,abs(p.x)))*(1.-smoothstep(.29,.48,t))
+			ink = mix(ink,color.b*vec3(1.16,.91,.19),signal)
+		}
 	} else if mat == worldVineLeaf {
 		// Two curled shoulders at the stem narrow into a long drip tip.
 		s := fract(p.x)

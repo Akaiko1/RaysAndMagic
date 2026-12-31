@@ -30,7 +30,7 @@ live in [content authoring](../docs/content-authoring.md) and the
 | Prop, structure, plant | `sprites/environment/props`, `structures`, `nature` | 512x512 | Content planted flush on the frame bottom, about 20 px headroom. Tall plants 512x1024; large structures 1024x512 or 1024x1024. |
 | Wall texture | `sprites/environment/walls/` | 256x256 | Tiling texture. |
 | Wall-mounted decor | `sprites/environment/walls/` | as authored | Transparent cut-out; animated decor is a 2048x512 strip. |
-| Floor texture | `sprites/floor/` | 64x64 | Tiling texture. |
+| Floor texture | `sprites/floor/` | 64x64 or 128x128 | Use one size per variant group. All floor groups in Sakura Garden use 128x128, including the water variants. |
 | Sky panorama | `sprites/sky/` | 2048x512 | `_day` / `_night` pairs; a few 1536x512 panoramas exist. |
 | Buff effect | `sprites/interface/buffs/` | 2048x512 | 4-frame strip. |
 

@@ -386,7 +386,7 @@ func (r *Renderer) drawGateSlot(screen *ebiten.Image, slot int) {
 			continue
 		}
 		if slot < len(r.spritePaintKeys) {
-			r.drawWorldFacesBefore(screen, r.spritePaintKeys[slot])
+			r.drawWorldFacesBefore(screen, r.spritePaintKeys[slot], slot)
 		}
 		r.flushCrossSheet()
 		r.flushAuraCurtains(screen)

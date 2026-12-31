@@ -68,7 +68,7 @@ type Renderer struct {
 	statusGlyphsWarmed bool
 	worldBadgeImages   map[worldBadgeKey]*ebiten.Image
 	floorPreparation   *floorPreparation
-	floorBottom        int // the row the floor and its fields end at; 0 is the whole view
+	floorBottom        int // the row the party bar covers the scene from; 0 is none (shownBottom)
 
 	rangedPoser        rangedPoser
 	rangedSunFlame     rangedSunFlameRenderer
@@ -102,10 +102,7 @@ type Renderer struct {
 	abysses                 abyssMap
 	floorTexAtlas           *ebiten.Image
 	floorTexGroups          map[string]floorTextureGroup
-	floorTexCount           int
-	floorTexTileW           int
-	floorTexTileH           int
-	floorTexMaxMip          int    // deepest mip level packed into floorTexAtlas
+	floorLayout             floorAtlasLayout
 	floorTexturesKey        string // biome the floor textures were loaded for (cache key)
 	canopyShadeFactors      []float64
 	canopyShadeW            int
@@ -1146,6 +1143,54 @@ func (r *Renderer) loadCurrentMapFloorTextures() {
 	r.floorTexturesKey = cacheKey
 }
 
+// validateFloorPictures checks the pictures of every floor group: each is there,
+// square and as large as the others of its group, and a group is either as large
+// as the smallest one or twice that, the one extra level the atlas keeps.
+func validateFloorPictures(biomes map[string]config.BiomeConfig) error {
+	type group struct {
+		at, picture string
+		size        int
+	}
+	var groups []group
+	var base group
+	for _, biome := range sortedMapKeys(biomes) {
+		pictures := biomes[biome].FloorTextureGroups
+		for _, name := range sortedMapKeys(pictures) {
+			g := group{at: fmt.Sprintf("biome %q: floor group %q", biome, name)}
+			for _, picture := range pictures[name] {
+				path := floorPicturePath(picture)
+				size, ok := graphics.PNGSize(path)
+				if !ok {
+					return fmt.Errorf("%s: cannot read %s", g.at, path)
+				}
+				if size.X != size.Y {
+					return fmt.Errorf("%s: %s is %dx%d, a floor is square", g.at, path, size.X, size.Y)
+				}
+				if g.size == 0 {
+					g.picture, g.size = path, size.X
+				}
+				if size.X != g.size {
+					return fmt.Errorf("%s: %s is %d pixels wide and %s %d, one group has one size", g.at, path, size.X, g.picture, g.size)
+				}
+			}
+			if g.size == 0 {
+				continue
+			}
+			groups = append(groups, g)
+			if base.size == 0 || g.size < base.size {
+				base = g
+			}
+		}
+	}
+	for _, g := range groups {
+		if g.size != base.size && g.size != 2*base.size {
+			return fmt.Errorf("%s: %s is %d pixels wide, a floor is as wide as %s (%d) or twice that", g.at, g.picture, g.size, base.picture, base.size)
+		}
+	}
+	return nil
+}
+
+// prepareFloorTextureGroups reads the groups' pictures (validateFloorPictures).
 func prepareFloorTextureGroups(groupSources map[string][]string) ([]floorTexture, map[string]floorTextureGroup) {
 	groupNames := floorTextureGroupLoadOrder(groupSources)
 	rawGroups := make(map[string][]floorTexture, len(groupNames))
@@ -1164,40 +1209,30 @@ func prepareFloorTextureGroups(groupSources map[string][]string) ([]floorTexture
 		}
 	}
 
-	// Pick canonical dimensions from the first non-empty group; drop any
-	// group containing a mismatched texture so we never leave black slots in
-	// the atlas (every group is either fully present or fully absent).
-	canonicalW, canonicalH := 0, 0
+	// Whole variant groups stay contiguous and have a single resolution.
+	// A double-size group comes first so its index also addresses the
+	// extra detail level. Within each size keep the original stable order.
+	var base image.Point
 	for _, name := range groupNames {
 		if texs := rawGroups[name]; len(texs) > 0 {
-			canonicalW, canonicalH = texs[0].width, texs[0].height
-			break
+			size := image.Pt(texs[0].width, texs[0].height)
+			if base == (image.Point{}) || size.Mul(2) == base {
+				base = size
+			}
 		}
 	}
 	textures := make([]floorTexture, 0)
 	groups := make(map[string]floorTextureGroup)
-	for _, name := range groupNames {
-		texs := rawGroups[name]
-		if len(texs) == 0 {
-			continue
-		}
-		valid := true
-		for _, t := range texs {
-			if t.width != canonicalW || t.height != canonicalH {
-				fmt.Printf("[FloorTextures] dropping group %q: %q is %dx%d, expected %dx%d\n",
-					name, t.name, t.width, t.height, canonicalW, canonicalH)
-				valid = false
-				break
+	for _, size := range []image.Point{base.Mul(2), base} {
+		for _, name := range groupNames {
+			texs := rawGroups[name]
+			if len(texs) == 0 || image.Pt(texs[0].width, texs[0].height) != size {
+				continue
 			}
+			groups[name] = floorTextureGroup{start: len(textures), count: len(texs)}
+			textures = append(textures, texs...)
 		}
-		if !valid {
-			continue
-		}
-		start := len(textures)
-		textures = append(textures, texs...)
-		groups[name] = floorTextureGroup{start: start, count: len(texs)}
 	}
-
 	return textures, groups
 }
 
@@ -1237,10 +1272,7 @@ func (r *Renderer) clearFloorAtlas() {
 	r.cancelFloorPreparation()
 	r.floorTexAtlas = nil
 	r.floorTexGroups = nil
-	r.floorTexCount = 0
-	r.floorTexTileW = 0
-	r.floorTexTileH = 0
-	r.floorTexMaxMip = 0
+	r.floorLayout = floorAtlasLayout{}
 	r.floorTexturesKey = ""
 }
 
@@ -1256,60 +1288,78 @@ func floorTextureGroupLoadOrder(groups map[string][]string) []string {
 	return names
 }
 
-// maxFloorMipLevels caps the floor atlas mip chain; level 6 turns a 64px tile
-// into 1px, far past where the per-pixel footprint stops growing usefully.
-const maxFloorMipLevels = 6
+// Level 7 reduces a 128-pixel tile to one texel.
+const maxFloorMipLevels = 7
 
-// buildFloorTexAtlas packs the given source textures into a horizontal strip
-// (tex[0] occupies x in [0, tileW), tex[1] in [tileW, 2*tileW), ...) plus a
-// manual mip chain stacked below it: level k sits at y = tileH*2*(1-0.5^k)
-// with tileW>>k wide cells. Kage samples nearest-only with no automatic mip
-// selection, so minified floor rows shimmer while the camera moves unless the
-// shader can blend pre-averaged levels chosen from the pixel's texel
-// footprint. All textures must share dimensions - the caller pre-validates
-// this so we never leave black slots in the atlas. The source slice is
-// consumed here and not retained; the pixel data lives on the GPU once the
-// atlas is built.
+// The common mip ladder starts at y=0. In a mixed atlas only the first
+// doubles textures have a native level -1 at y=2*tileH. See sampleFloorMip.
+type floorAtlasLayout struct {
+	count, doubles       int
+	tileW, tileH, maxMip int
+	size                 image.Point
+}
+
+func layoutFloorAtlas(textures []floorTexture) floorAtlasLayout {
+	if len(textures) == 0 {
+		return floorAtlasLayout{}
+	}
+	base := textures[len(textures)-1]
+	l := floorAtlasLayout{count: len(textures), tileW: base.width, tileH: base.height}
+	for l.doubles < l.count && textures[l.doubles].width > l.tileW {
+		l.doubles++
+	}
+	// Levels halve cleanly only while both dimensions stay even.
+	for w, h := l.tileW, l.tileH; w%2 == 0 && h%2 == 0 && l.maxMip < maxFloorMipLevels; w, h = w/2, h/2 {
+		l.maxMip++
+	}
+	l.size = image.Pt(l.count*l.tileW, l.tileH)
+	if l.doubles > 0 {
+		l.size = image.Pt(max(l.size.X, 2*l.tileW*l.doubles), 4*l.tileH)
+	} else if l.maxMip > 0 {
+		l.size.Y *= 2
+	}
+	return l
+}
+
 func (r *Renderer) buildFloorTexAtlas(textures []floorTexture) {
 	if len(textures) == 0 {
 		r.clearFloorAtlas()
 		return
 	}
-	atlas, tileW, tileH, maxMip := prepareFloorAtlas(textures)
-
+	atlas, layout := prepareFloorAtlas(textures)
 	r.floorTexAtlas = ebiten.NewImageFromImage(atlas)
-	r.floorTexCount = len(textures)
-	r.floorTexTileW = tileW
-	r.floorTexTileH = tileH
-	r.floorTexMaxMip = maxMip
+	r.floorLayout = layout
 }
 
-func prepareFloorAtlas(textures []floorTexture) (*image.RGBA, int, int, int) {
-	if len(textures) == 0 {
-		return nil, 0, 0, 0
+func prepareFloorAtlas(textures []floorTexture) (*image.RGBA, floorAtlasLayout) {
+	l := layoutFloorAtlas(textures)
+	if l.count == 0 {
+		return nil, l
 	}
-	tileW, tileH, maxMip, atlasH := floorAtlasLayout(textures)
-	atlas := image.NewRGBA(image.Rect(0, 0, tileW*len(textures), atlasH))
+	atlas := image.NewRGBA(image.Rectangle{Max: l.size})
 	for i, tex := range textures {
-		for y := 0; y < tileH; y++ {
-			srcRow := tex.pixels[y*tileW*4 : (y+1)*tileW*4]
-			dstStart := y*atlas.Stride + i*tileW*4
-			copy(atlas.Pix[dstStart:dstStart+tileW*4], srcRow)
+		pix, w, h := tex.pixels, tex.width, tex.height
+		level, yOff := 0, 0
+		if i < l.doubles {
+			level, yOff = -1, 2*l.tileH
 		}
-		prev, pw, ph := tex.pixels, tileW, tileH
-		yOff := tileH
-		for level := 1; level <= maxMip; level++ {
-			cur, cw, ch := boxHalve(prev, pw, ph)
-			for y := 0; y < ch; y++ {
-				srcRow := cur[y*cw*4 : (y+1)*cw*4]
-				dstStart := (yOff+y)*atlas.Stride + i*cw*4
-				copy(atlas.Pix[dstStart:dstStart+cw*4], srcRow)
+		for {
+			for y := 0; y < h; y++ {
+				dst := (yOff+y)*atlas.Stride + i*w*4
+				copy(atlas.Pix[dst:dst+w*4], pix[y*w*4:(y+1)*w*4])
 			}
-			prev, pw, ph = cur, cw, ch
-			yOff += ch
+			if level == l.maxMip {
+				break
+			}
+			yOff += h
+			if level < 0 {
+				yOff = 0
+			}
+			pix, w, h = boxHalve(pix, w, h)
+			level++
 		}
 	}
-	return atlas, tileW, tileH, maxMip
+	return atlas, l
 }
 
 // boxHalve downsamples an RGBA buffer to half size by averaging each 2x2
@@ -1334,8 +1384,10 @@ func boxHalve(pix []byte, w, h int) ([]byte, int, int) {
 	return out, hw, hh
 }
 
+func floorPicturePath(name string) string { return resolveNamedPNG("assets/sprites/floor", name) }
+
 func loadFloorTexture(name string) (floorTexture, error) {
-	src, err := decodePNG(resolveNamedPNG("assets/sprites/floor", name))
+	src, err := decodePNG(floorPicturePath(name))
 	if err != nil {
 		return floorTexture{}, err
 	}
@@ -1985,6 +2037,7 @@ func (r *Renderer) floorUniformMap() map[string]any {
 			"Ambient":       make([]float32, 1),
 			"ViewerAmbient": make([]float32, 1),
 			"TexCount":      make([]float32, 1),
+			"DoubleTiles":   make([]float32, 1),
 			"MaxMip":        make([]float32, 1),
 			"LightCount":    make([]float32, 1),
 			"Lights":        r.floorLightsBuf[:],
@@ -2029,6 +2082,15 @@ func (r *Renderer) setFloorProjection() float64 {
 	return rowFactor
 }
 
+// shownBottom is the row the ground ends at: the party bar's edge, or the
+// view's where nothing covers it.
+func (r *Renderer) shownBottom() int {
+	if r.floorBottom > 0 {
+		return r.floorBottom
+	}
+	return r.game.worldHeight()
+}
+
 // drawSimpleFloorCeiling renders the perspective floor entirely on the GPU
 // with the backend's floor program (floorProgramName), whose material is
 // floor_material.kageinc. Per-fragment work: reverse-project
@@ -2044,7 +2106,6 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	}
 
 	screenWidth := r.game.worldWidth()
-	screenHeight := r.game.worldHeight()
 	horizon := r.game.viewHorizon()
 
 	worldW := r.floorColorMap.Bounds().Dx()
@@ -2089,7 +2150,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	uniforms := r.floorUniformMap()
 	setVec2, setFloat := r.setFloorVec2, r.setFloorFloat
 	setVec2("WorldSize", float32(worldW), float32(worldH))
-	setVec2("TexTileSize", float32(r.floorTexTileW), float32(r.floorTexTileH))
+	setVec2("TexTileSize", float32(r.floorLayout.tileW), float32(r.floorLayout.tileH))
 	setFloat("ViewDist", float32(r.game.camera.ViewDist))
 	setFloat("MinBrightness", float32(r.game.config.Graphics.BrightnessMin))
 	setFloat("Ambient", float32(r.mapAmbient()))
@@ -2099,8 +2160,9 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 		setVec2("Rain", 0, 0)
 	}
 	setFloat("ViewerAmbient", float32(r.viewerAmbient()))
-	setFloat("TexCount", float32(r.floorTexCount))
-	setFloat("MaxMip", float32(r.floorTexMaxMip))
+	setFloat("TexCount", float32(r.floorLayout.count))
+	setFloat("DoubleTiles", float32(r.floorLayout.doubles))
+	setFloat("MaxMip", float32(r.floorLayout.maxMip))
 	setFloat("LightCount", float32(lightCount))
 	setFloat("HeatCount", float32(heatCount))
 	setFloat("SurfClock", float32(math.Mod(r.game.worldSeconds()/floorSurfPeriodSeconds, floorSurfWaveCycle)))
@@ -2108,11 +2170,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	x0 := float32(0)
 	x1 := float32(screenWidth)
 	y0 := float32(horizon)
-	bottom := screenHeight
-	if r.floorBottom > 0 {
-		bottom = r.floorBottom
-	}
-	y1 := float32(bottom)
+	y1 := float32(r.shownBottom())
 	vertices := [4]ebiten.Vertex{
 		{DstX: x0, DstY: y0, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1},
 		{DstX: x1, DstY: y0, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1},
@@ -2124,7 +2182,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	op.Images[1] = texAtlas
 	op.Images[2] = r.floorTextureIndexMap
 	op.Images[3] = r.floorShoreMap
-	view := floorViewport{float64(screenWidth), float64(bottom), horizon, rowFactor, worldProjectionOf(screen)}
+	view := floorViewport{float64(screenWidth), float64(y1), horizon, rowFactor, worldProjectionOf(screen)}
 	visible, openIndices, covered := r.treeCover.openFloor(vertices)
 	if !covered {
 		visible = vertices[:]
@@ -3750,7 +3808,10 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 		// An empty arm draws nothing: the face run goes on.
 		if !s.emptyTreeArm() {
-			r.drawWorldFacesBefore(screen, r.spritePaintKeys[i])
+			r.queueWorldFacesBefore(r.spritePaintKeys[i], i)
+			if len(r.worldMesh.waiting.places) > 0 && !r.outlasts(&s, i) {
+				r.drawWaitingFaces(screen)
+			}
 		}
 		if s.spriteType == SpriteTypeTileCurtain {
 			r.appendAuraCurtain(screen, s)
@@ -3829,12 +3890,13 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			}
 		}
 	}
+	r.drawWaitingFaces(screen)
 	r.flushCrossSheet()
 	r.flushDeckSides(screen)
 	if len(r.gateBounds) > 0 {
 		r.drawGateSlot(screen, len(sprites))
 	}
-	r.drawWorldFacesBefore(screen, spritePaintKey{paint: math.Inf(-1)})
+	r.drawWorldFacesBefore(screen, spritePaintKey{paint: math.Inf(-1)}, paintsLast)
 	r.flushAuraCurtains(screen)
 }
 
@@ -5475,20 +5537,4 @@ func (r *Renderer) drawHitBurst(screen *ebiten.Image, effect *SpellHitEffect) {
 		seed := int(particle.X*31+particle.Y*19) + j*47 + particle.MaxLife*13
 		r.drawWeaponShard(screen, px, py, size, particle.Color, math.Sqrt(lifeRatio), 1-lifeRatio, seed, particle.Solid)
 	}
-}
-
-// floorAtlasLayout is shared by preparation and exact disk-cache validation.
-func floorAtlasLayout(textures []floorTexture) (int, int, int, int) {
-	tileW := textures[0].width
-	tileH := textures[0].height
-	// Levels halve cleanly only while both dimensions stay even.
-	maxMip := 0
-	for w, h := tileW, tileH; w%2 == 0 && h%2 == 0 && maxMip < maxFloorMipLevels; w, h = w/2, h/2 {
-		maxMip++
-	}
-	atlasH := tileH
-	if maxMip > 0 {
-		atlasH = tileH * 2
-	}
-	return tileW, tileH, maxMip, atlasH
 }

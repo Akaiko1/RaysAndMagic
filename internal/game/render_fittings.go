@@ -84,10 +84,16 @@ func fittingLight(n, toEye worldModelPoint, height float64) (shade, spec float64
 	lit := n.dot(lamp)
 	shade = .17 + .065*(1+n.z) + .62*math.Max(0, lit) + .15*math.Max(0, n.dot(fill))
 	shade *= .76 + .28*mathutil.SmoothStep(height/.45)
-	glint := math.Max(0, (lit+n.dot(toEye.unit()))*.5)
-	glint *= glint
-	glint *= glint
-	return shade, glint * glint * glint
+	return shade, glint(lit + n.dot(toEye.unit()))
+}
+
+// glint is the highlight of a face: toward is how far its normal leans to the
+// lamp and to the eye together, up to 2.
+func glint(toward float64) float64 {
+	g := max(0, toward*.5)
+	g *= g
+	g *= g
+	return g * g * g
 }
 
 // mount is a place on a model to build on: v is up and out points at whoever

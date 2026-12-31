@@ -2,11 +2,13 @@ package game
 
 import (
 	"math"
+	"slices"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/world"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // The moss sits 16% down the rock frame. Register the seated hip, not
@@ -123,13 +125,14 @@ func (r *Renderer) drawSentries(dst *ebiten.Image, s UnifiedSpriteRenderData, br
 	}
 }
 
-// treeBeside is the side on which a grass-footed tree stands next to a tile:
+// treeBeside is the side on which a tree stands next to a tile:
 // where silk hangs and a parasol leans.
 func treeBeside(tiles [][]world.TileType3D, tm *world.TileManager, x, y int) ([2]int, bool) {
 	for _, d := range auraCardinalDirections {
 		tx, ty := x+d[0], y+d[1]
 		if ty >= 0 && ty < len(tiles) && tx >= 0 && tx < len(tiles[ty]) && tm != nil {
-			if tile := tm.GetTileData(tiles[ty][tx]); tile != nil && tile.TerrainEdge == config.EdgeGrass && tile.RenderType == "crossed_standee" {
+			tile := tm.GetTileData(tiles[ty][tx])
+			if tile != nil && slices.Contains(config.TreeEdges, tile.TerrainEdge) {
 				return [2]int{d[0], d[1]}, true
 			}
 		}
@@ -142,8 +145,8 @@ func (g *MMGame) treeBesideNPC(n *character.NPC) ([2]int, bool) {
 	return treeBeside(g.world.Tiles, world.GlobalTileManager, TileIndex(n.X, ts), TileIndex(n.Y, ts))
 }
 
-// drapePose anchors the silk over the second row of the tree's grass bank,
-// parallel to the tile boundary. hangs is false once the tree is gone.
+// drapePose anchors the silk by the line between its own tile and the tree's,
+// parallel to it. hangs is false once the tree is gone.
 func (g *MMGame) drapePose(n *character.NPC) (x, y, yaw float64, hangs bool) {
 	ts := g.config.GetTileSize()
 	d, hangs := g.treeBesideNPC(n)

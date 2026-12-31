@@ -9,12 +9,14 @@ import (
 	"ugataima/internal/world"
 )
 
-// The same small library of tile-local meshes serves every region. Its +X
-// points out of the obstacle. Only the visible neighbourhood is visited, so
-// a felled tree or a changed neighbour takes effect without cache invalidation.
+// The same small library of tile-local meshes serves every region, each turned
+// once to face out of the obstacle on its side. Only the visible neighbourhood
+// is visited, so a felled tree or a changed neighbour takes effect without
+// cache invalidation.
 type edgeVariant struct {
 	style   string
 	variant int
+	side    int // in auraCardinalDirections
 }
 
 type edgeMesh struct {
@@ -24,9 +26,11 @@ type edgeMesh struct {
 // Where a dressing starts, in tiles out from the middle of its tile: grass and
 // stones hide the foot of an obstacle, but keep to the floor beside a hole.
 const (
-	edgeFoot    = .39
-	grassRowGap = .104
-	rimFoot     = .57
+	edgeVariants = 12
+	edgeFoot     = .39
+	grassRowGap  = .104
+	rimFoot      = .57
+	edgeFill     = .28 // light on the sides turned from the sun
 )
 
 func (m *worldMeshRenderer) edgeModel(key edgeVariant) edgeMesh {
@@ -43,6 +47,8 @@ func (m *worldMeshRenderer) edgeModel(key edgeVariant) edgeMesh {
 		b.grassBank(&detail, rng, 3, edgeFoot)
 	case config.EdgeScree:
 		b.scree(&detail, rng, 3, edgeFoot)
+	case config.EdgeBlossoms, config.EdgeBamboo, config.EdgeAzaleas, config.EdgeIrises:
+		b.gardenBank(&detail, rng, key.style)
 	case config.EdgeSand:
 		b.sandDrift(rng)
 	case config.EdgeVines:
@@ -55,20 +61,59 @@ func (m *worldMeshRenderer) edgeModel(key edgeVariant) edgeMesh {
 			detail.scree(&detail, rng, 1, rimFoot+.12)
 		}
 	}
+	// Built with +X out of the obstacle.
+	d := auraCardinalDirections[key.side]
+	out := propTransform{turn: propTurn(float64(d[0]), float64(d[1])), scale: 1}
+	for _, faces := range [2][]worldModelTriangle{b.triangles, detail.triangles} {
+		for i := range faces {
+			faces[i] = out.face(faces[i])
+		}
+	}
 	model := edgeMesh{b.triangles, detail.triangles}
 	m.terrain[key] = model
 	return model
 }
 
-func (r *Renderer) collectTerrainEdges() {
+// footEdges is the frame's dressing at the feet of obstacles. The game
+// goroutine lists what shows (queueTerrainEdges). A lane beside the props'
+// projects the faces, sorts and bends them while the floor and the walls are
+// drawn: it reads the jobs and nothing of the game. takeFootEdges hands them to
+// the painter.
+type footEdges struct {
+	jobs    []edgeJob
+	arms    []treeArmBound // the jobs' arms, one tile's after another's
+	queued  bool           // listed and not projected yet
+	builder worldModelBuilder
+	faces   []worldMeshFace
+	run     faceRun
+	moved   bool             // sorted anew since the painter last merged run
+	raster  paniniRasterizer // the frame's tables with this lane's scratch
+	bent    bentFaces        // faces through bentBy, unless that is nil
+	bentBy  *paniniRasterizer
+	drawn   int // how many of worldMeshRenderer.faces are these: the first ones
+}
+
+// edgeJob is one dressed side of an obstacle.
+type edgeJob struct {
+	modelPlacement
+	model         edgeMesh
+	arms          [2]int // in footEdges.arms
+	seed, shade   float64
+	alpha, detail float64 // opacity of the base and of the small parts
+	roots         float64 // projectEdge
+}
+
+func (r *Renderer) queueTerrainEdges() {
 	g, tm := r.game, world.GlobalTileManager
+	e := &r.worldMesh.feet
+	e.jobs, e.arms, e.queued = e.jobs[:0], e.arms[:0], true
 	if !g.dayNightOutdoor || tm == nil || g.world == nil || g.renderHelper == nil {
 		return
 	}
 	w := g.world
 	ts := g.config.GetTileSize()
-	radius := r.groundReachTiles()
-	reach := min(g.camera.ViewDist, r.groundReach())
+	radius := max(r.groundReachTiles(), g.config.Graphics.FootGrassTiles)
+	near := min(g.camera.ViewDist, r.groundReach())
 	cx, cy := TileIndex(g.camera.X, ts), TileIndex(g.camera.Y, ts)
 	for y := max(0, cy-radius); y <= min(w.Height-1, cy+radius); y++ {
 		for x := max(0, cx-radius); x <= min(w.Width-1, cx+radius); x++ {
@@ -80,6 +125,12 @@ func (r *Renderer) collectTerrainEdges() {
 			if len(r.gateBounds) > 0 && (r.gateTileHidden(x, y) || r.gateHiddenCrosses[[2]int{x, y}]) {
 				continue
 			}
+			// Beyond near one row of tufts goes on alone: its shade and the
+			// small parts lie flatter than a pixel there and shimmer.
+			reach := near
+			if tile.TerrainEdge == config.EdgeGrass {
+				reach = min(g.camera.ViewDist, float64(g.config.Graphics.FootGrassTiles)*ts)
+			}
 			tx, ty := TileCenterFromTile(x, y, ts)
 			dx, dy := g.camera.X-tx, g.camera.Y-ty
 			distance := math.Hypot(dx, dy)
@@ -90,7 +141,7 @@ func (r *Renderer) collectTerrainEdges() {
 			if !ok || oz <= -ts || propOutsideView(ox, oz, ts, g.cameraBasis().halfFovTan) {
 				continue
 			}
-			var b *worldModelBuilder
+			var tileJob edgeJob // what the sides share
 			for i, d := range auraCardinalDirections {
 				nx, ny := float64(d[0]), float64(d[1])
 				// Surface placement depends on authored terrain, never Fly or Water Walk.
@@ -104,37 +155,84 @@ func (r *Renderer) collectTerrainEdges() {
 				} else if facing <= 0 || !authoredWalkableTile(w, x+d[0], y+d[1]) {
 					continue
 				}
-				if b == nil {
-					b = r.placedModel(tx, ty, ox, oz, ts)
-					b.fill = .28
-					r.worldMesh.nearArms = r.armsNear(x, y, ts, r.worldMesh.nearArms)
-					b.arms = r.worldMesh.nearArms
+				if tileJob.ts == 0 {
+					tileJob.modelPlacement = r.placedModel(tx, ty, ox, oz, ts).modelPlacement
+					// Panini only takes a row farther down (columnMagnification).
+					tileJob.view.height = float32(r.shownBottom())
+					tileJob.arms[0] = len(e.arms)
+					e.arms = r.appendArmsNear(x, y, ts, e.arms)
+					tileJob.arms[1] = len(e.arms)
 				}
-				seed := tileSeed(x, y) + i*71
-				b.fireSeed = auraHash(x, y, i, 31)
-				b.alpha = min(1., facing*3) * min(1., (reach-distance)/ts)
-				shade := r.calculateBrightnessWithTorchLight(tx+nx*.5*ts, ty+ny*.5*ts, distance)
-				pose := propTransform{turn: propTurn(nx, ny), scale: 1}
-				model := r.worldMesh.edgeModel(edgeVariant{tile.TerrainEdge, seed % 12})
-				b.projectEdge(model.base, pose, shade)
+				job := tileJob
+				fade := min(1., (reach-distance)/ts)
+				job.model = r.worldMesh.edgeModel(edgeVariant{tile.TerrainEdge, (tileSeed(x, y) + i*71) % edgeVariants, i})
+				job.seed = auraHash(x, y, i, 31)
+				job.shade = r.calculateBrightnessWithTorchLight(tx+nx*.5*ts, ty+ny*.5*ts, distance)
+				job.alpha = min(1., facing*3) * fade
+				job.roots = (near - distance) / ts / fade
 				// Fade small chips, extra rows and climbing stems before they
 				// become subpixel. The shared base stays put throughout.
-				b.alpha *= min(1., (reach*.64-distance)/ts)
-				if b.alpha > 0 {
-					b.projectEdge(model.detail, pose, shade)
-				}
+				job.detail = job.alpha * min(1., (near*.64-distance)/ts)
+				e.jobs = append(e.jobs, job)
 			}
 		}
 	}
 }
 
-func (b *worldModelBuilder) projectEdge(faces []worldModelTriangle, pose propTransform, shade float64) {
-	for _, face := range faces {
-		f := pose.face(face)
-		for j, c := range f.rgb {
-			f.rgb[j] = int(min(255., float64(c)*shade))
+// project makes the faces of the jobs, puts them in paint order and bends them
+// as raster does, nil for a flat view.
+func (e *footEdges) project(raster *paniniRasterizer) {
+	e.queued, e.faces = false, e.faces[:0]
+	b := &e.builder
+	for i := range e.jobs {
+		job := &e.jobs[i]
+		b.place(job.modelPlacement, &e.faces)
+		b.fill, b.fireSeed, b.arms = edgeFill, job.seed, e.arms[job.arms[0]:job.arms[1]]
+		b.alpha = job.alpha
+		b.projectEdge(job.model.base, job.shade, job.roots)
+		if job.detail > 0 {
+			b.alpha = job.detail
+			b.projectEdge(job.model.detail, job.shade, 1)
 		}
-		b.projectTriangle(&f)
+	}
+	e.moved = e.run.sort(e.faces) || e.moved
+	e.bent.reset()
+	if e.bentBy = raster; raster != nil {
+		// Only the tables: the frame bends other things with raster meanwhile.
+		e.raster.paniniTables = raster.paniniTables
+		for i := range e.faces {
+			e.bent.add(&e.raster, &e.faces[i])
+		}
+	}
+}
+
+// takeFootEdges opens the painter's faces, empty so far, with the dressing.
+func (m *worldMeshRenderer) takeFootEdges() {
+	if m.feet.queued { // no lane took them
+		m.feet.project(activeWorldRaster)
+	}
+	m.faces, m.feet.faces = m.feet.faces, m.faces[:0]
+	m.feet.drawn = len(m.faces)
+}
+
+// projectEdge projects the faces of a side in the light of shade. roots is the
+// part of b.alpha the shade on the ground keeps, all of it from 1 and none at
+// zero.
+func (b *worldModelBuilder) projectEdge(faces []worldModelTriangle, shade, roots float64) {
+	for i := range faces {
+		face := &faces[i]
+		facing, hidden := face.facing(b.view.eye)
+		if hidden || face.material == worldRootShade && roots <= 0 {
+			continue
+		}
+		rgb, alpha := face.rgb, face.alpha
+		if face.material == worldRootShade {
+			alpha *= min(1, roots)
+		}
+		for j, c := range rgb {
+			rgb[j] = int(min(255., float64(c)*shade))
+		}
+		b.projectFacing(face, facing, rgb, alpha)
 	}
 }
 
@@ -146,9 +244,11 @@ func (b *worldModelBuilder) rootShade(x, y, w, h float64) {
 // and gaps that expose the floor, the roots of the inner one stay in shade.
 func (b *worldModelBuilder) grassBank(detail *worldModelBuilder, rng *rand.Rand, rows int, foot float64) {
 	u := rng.Float64
+	// The middle row is the one left far away: roots and trunks hide the inner.
+	stays := min(1, rows-1)
 	for row := range rows {
 		dst := b
-		if row > 0 {
+		if row != stays {
 			dst = detail
 		}
 		n := 5 + row%2

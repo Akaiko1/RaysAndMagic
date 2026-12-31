@@ -296,10 +296,22 @@ clear. Both fades of `fade_seconds` fit inside the duration. Indoor visits
 hide weather while the world clock keeps running. A time skip can pass over
 an entire event.
 
-In [tiles.yaml](../assets/tiles.yaml), `terrain_edge` takes `grass`, `scree`,
-`sand` or `vines` on a non-walkable `crossed_standee`. Only outdoor maps show
-these edges, on sides bordering authored walkable ground. Traversal buffs leave the
-dressing in place. Omit the field for a bare edge. A tile that opens into an
+In [tiles.yaml](../assets/tiles.yaml), set `terrain_edge` on a non-walkable
+`crossed_standee` to `grass`, `scree`, `sand`, `vines` or one of the garden
+plantings below. Each placement gets a stable variation of the same 3D edge.
+The map editor sets it too: Maps, click the obstacle, **Edit edge...**.
+
+| Garden edge | What grows at the foot | Sakura Garden standees |
+| --- | --- | --- |
+| `bamboo` | Young shoots with folded leaves | Bamboo Thicket |
+| `blossoms` | Flowering branches and loose petals | Great Sakura, Sakura Cluster, Weeping Sakura |
+| `azaleas` | Red and pink azaleas | Red Maple |
+| `irises` | Purple irises | Shimenawa Rock, Mossy Outcrop |
+
+Only outdoor maps show these edges, on sides bordering authored walkable
+ground. Traversal buffs leave them in place. Omit the field for a bare edge.
+Trees with `grass`, `bamboo`, `blossoms` or `azaleas` can anchor draped webs
+and resting parasols. A tile that opens into an
 `abyss` takes `columns`: broken stone columns, tufts and rubble along its rim
 (see [Holes in the ground](../how_to_add_a_new_tile.md#holes-in-the-ground-abysses)).
 

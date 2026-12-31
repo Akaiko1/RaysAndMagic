@@ -121,9 +121,8 @@ func (r *Renderer) recordTreeArm(key spritePaintKey, centerX, centerY float64, a
 	r.treeArmReach = max(r.treeArmReach, math.Hypot(arm.endX-centerX, arm.endY-centerY))
 }
 
-// armsNear lists into dst this frame's tree arms that can reach the tile.
-func (r *Renderer) armsNear(x, y int, ts float64, dst []treeArmBound) []treeArmBound {
-	dst = dst[:0]
+// appendArmsNear appends to dst this frame's tree arms that can reach the tile.
+func (r *Renderer) appendArmsNear(x, y int, ts float64, dst []treeArmBound) []treeArmBound {
 	if len(r.treeArms) == 0 {
 		return dst
 	}
@@ -179,8 +178,7 @@ func armsAround(lo, hi float32, x, z float64, arms []treeArmBound, centreLines b
 // on either side are to be placed on their own. Where the two arms cover the
 // whole face together, the one it is in front of wins.
 func placeAmongArms(f *worldMeshFace, x, z float64, arms []treeArmBound) (cut float32, split bool) {
-	v := &f.vertices
-	lo, hi := min(v[0].DstX, v[1].DstX, v[2].DstX), max(v[0].DstX, v[1].DstX, v[2].DstX)
+	lo, hi, _, _ := triangleBounds(&f.vertices)
 	conflict := func(after, before *treeArmBound) bool {
 		return after != nil && before != nil && compareSpritePaintKeys(after.key, before.key) >= 0
 	}
@@ -210,20 +208,19 @@ func placeAmongArms(f *worldMeshFace, x, z float64, arms []treeArmBound) (cut fl
 }
 
 type worldMeshRenderer struct {
-	opts         ebiten.DrawTrianglesShaderOptions
-	clock        [1]float32
-	viewport     [3]float32
-	forward      [3]float32
-	walls        *ebiten.Image
-	monitors     monitorPictures
-	nearestWall  uint16
-	pixels       []byte
-	depthVerts   []ebiten.Vertex
-	depthIndices []uint32
-	faces        []worldMeshFace
-	order        []int
-	// The order is reusable exactly while the sequence of sort keys is unchanged.
-	sortedKeys     []faceSortKey
+	opts           ebiten.DrawTrianglesShaderOptions
+	clock          [1]float32
+	viewport       [3]float32
+	forward        [3]float32
+	walls          *ebiten.Image
+	monitors       monitorPictures
+	nearestWall    uint16
+	pixels         []byte
+	depthVerts     []ebiten.Vertex
+	depthIndices   []uint32
+	faces          []worldMeshFace
+	order          []int
+	rest           faceRun // the faces after the feet's
 	projectedProps []projectedProp
 	propJobs       []propProjectionJob
 	changedProps   int  // this frame's jobs whose slot holds another projection
@@ -237,20 +234,24 @@ type worldMeshRenderer struct {
 	nextFace   int
 	vertices   []ebiten.Vertex
 	indices    []uint16
-	warmed     bool
-	layer      worldMeshLayer
-	terrain    map[edgeVariant]edgeMesh
-	builder    worldModelBuilder
+	// Under a view projection the feet's faces, bent already, queue in bent:
+	// the plain ones queued before them are bent first (bendQueued).
+	bent    bentFaces
+	warmed  bool
+	layer   worldMeshLayer
+	terrain map[edgeVariant]edgeMesh
+	builder worldModelBuilder
 	// props holds each prop model's face range this frame; hover is the
 	// hovered one's (hoverProp). Each rim column paints where the face giving
 	// it its depth paints: painted is the painter depth of the last of the
 	// prop's faces drawn, rimmed how far the rim has followed them.
-	props []propFaceRange
+	props   []propFaceRange
+	feet    footEdges
+	waiting waitingFaces
 	// wards are the warded prop models' motes this frame (placeWards).
-	wards    []propWard
-	lanes    [maxPropLanes]propLane
-	nearArms []treeArmBound // armsNear's storage
-	hover    struct {
+	wards []propWard
+	lanes [maxPropLanes]propLane
+	hover struct {
 		propFaceRange
 		painted, rimmed float64
 		pending         bool
@@ -258,17 +259,12 @@ type worldMeshRenderer struct {
 		// Under a view projection the hovered prop's faces are projected
 		// once a frame, for the scene and the rim's mask alike. projected
 		// holds them in painter order: face first+i is the rank[i]-th of
-		// them and stops at ends[rank[i]] in vertices and indices. queued
-		// is the run of them waiting to be drawn: ranks [from, to) and
-		// their indices, counted from the run's first vertex.
-		projected struct {
-			vertices []ebiten.Vertex
-			indices  []uint32
-		}
-		rank   []int
-		ends   [][2]int
-		ready  *paniniRasterizer // the projection they went through this frame
-		queued struct {
+		// them. queued is the run of them waiting to be drawn: ranks
+		// [from, to) and their indices, counted from the run's first vertex.
+		projected bentFaces
+		rank      []int
+		ready     *paniniRasterizer // the projection they went through this frame
+		queued    struct {
 			from, to int
 			indices  []uint32
 		}
@@ -282,8 +278,9 @@ type modelOwner struct {
 	monster *monster.Monster3D
 }
 
-// propFaceRange is an owned model in worldMeshRenderer.faces: its places [first,
-// last) in the painter order, and its faces as projected.
+// propFaceRange is an owned model: its range [first, last) in
+// worldMeshRenderer.faces as collected (the painter may draw other faces
+// between them), and its faces as projected.
 type propFaceRange struct {
 	modelOwner
 	first, last int
@@ -425,6 +422,10 @@ const (
 	worldShale
 	worldDrift
 	worldRootShade
+	worldPetal
+	worldBlade
+	worldShoot
+	worldPollen
 	worldLavaSpike
 	worldForged
 	worldHoned
@@ -504,7 +505,7 @@ func worldLoreFront(material int) bool {
 // material culls its back faces.
 func worldTwoSided(material int) bool {
 	switch material {
-	case worldGlass, worldSand, worldGlow, worldEmber, worldSparks, worldLoreWave, worldGrass, worldVineLeaf, worldDrift, worldRootShade, worldLaser, worldFoliage, worldCrownLeaf:
+	case worldGlass, worldSand, worldGlow, worldEmber, worldSparks, worldLoreWave, worldGrass, worldVineLeaf, worldDrift, worldRootShade, worldPetal, worldBlade, worldPollen, worldLaser, worldFoliage, worldCrownLeaf:
 		return true
 	}
 	return false
@@ -743,15 +744,15 @@ func authoredWalkableTile(w *world.World3D, x, y int) bool {
 
 func (r *Renderer) collectWorldModels() {
 	m := &r.worldMesh
-	m.faces = m.faces[:0]
+	m.faces, m.feet.drawn = m.faces[:0], 0
 	m.nextFace = 0
+	m.waiting.places = m.waiting.places[:0]
 	clear(m.props) // of what they point at
 	m.props, m.hover.propFaceRange, m.hover.pending, m.hover.figures = m.props[:0], propFaceRange{}, false, false
 	r.collectPropModels()
 	r.collectWallTorchModels()
 	r.collectLoreFronts()
 	r.collectSolarFlares()
-	r.collectTerrainEdges()
 	r.collectStalactites()
 	if len(m.faces) > 0 || len(r.water.sides) > 0 || r.atmosphere.weather.kind == config.WeatherCodeFog || r.atmosphere.hasLight() {
 		r.prepareWorldMaterial()
@@ -761,36 +762,77 @@ func (r *Renderer) collectWorldModels() {
 }
 
 // sortFaces puts the faces' indices in paint order, far to near
-// (compareFacePaint). Sort small indices instead of thousands of full scene
-// sprite records; faces level in every key keep their authored order.
+// (compareFacePaint): the feet's come sorted, the rest is sorted here and merged
+// with them. Of faces level in every key the feet's paint last.
 func (m *worldMeshRenderer) sortFaces() {
-	if len(m.sortedKeys) == len(m.faces) && len(m.order) == len(m.faces) {
-		same := true
-		for i, key := range m.sortedKeys {
-			if key != m.faces[i].sortKey() {
-				same = false
-				break
-			}
+	feet, rest := m.feet.run.places[:m.feet.drawn], &m.rest
+	if changed := rest.sort(m.faces[len(feet):]); !changed && !m.feet.moved && len(m.order) == len(m.faces) {
+		return
+	}
+	m.feet.moved = false
+	m.order = slices.Grow(m.order[:0], len(m.faces))
+	next := 0
+	for _, place := range rest.places {
+		for next < len(feet) && compareFacePlaces(feet[next], place, m.feet.run.keys, rest.keys) < 0 {
+			m.order = append(m.order, feet[next].index)
+			next++
 		}
-		if same {
-			return
+		m.order = append(m.order, len(feet)+place.index)
+	}
+	for _, place := range feet[next:] {
+		m.order = append(m.order, place.index)
+	}
+}
+
+// faceRun is a stretch of faces in paint order. Small places are sorted instead
+// of thousands of full scene records.
+type faceRun struct {
+	keys   []faceSortKey // in the faces' own order
+	places []facePlace   // in paint order
+}
+
+// facePlace is a face by its place in its run.
+type facePlace struct {
+	depth float64
+	index int
+}
+
+// sort puts faces in paint order; faces level in every key keep their authored
+// one. It reports false when the last order still holds: that is exactly while
+// the sequence of sort keys is unchanged.
+func (run *faceRun) sort(faces []worldMeshFace) (changed bool) {
+	changed = len(run.keys) != len(faces)
+	run.keys = slices.Grow(run.keys[:0], len(faces))[:len(faces)]
+	for i := range faces {
+		// Reuse the keys for every comparison so sorting does not walk the
+		// vertex buffers.
+		if key := faces[i].sortKey(); changed || key != run.keys[i] {
+			run.keys[i], changed = key, true
 		}
 	}
-	// Reuse the keys for every comparison so sorting does not walk the
-	// vertex buffers. Preserve the original index as the final tie breaker.
-	n := len(m.faces)
-	m.sortedKeys = slices.Grow(m.sortedKeys[:0], n)[:n]
-	m.order = slices.Grow(m.order[:0], n)[:n]
-	for i := range m.faces {
-		m.sortedKeys[i] = m.faces[i].sortKey()
-		m.order[i] = i
+	if !changed {
+		return false
 	}
-	slices.SortFunc(m.order, func(a, b int) int {
-		if c := compareFacePaint(&m.sortedKeys[a], &m.sortedKeys[b]); c != 0 {
+	run.places = slices.Grow(run.places[:0], len(faces))[:len(faces)]
+	for i := range run.places {
+		run.places[i] = facePlace{run.keys[i].depth, i}
+	}
+	slices.SortFunc(run.places, func(a, b facePlace) int {
+		if c := compareFacePlaces(a, b, run.keys, run.keys); c != 0 {
 			return c
 		}
-		return cmp.Compare(a, b)
+		return cmp.Compare(a.index, b.index)
 	})
+	return true
+}
+
+// compareFacePlaces is compareFacePaint for places of runs with these keys. The
+// depth beside the index settles nearly every pair.
+func compareFacePlaces(a, b facePlace, aKeys, bKeys []faceSortKey) int {
+	if c := comparePaintDepth(a.depth, b.depth); c != 0 {
+		return c
+	}
+	return compareFacePaint(&aKeys[a.index], &bKeys[b.index])
 }
 
 // faceSortKey is what the face painter order reads of a face.
@@ -798,6 +840,12 @@ type faceSortKey struct {
 	depth, natural float64
 	after          spritePaintKey
 	pinned         bool
+}
+
+// triangleBounds is a triangle's box on the screen.
+func triangleBounds(v *[3]ebiten.Vertex) (left, right, top, bottom float32) {
+	a, b, c := &v[0], &v[1], &v[2]
+	return min(a.DstX, b.DstX, c.DstX), max(a.DstX, b.DstX, c.DstX), min(a.DstY, b.DstY, c.DstY), max(a.DstY, b.DstY, c.DstY)
 }
 
 func (f *worldMeshFace) sortKey() faceSortKey {
@@ -841,35 +889,144 @@ func (m *worldMeshRenderer) paintsBefore(s spritePaintKey) bool {
 
 // Merge the face stream with the sprite painter, flushing only at an actual
 // scenery/actor boundary. Transparent openings retain the correct background.
-// A face level with the sprite in depth paints first unless it is pinned
-// after a tree arm the sprite does not follow (paintsBefore).
-func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, sprite spritePaintKey) {
+// place is the sprite's place in the painter order, or paintsLast.
+func (r *Renderer) drawWorldFacesBefore(dst *ebiten.Image, sprite spritePaintKey, place int) {
+	r.queueWorldFacesBefore(sprite, place)
+	r.drawWaitingFaces(dst)
+}
+
+// waitingFaces are the faces due before the sprites already painted that no
+// sprite has parted yet: the feet of a row of trees go out in one draw.
+type waitingFaces struct {
+	places []int // in worldMeshRenderer.order
+	// edges tells that all of them dress the foot of an obstacle, and columns
+	// has a bit for every waitColumn screen columns they reach into.
+	edges   bool
+	columns []uint64
+}
+
+// waitColumn is how many screen columns share a bit of waitingFaces.columns.
+const waitColumn = 8
+
+// reach is the bits of columns left..right.
+func (w *waitingFaces) reach(left, right float32) (from, to int) {
+	return int(max(left, 0)) / waitColumn, min(int(max(right, 0))/waitColumn, len(w.columns)*64-1)
+}
+
+func (w *waitingFaces) mark(left, right float32) {
+	from, to := w.reach(left, right)
+	for i := from; i <= to; i++ {
+		w.columns[i/64] |= 1 << (i % 64)
+	}
+}
+
+func (w *waitingFaces) meets(left, right float32) bool {
+	from, to := w.reach(left, right)
+	for i := from; i <= to; i++ {
+		if w.columns[i/64]&(1<<(i%64)) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// queueWorldFacesBefore lets the faces due before the sprite wait. A face level
+// with the sprite in depth paints first unless it is pinned after a tree arm
+// the sprite does not follow (paintsBefore).
+func (r *Renderer) queueWorldFacesBefore(sprite spritePaintKey, place int) {
 	m := &r.worldMesh
-	if !m.paintsBefore(sprite) {
+	w := &m.waiting
+	for ; m.paintsBefore(sprite); m.nextFace++ {
+		i := m.order[m.nextFace]
+		edge := m.edgeFace(i)
+		var left, right float32
+		if edge {
+			var top, bottom float32
+			left, right, top, bottom = triangleBounds(&m.faces[i].vertices)
+			if r.edgeCovered(left, right, top, bottom, place) {
+				continue
+			}
+		}
+		if len(w.places) == 0 {
+			w.edges = true
+			words := r.game.worldWidth()/waitColumn/64 + 1
+			w.columns = slices.Grow(w.columns[:0], words)[:words]
+			clear(w.columns)
+		}
+		w.places = append(w.places, m.nextFace)
+		w.edges = w.edges && edge
+		if w.edges {
+			w.mark(left-1, right+1)
+		}
+	}
+}
+
+// outlasts reports whether the waiting faces may be drawn after the tree arm
+// at this place: it is painted beside all of them, or not at all.
+func (r *Renderer) outlasts(s *UnifiedSpriteRenderData, place int) bool {
+	w := &r.worldMesh.waiting
+	if !w.edges || s.spriteType != SpriteTypeTree || !s.treeArmOnly || s.panelArms != 0 ||
+		!r.crossedTileDrawsAsStandee(world.GlobalTileManager.GetRenderType(s.tileType)) {
+		return false
+	}
+	slab, ok := r.crossArmSlab(s)
+	if !ok {
+		return true
+	}
+	left, right := max(slab.minX, s.treeArmLo), min(slab.maxX, s.treeArmHi)
+	if left > right || !w.meets(float32(left-1), float32(right+2)) {
+		return true
+	}
+	if !r.treeCover.ready {
+		return false
+	}
+	r.treeCover.place = uint16(place + 1)
+	hidden := r.armHidden(&slab, left, right)
+	r.treeCover.place = 0
+	return hidden
+}
+
+func (r *Renderer) drawWaitingFaces(dst *ebiten.Image) {
+	m := &r.worldMesh
+	if len(m.waiting.places) == 0 {
 		return
 	}
 	r.flushCrossSheet()
 	r.flushAuraCurtains(dst)
 	r.flushDeckSides(dst)
-	for m.paintsBefore(sprite) {
+	for _, place := range m.waiting.places {
+		i := m.order[place]
 		if len(m.vertices) > 60000 {
 			r.flushWorldFaces(dst)
 		}
-		i := m.order[m.nextFace]
 		own := i >= m.hover.first && i < m.hover.last
 		if !own {
 			r.drawPropModelHoverHalo(dst)
 		}
-		r.drawPropWards(dst, m.nextFace, true)
+		r.drawPropWards(dst, place, true)
 		r.appendWorldFace(dst, i)
-		r.drawPropWards(dst, m.nextFace, false)
-		m.nextFace++
+		r.drawPropWards(dst, place, false)
 		if own {
 			m.hover.painted, m.hover.pending = m.faces[i].depth, true
 		}
 	}
+	m.waiting.places = m.waiting.places[:0]
 	r.drawPropModelHoverHalo(dst)
 	r.flushWorldFaces(dst)
+}
+
+// paintsLast stands for a place after every sprite: no tree paints over it.
+const paintsLast = math.MaxUint16
+
+// edgeFace reports whether face i belongs to the foot of an obstacle.
+func (m *worldMeshRenderer) edgeFace(i int) bool { return i < m.feet.drawn }
+
+// edgeCovered reports whether a face of the foot of an obstacle, by its box on
+// the screen, shows nowhere: it lies beside the view, where a tree arm cut it,
+// or near trees painted from place on hide all of it.
+func (r *Renderer) edgeCovered(left, right, top, bottom float32, place int) bool {
+	return right <= 0 || left >= float32(r.game.worldWidth()) ||
+		r.treeCover.hides(float64(left), float64(right), float64(top), float64(bottom), uint16(place))
 }
 
 // hoveredPropRim rims the hovered model: the faces it drew and what floats over
@@ -1128,8 +1285,9 @@ func (s *worldOverlapScratch) order(faces []worldMeshFace, view worldOverlapView
 }
 
 func newWorldScreenTriangle(v *[3]ebiten.Vertex) worldScreenTriangle {
+	left, right, top, bottom := triangleBounds(v)
 	t := worldScreenTriangle{
-		box:    [4]float32{min(v[0].DstX, v[1].DstX, v[2].DstX), min(v[0].DstY, v[1].DstY, v[2].DstY), max(v[0].DstX, v[1].DstX, v[2].DstX), max(v[0].DstY, v[1].DstY, v[2].DstY)},
+		box:    [4]float32{left, top, right, bottom},
 		corner: [3][2]float32{{v[0].DstX, v[0].DstY}, {v[1].DstX, v[1].DstY}, {v[2].DstX, v[2].DstY}},
 	}
 	c := &t.corner
@@ -1312,25 +1470,49 @@ func (m *worldMeshRenderer) projectHoveredFaces(p *paniniRasterizer) {
 		return
 	}
 	h.ready = p
-	vertices, indices := h.projected.vertices[:0], h.projected.indices[:0]
-	h.ends, h.rank = h.ends[:0], slices.Grow(h.rank[:0], h.last-h.first)[:h.last-h.first]
+	h.projected.reset()
+	h.rank = slices.Grow(h.rank[:0], h.last-h.first)[:h.last-h.first]
 	for _, i := range m.order {
 		if i < h.first || i >= h.last {
 			continue
 		}
-		h.rank[i-h.first] = len(h.ends)
-		vertices, indices = projectWorldTrianglesInto(p, m.faces[i].vertices[:], weaponTriangleIndices, vertices, indices)
-		h.ends = append(h.ends, [2]int{len(vertices), len(indices)})
+		h.rank[i-h.first] = len(h.projected.ends)
+		h.projected.add(p, &m.faces[i])
 	}
-	h.projected.vertices, h.projected.indices = vertices, indices
 }
 
-// hoveredFaceStart is where the rank-th projected face starts in vertices and indices.
-func (m *worldMeshRenderer) hoveredFaceStart(rank int) [2]int {
-	if rank == 0 {
+// bentFaces are faces through a view projection, one after another: the i-th
+// stops at ends[i] in vertices and indices.
+type bentFaces struct {
+	vertices []ebiten.Vertex
+	indices  []uint32
+	ends     [][2]int
+}
+
+func (b *bentFaces) reset() {
+	b.vertices, b.indices, b.ends = b.vertices[:0], b.indices[:0], b.ends[:0]
+}
+
+// start is where the i-th face starts in vertices and indices.
+func (b *bentFaces) start(i int) [2]int {
+	if i == 0 {
 		return [2]int{}
 	}
-	return m.hover.ends[rank-1]
+	return b.ends[i-1]
+}
+
+func (b *bentFaces) add(p *paniniRasterizer, face *worldMeshFace) {
+	b.vertices, b.indices = projectWorldTrianglesInto(p, face.vertices[:], weaponTriangleIndices, b.vertices, b.indices)
+	b.ends = append(b.ends, [2]int{len(b.vertices), len(b.indices)})
+}
+
+// bendQueued bends the plain faces queued so far behind those in m.bent.
+func (m *worldMeshRenderer) bendQueued(p *paniniRasterizer) {
+	if len(m.indices) == 0 {
+		return
+	}
+	m.bent.vertices, m.bent.indices = projectWorldTrianglesInto(p, m.vertices, m.indices, m.bent.vertices, m.bent.indices)
+	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
 }
 
 // Adjacent faces share one material submission without changing painter
@@ -1367,7 +1549,7 @@ func (r *Renderer) appendWorldFace(dst *ebiten.Image, index int) {
 		}
 	}
 	if p != nil && !layered && index >= h.first && index < h.last {
-		if len(m.indices) != 0 {
+		if len(m.indices)+len(m.bent.indices) != 0 {
 			r.flushWorldFaces(dst)
 		}
 		m.projectHoveredFaces(p)
@@ -1379,14 +1561,24 @@ func (r *Renderer) appendWorldFace(dst *ebiten.Image, index int) {
 			h.queued.from = rank
 		}
 		h.queued.to = rank + 1
-		base := uint32(m.hoveredFaceStart(h.queued.from)[0])
-		for _, v := range h.projected.indices[m.hoveredFaceStart(rank)[1]:h.ends[rank][1]] {
+		base := uint32(h.projected.start(h.queued.from)[0])
+		for _, v := range h.projected.indices[h.projected.start(rank)[1]:h.projected.ends[rank][1]] {
 			h.queued.indices = append(h.queued.indices, v-base)
 		}
 		return
 	}
 	if len(h.queued.indices) != 0 {
 		r.flushWorldFaces(dst)
+	}
+	if p != nil && m.edgeFace(index) && m.feet.bentBy == p {
+		m.bendQueued(p)
+		from, to := m.feet.bent.start(index), m.feet.bent.ends[index]
+		shift := uint32(len(m.bent.vertices) - from[0])
+		m.bent.vertices = append(m.bent.vertices, m.feet.bent.vertices[from[0]:to[0]]...)
+		for _, v := range m.feet.bent.indices[from[1]:to[1]] {
+			m.bent.indices = append(m.bent.indices, v+shift)
+		}
+		return
 	}
 	base := uint16(len(m.vertices))
 	m.vertices = append(m.vertices, m.faces[index].vertices[:]...)
@@ -1397,20 +1589,20 @@ func (r *Renderer) flushWorldFaces(dst *ebiten.Image) {
 	m := &r.worldMesh
 	r.drawLayerBodies(dst)
 	if queued := &m.hover.queued; len(queued.indices) != 0 {
-		vertices := m.hover.projected.vertices[m.hoveredFaceStart(queued.from)[0]:m.hover.ends[queued.to-1][0]]
+		vertices := m.hover.projected.vertices[m.hover.projected.start(queued.from)[0]:m.hover.projected.ends[queued.to-1][0]]
 		r.drawProjectedWorldFaces(dst, worldRaster(dst), vertices, queued.indices)
 		queued.indices = queued.indices[:0]
 	}
-	if len(m.indices) == 0 {
+	if len(m.indices)+len(m.bent.indices) == 0 {
 		return
 	}
 	if m.layer.queued {
 		r.drawWorldLayer(dst)
 		m.layer.queued = false
 	} else if p := worldRaster(dst); p != nil {
-		p.vertices, p.indices = p.vertices[:0], p.indices[:0]
-		appendSurfaceMesh(p, m.vertices, m.indices, paniniWorldMaterial)
-		r.drawProjectedWorldFaces(dst, p, p.vertices, p.indices)
+		m.bendQueued(p)
+		r.drawProjectedWorldFaces(dst, p, m.bent.vertices, m.bent.indices)
+		m.bent.reset()
 	} else {
 		r.bindWorldMaterialUniforms()
 		worldDrawTrianglesShader(dst, m.vertices, m.indices, shaderProgram(worldProgram), &m.opts)
@@ -1542,24 +1734,28 @@ func clipNear[T any](dst, polygon []T, near float64, depth func(T) float64, betw
 
 // facing is how far before the face's plane the eye stands. A face turned away
 // is hidden, unless it is drawn from both sides.
-func (b *worldModelBuilder) facing(face *worldModelTriangle) (facing float64, hidden bool) {
-	facing = face.normal.dot(b.view.eye.minus(face.center))
-	return facing, face.buried || facing < 0 && !worldTwoSided(face.material)
+func (f *worldModelTriangle) facing(eye worldModelPoint) (facing float64, hidden bool) {
+	facing = f.normal.dot(eye.minus(f.center))
+	return facing, f.buried || facing < 0 && !worldTwoSided(f.material)
 }
 
 // bodyDepth is the one painter depth of a layered model.
 func (b *worldModelBuilder) bodyDepth() float64 { return b.origin[1] + b.behind }
 
 func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
+	if facing, hidden := face.facing(b.view.eye); !hidden {
+		b.projectFacing(face, facing, face.rgb, face.alpha)
+	}
+}
+
+// projectFacing is projectTriangle for a face known to show; facing is its
+// distance from the eye (worldModelTriangle.facing).
+func (b *worldModelBuilder) projectFacing(face *worldModelTriangle, facing float64, rgb [3]int, alpha float64) {
 	nx, ny, nz := face.normal.x, face.normal.y, face.normal.z
 	mx, my, mz := face.center.x, face.center.y, face.center.z
 	view := b.view
 	eye := view.eye
 	ex, ey, ez := eye.x-mx, eye.y-my, eye.z-mz
-	facing, hidden := b.facing(face)
-	if hidden {
-		return
-	}
 	if facing < 0 {
 		nx, ny, nz = -nx, -ny, -nz
 	}
@@ -1571,11 +1767,11 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	eyeLength, spec := 0., b.fireSeed
 	if !fitted && (face.material < worldGrass || face.material > worldLavaSpike) {
 		eyeLength = math.Max(1e-6, math.Sqrt(ex*ex+ey*ey+ez*ez))
-		spec = math.Pow(math.Max(0, (nx*(-.35+ex/eyeLength)+ny*(-.45+ey/eyeLength)+nz*(.82+ez/eyeLength))*.5), 12)
+		spec = glint(nx*(-.35+ex/eyeLength) + ny*(-.45+ey/eyeLength) + nz*(.82+ez/eyeLength))
 	}
 	// Shade and material are constant across a face, including any vertices
 	// introduced by clipping. Volume height is perspective-correct per vertex.
-	vertex := weaponMaterialVertex(0, 0, 0, 0, face.rgb, face.alpha*b.alpha)
+	vertex := weaponMaterialVertex(0, 0, 0, 0, rgb, alpha*b.alpha)
 	vertex.Custom0, vertex.Custom1, vertex.Custom3 = float32(shade), float32(spec), float32(face.material)+worldWholeFace
 	if worldLoreFront(face.material) {
 		vertex.Custom0, vertex.Custom1 = float32(b.progress), float32(b.front)
@@ -1591,7 +1787,7 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 	}
 	volume := worldVolume(face.material)
 	if volume {
-		vertex.Custom1 = float32(face.alpha)
+		vertex.Custom1 = float32(alpha)
 		vertex.Custom3 = float32(face.material) + .125 + float32(b.fireSeed)*.75
 		vertex.ColorR, vertex.ColorG, vertex.ColorB, vertex.ColorA = float32(eye.x), float32(eye.y), float32(eye.z-b.fireBase), float32(b.fireScale)
 	}
@@ -1645,9 +1841,8 @@ func (b *worldModelBuilder) projectTriangle(face *worldModelTriangle) {
 			f.vertices[j] = vertex
 			f.depth += p.z / 3
 		}
-		v := &f.vertices
-		if max(v[0].DstX, v[1].DstX, v[2].DstX) < 0 || min(v[0].DstX, v[1].DstX, v[2].DstX) > view.width ||
-			max(v[0].DstY, v[1].DstY, v[2].DstY) < 0 || min(v[0].DstY, v[1].DstY, v[2].DstY) > view.height {
+		left, right, top, bottom := triangleBounds(&f.vertices)
+		if right < 0 || left > view.width || bottom < 0 || top > view.height {
 			continue
 		}
 		if len(b.arms) > 0 { // ground dressing: a plain opaque or shade material

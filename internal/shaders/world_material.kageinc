@@ -42,27 +42,31 @@ const (
  worldShale = 29
  worldDrift = 30
  worldRootShade = 31
- worldLavaSpike = 32
- worldForged = 33
- worldHoned = 34
- worldDial = 35
- worldCore = 36
- worldShadow = 37
- worldStream = 38
- worldTempleStone = 39
- worldTempleJade = 40
- worldTempleGold = 41
- worldTempleDial = 42
- worldHull = 43
- worldLaser = 44
- worldScreen = 45
- worldHologram = 46
- worldFitting = 47
- worldFoliage = 48
- worldMonitor = 49
- worldWagasa = 50
- worldDishWater = 51
- worldCrownLeaf = 52
+ worldPetal = 32
+ worldBlade = 33
+ worldShoot = 34
+ worldPollen = 35
+ worldLavaSpike = 36
+ worldForged = 37
+ worldHoned = 38
+ worldDial = 39
+ worldCore = 40
+ worldShadow = 41
+ worldStream = 42
+ worldTempleStone = 43
+ worldTempleJade = 44
+ worldTempleGold = 45
+ worldTempleDial = 46
+ worldHull = 47
+ worldLaser = 48
+ worldScreen = 49
+ worldHologram = 50
+ worldFitting = 51
+ worldFoliage = 52
+ worldMonitor = 53
+ worldWagasa = 54
+ worldDishWater = 55
+ worldCrownLeaf = 56
 
 	fireNoisePeriod = 8
 )
@@ -262,7 +266,7 @@ func Fragment(rawDst vec4, src vec2, color vec4, custom vec4) vec4 {
         detail := smoothstep(72.,240.,q*CameraForward.z*Viewport.y)
         return trapMaterial(mat,p,color,custom.x,custom.y,detail)
     }
-	if mat >= worldGrass && mat <= worldRootShade {
+	if mat >= worldGrass && mat <= worldPollen {
 		return terrainEdge(mat, p, dx, dy, ink, edgeShade, seed)
 	}
 	// Opaque scenery bypasses the generic scratched-metal grain.

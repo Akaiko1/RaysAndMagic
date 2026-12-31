@@ -80,7 +80,7 @@ func (v *viewer) syncWaterTerrain() {
 	}
 	relevant := func(t world.TileType3D) bool {
 		td := v.tileManager.GetTileData(t)
-		return v.tileManager.IsWater(t) || td != nil && td.CanWaterCrossing()
+		return v.tileManager.HasWaterSurface(t) || td != nil && td.CanWaterCrossing()
 	}
 	for y, row := range a.Tiles {
 		for x, t := range row {

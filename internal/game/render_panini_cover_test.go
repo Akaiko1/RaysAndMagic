@@ -128,8 +128,9 @@ func TestPaniniCoverShadowAlpha(t *testing.T) {
 		previous := activeWorldRaster
 		defer func() { activeWorldRaster = previous }()
 		activeWorldRaster = &raster
+		m.bendQueued(&raster)
+		triangles = len(m.bent.indices) / 3
 		r.flushWorldFaces(dst)
-		triangles = len(raster.indices) / 3
 		dst.ReadPixels(px)
 	})
 	if triangles != 2 {

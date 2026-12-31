@@ -8,6 +8,38 @@ import (
 	"ugataima/internal/config"
 )
 
+// HasWaterSurface includes a landmark placed explicitly over a water floor
+// from its biome. The landmark stays solid scenery for movement, ice and fish.
+func (tm *TileManager) HasWaterSurface(tile TileType3D) bool {
+	return tm.IsWater(tile) || tm.waterLandmarks[tile]
+}
+
+// Resolve the floor group once at load or after a tile edit. A shared
+// landmark must use a water floor in every biome where it can appear.
+func (tm *TileManager) landmarkOverWater(d *config.TileData) bool {
+	if d.RenderType != config.TileRenderLandmarkStandee || d.FloorTextureGroup == "" {
+		return false
+	}
+	waterIn := func(biome string) bool {
+		for _, water := range tm.tileData {
+			if water.Type == "water" && water.FloorTextureGroup == d.FloorTextureGroup &&
+				(len(water.Biomes) == 0 || slices.Contains(water.Biomes, biome)) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(d.Biomes) == 0 {
+		return waterIn("")
+	}
+	for _, biome := range d.Biomes {
+		if !waterIn(biome) {
+			return false
+		}
+	}
+	return true
+}
+
 // WaterBodyLabels returns the row-major connected components, even when
 // a draft map has incomplete water_bodies. Zero means dry. Positive IDs
 // follow the first cell of each component in reading order.
@@ -22,7 +54,7 @@ func labelWaterBodies(tiles [][]TileType3D, width, height int) ([]int, [][2]int,
 		return body, nil, nil
 	}
 	isWater := func(x, y int) bool {
-		return x >= 0 && y >= 0 && x < width && y < height && GlobalTileManager.IsWater(tiles[y][x])
+		return x >= 0 && y >= 0 && x < width && y < height && GlobalTileManager.HasWaterSurface(tiles[y][x])
 	}
 	var first [][2]int // the first cell of each body in row order
 	var size []int
@@ -55,7 +87,7 @@ func labelWaterBodies(tiles [][]TileType3D, width, height int) ([]int, [][2]int,
 }
 
 // resolveWaterBodies labels every cell of each 8-connected body of water
-// tiles (TileManager.IsWater) with its authored water_bodies entry. It reads the
+// surfaces (TileManager.HasWaterSurface) with its water_bodies entry. It reads the
 // parsed .map tiles, NPC and monster ground_tile stamps included, before the
 // open-world removals, so both world modes resolve the same bodies. An entry
 // off water, two entries on one body, an unknown kind or an unlisted body
@@ -130,7 +162,7 @@ func (md *MapData) ValidateWaterBodies(mapKey string, entries []config.MapWaterB
 // off water and on water placed after load. Treat the entry as read-only.
 func (w *World3D) WaterBody(x, y int) *config.MapWaterBody {
 	if w == nil || x < 0 || y < 0 || x >= w.Width || y >= w.Height || len(w.waterBodies) != w.Width*w.Height ||
-		GlobalTileManager == nil || !GlobalTileManager.IsWater(w.Tiles[y][x]) {
+		w.waterBodies[y*w.Width+x] == nil || GlobalTileManager == nil || !GlobalTileManager.HasWaterSurface(w.Tiles[y][x]) {
 		return nil
 	}
 	return w.waterBodies[y*w.Width+x]

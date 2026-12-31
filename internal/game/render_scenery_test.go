@@ -34,18 +34,34 @@ func TestTerrainEdgeOnlyFacesAuthoredGround(t *testing.T) {
 	r, tm := terrainEdgeFixture(t)
 	g, w := r.game, r.game.world
 	collect := func() int {
-		r.worldMesh.faces = r.worldMesh.faces[:0]
-		r.collectTerrainEdges()
-		return len(r.worldMesh.faces)
+		return len(collectPropFrame(r).faces)
 	}
-	for _, test := range []struct{ tile, style string }{
-		{"tree", config.EdgeGrass}, {"desert_dune", config.EdgeSand}, {"sakura_sacred_rock", config.EdgeScree}, {"jungle_vine_tree", config.EdgeVines},
+	for _, test := range []struct {
+		tile, style string
+		anchor      bool
+	}{
+		{"tree", config.EdgeGrass, true},
+		{"desert_dune", config.EdgeSand, false},
+		{"highlands_rock_outcrop", config.EdgeScree, false},
+		{"jungle_vine_tree", config.EdgeVines, false},
+		{"sakura_bamboo_thicket", config.EdgeBamboo, true},
+		{"sakura_red_maple", config.EdgeAzaleas, true},
+		{"sakura_sacred_rock", config.EdgeIrises, false},
+		{"sakura_moss_outcrop", config.EdgeIrises, false},
+		{"sakura_tree_large", config.EdgeBlossoms, true},
+		{"sakura_tree_cluster", config.EdgeBlossoms, true},
+		{"sakura_tree_weeping", config.EdgeBlossoms, true},
 	} {
 		id, ok := tm.GetTileTypeFromKey(test.tile)
 		if !ok || tm.GetTileData(id).TerrainEdge != test.style {
 			t.Fatalf("%s missing %s edge", test.tile, test.style)
 		}
 		w.Tiles[2][3] = id
+		// Only the original tree anchors can hold a drape or a closed parasol.
+		_, anchor := treeBeside(w.Tiles, tm, 2, 2)
+		if anchor != test.anchor {
+			t.Fatalf("%s: tree anchoring = %t, want %t", test.tile, anchor, test.anchor)
+		}
 		g.dayNightOutdoor = false
 		if collect() != 0 {
 			t.Fatalf("indoor %s edge", test.tile)
@@ -67,6 +83,36 @@ func TestTerrainEdgeOnlyFacesAuthoredGround(t *testing.T) {
 		w.Tiles[2][2], w.Tiles[2][3] = world.TileEmpty, world.TileEmpty
 		if collect() != 0 {
 			t.Fatalf("stale edge after %s was removed", test.tile)
+		}
+	}
+}
+
+// Exercise every variant; the four sides only turn it. A grass or scree
+// fallback can still pass the visibility tests above while drawing the wrong
+// object at the foot.
+func TestGardenBanksUseVolumeAndPetals(t *testing.T) {
+	var mesh worldMeshRenderer
+	for _, style := range []string{config.EdgeBlossoms, config.EdgeBamboo, config.EdgeAzaleas, config.EdgeIrises} {
+		for i := range edgeVariants {
+			model := mesh.edgeModel(edgeVariant{style: style, variant: i})
+			materials := map[int]bool{}
+			for _, faces := range [][]worldModelTriangle{model.base, model.detail} {
+				for _, f := range faces {
+					materials[f.material] = true
+					if worldShipMaterial(f.material) || f.material == worldGrass || f.material == worldShale {
+						t.Fatalf("%s variant %d: unexpected material %d", style, i, f.material)
+					}
+				}
+			}
+			main := worldPollen
+			if style == config.EdgeBamboo {
+				main = worldShoot
+			}
+			for _, mat := range []int{main, worldBlade, worldPetal, worldRootShade} {
+				if !materials[mat] {
+					t.Errorf("%s variant %d missing material %d", style, i, mat)
+				}
+			}
 		}
 	}
 }

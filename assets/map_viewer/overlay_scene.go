@@ -348,15 +348,15 @@ func (v *viewer) placeScenePoint(d *overlayDocument, at [2]int) {
 	if !data.HasCell(at[0], at[1]) {
 		return
 	}
-	tile := data.Tiles[at[1]][at[0]]
 	switch p.tool {
 	case "water-add", "water-move":
-		if !v.tileManager.IsWater(tile) {
+		w := d.waterView()
+		id := w.at(at)
+		if id == 0 {
 			d.err = "Choose water."
 			return
 		}
-		w := d.waterView()
-		if number := w.entries[w.at(at)]; number > 0 && (p.tool == "water-add" || number != p.pointIndex+1) {
+		if number := w.entries[id]; number > 0 && (p.tool == "water-add" || number != p.pointIndex+1) {
 			d.err = fmt.Sprintf("This body already has marker %d. Choose unmarked water.", number)
 			return
 		}

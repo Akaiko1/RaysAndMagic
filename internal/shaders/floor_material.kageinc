@@ -69,6 +69,7 @@ const floorSingleTapSpan = 1.0
 //include floor_projection.kageinc
 var WorldSize vec2
 var TexCount float
+var DoubleTiles float // First N atlas entries also have a native level -1.
 var TexTileSize vec2
 var MaxMip float
 var SurfClock float
@@ -123,23 +124,23 @@ func floorMipWeights(t vec2, valid vec4) vec4 {
 }
 
 // sampleFloorMip does one sharp-bilinear tap inside a texture's atlas cell at
-// the given mip level. Level k's strip starts at y = TexH*2*(1-0.5^k) with
+// the given mip level. Level k's strip starts at y = TexH*2*abs(1-0.5^k) with
 // cells scaled by 0.5^k. Texel lookups clamp inside the authored cell unless
 // join (x, y, diagonal neighbour) lets them wrap into a matching tile, so one
 // texture laid over several tiles filters across their seams. Other
 // materials are blended explicitly. The sharpen factor squeezes
 // magnification interpolation into a ~1px band at texel seams; it only
-// applies at level 0 - minified levels use plain bilinear. taps holds the
+// applies to magnified sources. taps holds the
 // outer two taps' offsets from this one in tiles when it stands for all
 // three, zero otherwise.
 func sampleFloorMip(atlasIndex float, local vec2, level, texelsPerPixel float, taps vec4, join vec3) vec4 {
 	scale := pow(0.5,level)
 	size := TexTileSize*scale
-	yOff := TexTileSize.y*2.0*(1.0-scale)
+	yOff := TexTileSize.y*2.0*abs(1.0-scale)
 	f := local*size-0.5
 	ij := floor(f)
 	sharp := 1.0
-	if level<0.5 && texelsPerPixel<1.0 {
+	if texelsPerPixel<1.0 && (level<0 || (level==0 && atlasIndex>=DoubleTiles)) {
 		sharp = 1.0/texelsPerPixel
 	}
 	phase := f-ij-0.5
@@ -196,6 +197,13 @@ func sampleFloorTrilinear(atlasIndex float, local vec2, lod vec3, taps vec4, joi
 // They go on into a matching neighbour (join); at any other border they all
 // slide inside, by less than the third of a pixel one tap covers.
 func sampleFloorLayer(atlasIndex float, local vec2, lod vec3, taps,fine vec4, join vec3) vec4 {
+	// A boundary can mix two resolutions. Each layer has its own finest
+	// level and seam width, but shares the same footprint in world space.
+	if atlasIndex<DoubleTiles {
+		lod.y *= 2.0
+	} else {
+		lod.x = max(0.0,lod.x)
+	}
 	// Where three cells match around a corner, each sees the fourth elsewhere,
 	// so no read leaves its tile. Any other join reads alike from next door.
 	wrap := join.xy
@@ -352,7 +360,7 @@ func floorFrost(q vec2, texelsPerPixel float) float {
 // floorBordersInReach is 1 per axis where a read at local gets to the closest
 // border: its fine reads and the texels its coarsest active level blends.
 func floorBordersInReach(local vec2, lod vec3, fine vec4) vec2 {
-	size := TexTileSize*exp2(-ceil(lod.x))
+	size := TexTileSize*exp2(-max(0.0,ceil(lod.x)))
 	if fract(lod.x)>0 {
 		size = max(size,vec2(2))
 	}
@@ -784,27 +792,29 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 	}
 	across := max(length(horizontal),0.0001)
 	along := length(vertical)
+	q := vec2(floorX,floorY)/TileSize
+	own := floorMaterialAt(floor(q))
+	density := 1.0
+	if own.r>0 && own.r<=DoubleTiles { density = 2.0 }
 	// The mip follows the footprint across the view; the reads along its depth
 	// (floorFineTaps) cover the rest and overlap to keep stripes from moving.
 	tapSpacing := along/floorTaps
 	third := vertical/(floorTaps*TexTileSize)
-	reads := mix(floorFineTaps,1.0,smoothstep(floorFineFadeStart,floorFineFadeEnd,along))
-	fine := vec4(third,ceil(clamp(tapSpacing*2.0,1.0,reads)),1.0)
+	reads := mix(floorFineTaps,1.0,smoothstep(floorFineFadeStart,floorFineFadeEnd,along*density))
+	fine := vec4(third,ceil(clamp(tapSpacing*2.0*density,1.0,reads)),1.0)
 	if fine.z==1.0 { fine.xy = vec2(0) }
 	// The reads of three taps coincide for one, two or four each.
 	if fine.z==3.0 { fine.z = 4.0 }
 	filterWidth := max(across,tapSpacing/reads)*floorFineOverlap
-	mip := clamp(log2(max(filterWidth,1.0)),0.0,MaxMip)
+	mip := min(log2(max(filterWidth,0.5)),MaxMip)
 	// Two mips blend over the middle third of a step; the rest reads one.
 	mip = floor(mip)+clamp(fract(mip)*3.0-1.0,0.0,1.0)
 	// A grazing pixel can span rows while still magnifying across: ease out
 	// level-zero sharpening around the first row.
-	seam := mix(across,max(across,1.0),smoothstep(0.85,1.5,along))
+	seam := mix(across,max(across,1.0/density),smoothstep(0.85,1.5,along*density))
 	lod := vec3(mip,seam,across)
 	// Material boundaries use the actual tap spacing, without the overlap.
 	mask := vec2(max(across,tapSpacing))
-	q := vec2(floorX,floorY)/TileSize
-	own := floorMaterialAt(floor(q))
 	q0 := floorTapPoint(0,floorTaps,p,tapStep,ray)
 	q1 := floorTapPoint(1,floorTaps,p,tapStep,ray)
 	q2 := floorTapPoint(2,floorTaps,p,tapStep,ray)
@@ -828,7 +838,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4) vec4 {
 	// edge keeps its taps: only they smooth an edge that does not blend.
 	spread := abs(q2-q0)*TexTileSize
 	var taps vec4
-	if along<=floorSingleTapSpan && seam+max(spread.x,spread.y)<=floorSingleTapSpan && floor(q0)==floor(q2) {
+	if along*density<=floorSingleTapSpan && (seam+max(spread.x,spread.y))*density<=floorSingleTapSpan && floor(q0)==floor(q2) {
 		taps = vec4(q0-q1,q2-q1)
 		mask += spread
 	} else {

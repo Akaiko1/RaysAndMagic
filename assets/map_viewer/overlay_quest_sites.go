@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -91,7 +92,7 @@ func (v *viewer) questSiteFields(d *overlayDocument, n *character.NPCData) []ove
 			overlayField{kind: "ward-preview", help: "Live game shader on the target and guardian."},
 			overlaySequence("Alternate sprites", &s.Variants, "The first passage on the map takes the primary sprite, the next one the first of these, and so on. Webs side by side share one picture.", v.overlaySprites()))
 	case character.SiteDrape:
-		add(overlayFloat("Hanging height", &s.Height, "Height in tiles above the grass. Place on open ground next to a grass-edged tree."))
+		add(overlayFloat("Hanging height", &s.Height, "Height in tiles above the ground. Place on open ground next to a tree with "+strings.Join(config.TreeEdges, ", ")+" at its foot."))
 	}
 	preview := func(site *character.QuestSite) {
 		if v.gameSprites == nil {

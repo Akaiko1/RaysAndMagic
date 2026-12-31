@@ -233,7 +233,7 @@ uses every kind. All keys are on the editor's Overlay page.
 | `disguise` | 3D model `furled_parasol`, one occupant. It leans on the tree beside it. Once the quest is taken, a blow or a shot wakes it and every other one within the occupant's alert radius, walls or not. | `group_size`, `respawn_days`, `refusal`, `response`, `blocked` |
 | `challenge` | A solid landmark with 1 or 2 figures of the sprite `perched` on it. | `group_size`, `perched`, `respawn_days`, `illustration`, `quote` (optional), `request`, `accept`, `refusal`, `response`, `blocked` |
 | `barrier` | A solid landmark across a passage. While it stands, the hunt's target and the `guard` monsters are warded with `effect`. The giver hands out `item`; used beside one barrier, it burns them all. | `item`, `guard`, `effect`, `burn_seconds`, `respawn_days`, `variants`, `refusal`, `missing`, `response` |
-| `drape` | Silk over open ground beside a grass-edged tree. It goes with the barriers. | `height_tiles` |
+| `drape` | Silk over open ground beside a tree whose `terrain_edge` is `grass`, `blossoms`, `bamboo` or `azaleas`. It goes with the barriers. | `height_tiles` |
 
 Once the hunt is done, a beaten group is back `respawn_days` later and wakes the
 same way, no quest needed. Behind a barrier only the `guard` monsters return,

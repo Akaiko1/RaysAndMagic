@@ -353,19 +353,23 @@ biomes:
     flow_material: blossom
     weather: [rain, fog]
     floor_transitions:
-      default: hard
+      default: natural
       moss: natural
       earth: natural
-      paving: hard
+      paving: natural
       koi: water
       grass_edge: hard
-      path: hard
+      # The painted grass shoulders meet the same moss on both sides.
+      path: natural
       pond_edge: hard
       stream: hard
       beach: hard
     camp_scene: camp_sakura_garden
     elemental_attack_school: mind
     floor_texture_groups:
+      # Petal-strewn water for the original surface and frozen channels.
+      water: ["sakura_garden_water_0", "sakura_garden_water_1"]
+      deep_water: ["sakura_garden_deep_water_0", "sakura_garden_deep_water_1"]
       # "default" is what stitched open-world corridor cells (tile: empty)
       # wear. Deliberately the granite PAVING, not the moss: the carved
       # passage lands on the paved entry court, so the corridor continues

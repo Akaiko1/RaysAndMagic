@@ -564,15 +564,17 @@ func (r *Renderer) queueModel(owner modelOwner, pose propPose, placement modelPl
 	m.propJobs = append(m.propJobs, propProjectionJob{modelOwner: owner, key: key, canCull: canCull})
 }
 
-// startPropModels queues the frame's props and starts their projection
-// beside what is drawn before them. The lanes read the walls' depths, so
-// those must be final. collectPropModels takes the result; a frame that ends
-// before it must still call joinProps.
+// startPropModels queues the frame's props and the dressing at the feet of
+// obstacles and starts their projection beside what is drawn before them. The
+// lanes read the walls' depths, so those must be final, and the trees must be
+// placed. collectPropModels takes the result; a frame that ends before it must
+// still call joinProps.
 func (r *Renderer) startPropModels() {
 	g := r.game
 	if g.world == nil {
 		return
 	}
+	r.queueTerrainEdges()
 	ts := g.config.GetTileSize()
 	m := &r.worldMesh
 	clear(m.propJobs) // of the props they point at
@@ -615,6 +617,7 @@ func (r *Renderer) collectPropModels() {
 		r.startPropModels()
 	}
 	m.joinProps()
+	m.takeFootEdges()
 	props := len(m.propJobs)
 	for i, job := range m.propJobs {
 		// A model that walls hide covers nobody, and one never projected has
@@ -809,9 +812,16 @@ func (m *worldMeshRenderer) projectInline(g *MMGame, first int) {
 
 // startProps starts projecting the jobs from first on. All read the same
 // camera and wall buffers. Each lane owns its scratch and each job owns a
-// separate, reusable face buffer.
+// separate, reusable face buffer. One lane more takes the feet of obstacles.
 func (m *worldMeshRenderer) startProps(g *MMGame, first, lanes int) {
+	feet := 0
+	if m.feet.queued && len(m.feet.jobs) > 0 {
+		feet = 1
+	}
 	if first >= len(m.propJobs) {
+		lanes = 0
+	}
+	if lanes+feet == 0 {
 		return
 	}
 	if g.threading == nil || g.threading.ParallelRenderer == nil {
@@ -819,7 +829,7 @@ func (m *worldMeshRenderer) startProps(g *MMGame, first, lanes int) {
 		return
 	}
 	m.laneGame, m.laneRaster, m.laneFirst, m.laneStride = g, activeWorldRaster, first, lanes
-	g.threading.ParallelRenderer.StartLanes(lanes, m)
+	g.threading.ParallelRenderer.StartLanes(lanes+feet, m)
 }
 
 // joinProps waits for the lanes in progress, if there are any. The queue is
@@ -832,8 +842,13 @@ func (m *worldMeshRenderer) joinProps() {
 	}
 }
 
-// RunLane projects every laneStride-th job of its lane (rendering.LaneWork).
+// RunLane projects every laneStride-th job of its lane, or the feet of obstacles
+// past those lanes (rendering.LaneWork).
 func (m *worldMeshRenderer) RunLane(lane int) {
+	if lane == m.laneStride {
+		m.feet.project(m.laneRaster)
+		return
+	}
 	for i := m.laneFirst + lane; i < len(m.propJobs); i += m.laneStride {
 		job := &m.propJobs[i]
 		slot := &m.projectedProps[i]
@@ -932,7 +947,7 @@ func (b *worldModelBuilder) projectProp(pose propPose, brightness float64, s *wo
 		}
 	}
 	pose.eachFaceBackToFront(b.view.eye, b.triangles, s, func(own *worldModelTriangle) {
-		if _, hidden := b.facing(own); hidden {
+		if _, hidden := own.facing(b.view.eye); hidden {
 			return
 		}
 		f := *own

@@ -95,7 +95,7 @@ func (v *viewer) unsavedWork() []string {
 		}
 	}
 	if v.wallChanged() {
-		out = append(out, "wall")
+		out = append(out, "tile type")
 	}
 	if owPage.unsaved {
 		out = append(out, "open world layout")

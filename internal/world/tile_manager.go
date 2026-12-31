@@ -22,7 +22,8 @@ type TileManager struct {
 	denseTileData []*config.TileData
 	// wallPairs names the picture of each wall that has two
 	// (TileData.WallPicture): asked per screen column, it is never built there.
-	wallPairs map[TileType3D]string
+	wallPairs      map[TileType3D]string
+	waterLandmarks map[TileType3D]bool
 	// biomeLetterToType / anyBiomeLetterToType answer GetTileTypeFromLetterForBiome
 	// per map cell without a scan of every tile; validation keeps both unique.
 	biomeLetterToType    map[biomeLetter]TileType3D
@@ -380,13 +381,18 @@ func (tm *TileManager) createTypeMapping() {
 	for tileType, key := range tm.typeToKey {
 		tm.denseTileData[tileType] = tm.tileData[key]
 	}
-	tm.nameWallPairs()
+	tm.indexTileSurfaces()
 }
 
-func (tm *TileManager) nameWallPairs() {
+func (tm *TileManager) indexTileSurfaces() {
 	tm.wallPairs = make(map[TileType3D]string)
+	tm.waterLandmarks = make(map[TileType3D]bool)
 	for tileType, key := range tm.typeToKey {
-		if d := tm.tileData[key]; d.WallUpperSprite != "" {
+		d := tm.tileData[key]
+		if tm.landmarkOverWater(d) {
+			tm.waterLandmarks[tileType] = true
+		}
+		if d.WallUpperSprite != "" {
 			tm.wallPairs[tileType] = d.WallPicture()
 		}
 	}
@@ -395,7 +401,7 @@ func (tm *TileManager) nameWallPairs() {
 // SetTileData changes a loaded tile in place, for the map editor.
 func (tm *TileManager) SetTileData(key string, d config.TileData) {
 	*tm.tileData[key] = d
-	tm.nameWallPairs()
+	tm.indexTileSurfaces()
 }
 
 type biomeLetter struct{ letter, biome string }

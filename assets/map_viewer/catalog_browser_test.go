@@ -355,8 +355,8 @@ func TestWallPageSetsTheSecondTile(t *testing.T) {
 	row := slices.IndexFunc(v.legendLines, func(e legendEntry) bool { return !e.IsHeader && e.TileKey == key })
 	l := layoutNow()
 	v.handleMouseClick(l.legendX+20, showLegendRow(v, l, row))
-	if v.brushWall() != key {
-		t.Fatalf("a click on the row of %s puts %q on the brush", key, v.brushWall())
+	if got, _ := v.brushPage(); got != key {
+		t.Fatalf("a click on the row of %s puts %q on the brush", key, got)
 	}
 	if v.wallPageOpen() || layoutNow().legendH != sidebar || len(v.toolbarButtons(layoutNow())) != 4 {
 		t.Error("a wall on the brush must leave the palette alone and offer its page on the toolbar")
@@ -454,7 +454,7 @@ func TestWallPageSetsTheSecondTile(t *testing.T) {
 	}
 	*v.tileDataByKey[tallKey], v.wall = tall, wallPage{}
 
-	// Every wall's page fits every window, and its answers fit the wall.
+	// Every page fits every window, and a wall's answers fit the wall.
 	fits := func(size [2]int, text string, w int) {
 		t.Helper()
 		if game.ShadedTextWidth(text) > w {
@@ -465,12 +465,13 @@ func TestWallPageSetsTheSecondTile(t *testing.T) {
 		v.Layout(size[0], size[1])
 		l := layoutNow()
 		for wall, d := range v.tileDataByKey {
-			if d.RenderType != config.TileRenderWall {
+			isWall := d.RenderType == config.TileRenderWall
+			if !isWall && !d.TakesFootEdge() {
 				continue
 			}
 			v.openWallPage(wall)
 			v.wall.note = strings.Repeat("changed since the editor read it ", 4)
-			if d.Sprite != "" && !v.wallTallArt(d) {
+			if isWall && d.Sprite != "" && !v.wallTallArt(d) {
 				v.wall.draft.SetWallUpper(d.Sprite)
 			}
 			p := v.layoutWallPage(l)
@@ -492,7 +493,7 @@ func TestWallPageSetsTheSecondTile(t *testing.T) {
 			for _, a := range v.wallAnswers() {
 				fits(size, a.label, p.answers[0].w-39)
 			}
-			if tall := v.wallPictureTiles(d.Sprite) == 2; tall != (len(p.answers) == 0) {
+			if tall := v.wallPictureTiles(d.Sprite) == 2; isWall && tall != (len(p.answers) == 0) {
 				t.Errorf("%s: %d answers for a picture of %d tiles", wall, len(p.answers), v.wallPictureTiles(d.Sprite))
 			}
 			v.wall = wallPage{}

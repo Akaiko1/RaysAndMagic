@@ -244,8 +244,11 @@ Core fields are fully supported:
 - `floor_texture_group` (selects a biome floor-texture group; see above)
 - `abyss`, `spans_abyss` (a hole in place of a floor texture, a bridge over it;
   see above)
-- `terrain_edge`: `grass`, `scree`, `sand` or `vines` on a non-walkable
-  `crossed_standee`, `columns` on a tile with an `abyss`
+- `terrain_edge` adds 3D scenery to a non-walkable `crossed_standee` or
+  `columns` to a tile with an `abyss`. See the list of materials and plantings
+  in [Outdoor weather and scenery](docs/content-authoring.md#outdoor-weather-and-scenery).
+  The map editor shows and sets an obstacle's edge: Maps, click it in the palette,
+  **Edit edge...**
 - `letter`, `biomes`
 - `type` (used for teleporter detection)
 

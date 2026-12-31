@@ -40,8 +40,5 @@ func BeamPicture(size int, rgb [3]int, sprites *graphics.SpriteManager) *ebiten.
 	}
 	r.flushAuraCurtains(view)
 
-	img := cropPicture(view, size, shown)
-	view.Deallocate()
-	r.whiteImg.Deallocate()
-	return img
+	return r.finishPicture(view, size, shown)
 }
