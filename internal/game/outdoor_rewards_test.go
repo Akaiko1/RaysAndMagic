@@ -263,8 +263,8 @@ func TestOutdoorExclusiveSources(t *testing.T) {
 	}
 	rings := config.CrateEquipmentSlotKeys("ring", (config.CrateRollSource{}).RarityTiers())
 	for key, d := range config.GlobalItems.Items {
-		if d.EquipSlot == "ring" && !d.CraftedOnly && !slices.Contains(rings, key) {
-			t.Fatal("ring omitted", key)
+		if d.EquipSlot == "ring" && slices.Contains(rings, key) == (d.CraftedOnly || d.Withheld()) {
+			t.Fatal("ring omitted, or in the pool against its rule", key)
 		}
 	}
 	// One stack per item source: an unauthored quantity is a single item,

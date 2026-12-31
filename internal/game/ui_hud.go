@@ -784,6 +784,79 @@ func (ui *UISystem) drawPartyPortrait(screen *ebiten.Image, slot int, basePortra
 		}
 		uiDrawImage(screen, card, portraitOpts)
 	}
+	ui.drawRelicFlashes(screen, slot, box)
+}
+
+// Leave the face and seal column clear. The brief glint uses the very
+// same framed art as the bag, even when several powers answer one hit.
+func (ui *UISystem) drawRelicFlashes(screen *ebiten.Image, slot int, box layoutRect) {
+	g := ui.game
+	left := g.cardFxActive(fxRelic, slot)
+	if left <= 0 {
+		return
+	}
+	keys := g.relicFlashes[slot]
+	if len(keys) == 0 {
+		return
+	}
+	t := float64(left) / float64(g.framesForSeconds(relicFlashSeconds))
+	size := min(box.w/3, (box.w-6)/len(keys))
+	at := layoutRect{box.x + (box.w-size*len(keys))/2, box.y + box.h - size - 3 - int(5*(1-t)), size, size}
+	glint, alpha := float32(1+.5*math.Pow(t, 6)), min(1, 3*t)
+	for _, key := range keys {
+		var op ebiten.DrawImageOptions
+		op.ColorScale.Scale(glint, glint, glint, 1)
+		op.ColorScale.ScaleAlpha(float32(alpha))
+		drawContentIcon(screen, ui.contentIcon(config.ItemIconPrefix+key), at, &op)
+		rail, weight := framePixels(at, uiScaleOf(screen), slotFrame, false)
+		drawRailPixels(screen, rail, weight, fadeVectorColor(config.RarityRelic, alpha))
+		at.x += size
+	}
+}
+
+// The room a crossing takes around the two portraits, in portrait heights.
+const crossingSide, crossingRise, crossingFoot = .9, 1.7, .62
+
+// drawPartyCrossings draws one strip between the portraits of each pair.
+func (ui *UISystem) drawPartyCrossings(screen *ebiten.Image) {
+	g := ui.game
+	place := func(i int) (x, y float64, box layoutRect) {
+		left, top, w, _ := partyCardPanelAt(g, i)
+		box = partyPortraitRect(w)
+		return float64(left+box.x) + float64(box.w)*.5, float64(top+box.y) + float64(box.h)*.5, box
+	}
+	for i, c := range g.crossings {
+		age, ok := g.crossingAge(i)
+		if !ok {
+			continue
+		}
+		from, to := g.partyIndex(c.from), g.partyIndex(c.to)
+		if from < 0 || to < 0 {
+			continue
+		}
+		x, y, box := place(from)
+		ex, _, _ := place(to)
+		unit, scale := float64(box.h), uiScaleOf(screen)
+		_, _, _, strip := partyPortraitLayout(g)
+		end := (ex - x) / unit
+		x0, x1 := min(0, end)-crossingSide, max(0, end)+crossingSide
+		vertices := make([]ebiten.Vertex, 0, 4)
+		for _, p := range [4][2]float64{{x0, -crossingRise}, {x1, -crossingRise}, {x0, crossingFoot}, {x1, crossingFoot}} {
+			vertices = append(vertices, ebiten.Vertex{
+				DstX: float32((x + p[0]*unit) * scale), DstY: float32((y + p[1]*unit) * scale),
+				SrcX: float32(p[0]), SrcY: float32(p[1]), Custom0: float32(age / crossingLooks[i].seconds),
+				ColorR: float32(c.ink[0]) / 255, ColorG: float32(c.ink[1]) / 255, ColorB: float32(c.ink[2]) / 255, ColorA: 1,
+			})
+		}
+		screen.DrawTrianglesShader(vertices, quadIndices, shaderProgram(crossingLooks[i].program), &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{
+			"Age":  float32(age),
+			"End":  []float32{float32(end), 0},
+			"Half": []float32{float32(float64(box.w) / unit * .5), .5},
+			"Top":  float32((float64(strip) - y) / unit),
+			"Unit": float32(unit * scale),
+			"Seed": float32(from*5 + to),
+		}})
+	}
 }
 
 func (ui *UISystem) syncPortraitScale() {
@@ -919,12 +992,17 @@ func newPartyMeter(label string, current, maximum int) partyMeter {
 
 // text is what the meter prints in room px. The narrowest cards have no room
 // for the label beside four digits: the numbers stand alone, named by the
-// meter's colour and place, at every value of the pool.
+// meter's colour and place, at every value of the pool. Below 0 a fallen
+// hero's reading can be longer than the pool's own and drops the label by
+// itself, so the card keeps its shape.
 func (m partyMeter) text(room int) string {
-	if m.textW > room {
-		return fmt.Sprintf("%d/%d", m.current, m.maximum)
+	if m.textW <= room {
+		text := meterText(m.label, m.current, m.maximum)
+		if m.current >= 0 || uiTextWidth(text) <= room {
+			return text
+		}
 	}
-	return meterText(m.label, m.current, m.maximum)
+	return fmt.Sprintf("%d/%d", m.current, m.maximum)
 }
 
 func centeredIconRowX(barX, barW, iconSize, gap, count int) int {
@@ -1167,6 +1245,8 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 			drawPartyFocusMarker(screen, px+pw/2, panelY+2)
 		}
 	}
+
+	ui.drawPartyCrossings(screen)
 
 	// The exposed party strip is UI even while the character hub is open.
 	// Register it after its badges so those controls retain first claim, and

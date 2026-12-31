@@ -91,9 +91,9 @@ func TestAIPatrolAnchorSaveLayouts(t *testing.T) {
 							m.Telegraph.Origin = project(origin)
 							o, s := project(origin), project(step)
 							m.Telegraph.Direction = [2]int{s[0] - o[0], s[1] - o[1]}
-							m.Telegraph.Warning = status.PairClock(1.2, 1, cfg.GetTPS(), 1)
+							m.Telegraph.Warning = status.FromSeconds(1.2, cfg.GetTPS())
 							m.Telegraph.Remaining.Arm(6, cfg.GetTPS())
-							cooldown := status.PairClock(6, 2, cfg.GetTPS(), 1)
+							cooldown := status.FromSeconds(6, cfg.GetTPS())
 							m.Telegraph.Cooldown = cooldown
 							// kept=false: an old save drops the wind-up and keeps the cooldown.
 							telegraphHolds := func(got *monster.Monster3D, kept bool) {

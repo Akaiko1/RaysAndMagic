@@ -18,6 +18,9 @@ import (
 // ---------------------------------------------------------------------------
 // Party creation screen (AppScreenPartyCreate)
 //
+// A new campaign opens it on the difficulty page (screen_difficulty.go), which
+// leads to the roster.
+//
 // The player drags 4 of the available heroes into the party slots; the rest are
 // auto-assigned on confirm - the config-flagged captives go to the mountain
 // prison (jail) and everyone else waits at the tavern. Dragging a hero onto an
@@ -47,6 +50,9 @@ func (r rect) contains(px, py int) bool {
 
 // partyCreateState holds the transient state of the party-creation screen.
 type partyCreateState struct {
+	difficulty config.Difficulty // the new campaign's
+	choosing   bool              // on the difficulty page, before the roster
+
 	cfg              *config.Config // shared card rarity definitions; presentation only
 	pool             []*pcHero      // available heroes (drag source/target)
 	slots            [4]*pcHero     // chosen active party (nil = empty)
@@ -90,6 +96,7 @@ type pcLayout struct {
 	portrait         rect // the hero's picture at the head of the detail sheet
 	begin            rect
 	back             rect
+	campaign         rect // the chosen difficulty, right of Begin as Back is left of it
 	compact          bool
 }
 
@@ -283,6 +290,7 @@ func layoutPartyCreate(pc *partyCreateState, w, h int, compact bool) pcLayout {
 	beginW, beginH := 220, 44
 	lay.begin = rect{rowX + (rowW-beginW)/2, h - beginH - 18, beginW, beginH}
 	lay.back = rect{lay.begin.x - 150, lay.begin.y + 7, 110, 30}
+	lay.campaign = rect{lay.begin.x + beginW + 40, lay.begin.y, 110, beginH}
 	return lay
 }
 
@@ -314,13 +322,17 @@ func (g *MMGame) leavePartyCreate() {
 	g.entryMenuMode = EntryMenuRoot
 }
 
-// updatePartyCreate handles keyboard cancellation; pointer gestures are
-// registered by the displayed party-creation screen.
-func (g *MMGame) updatePartyCreate() {
+// updatePartyCreate handles the keys; pointer gestures are registered by the
+// displayed party-creation screen.
+func (g *MMGame) updatePartyCreate(pressed func(ebiten.Key) bool) {
 	pc := g.partyCreate
 	if pc == nil {
 		pc = newPartyCreateState(g.config)
 		g.partyCreate = pc
+	}
+	if pc.choosing {
+		g.updateDifficultyPage(pc, pressed)
+		return
 	}
 
 	mx, my := pointerPosition()
@@ -342,8 +354,7 @@ func (g *MMGame) updatePartyCreate() {
 			pc.clearPending()
 			return
 		}
-		g.leavePartyCreate()
-		return
+		pc.choosing = true // one page back
 	}
 }
 
@@ -398,7 +409,7 @@ func (g *MMGame) updatePartyCreatePointer() {
 		return
 	}
 	if lay.back.contains(mouseX, mouseY) {
-		g.leavePartyCreate()
+		pc.choosing = true
 		return
 	}
 
@@ -485,13 +496,13 @@ func (g *MMGame) beginAdventure(pc *partyCreateState) {
 
 	party := character.NewPartyFromGroups(g.config, active, jail, reserve)
 	g.partyCreate = nil
+	g.Difficulty = pc.difficulty.Normalized() // before the new world spawns its monsters
 	g.startNewGameWithParty(party)
 }
 
 func (ui *UISystem) drawPartyCreateScreen(screen *ebiten.Image) {
 	g := ui.game
 	ui.clearQueuedTooltips()
-	ui.onDisplayedInput(uiCommandPointer, layoutRect{}, g.updatePartyCreatePointer)
 	pc := g.partyCreate
 	if pc == nil {
 		pc = newPartyCreateState(g.config)
@@ -499,10 +510,15 @@ func (ui *UISystem) drawPartyCreateScreen(screen *ebiten.Image) {
 	}
 	w := g.config.GetScreenWidth()
 	h := g.config.GetScreenHeight()
+	ui.drawScreenBackdrop(screen, w, h, "theme_background_hall")
+	if pc.choosing {
+		ui.drawDifficultyPage(screen, pc, w, h)
+		return
+	}
+	ui.onDisplayedInput(uiCommandPointer, layoutRect{}, g.updatePartyCreatePointer)
 	lay := partyCreateLayout(pc, w, h)
 	mouseX, mouseY := uiCursorPosition()
 
-	ui.drawScreenBackdrop(screen, w, h, "theme_background_hall")
 	drawUIText(screen, "To pick a hero, drag it into a party slot below", 24, 8)
 
 	ui.drawHeroDetailPanel(screen, pc.detail, lay.detail, lay.portrait)
@@ -550,6 +566,7 @@ func (ui *UISystem) drawPartyCreateScreen(screen *ebiten.Image) {
 		buttonText.centered(screen, "Pick 4 heroes", lay.begin.x, lay.begin.y, lay.begin.w, lay.begin.h, color.White)
 	}
 	ui.drawMenuButton(screen, uitext.Text("ui.back_esc"), lay.back.x, lay.back.y, lay.back.w, lay.back.h, lay.back.contains(mouseX, mouseY))
+	drawCenteredBlock(screen, []string{uitext.Text("ui.difficulty"), pc.difficulty.Name()}, layoutRect(lay.campaign), gameplayInk.muted, difficultyTint(pc.difficulty))
 
 	// Dragged card on top, following the cursor.
 	if pc.drag != nil {

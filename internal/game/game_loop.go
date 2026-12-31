@@ -151,7 +151,8 @@ func (gl *GameLoop) Update() error {
 		gl.game.updateEntryMenu(gl.inputHandler.keys.Consume)
 		return nil
 	case AppScreenPartyCreate:
-		gl.game.updatePartyCreate()
+		gl.inputHandler.keys.BeginFrame()
+		gl.game.updatePartyCreate(gl.inputHandler.keys.Consume)
 		return nil
 	}
 
@@ -162,7 +163,8 @@ func (gl *GameLoop) Update() error {
 
 // updateExploration handles the main exploration gameplay loop
 func (gl *GameLoop) updateExploration() {
-	gl.game.refreshPassage() // before the first move after any change
+	gl.game.prepareCampaignMonsters() // arrivals of the last frame, before input can strike them
+	gl.game.refreshPassage()          // before the first move after any change
 	// In turn-based, snap selectedChar to a living member if the current one
 	// died from delayed sources (in-flight projectiles, poison ticks). Has
 	// to run before HandleInput so Space/F on a corpse advances selection

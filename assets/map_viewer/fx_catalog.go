@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"ugataima/internal/character"
-	"ugataima/internal/config"
 	"ugataima/internal/game"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -31,7 +29,12 @@ func (v *viewer) fxCatalogControls() []catalogControl {
 		{r: rect{16, 80, list.w - 104, 30}, label: "Search name or key", field: "fx"},
 		v.catalogFoldControl(rect{list.x + list.w - 96, 80, 96, 30}, v.browser.fxQuery, v.fxCatalogRows),
 		{r: rect{stage.x, 80, 228, 32}, style: picker, label: cmp.Or(v.browser.fxKind, all), action: func() {
-			v.chooseFilter("Effect category", all, &v.browser.fxKind, fxCategoryChoices(fxPage.items), func() { fxPage.scroll = 0 })
+			v.chooseFilter("Effect category", all, &v.browser.fxKind, fxCategoryChoices(fxPage.items), func() {
+				fxPage.scroll = 0
+				if v.browser.fxKind != "" {
+					v.setCatalogFolds(v.fxCatalogRows(), func(string) bool { return false })
+				}
+			})
 		}},
 		{r: rect{stage.x + stage.w - 232, 80, 112, 32}, label: "Replay", action: func() {
 			if fxPage.preview != nil && len(fxPage.items) > 0 {
@@ -48,12 +51,14 @@ func (v *viewer) fxCatalogRows() []catalogEntryRow {
 	return v.browser.fxRows.get(key, v.buildFXCatalogRows)
 }
 
+const fxGroupPrefix = "fx:"
+
 func (v *viewer) buildFXCatalogRows() []catalogEntryRow {
 	groups := map[string][]catalogEntryRow{}
 	for i, item := range fxPage.items {
 		group := fxItemGroup(item)
-		// The filter takes a whole kind ("[weapon]") or one of its groups.
-		if f := v.browser.fxKind; f != "" && f != fxKindTag(item.Kind) && f != group {
+		// The filter takes a whole shelf ("Weapons") or one of its groups.
+		if f := v.browser.fxKind; f != "" && f != fxShelves[item.Kind] && f != group {
 			continue
 		}
 		if !strings.Contains(strings.ToLower(item.Label+" "+item.Key+" "+group), strings.ToLower(v.browser.fxQuery)) {
@@ -61,49 +66,17 @@ func (v *viewer) buildFXCatalogRows() []catalogEntryRow {
 		}
 		groups[group] = append(groups[group], catalogEntryRow{label: item.Label, index: i})
 	}
-	return v.catalogGroupRows("fx:", v.browser.fxQuery, groups, func(a, b catalogEntryRow) bool { return a.label < b.label })
+	return v.catalogGroupRows(fxGroupPrefix, v.browser.fxQuery, groups, func(a, b catalogEntryRow) bool { return a.label < b.label })
 }
 
-// fxItemGroup is an item's list group: its kind tag, with weapons subdivided
-// by their authored class (weapons.yaml category).
-func fxItemGroup(item game.FxItem) string {
-	group := fxKindTag(item.Kind)
-	if item.Kind == game.FxWeapon && config.GlobalWeapons != nil {
-		if def, ok := config.GlobalWeapons.Weapons[item.Key]; ok && def.Category != "" {
-			group += " " + weaponClassLabel(def.Category)
-		}
-	}
-	return group
-}
-
-// fxCategoryChoices lists every kind, each followed by the groups its items
-// actually form, so the filter offers exactly what the list can show.
+// fxCategoryChoices lists every shelf, each followed by the groups its items
+// form, so the filter offers exactly what the list can show.
 func fxCategoryChoices(items []game.FxItem) []string {
-	subgroups := map[string]map[string]bool{}
+	choices := map[string]bool{}
 	for _, item := range items {
-		if kind, group := fxKindTag(item.Kind), fxItemGroup(item); group != kind {
-			if subgroups[kind] == nil {
-				subgroups[kind] = map[string]bool{}
-			}
-			subgroups[kind][group] = true
-		}
+		choices[fxShelves[item.Kind]], choices[fxItemGroup(item)] = true, true
 	}
-	var choices []string
-	for _, category := range fxCategories {
-		kind := category.tag
-		choices = append(choices, kind)
-		choices = append(choices, slices.Sorted(maps.Keys(subgroups[kind]))...)
-	}
-	return choices
-}
-
-// weaponClassLabel names a weapon class by the skill that wields it, as the
-// game does.
-func weaponClassLabel(category string) string {
-	if skill, ok := character.WeaponSkillForCategory(strings.ToLower(category)); ok {
-		return skill.String()
-	}
-	return titleCase(category)
+	return slices.Sorted(maps.Keys(choices))
 }
 
 func (v *viewer) updateFXPage() {
@@ -144,6 +117,6 @@ func (v *viewer) drawFXPage(screen *ebiten.Image) {
 	if v.browser.fxPaused {
 		status = "PAUSED"
 	}
-	v.drawStage(screen, stage, fxPage.preview.Scene(), selected.Label, fxKindTag(selected.Kind)+" / "+selected.Key, status)
+	v.drawStage(screen, stage, fxPage.preview.Scene(), selected.Label, fxItemGroup(selected)+" / "+selected.Key, status)
 	game.DrawEditorText(screen, fmt.Sprintf("%d effects  |  Up/Down: select  |  Wheel: scroll catalog", len(fxPage.items)), 16, h-20, overlayMuted)
 }

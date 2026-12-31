@@ -155,6 +155,7 @@ type Renderer struct {
 	standeeTrilinearOpts ebiten.DrawTrianglesShaderOptions
 	standeeVolumeOpts    ebiten.DrawTrianglesShaderOptions
 	standeeSheetOpts     ebiten.DrawTrianglesShaderOptions
+	standeeEliteOpts     ebiten.DrawTrianglesShaderOptions
 	crossBatch           crossSheetBatch
 	castRay              func(int, *rendering.RaycastResult)
 	standeeSheets        map[standeeCoreKey]*standeeSheet
@@ -193,8 +194,10 @@ type Renderer struct {
 	crossedGeometry     crossedFrameGeometry
 	treeCover           treeCover
 	hoverHalo           hoverHaloPass
-	goldSprites         map[*ebiten.Image][]goldSprite // shaded copies per source frame
+	goldSprites         map[*ebiten.Image][]goldSprite // metal copies and elite paint per source frame
 	goldLook            *goldLookPack                  // graphics.gold_reflection's look, packed once
+	elitePigments       map[string]*elitePigment       // per monster key, nil for one without
+	eliteLook           *eliteLookPack                 // graphics.elite_reflection, packed once
 	treeSpatial         renderSpatialIndex
 	propSpatial         renderSpatialIndex
 	loadDiagnostics     renderLoadDiagnostics
@@ -315,6 +318,7 @@ type Renderer struct {
 	// Unified sprite buffer for sorted rendering of all sprite types
 	damageDigits   damageDigitAtlas
 	monsterPick    monsterPickFrame
+	headHover      headBadgeHover
 	hover          worldHover // the one object rimmed this frame (selectWorldHover)
 	unifiedSprites []UnifiedSpriteRenderData
 	// The painter sort's keys, and the list it reorders into: the collected
@@ -1518,7 +1522,7 @@ func (r *Renderer) renderFirstPerson3D(screen *ebiten.Image) {
 		// Draw all sprites (trees, ferns, monsters, NPCs) sorted by depth
 		ts := time.Now()
 		r.drawAllSpritesSorted(screen)
-		r.drawBellRim(screen)
+		r.drawWarningRim(screen)
 		if r.atmosphere.weather.kind != config.WeatherCodeClear {
 			r.drawWeather(screen, weatherFront)
 		}
@@ -2199,6 +2203,7 @@ func (r *Renderer) drawSimpleFloorCeiling(screen *ebiten.Image) {
 	r.drawAbysses(screen, view, vertices[:], quadIndices, lightCount, heatCount)
 	r.drawGroundFields(screen, view, vertices[:], quadIndices)
 	r.drawTelegraphFloor(screen, view, vertices[:], quadIndices)
+	r.drawStormDial(screen, view, vertices[:], quadIndices)
 	r.drawBreathPlane(screen, view, vertices[:], quadIndices)
 	r.drawImpactFloors(screen, view)
 }
@@ -2929,6 +2934,7 @@ const (
 	SpriteTypeDeckSide
 	SpriteTypeFloatingShape
 	SpriteTypeShade
+	SpriteTypeStorm
 	SpriteTypeCardBreath
 	SpriteTypeImpactSpray
 )
@@ -3731,6 +3737,7 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 
 	sprites = r.collectProjectiles(sprites, camX, camY, basis, viewDistSq)
 	sprites = r.collectBorrowedShadow(sprites)
+	sprites = r.collectStorm(sprites)
 	sprites = r.collectBreath(sprites)
 	sprites = r.collectImpactSprays(sprites)
 	sprites = r.collectPersistentDamageZoneEffects(sprites)
@@ -3877,6 +3884,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			r.drawZoneVisual(screen, s)
 		case SpriteTypeShade:
 			r.drawBorrowedShadow(screen, s)
+		case SpriteTypeStorm:
+			r.drawStorm(screen, s)
 		case SpriteTypeFloatingShape:
 			r.drawFloatingShape(screen, r.floatingShapes[s.tileX], false)
 		case SpriteTypeProjectile:
@@ -4320,27 +4329,41 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 
 	frame := mobFrame{sprite: h.sprite, key: s.monster.Key, standee: h.standee,
 		x: h.p0x + h.dx/2, y: h.p0y + h.dy/2, yaw: s.monster.StandeeYaw, left: drawLeftF, top: screenYF,
-		mirror: h.flipped, rr: rr, gg: gg, bb: bb, gleam: r.monsterGleam(s.monster, renderX, renderY)}
-	ward := s.monster.ActiveWard()
-	if ward != nil {
-		r.drawParticles(screen, s, ward.Effect, true)
+		mirror: h.flipped, rr: rr, gg: gg, bb: bb,
+		promoted: s.monster.Challenge.Promoted, gleam: r.monsterGleam(s.monster, renderX, renderY)}
+	// The ward keeps its place around the token. A model's own lights
+	// bracket its painted faces instead (placeWards).
+	particles := r.particlesFor(s.monster, s.monster.ActiveWard())
+	if h.model != 0 {
+		particles.pigment = nil
 	}
-	if h.model == 0 { // a model is among the world's faces (queueMonsterModels)
+	if particles.active() {
+		r.drawParticles(screen, &s, particles, true)
+	}
+	if h.model == 0 {
 		r.drawMob(screen, s, frame)
 	}
-	if ward != nil {
-		r.drawParticles(screen, s, ward.Effect, false)
+	if particles.active() {
+		r.drawParticles(screen, &s, particles, false)
 	}
 	// The hover cue is a rim: the monster keeps its own colours. A model's
 	// follows its faces (hoveredPropRim).
-	if s.monster == r.hover.monster && h.model == 0 {
+	halo := r.game.config.Graphics.Monster.HoverHalo
+	show := s.monster == r.hover.monster
+	if !show && h.model == 0 && len(r.game.castImpacts) != 0 {
+		if glow := r.lifeGlow(s.monster); glow > 0 {
+			halo.Color, halo.Strength = lifeInk, glow
+			show = true
+		}
+	}
+	if show && h.model == 0 {
 		var flat *hoverHaloFlat
 		if !h.standee {
 			flat = &hoverHaloFlat{left: h.left, top: h.top, right: h.left + h.size, bottom: h.bottom, depth: s.depthPerp}
 		}
 		silhouette := frame
 		silhouette.rr, silhouette.gg, silhouette.bb, silhouette.fade = 1, 1, 1, 0
-		r.drawHoverHalo(screen, r.game.config.Graphics.Monster.HoverHalo, s.monster, flat, hoverHaloColumns{}, func(mask *ebiten.Image) {
+		r.drawHoverHalo(screen, halo, s.monster, flat, hoverHaloColumns{}, func(mask *ebiten.Image) {
 			r.drawMob(mask, s, silhouette)
 		})
 	}
@@ -4358,7 +4381,8 @@ type mobFrame struct {
 	mirror     bool
 	rr, gg, bb float32
 	fade       float32 // 0 = opaque
-	gleam      float64 // gold gleam phase, in passes across the body
+	promoted   bool    // a campaign elite: its own paint shines (mobMetal)
+	gleam      float64 // gleam phase, in passes across the body
 }
 
 // drawMob paints a mob frame at s's depth and size: the token, or the flat
@@ -4373,7 +4397,7 @@ func (r *Renderer) drawMob(screen *ebiten.Image, s UnifiedSpriteRenderData, f mo
 	}
 	// ColorScale applies to premultiplied colour: a fade scales all four.
 	alpha := 1 - f.fade
-	sprite := r.goldSpriteFrame(f.sprite, monsterGoldStrength(f.key), f.mirror)
+	sprite := r.metalSpriteFrame(f.sprite, r.mobMetal(f.key, f.promoted), f.mirror)
 	r.drawTintedSpriteF(screen, sprite, f.left, f.top, s.sizeF, f.mirror, f.rr*alpha, f.gg*alpha, f.bb*alpha, alpha)
 }
 
@@ -4556,12 +4580,13 @@ func (r *Renderer) drawUnifiedNPCSprite(screen *ebiten.Image, s UnifiedSpriteRen
 	if s.npc.Site != nil {
 		ward = nil
 	} // The ward circles the creatures inside the seal.
+	particles := r.particlesFor(nil, ward)
 	if t.visible && ward != nil {
-		r.drawParticles(screen, s, ward.Effect, true)
+		r.drawParticles(screen, &s, particles, true)
 	}
 	flat, cols, drew := r.drawNPCToken(screen, &t, br, false)
 	if drew && ward != nil {
-		r.drawParticles(screen, s, ward.Effect, false)
+		r.drawParticles(screen, &s, particles, false)
 	}
 
 	if drew {
@@ -4943,6 +4968,15 @@ func limitSpan(limit, top, bottom float64) float64 {
 	return limit
 }
 
+// uprightRuns calls run(a, b, foot) for each run of screen columns a..b-1 in
+// which a piece standing over left..right, top..bottom shows, down to foot: a
+// wall hides only what lies below its top, limit (wallLimit) of the column.
+func (g *MMGame) uprightRuns(left, right, top, bottom float64, limit func(x int) float64, run func(a, b int, foot float64)) {
+	lo, end := max(0, int(math.Floor(left))), min(g.worldWidth(), int(math.Ceil(right)))
+	columnLimitRuns(lo, end, func(x int) float64 { return limitSpan(limit(x), top, bottom) },
+		func(a, b int, limit float64) { run(a, b, min(bottom, limit)) })
+}
+
 // wallHides reports whether the nearest wall in screen column x hides a point
 // at depth whose screen Y is y (wallLimit).
 func (g *MMGame) wallHides(x int, depth, slack, y float64) bool {
@@ -5175,6 +5209,13 @@ func (r *Renderer) drawArrow(screen *ebiten.Image, idx int) {
 
 	centerX := float64(screenX)
 	centerY := float64(screenY) + float64(arrowSize)/2
+	if arrow.Challenge.shows(arrow.Owner, "arc") {
+		clock := r.game.worldSeconds()
+		b := r.magicBatch(screen, clock, proj.depth)
+		b.arcCharge(arrow.Challenge, centerX, centerY, float64(arrowSize)*.5, clock,
+			Distance(arrow.X, arrow.Y, arrow.SourceMonster.X, arrow.SourceMonster.Y)/r.game.config.GetTileSize())
+		b.flush()
+	}
 	fxProfile := r.weaponFxProfile(bowDef)
 	critBoost := 1.0
 	if arrow.Crit {

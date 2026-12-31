@@ -286,7 +286,9 @@ func (g *MMGame) commitHeroAction(idx, cooldown int) {
 func (g *MMGame) finishHeroAction(idx int) {
 	if g.partyAllExhausted() {
 		g.turnOpener = 0
-		g.endPartyTurn()
+		if !g.relicBeforeHandoff() {
+			g.endPartyTurn()
+		}
 		return
 	}
 	if idx == g.selectedChar && g.party.Members[idx].ActionsRemaining == 0 {
@@ -345,6 +347,7 @@ func (g *MMGame) tickPartyClocks(turn bool) {
 	g.tickRelicMarks(turn)
 	g.tickClockworkGear(turn)
 	g.tickWraithGear(turn)
+	g.tickRelicGear(turn)
 	g.spatialReuse.Tick(turn)
 	g.tickCardSummonCooldowns(turn)
 	g.breathRecharge.Tick(turn)

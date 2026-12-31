@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	uitext "ugataima/assets/text"
@@ -12,6 +13,7 @@ import (
 	"ugataima/internal/items"
 	"ugataima/internal/spells"
 	"ugataima/internal/stats"
+	"ugataima/internal/status"
 )
 
 // The unified tooltip template (user-designed): every card renders as
@@ -369,6 +371,10 @@ func buildArmorTooltipUnifiedRows(item items.Item, char *character.MMCharacter, 
 	if ok && def != nil {
 		addItemEffects(&effects, def, item, char)
 	}
+	recovery := ttSection{Title: uitext.Text("tooltip.section_recovery")}
+	if ok && def != nil && cs != nil && cs.game != nil && cs.game.isPartyMember(char) { // a party of the past has no cooldowns
+		addReadyIn(&recovery, cs.game.gearRest(def))
+	}
 
 	requirements := ttSection{Title: uitext.Text("tooltip.section_requirements")}
 	if ok && def != nil && (def.ArmorClassBase > 0 || def.EnduranceScalingDivisor > 0) {
@@ -383,7 +389,7 @@ func buildArmorTooltipUnifiedRows(item items.Item, char *character.MMCharacter, 
 		}
 	}
 
-	return renderTooltipRows(item.Name, subtitle, []ttSection{defense, effects, requirements}, full)
+	return renderTooltipRows(item.Name, subtitle, []ttSection{defense, effects, recovery, requirements}, full)
 }
 
 // armorMasterySkill maps an armor piece to its mastery skill by its category
@@ -754,9 +760,9 @@ func buildTrapTooltipUnifiedRows(key string, def *config.TrapDefinitionConfig, c
 		}
 		rounds := trapControlRounds(c.seconds, tier)
 		if bonus := config.Skills().Trapper.ControlRoundBonus.At(tier); bonus > 0 {
-			effect.AddDetail("%s", uitext.Text("mastery.skill_line", character.SkillTrapper.String(), tierName, "+"+config.DurationText(bonus*config.CombatRoundSeconds)))
+			effect.AddDetail("%s", uitext.Text("mastery.skill_line", character.SkillTrapper.String(), tierName, "+"+config.RoundsText(bonus)))
 		}
-		effect.Add("%s", uitext.Text("trap.control_total", c.name, config.DurationText(rounds*config.CombatRoundSeconds)))
+		effect.Add("%s", uitext.Text("trap.control_total", c.name, config.RoundsText(rounds)))
 	}
 	if def.StunSeconds > 0 {
 		effect.AddDetail("%s", uitext.Text("spell.repeated_stuns_wear_off_diminishing_returns_then"))
@@ -875,6 +881,15 @@ func itemSubtitle(item items.Item, def *config.ItemDefinitionConfig, key string)
 	return subtitle
 }
 
+// addReadyIn states what is left of an item's cooldown, nothing once it is over.
+func addReadyIn(sec *ttSection, rest status.DualClock) {
+	if rest.Frames <= 0 {
+		return
+	}
+	seconds := strconv.FormatFloat(math.Ceil(10*float64(rest.Frames)/float64(config.GetTargetTPS()))/10, 'f', 1, 64)
+	sec.Add("%s", uitext.Text("item.device_cooldown", config.DurationTextOf(seconds, strconv.Itoa(rest.Turns), rest.Turns == 1)))
+}
+
 func buildSimpleItemTooltipWithPartyRows(item items.Item, full bool, bearer *character.MMCharacter, party *character.Party, cs *CombatSystem, usage itemUsage) character.CardRows {
 	def, itemKey, ok := config.ItemDefOf(item)
 	subtitle := itemSubtitle(item, def, itemKey)
@@ -900,10 +915,8 @@ func buildSimpleItemTooltipWithPartyRows(item items.Item, full bool, bearer *cha
 			usage.Hints = def.TooltipUsageLines()
 		}
 	}
-	if item.Type == items.ItemDevice && item.DeviceCooldown.Frames > 0 {
-		turns := deviceCooldownTurns(item)
-		seconds := strconv.FormatFloat(float64(item.DeviceCooldown.Frames)/float64(config.GetTargetTPS()), 'f', 1, 64)
-		recovery.Add("%s", uitext.Text("item.device_cooldown", config.DurationTextOf(seconds, strconv.Itoa(turns), turns == 1)))
+	if item.Type == items.ItemDevice {
+		addReadyIn(&recovery, status.DualClock(item.DeviceCooldown))
 	}
 	for _, ln := range usage.Hints {
 		use.Add("%s", ln)

@@ -1,6 +1,9 @@
 package game
 
-import "ugataima/internal/character"
+import (
+	"ugataima/internal/character"
+	"ugataima/internal/config"
+)
 
 // menuState owns the pause menu, its settings and the shared save/load picker.
 // It is transient and is not part of GameSave. MMGame embeds it so rendering
@@ -23,6 +26,7 @@ type menuState struct {
 	saveRenameSlot         int
 	saveRenameInput        string
 	controlTipsScroll      int
+	highScoreDifficulty    config.Difficulty // the High Scores tab
 }
 
 func newMenuState() menuState {
@@ -38,9 +42,9 @@ func (g *MMGame) closeMainMenu() {
 	if g.mainMenuMode == MenuSettings {
 		g.closeAudioSettings()
 	}
-	page := g.savePage
+	page, scores := g.savePage, g.highScoreDifficulty
 	g.menuState = newMenuState()
-	g.savePage = page // the save list reopens on the page it was left on
+	g.savePage, g.highScoreDifficulty = page, scores // both lists reopen where they were left
 }
 
 // dialogState owns one conversation and every page, pending service and

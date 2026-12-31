@@ -72,7 +72,7 @@ func (t *dropTable) item(b dropCatalog, key, count, note string, width int, chan
 	name := key
 	if card != nil {
 		name = card.name
-		if card.rarity != "" {
+		if card.rarity != "" && note != card.rarity { // a relic is its own kind
 			if note != "" {
 				note += " / "
 			}

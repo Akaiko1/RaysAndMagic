@@ -35,6 +35,18 @@ const (
 	StackBadgeRepeatedHit       = "repeated_hit"
 	StackBadgeScales            = "scales"
 	StackBadgeHitShell          = "hit_shell"
+	StackBadgeHoard             = "hoarded_blow"
+	StackBadgeSilence           = "silence"
+	StackBadgeShadeEcho         = "shade_echo"
+	StackBadgeStorm             = "storm_return"
+	StackBadgeReserve           = "elite_reserve"
+	StackBadgeBodyguard         = "bodyguard"
+	StackBadgeEmpowered         = "empowered"
+	StackBadgeLockOn            = "lock_on"
+	StackBadgeWarning           = "foe_warning"
+	StackBadgeHunted            = "hunted"
+	StackBadgeBreach            = "armor_breach"
+	StackBadgeBlackout          = "blackout"
 	StackBadgeBankedEmber       = "banked_ember"
 	StackBadgeDebt              = "debt"
 	StackBadgeQuickDraw         = "quick_draw"
@@ -65,6 +77,18 @@ var namedStackBadges = map[string]string{
 	StackBadgeScales:            "hero stack",
 	StackBadgeHitShell:          "hero stack",
 	StackBadgeGhostForm:         "hero stack",
+	StackBadgeHoard:             "hero stack",
+	StackBadgeSilence:           "monster mark",
+	StackBadgeShadeEcho:         "hero stack",
+	StackBadgeStorm:             "monster mark",
+	StackBadgeReserve:           "monster stack",
+	StackBadgeBodyguard:         "monster mark",
+	StackBadgeEmpowered:         "monster mark",
+	StackBadgeLockOn:            "monster mark",
+	StackBadgeWarning:           "hero and monster mark",
+	StackBadgeHunted:            "hero stack",
+	StackBadgeBreach:            "hero stack",
+	StackBadgeBlackout:          "hero mark",
 	StackBadgeBankedEmber:       "hero stack",
 	StackBadgeDebt:              "hero stack",
 	StackBadgeQuickDraw:         "hero stack",
@@ -144,7 +168,7 @@ func LoadStackBadges(path string) error {
 			if !IsRGB(b.Rim) {
 				return fmt.Errorf("%s: stack_badges.%s.rim: %v is not 0..255", path, key, b.Rim)
 			}
-			b.rim = color.RGBA{uint8(b.Rim[0]), uint8(b.Rim[1]), uint8(b.Rim[2]), 255}
+			b.rim = OpaqueRGB(b.Rim)
 		default:
 			return fmt.Errorf("%s: stack_badges.%s needs rim_school or rim [r, g, b]", path, key)
 		}

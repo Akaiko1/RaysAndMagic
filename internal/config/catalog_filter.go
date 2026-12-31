@@ -46,11 +46,20 @@ func CatalogGroups() []string {
 	return []string{defaultGroup, "trophy", "card", "monster", "arena", "specialist", "discovery", "material", "regional", "reward", "personal"}
 }
 
-// internalGroup marks an item other definitions build on. Nothing hands it out
-// (ValidateOrdinaryItemGrant, crate sources and class kits ask Internal).
+// internalGroup marks an item other definitions build on.
 const internalGroup = "internal"
 
-func (d *ItemDefinitionConfig) Internal() bool { return d.CatalogGroup == internalGroup }
+// Withheld reports an item no shop, chest, theft, quest or class kit may give
+// (ValidateOrdinaryItemGrant, crate sources and class kits ask it).
+func (d *ItemDefinitionConfig) Withheld() bool {
+	return d.CatalogGroup == internalGroup || d.DifficultyRelic()
+}
+
+// DifficultyRelic reports an item of relic rarity: only difficulty_loot in
+// loots.yaml gives it, from its campaign difficulty up.
+func (d *ItemDefinitionConfig) DifficultyRelic() bool {
+	return strings.EqualFold(d.Rarity, RelicRarity)
+}
 
 // validateCatalogGroup checks an authored catalog_group. Cards form their own
 // group and restricted goods have none, so neither may name one.
@@ -59,7 +68,7 @@ func validateCatalogGroup(key, group, kind string, restricted bool) error {
 		return nil
 	}
 	if restricted || kind == "card" {
-		return fmt.Errorf("%q: cards, quest, crafted, harvest, kit and monster-only goods take no catalog_group (got %q)", key, group)
+		return fmt.Errorf("%q: cards, relics, quest, crafted, harvest, kit and monster-only goods take no catalog_group (got %q)", key, group)
 	}
 	allowed := slices.DeleteFunc(CatalogGroups(), func(g string) bool { return g == "card" })
 	if kind != "weapon" {
@@ -94,6 +103,8 @@ func CatalogGroup(key string) string {
 		switch {
 		case d.Type == "card" || d.Type == "quest":
 			return d.Type
+		case d.DifficultyRelic():
+			return RelicRarity
 		case d.CraftedOnly:
 			return "crafted"
 		case d.HarvestSprite != "":

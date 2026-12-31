@@ -1,0 +1,139 @@
+//kage:unit pixels
+package main
+
+//include panini.kageinc
+//include field_math.kageinc
+//include floor_projection.kageinc
+//include weapon_noise.kageinc
+//include temple_materials.kageinc
+//include glow_band.kageinc
+//include premul_over.kageinc
+
+// Tile centre, seconds from the strike, seconds since the mark was laid.
+var Mark vec4
+var Span float // seconds from the mark to the strike
+var Fade float // seconds from the strike until the mark is gone
+
+// Twelve scales point clockwise. Each pointed end shadows the heel below it.
+func scales(p, ray vec2, r, hour, radial, across, charge, front, t float) vec4 {
+	v := (r-.427)/.111
+	cell := 12.0*hour
+	pixel := max(across*4.5,radial/.222)
+	keep := templeFade(pixel)
+	lip := fract(cell+.32*v*v+.13*abs(v))
+	edge := min(lip,1.0-lip)
+	a := .61*min(radial,.16)+.001
+	seam := .026+.47*pixel
+	end := .531+keep*(.014-.053*edge)
+	d := max(r-end,.316-r)
+	cover := 1.0-smoothstep(-a,a,d)
+	sun := dot(ray,vec2(-.56,-.83))
+	arc := .5+.5*sun
+	gold := vec3(1.0,.62,.134)
+	high := vec3(1.0,.928,.621)
+	ink := mix(vec3(.38,.151,.038),gold,.32+.49*arc)
+	if keep > 0.0 {
+		// Fold down both flanks. The narrow left plane catches the sky.
+		crown := 1.0-smoothstep(.0,1.12,abs(v+.18))
+		n := normalize(vec3(ray*(v+.12)+vec2(-ray.y,ray.x)*(.52-lip),.83))
+		lit := max(0.0,dot(n,vec3(-.46,-.63,.626)))
+		glint := band(lit-.98,.066+.12*pixel)
+		hammer := templeNoise(templeTurn(p*76.0),vec2(76.0*max(radial,across)))
+		flank := .24+.37*lit+.24*crown+.15*hammer
+		plate := gold*flank*vec3(1.0,.77+.37*lit,.66+.48*lit)
+		plate += high*(.51*glint+.22*band(v+.23,.126+radial*5.0))
+		plate *= .25+.75*smoothstep(.0,.34,lip)
+		plate += high*.71*band(lip-.917,seam+.027)
+		plate *= .33+.67*smoothstep(.0,seam,edge)
+		ink = mix(ink,plate,keep)
+	}
+	ink += high*(.29+.38*arc)*strip(d+.016,.008,a)*templeFade(radial*12.0)
+	// The blue charge stays under the lifted ends and in the inner rail.
+	blue := vec3(.061,.653,1.0)
+	power := charge*(.72+.24*periodic(Clock*6.3-cell*1.57))
+	slit := mix(.16,band(edge,seam+.031),keep)
+	// The final charge wells up between the scales, below the hand.
+	surge := smoothstep(-.46,.0,t)
+	ink += power*(blue*slit*(1.07+.52*surge)+vec3(.17,.38,.48)*band(v+.67,.38))
+	ink += power*surge*vec3(.21,.57,.74)*band(v+.88,.14+radial*3.0)
+	ink += front*high*.57
+	if t >= 0.0 {
+		// A radial fracture splits each few plates. Hot cuts cool to charcoal.
+		jag := floorNoise(p*26.0)-.5
+		fault := knot(cell*.5+.61*jag+.28*v)
+		open := smoothstep(.013,.37,t+.09*jag)
+		crack := 1.0-smoothstep(.025*open,.032+.079*open+.21*pixel,fault)
+		coal := smoothstep(.005,.35,t+.125*jag-.07*v)
+		ink = mix(ink,vec3(.095,.046,.033)*(.85+jag),coal)
+		ink += vec3(1.0,.35,.042)*crack*life(t,-.02,.075,.125,.38)
+		cover *= 1.0-open*crack
+	}
+	return vec4(ink,1.0)*cover
+}
+
+func Fragment(raw vec4, src vec2, color vec4) vec4 {
+	px := paniniSourcePoint(raw.xy-imageDstOrigin())
+	_, depth, _, x, y := floorPosition(px)
+	p := vec2(x,y)/TileSize-Mark.xy
+	dx, dy := dfdx(p), dfdy(p)
+	r := length(p)
+	t := Mark.z
+	fade := fieldFade(depth)*(1.0-smoothstep(Fade-.35,Fade,t))
+	if r >= .727 || fade <= 0.0 { return vec4(0.0) }
+	fade *= 1.0-smoothstep(.593,.727,r)
+	ray := p/max(.0001,r)
+	side := vec2(-ray.y,ray.x)
+	radial := max(.001,abs(dot(dx,ray))+abs(dot(dy,ray)))
+	across := max(.001,abs(dot(dx,side))+abs(dot(dy,side)))
+	aa := .6*min(.15,radial)
+	hour := 0.0
+	if r > .001 { hour = fract(atan2(p.x,-p.y)/tau) }
+	// The zero sits on the map, so turning the camera cannot wind the clock.
+	run := clamp(1.0+t/Span,0.0,1.0)
+	wide := .007+min(.083,.21*across)
+	delta := knot(hour-.5*run)
+	charge := 1.0-smoothstep(.5*run-wide,.5*run+wide,delta)
+	charge = mix(charge,1.0,smoothstep(.969,1.0,run))
+	front := soft(knot(hour-run)/(.041+wide))
+	strike := 1.0-smoothstep(.005,.186,t)
+	set := life(Mark.w,-.025,.048,.057,.26)
+	gold := vec3(1.0,.619,.146)
+	sky := vec3(.093,.71,1.0)
+	hot := vec3(.872,1.0,1.0)
+	// A recessed, smoke-blue face. The bevel is still broad edge on.
+	bed := (1.0-smoothstep(.526-aa,.585+aa,r))*(.63+.26*smoothstep(.16,.32,r))
+	ink := vec4(.027,.047,.083,1.0)*bed
+	glow := sky*(.075+.19*charge)*strike*band(r-.277,.123+aa)
+	if r > .207 {
+		metal := scales(p,ray,r,hour,radial,across,charge*strike,front*strike,t)
+		ink = overPremul(metal,ink)
+		glow += strike*(sky*charge+hot*front)*(.74*strip(r-.302,.018,aa)+.19*band(r-.315,.061+aa))
+		glow += (gold*.63+hot*.36)*set*band(r-.52,.051+aa)
+	}
+	if strike > 0.0 {
+		axis := turn(tau*run)*vec2(0.0,-1.0)
+		crosswise := vec2(-axis.y,axis.x)
+		h := vec2(dot(p,crosswise),dot(p,axis))
+		// The enamel lightning of the pendant, pinned to the centre.
+		b := vec2(.061,.232)
+		c := vec2(-.054,.208)
+		d := min(segmentDistance(h,vec2(.0),b),segmentDistance(h,b,c))
+		d = min(d,segmentDistance(h,c,vec2(0.0,.442)))
+		w := .001+.57*min(.15,abs(dot(dx,crosswise))+abs(dot(dy,crosswise))+.24*radial)
+		hand := 1.0-smoothstep(.043-w,.043+w,d)
+		metal := mix(vec3(.15,.071,.018),gold,strip(d,.034,w))
+		metal = mix(metal,sky,strip(d,.023,w))
+		metal += hot*.93*strip(d,.011,w)
+		ink = overPremul(vec4(metal,1.0)*(hand*strike),ink)
+		glow += sky*strike*(.29*band(d,.053+w)+.58*band(length(h-vec2(.0,.428)),.074+w))
+		pin := mix(gold,vec3(.15,.074,.021),smoothstep(.037,.074,r))
+		pin += hot*.82*band(length(p+vec2(.018,.019)),.021+w)
+		ink = overPremul(vec4(pin,1.0)*(strike*strip(r,.071,aa+.002)),ink)
+	}
+	glow += hot*.53*set*band(r-.57*smoothstep(.0,.21,Mark.w),.031+aa)
+	if t >= 0.0 {
+		glow += (hot+sky)*band(r-.56*smoothstep(-.03,.172,t),.092+aa)*strike
+	}
+	rgb := min(vec3(1.0),ink.rgb+glow)
+	return fade*vec4(rgb,max(ink.a,max(rgb.r,max(rgb.g,rgb.b))))
+}

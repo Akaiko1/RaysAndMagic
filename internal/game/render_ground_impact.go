@@ -150,17 +150,25 @@ func (r *Renderer) addImpactRun(view floorViewport, ts, reach, x, y, x1, y1 floa
 	if x1 <= x || y1 <= y {
 		return
 	}
-	span, ok := r.groundAreaSpan([4]float64{x, y, x1, y1}, ts, reach)
-	var quad [4]ebiten.Vertex
+	r.addImpactPatch(view, ts, reach, [4]float64{x, y, x1, y1}, ebiten.Vertex{
+		Custom0: float32(x), Custom1: float32(y), Custom2: float32(x1), Custom3: float32(y1),
+	})
+}
+
+// addImpactPatch projects and clips the bounds in tiles. The material's
+// inputs are constant over the patch, even where only a corner is visible.
+func (r *Renderer) addImpactPatch(view floorViewport, ts, reach float64, area [4]float64, v ebiten.Vertex) {
+	span, ok := r.groundAreaSpan(area, ts, reach)
+	quad := [4]ebiten.Vertex{v, v, v, v}
 	if !ok || !view.clip(span, reach, quad[:]) {
 		return
 	}
-	for i := range quad {
-		v := &quad[i]
-		v.Custom0, v.Custom1, v.Custom2, v.Custom3 = float32(x), float32(y), float32(x1), float32(y1)
-	}
 	b := &r.impacts
 	b.vertices, b.indices = appendQuad(b.vertices, b.indices, &quad)
+}
+
+func spraySprite(index int, x, y, depth, size float64) UnifiedSpriteRenderData {
+	return UnifiedSpriteRenderData{spriteType: SpriteTypeImpactSpray, depthPerp: depth, tileX: index, screenXF: x, bottomF: y, sizeF: size}
 }
 
 func (r *Renderer) collectImpactSprays(sprites []UnifiedSpriteRenderData) []UnifiedSpriteRenderData {
@@ -201,11 +209,17 @@ func (r *Renderer) collectImpactSprays(sprites []UnifiedSpriteRenderData) []Unif
 			if len(p.blocked) > 0 && p.containsBlock(TileIndex(wx, ts), TileIndex(wy, ts)) {
 				continue
 			}
-			sprites = append(sprites, UnifiedSpriteRenderData{spriteType: SpriteTypeImpactSpray, depthPerp: d, tileX: j, screenXF: x, bottomF: y, sizeF: size})
+			sprites = append(sprites, spraySprite(j, x, y, d, size))
 		}
 		points = p.points
 	}
 	r.impacts.points = points
+	for i := range g.castImpacts {
+		v := &g.castImpacts[i]
+		if v.shot != nil {
+			sprites = r.collectSightLine(sprites, v, ts, reach)
+		}
+	}
 	return sprites
 }
 

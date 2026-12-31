@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/highscore"
 	"ugataima/internal/items"
 	"ugataima/internal/world"
@@ -109,7 +110,8 @@ func TestScoreTotalsAndVictoryAcknowledgementPersistThroughSaveLoad(t *testing.T
 
 // A victory records the party as it ended - every hero, their class, level
 // and everything they wear (the quick-action shortcut is no gear) - and a
-// score its parts explain; the High Scores screen then opens on that run.
+// score its parts explain; the High Scores screen then opens on that run among
+// those of the campaign's difficulty.
 func TestVictoryScoreRecordsThePartyAndItsGear(t *testing.T) {
 	g, _, _ := travelFixture(t)
 	g.victoryTime = g.sessionStartTime.Add(95 * time.Minute)
@@ -124,20 +126,29 @@ func TestVictoryScoreRecordsThePartyAndItsGear(t *testing.T) {
 		t.Fatal("a score recorded without a name")
 	}
 	g.victoryNameInput = "Company"
-	if err := highscore.Save(&highscore.Board{Entries: []highscore.Entry{{PlayerName: "Champions", Score: 1 << 30}}}); err != nil {
+	// The better Normal run stands on a list of its own and takes no rank here.
+	g.Difficulty = config.Hard
+	if err := highscore.Save(&highscore.Board{Entries: []highscore.Entry{
+		{PlayerName: "Champions", Score: 1 << 30},
+		{PlayerName: "Veterans", Score: 1 << 29, Difficulty: config.Hard},
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	g.highScoreSelection = 7
 
 	ih.saveVictoryScore()
 	board, err := highscore.LoadCached()
-	if err != nil || !g.victoryScoreSaved || len(board.Entries) != 2 {
+	if err != nil || !g.victoryScoreSaved || len(board.Entries) != 3 {
 		t.Fatalf("victory not recorded: %+v, %v", board, err)
 	}
-	if g.highScoreSelection != 1 || board.Entries[1].PlayerName != "Company" {
-		t.Fatalf("the scores open on run %d, want the new run at 1: %+v", g.highScoreSelection, board.Entries)
+	runs := board.Runs(config.Hard)
+	if len(runs) != 2 || runs[1].PlayerName != "Company" {
+		t.Fatalf("Hard runs %+v, want the new run second", runs)
 	}
-	e := board.Entries[1]
+	if g.highScoreDifficulty != config.Hard || g.highScoreSelection != 1 {
+		t.Fatalf("the scores open on %q run %d, want the new Hard run at 1", g.highScoreDifficulty, g.highScoreSelection)
+	}
+	e := runs[1]
 	if e.Parts().Total() != e.Score || e.PlaySeconds != 95*60 {
 		t.Fatalf("score %d, parts %+v, seconds %d", e.Score, e.Parts(), e.PlaySeconds)
 	}

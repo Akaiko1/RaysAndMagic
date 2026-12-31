@@ -111,8 +111,18 @@ func (g *MMGame) profileAdd(metric string, amount int64) {
 	if g.playerProfile == nil {
 		return
 	}
-	g.playerProfile.Data.Add(metric, amount)
+	g.profileTally(metric, amount)
 	g.evaluateAchievements()
+}
+
+// profileTally adds to a lifetime counter and to the same counter of this
+// campaign's difficulty and of every easier one. The profile must be open.
+func (g *MMGame) profileTally(metric string, amount int64) {
+	d := &g.playerProfile.Data
+	d.Add(metric, amount)
+	for _, tiered := range g.CampaignDifficulty().Metrics(metric) {
+		d.Add(tiered, amount)
+	}
 }
 
 func (g *MMGame) evaluateAchievements() {
@@ -146,6 +156,7 @@ func (g *MMGame) updatePlayerProfile(now time.Time) {
 			won = won || g.questManager.VictoryCompleted()
 		}
 		d.ObserveRun(g.playthroughID, won, g.gameOver)
+		d.RankVictory(g.playthroughID, g.CampaignDifficulty().Metrics("victories"))
 		active, captives, reserve := character.StartingRoster(g.config)
 		rosterSize := len(active) + len(captives) + len(reserve)
 		if rosterSize > 0 && len(g.party.Captive) == 0 && len(g.party.Members)+len(g.party.Reserve) >= rosterSize {
@@ -262,17 +273,49 @@ func (g *MMGame) recordProfileKill(m *monster.Monster3D) {
 	}
 	g.profileKilled[id] = true
 	d := &g.playerProfile.Data
-	d.Add("kills", 1)
-	d.Add("kills:"+m.Key, 1)
+	// What was called in counts for the lifetime record, never for the
+	// difficulty's own: a call can be repeated for ever.
+	tally := func(metric string) { d.Add(metric, 1) }
+	if killOfCampaign(m) {
+		tally = func(metric string) { g.profileTally(metric, 1) }
+	}
+	tally("kills")
+	tally("kills:" + m.Key)
+	if g.dayNightIsNight {
+		tally("night_kills")
+	}
 	if m.IsBoss() {
-		d.Add("bosses", 1)
+		tally("bosses")
 		d.Rank("bosses", m.Key, m.Name, "monster:"+m.GetSpriteType(), 1)
+		if !slices.ContainsFunc(g.party.Members, func(c *character.MMCharacter) bool { return !c.CanAct() }) {
+			tally("flawless_bosses")
+		}
 	}
 	if m.IsChampion() {
-		d.Add("champions", 1)
+		tally("champions")
+	}
+	if m.Challenge.Signature != "" {
+		g.recordProfileElite(m.Challenge.Signature)
 	}
 	d.Rank("kills", m.Key, m.Name, "monster:"+m.GetSpriteType(), 1)
 	g.evaluateAchievements()
+}
+
+// recordProfileElite counts an elite by its signature move, and how many
+// different signatures have fallen on this difficulty and on each easier one.
+func (g *MMGame) recordProfileElite(signature string) {
+	g.profileTally("elites", 1)
+	g.profileTally("elites:"+signature, 1)
+	d := &g.playerProfile.Data
+	for _, from := range g.CampaignDifficulty().AndEasier() {
+		seen := int64(0)
+		for _, s := range monster.Signatures {
+			if d.Counters[from.Metric("elites:"+s)] > 0 {
+				seen++
+			}
+		}
+		d.Observe(from.Metric("elite_signatures"), seen)
+	}
 }
 
 func (g *MMGame) recordProfileLoot(loot []items.Item) {
@@ -294,8 +337,11 @@ func (g *MMGame) recordProfileLootSource(loot []items.Item, chest bool) {
 			g.playerProfile.Data.Rank("chest_loot", key, it.Name, icon, n)
 		}
 		if group := profileLootGroup(it); group != "" {
-			g.playerProfile.Data.Add(group, n)
+			g.profileTally(group, n)
 			g.playerProfile.Data.Rank(group, key, it.Name, icon, n)
+		}
+		if def, _, ok := config.ItemDefOf(it); ok && def.DifficultyRelic() {
+			g.profileTally("relics", n)
 		}
 	}
 }
@@ -309,7 +355,7 @@ func (g *MMGame) recordProfileQuestResolution(quest *quests.Quest) {
 	}
 	rewards := quest.Definition.Rewards
 	d := &g.playerProfile.Data
-	d.Add("quest_rewards", 1)
+	g.profileTally("quest_rewards", 1)
 	d.Rank("quest_rewards", quest.ID, quest.Definition.Name, "icon_achievement_archmage", 1)
 	d.Add("quest_gold", int64(rewards.Gold))
 	d.Add("quest_xp", int64(rewards.Experience))
@@ -424,7 +470,7 @@ func (g *MMGame) beginProfileAttack(a character.Attacker) func() {
 	before := make([]int, len(g.party.Members))
 	for i, c := range g.party.Members {
 		if c != nil {
-			before[i] = max(0, c.HitPoints)
+			before[i] = c.HitPoints
 		}
 	}
 	return func() {
@@ -433,7 +479,7 @@ func (g *MMGame) beginProfileAttack(a character.Attacker) func() {
 			if c == nil || i >= len(before) {
 				continue
 			}
-			loss += max(0, before[i]-max(0, c.HitPoints))
+			loss += hpLost(before[i], c.HitPoints)
 			if before[i] > 0 && c.HitPoints <= 0 {
 				ko++
 			}

@@ -1,0 +1,242 @@
+//kage:unit pixels
+package main
+
+//include curtain.kageinc
+//include field_math.kageinc
+//include telegraph.kageinc
+
+// A travelling current only. Keep the bright cutting edge in pixels.
+// Finer scales of detail become legible as the carrier approaches.
+func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
+	u,v,du,dv,fade := curtainFrame(raw,src,q)
+	x := 2.*u-1.
+	y := v-.48
+	if abs(x) >= .98 || abs(y) >= .46 { return vec4(.0) }
+	fx := abs(q.z)
+	t := clamp(color.a-1.,.0,1.)
+	px := min(.041,max(dv,du))
+	fine := 1.-smoothstep(.002,.009,px)
+	hair := min(.008,1.14*px)
+	w := min(.037,6.*px+.006)
+	ink := color.rgb
+	tone := ink
+	metal := vec3(.0)
+	solid := .0
+	mass := .0
+	glow := .0
+	hot := .0
+	grit := .0
+	if fx == fxSplitMail {
+		// Overlapping lames. A diagonal tear runs from the top rivet
+		// down. Each half then tumbles about its own broken fastening.
+		fly := smoothstep(.135,.79,t)
+		lift := smoothstep(.0,.237,t)
+		up := y+.318*(1.-lift)
+		seam := .49*up*(1.-fly)
+		hand := sign(x-seam)
+		d := abs(x-seam)*.4
+		pitch := .033+.054*lift+.092*fly
+		z := up+.17*d*(1.-fly)-.018*hand*fly
+		row := floor(z/pitch+.5)
+		if abs(row) > 2. || d > .235+.17*fly { return vec4(.0) }
+		seed := fract(.38197*row+.23*hand+.51)
+		sweep := t+.062*row
+		kick := smoothstep(.12,.71,sweep)
+		roll := (.69+seed)*smoothstep(.16,.85,fly)
+		size := (1.-smoothstep(.57+.19*seed,.928,t))*(1.-.416*kick)
+		tilt := (seed-.53)*6.9*roll
+		yaw := .24+.76*abs(cos((.87+seed)*kick*3.3))
+		width := (.092+.016*seed)*(1.-.41*fly)
+		thick := .046
+		// Keep the spinning corners inside the space left by the next
+		// plate. The fast turn presents the thin edge to the eye.
+		extent := width*yaw*abs(sin(tilt))+thick*abs(cos(tilt))
+		size = min(size,pitch*(.53-.175*smoothstep(.0,.34,fly))/extent)
+		wide := width*size
+		tall := thick*size
+		centre := wide+(.061+.224*seed)*kick+.065*fly
+		height := z-pitch*row-.046*(seed-.5)*fly
+		b := turn(tilt)*vec2(d-centre,height)
+		b /= vec2(yaw,1.)
+		tear := .017*(knot(b.y*47.+seed)-.21)+.013*knot(b.y*123.)-.003
+		lip := b.x+wide+tear*size
+		cap := abs(b.y)-tall
+		end := b.x-wide
+		plate := max(max(max(cap,end),-lip),end+cap+.012*size-.19*b.y)
+		if plate > .058 { return vec4(.0) }
+		rivet := vec2(end+.023*size,b.y-.003*size)
+		head := length(rivet)
+		pin := strip(head,.011*size,px)
+		bevel := strip(plate+.006*size,.003*size,px)
+		shade := .48+.34*hand+.18*sin(11.*roll)
+		shine := soft((b.x-.46*b.y+.047-.109*seed+.058*sin(8.*roll))/.026)
+		lit := smoothstep(-.19,.033,sweep)
+		heat := soft((sweep-.16)/.226)
+		solid = (1.-smoothstep(-px,px,plate))*smoothstep(.0,.08,size)
+		metal = vec3(.078,.106,.16)+vec3(.53,.621,.733)*(.39*shade+.21+shine*.67+1.8*b.y)
+		metal *= .47+.53*smoothstep(-tall,-tall+.014,b.y)
+		metal += vec3(.48,.57,.61)*(bevel*(.26+shade)+.49*strip(end+.014,hair*.58,px))
+		metal *= 1.-.54*strip(b.y+tall-.014*size,.002*size,px)
+		metal += vec3(.31,.241,.14)*strip(b.y+tall-.011*size,hair*.76,px)
+		metal *= 1.-.83*strip(head,.015*size,px)
+		metal += vec3(.87,.71,.48)*pin*(.43+.76*soft((rivet.x*hand-rivet.y+.007)/.004))
+		metal += ink*(.22+.66*heat)*soft(lip/.013)
+		tone = vec3(.94,.147,.021)
+		span := strip(b.y,tall,px)*lit*size
+		glow = span*soft(lip/.019)*(.47+heat)
+		hot = span*strip(lip,hair*1.46,px)*(.79+heat)
+		grit = soft((sweep-.24)/.28)*soft(lip/.046)*size
+	} else if fx == fxGarnetDrops {
+		// A sheaf of short veins, each with its own head, satellites
+		// and wake. The beads lengthen as they run back into the ring.
+		pull := smoothstep(.0,.84,t)
+		// A steep fan on either side of the caster. The tails are far
+		// apart by the party, then bend down into the veins of the sign.
+		side := sign(x)
+		r := abs(x)
+		reach := .394-.167*pull
+		fan := .054+reach*r
+		wake := y+.31*pull-.12*r*r+.05*side*r
+		if abs(wake) > fan || r < .012 { return vec4(.0) }
+		cell := (wake/fan+1.)*6.5
+		slot := floor(cell)
+		seed := fract(sin(41.51*slot+side)*726.31)
+		lane := fract(5.31*seed+.14)
+		age := fract(seed+.24*lane+.92*t)
+		head := .068+(.76-.13*lane)*(1.-age)*(1.-age)
+		tail := .143+.43*seed
+		dx := r-head
+		if dx < -.065 || dx > tail+.038 { return vec4(.0) }
+		along := clamp(dx/tail,.0,1.)
+		bend := .43+.42*(lane-.5)+(.47-.76*seed)*along
+		off := (fract(cell)-bend)*fan/6.5
+		life := smoothstep(.0,.072,age)*(1.-smoothstep(.79,1.,age))*(1.-smoothstep(.68,.97,t))*(1.-smoothstep(.77,.946,r))*(1.-smoothstep(.35,.438,abs(y)))
+		size := min(.053*fan,(.004+.009*lane)*(.84+pull))*life
+		d := vec2(dx/(2.1+2.6*lane),off)
+		small := vec2((dx-tail*.68)*.39,off+.016*fan)
+		drop := min(length(d)-size,length(small)-.46*size)
+		thread := smoothstep(-px,px,dx)*(1.-smoothstep(.59,1.,along))
+		tension := .0017+.0029*pull
+		cord := strip(off,min(1.21*px,tension),px)*thread
+		body := 1.-smoothstep(-px,px,drop)
+		tone = vec3(.54,.001,.018)
+		solid = max(body,cord)*smoothstep(.0,.22,life)
+		metal = vec3(.26,.002,.021)+ink*(.43+.29*thread+.35*soft((off+.67*size)/(.002+.39*size)))
+		metal *= 1.-.54*strip(off,size*.56,px)*body
+		sheen := length(d+vec2(.33*size,-.42*size))
+		glow = thread*.49*soft(off/(.006+.008*seed))*life
+		hot = strip(sheen,min(.37*size,1.69*px),px)*life
+		hot += .32*strip(off+.0015,.51*hair,px)*thread*(1.-body)*life
+	} else if fx == fxTwinLinks {
+		// Two silver filaments wind through alternate open links. They
+		// tighten together as the chain reaches the party.
+		z := y-.121*x*cos(6.*t)-.011*sin(19.*x+8.*t)
+		if abs(z) > .247 { return vec4(.0) }
+		braid := (.133-.089*smoothstep(.01,.49,t))*sin(7.*x-9.*t)
+		strand := abs(z)-abs(braid)
+		chain := 6.6*x-3.*t
+		rim := length(vec2(.047*(fract(chain)-.5),strand))-.018
+		thread := abs(strand+.008*cos(27.*x+16.*t))
+		gap := min(abs(rim),thread)
+		tone = vec3(.018,.399,.62)
+		metal = vec3(.024,.37,.413)
+		mass = .61*strip(gap,2.31*hair,px)
+		glow = .7*soft(gap/w)+.31*soft(strand/(2.4*w))
+		hot = strip(rim,hair,px)*(.68+.32*cos(22.*x-19.*t))+.72*strip(thread,.79*hair,px)
+		hot += .41*fine*strip(abs(strand)-.029,hair*.61,px)
+		grit = soft(strand/.058)
+	} else if fx == fxFurnace {
+		// Seams in the coke glow through black crust. The white face
+		// leads. Two tongues of unequal length peel off the back.
+		spread := .43+.54*smoothstep(.0,.58,t)
+		cell := 4.62*x/spread+.36+.31*y*sign(x)
+		lane := floor(cell)
+		phase := fract(sin(lane*11.17+1.19)*291.16)
+		high := .144+.187*phase
+		h := (y+.314-.23*phase-high*pulse(t)-.213*t+.146*t*t)/.193
+		if abs(h) > 1.49 || abs(x) > .949*spread || abs(y) > .428 { return vec4(.0) }
+		row := floor(h+.5)
+		seed := fract(phase*9.23+row*.392+.72)
+		dx := (fract(cell)-.5+.23*(seed-.5))*.094*spread
+		z := (h-row)*.193+.023+.03*(phase-seed)
+		open := smoothstep(.0,.14,t+.12*seed)*(1.-smoothstep(.55+.21*phase,.952,t))
+		rim := (1.-smoothstep(.77,.931,abs(x)/spread))*(1.-smoothstep(.334,.426,abs(y)))
+		open *= rim
+		width := (.011+.021*seed)*spread*open
+		if abs(dx) > .042*spread || z < -.045 || open <= .0 { return vec4(.0) }
+		b := turn(seed*4.+t*(phase-.5)*7.)*vec2(dx,z)
+		rock := max(abs(b.x-.27*b.y),abs(b.y+.11*b.x)*1.17)
+		crust := max(rock,.82*abs(b.x+b.y))-.68*width-.37*width*knot(48.*b.x+seed)
+		side := dx*.59-z
+		split := abs(b.y+.37*b.x+.012*knot(87.*b.x)-.003)
+		seam := min(split,abs(b.x-.52*b.y-.21*width)+.33*max(.0,b.y))
+		crack := strip(seam,min(.002,1.14*px),px)
+		hearth := smoothstep(-.13*width,.72*width+.0001,side)
+		solid = (1.-smoothstep(-px,px,crust))*smoothstep(.0,.004,width)
+		metal = vec3(.116,.023,.018)+vec3(.65,.057,.004)*(.18+.56*knot(b.x*63.+b.y*81.))
+		metal += vec3(1.,.36,.013)*(hearth+1.22*crack)+vec3(.97,.84,.39)*hearth*hearth
+		sway := sin(56.*z-18.*t+lane)+.44*sin(138.*z+seed*8.-27.*t)
+		lick := dx+.103*z*sway
+		fork := abs(lick)-.138*z
+		fire := smoothstep(-.024,.004,z)*(1.-smoothstep(.019,.059+.065*seed,z+.011*sway))
+		fire *= 1.-smoothstep(.27,.5,abs(h-row))
+		live := (1.-smoothstep(.022,.037,abs(dx)/spread))*open
+		flame := soft(lick/(.001+.019*fire*spread))+.57*soft(fork/(.001+.006*fire))
+		tone = vec3(.91,.026,.003)
+		glow = live*(1.23*fire*flame+.46*soft(crust/.013))
+		hot = live*fire*fire*(.29*flame+.51*strip(fork,hair,px))*(1.-solid)
+		grit = .95*open*(.39+.61*fire)
+	} else if fx == fxTaproots {
+		// Unequal runners hook in from the sides. Barbs alternate with
+		// young leaves. The pale fibre is on the twisting lit side.
+		hand := sign(x)
+		tip := .317+.573*smoothstep(.0,.55,t)+.057*hand
+		z := v+.069*hand
+		bow := .61-.32*smoothstep(.21,.84,t)
+		trunk := abs(x)-bow-.125*sin(9.*z-3.*t)-.044*sin(17.*z+hand)+.34*z*z
+		if abs(trunk) > .36 || v > tip { return vec4(.0) }
+		d := trunk+.018*sin(32.*v+5.*hand)
+		fibre := d+.067*sin(13.*z+8.*t)
+		runner := d-.212*sin(6.*z+4.*t+.48*hand)
+		slot := floor(10.*z)
+		dir := 2.*step(.5,fract(slot*.618)) - 1.
+		dx := dir*trunk
+		bud := (fract(10.*z)-.5)*.1-.139*dx+.013
+		thorn := abs(bud)-.013+.097*dx
+		rib := bud+.009*sin(24.*dx)
+		curl := clamp(dx/.142,.0,1.)
+		leaf := abs(rib)-.022*4.*curl*(1.-curl)
+		sprig := step(.49,fract(.377*slot+.27))
+		shoot := max(max(-dx,dx-.142),mix(thorn,leaf,sprig))
+		bark := min(abs(d)-.024,min(abs(fibre)-.009,abs(runner)-.006))
+		span := min(shoot,bark)
+		open := 1.-smoothstep(tip-.071,tip,v)
+		mass = .91*(1.-smoothstep(-px,px,span))*open
+		metal = mix(vec3(.116,.079,.026),vec3(.21,.54,.064),.41+.39*sin(41.*v+7.*t))
+		blade := sprig*(1.-smoothstep(-px,px,shoot))
+		vein := strip(knot(26.*dx-34.*abs(rib)),.041,28.*px)
+		leafInk := mix(vec3(.046,.214,.036),vec3(.37,.691,.081),smoothstep(-px,px,rib))
+		metal = mix(metal,leafInk+ink*(.54*strip(rib,hair,px)+.17*fine*vein),blade)
+		tone = vec3(.081,.53,.034)
+		glow = (.53*soft(span/(w*.61))+.24*soft(d/.078))*open
+		hot = (.68*strip(d-.014,hair,px)+.49*strip(fibre,hair,px)+.69*strip(shoot,hair*.62,px))*open
+		hot += fine*strip(runner,.68*hair,px)*open
+		grit = .67*soft(trunk/.19)*open
+	}
+	// Small travelling flecks, grouped around the live edges.
+	fleck := .0
+	if grit > .025 {
+		cell := vec2(x+.065*sin(12.*y+4.*t),v+.051*sin(9.*x-4.*t))*vec2(11.,16.)-vec2(.73,3.1)*t
+		seed := cellHash(floor(cell))
+		d := (fract(cell)-.5+vec2(seed-.5,fract(seed*8.13)-.5)*.61)/vec2(21.,27.)
+		fleck = strip(d.x,min(.0036,1.09*px),px)*strip(d.y,min(.006,1.92*px),px)*grit
+	}
+	c := mix(tone,ink,min(1.,.32+.68*glow))
+	c = mix(c,metal,max(mass,solid))
+	c = mix(c,mix(ink,vec3(1.),.8),min(1.,hot))
+	c = mix(c,ink*1.32,fleck)
+	a := min(.974,mass+.78*glow+.81*hot+fleck)
+	cover := (1.-smoothstep(.67,.97,abs(x)))*(1.-smoothstep(.29,.45,abs(y)))
+	a *= cover*fade*(1.-smoothstep(.59,1.,t))
+	return vec4(c,max(a,solid*smoothstep(.0,.17,fade)))
+}

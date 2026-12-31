@@ -1,6 +1,7 @@
 package game
 
 import (
+	"cmp"
 	"math"
 
 	"ugataima/internal/character"
@@ -33,8 +34,12 @@ type spellWorldVisual struct {
 const spellWorldVisualSeconds = 2.8
 const actorSpellControl = -2
 
-// worldSolarFlare is the Solar Flare's world flourish kind.
-const worldSolarFlare = "solar_flare"
+// Flourishes the game itself starts by kind.
+const (
+	worldSolarFlare = "solar_flare"
+	worldTrueSight  = "true_sight"  // a relic guides a shot past a dodge
+	worldEmberClaws = "ember_claws" // a relic's fire goes over to the next foe
+)
 
 // Actor-relative spell materials: actor_spell.kage branches on them by name and
 // TestShaderConstantsMatchGo keeps its const block equal. actorSpellNone marks
@@ -55,13 +60,14 @@ const (
 	actorSpellWard
 )
 
-// The registry owns both validation and actor-relative placement.
-var spellWorldStyles = map[string]struct {
+// spellWorldStyle owns both validation and actor-relative placement.
+type spellWorldStyle struct {
 	mechanic       string
 	tile           bool // drawn in place on the ground at its captured tile, not on an actor
 	accept         func(*config.SpellDefinitionConfig) bool
 	technique      string
-	surface        int // world material for a ground front
+	surface        int    // world material for a ground front
+	program        string // a shader of its own instead of actor_spell.kage
 	material       int
 	y, rx, ry      float64
 	headroom       float64 // the shape rises this share of ry above its frame's top
@@ -71,7 +77,13 @@ var spellWorldStyles = map[string]struct {
 	// nova's and the wave's travel per lifetime, the strip's seam delay
 	// across its length.
 	front float64
-}{
+}
+
+// onBody: a flourish painted over its victim's body, in a painter's place of
+// its own. The rest belong to the monster's status effects or to the ground.
+func (s spellWorldStyle) onBody() bool { return s.technique != "" || s.program != "" }
+
+var spellWorldStyles = map[string]spellWorldStyle{
 	"shackle":        {material: actorSpellControl, seconds: 1.76},
 	"charm_bloom":    {material: actorSpellControl, seconds: 2.0},
 	"stun_cracks":    {tile: true, accept: func(d *config.SpellDefinitionConfig) bool { return d.StunRadiusTiles > 0 }, material: actorSpellNone, seconds: .85},
@@ -86,6 +98,8 @@ var spellWorldStyles = map[string]struct {
 	"blood_frenzy":   {mechanic: string(config.MechanicBerserk), material: actorSpellBloodFrenzy},
 	"holy_dread":     {mechanic: string(config.MechanicTurnUndead), material: actorSpellHolyDread},
 	"dread_shroud":   {mechanic: string(config.MechanicMassFear), material: actorSpellDreadShroud},
+	worldTrueSight:   {program: "true_eye.kage", rx: .75, ry: .75, seconds: .9, outlivesTarget: true},
+	worldEmberClaws:  {program: "ember_claws.kage", rx: .53, ry: .55, seconds: .70, outlivesTarget: true},
 	"veil_cut":       {technique: config.TechniqueStrike, material: actorSpellVeilCut, rx: .59, ry: .55, seconds: .56, outlivesTarget: true},
 	"silk_sever":     {technique: config.TechniqueStrike, material: actorSpellSever, y: -.18, rx: .64, ry: .33, seconds: .61, outlivesTarget: true},
 	"phantom_blades": {technique: config.TechniqueStrike, material: actorSpellPhantom, rx: .56, ry: .56, seconds: .68, outlivesTarget: true},
@@ -212,7 +226,7 @@ type actorSpellRenderer struct {
 func (r *Renderer) drawMonsterSpellVisuals(dst *ebiten.Image, s UnifiedSpriteRenderData, screenY int) {
 	for _, v := range r.game.spellWorldVisuals {
 		style, ok := spellWorldStyles[v.kind]
-		if !ok || style.technique != "" || style.material == actorSpellNone || v.world != r.game.world || v.target != s.monster {
+		if !ok || style.onBody() || style.material == actorSpellNone || v.world != r.game.world || v.target != s.monster {
 			continue
 		}
 		r.drawMagicActor(dst, v, s, float64(screenY))
@@ -232,10 +246,10 @@ func (r *Renderer) drawActorMaterial(dst *ebiten.Image, v spellWorldVisual, cx, 
 	}
 	tint := fxChannels(v.tint)
 	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
-	appendRun := func(left, right float64) {
+	top := -1 - style.headroom
+	appendRun := func(left, right, foot float64) {
 		base := uint16(len(m.vertices))
-		top := -1 - style.headroom
-		for _, p := range [4][2]float64{{left, top}, {right, top}, {left, 1}, {right, 1}} {
+		for _, p := range [4][2]float64{{left, top}, {right, top}, {left, foot}, {right, foot}} {
 			vertex := weaponMaterialVertex(p[0], cy+p[1]*ry, (p[0]-cx)/rx, p[1], tint, 1)
 			vertex.Custom0, vertex.Custom1 = float32(t), seed
 			vertex.Custom2, vertex.Custom3 = float32(style.material), float32(style.headroom)
@@ -244,16 +258,15 @@ func (r *Renderer) drawActorMaterial(dst *ebiten.Image, v spellWorldVisual, cx, 
 		m.indices = appendQuadIndices(m.indices, base)
 	}
 	if v.hero != nil {
-		appendRun(cx-rx, cx+rx)
+		appendRun(cx-rx, cx+rx, 1)
 	} else {
-		lo, hi := max(0, int(math.Floor(cx-rx))), min(r.game.worldWidth(), int(math.Ceil(cx+rx)))
-		visibleColumnRuns(lo, hi, func(x int) bool {
-			return x >= len(r.game.depthBuffer) || depth < r.game.depthBuffer[x]
-		}, func(left, right int) { appendRun(float64(left), float64(right)) })
+		r.game.uprightRuns(cx-rx, cx+rx, cy+top*ry, cy+ry, func(x int) float64 {
+			return r.game.wallLimit(x, depth, 0)
+		}, func(left, right int, foot float64) { appendRun(float64(left), float64(right), (foot-cy)/ry) })
 	}
 	if len(m.indices) > 0 {
 		m.options.Images[0] = r.ensureFireNoise()
-		worldDrawTrianglesShader(dst, m.vertices, m.indices, shaderProgram("actor_spell.kage"), &m.options)
+		worldDrawTrianglesShader(dst, m.vertices, m.indices, shaderProgram(cmp.Or(style.program, "actor_spell.kage")), &m.options)
 	}
 }
 

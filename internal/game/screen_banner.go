@@ -6,7 +6,9 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/mathutil"
 )
@@ -26,6 +28,7 @@ const (
 	bannerQuestPaid
 	bannerInteractPrompt
 	bannerLegendaryDrop
+	bannerRelicDrop
 	bannerAchievement
 )
 
@@ -91,6 +94,8 @@ func screenBannerTint(kind screenBannerKind) color.RGBA {
 		return rarityGold
 	case bannerInteractPrompt:
 		return color.RGBA{255, 255, 255, 255}
+	case bannerRelicDrop:
+		return config.RarityRelic
 	case bannerLegendaryDrop:
 		// Literally the tint item names wear at this rarity - one palette.
 		return rarityRGBA(bannerLegendaryRarity)
@@ -215,6 +220,7 @@ func (g *MMGame) resetScreenBanners() {
 	g.screenBannerQueue = kept
 	g.bannerPromptNPC = nil
 	g.bannerPromptLostFrames = 0
+	g.pendingRelicDrops = nil
 	g.pendingLegendaryDrops = nil // loot collected but not yet announced dies with the run
 	g.resyncQuestBannerBaseline()
 }
@@ -343,30 +349,38 @@ const bannerLegendaryRarity = "legendary"
 // items moving (stash, card slots) do not.
 func (g *MMGame) announceLegendaryDrops(drops []items.Item) {
 	for _, it := range drops {
-		if strings.EqualFold(it.Rarity, bannerLegendaryRarity) {
+		if strings.EqualFold(it.Rarity, config.RelicRarity) {
+			g.pendingRelicDrops = append(g.pendingRelicDrops, it.CountedName())
+		} else if strings.EqualFold(it.Rarity, bannerLegendaryRarity) {
 			g.pendingLegendaryDrops = append(g.pendingLegendaryDrops, it.CountedName())
 		}
 	}
 }
 
-// flushLegendaryDropBanner raises one heading for everything collected.
+// flushLegendaryDropBanner raises one heading per rarity for everything collected.
 func (g *MMGame) flushLegendaryDropBanner() {
-	if len(g.pendingLegendaryDrops) == 0 {
-		return
+	for _, haul := range []struct {
+		kind   screenBannerKind
+		rarity string
+		names  *[]string
+	}{
+		{bannerRelicDrop, config.RelicRarity, &g.pendingRelicDrops},
+		{bannerLegendaryDrop, bannerLegendaryRarity, &g.pendingLegendaryDrops},
+	} {
+		if len(*haul.names) > 0 {
+			g.queueBanner(haul.kind, dropBannerText(haul.rarity, *haul.names))
+			*haul.names = nil
+		}
 	}
-	// Hand the slice over; [:0] would share the array with a later append.
-	names := g.pendingLegendaryDrops
-	g.pendingLegendaryDrops = nil
-	g.queueBanner(bannerLegendaryDrop, legendaryDropBannerText(names))
 }
 
-// legendaryDropBannerText names every legendary of the haul.
-func legendaryDropBannerText(names []string) string {
-	label := "Legendary drop - "
+// dropBannerText names every item of the haul.
+func dropBannerText(rarity string, names []string) string {
+	rarity, list := uitext.Capitalize(rarity), strings.Join(names, ", ")
 	if len(names) > 1 {
-		label = "Legendary drops - "
+		return uitext.Text("banner.drops", rarity, list)
 	}
-	return label + strings.Join(names, ", ")
+	return uitext.Text("banner.drop", rarity, list)
 }
 
 // screenBannerAnim maps a banner's age to its fade and its offset ABOVE the rest

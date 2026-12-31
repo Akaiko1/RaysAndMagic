@@ -1,0 +1,63 @@
+//kage:unit pixels
+package main
+
+//include field_math.kageinc
+
+var End vec2
+var Half vec2
+var Top float
+var Unit float
+var Seed float
+
+//include arc_kink.kageinc
+
+func Fragment(dst vec4, src vec2, color vec4, q vec4) vec4 {
+	t := q.x
+	span := max(.01,abs(End.x))
+	x := src.x*sign(End.x)
+	y := src.y
+	end := min(x,span-x)
+	if end < -.47 || y > .31 || (end > Half.x && y > Top+.03) { return vec4(.0) }
+	px := 1./max(1.,Unit)
+	along := clamp(x/span,.0,1.)
+	reach := clamp(end/.35,.0,1.)
+	lift := min(.44,.071*span)
+	rail := mix(-.094,Top-.226,reach)-lift*4.*along*(1.-along)
+	if y < rail-.47 || (end > .46 && y > rail+.51) { return vec4(.0) }
+	stroke := smoothstep(.32,.38,t)
+	seed := Seed+.46*stroke
+	d := y-rail
+	spine := d-(.344*kink(3.3*x,Seed)+.143*kink(8.6*x,seed)+.054*kink(24.*x,seed))*(.34+.66*reach)
+	width := (.011+.53*px)*(1.+1.4*(1.-reach))
+	bolt := smoothstep(-px,px,end)*(1.-smoothstep(.0,.042,along-4.78*t))
+	crack := 1.-smoothstep(.24,.49,t)
+	flash := soft((along-4.78*t)/.142)+.58*soft((t-.38)/.058)
+	live := bolt*(.62*crack+.81*flash+.34*(1.-smoothstep(.31,.71,t)))
+	core := live*strip(spine,width,px)
+	haze := live*soft(spine/(.03+width*2.))
+	// Blades branch from the stroke and break into little hot splinters.
+	cell := 1.69*x+Seed
+	a := fract(cell)
+	polarity := sign(kink(floor(cell),Seed+.39))
+	fork := spine+polarity*a*(.31+.14*kink(12.*x,seed))+.058*kink(16.*x,seed)
+	split := live*(1.-a)*reach
+	core += split*strip(fork,.61*width,px)
+	haze += .71*split*soft(fork/.036)
+	// The second bite stays lit after the span goes dark.
+	local := t-.192*step(span*.5,x)
+	bite := (1.-smoothstep(.16,.71,local))*smoothstep(-.01,.025,local+.026)
+	if abs(end) < .46 && bite > .0 {
+		p := vec2(end,y+.097)
+		r := length(p)
+		theta := atan2(p.y,p.x+.00001)
+		gap := knot(1.91*theta+.09*sin(5.*theta)+seed)
+		chip := strip(gap,.068,.032)*strip(r-.079-.39*local,.076,.032)
+		haze += bite*(soft(r/.181)+.6*chip)
+		core += bite*(strip(p.x,.014,px)*soft(p.y/.264)+strip(p.y,.012,px)*soft(p.x/.234)+chip)
+	}
+	safe := (1.-smoothstep(.26,.31,y))*smoothstep(-1.61,-1.4,y)
+	safe *= 1.-smoothstep(.72*Half.x,Half.x,abs(end)) * smoothstep(Top-.17,Top,y)
+	ink := color.rgb
+	c := ink*ink*.32+ink*(.76*haze+.39*core)+vec3(1.,.988,.87)*core
+	return vec4(min(c,vec3(1.)),1.)*min(1.,haze+core)*safe*color.a
+}

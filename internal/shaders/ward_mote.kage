@@ -70,9 +70,36 @@ func amulet(p vec2, tint vec4, turn, px float) vec4 {
  return vec4(body,1)*max(edge,cord)*tint.a
 }
 
-// Custom channels are flare strength, flake pixel width, coal pixel width
-// and heat. A zero width disables that material.
+// A white-hot bead with a forked wake. Small beads shed from the
+// long tail just as the short tail swings past it.
+func eliteLight(p vec2, tint vec4, turn, px, peak float) vec4 {
+ d := dot(p,p)
+ if d >= 1.0 { return vec4(0.0) }
+ hue := tint.rgb
+ heart := mix(hue,vec3(1.0),.86)
+ v := p.y+.29
+ bend := .52*turn
+ u := p.x-bend*v*v
+ tail := max(0.0,1.0-v)
+ drift := u+.21*v
+ curl := u-.34*v+.15*v*v
+ wick := min(abs(drift)-.11*tail,abs(curl)-.086*tail+.055*v)
+ fire := smoothstep(-.15,.12,v)*(1.0-smoothstep(.0,.105+px,wick))*tail
+ gem := length(vec2(p.x*1.08,v))
+ beadlet := length(vec2(drift+.10,v-.77+.1*turn))
+ dist := min(gem-.21,beadlet-.068)
+ a := max(1.0-smoothstep(-.58*px,.58*px,dist),fire)
+ bead := 1.0-smoothstep(.055,.17+.42*px,gem)
+ corona := exp(-9.0*gem*gem)+.45*exp(-14.0*u*u)*fire
+ rgb := hue*(.42*a+.42*fire+corona*(.67+.78*peak))
+ rgb += heart*(bead*(.73+peak)+.58*fire*fire+.68*exp(-142.0*beadlet*beadlet))
+ return vec4(rgb,a)*tint.a*(1.0-smoothstep(.48,1.0,d))
+}
+
+// A negative flake width selects the elite light: its pixel size. The first
+// channel then carries the turn and the third the strength of the flash.
 func Fragment(dst vec4, p vec2, tint vec4, spark vec4) vec4 {
+ if spark.y < 0.0 { return eliteLight(p,tint,spark.x,-spark.y,spark.z) }
  if spark.x < 0.0 {return amulet(p,tint,-spark.x,spark.w)}
  if spark.y > 0.0 {
   return snowflake(p,tint,spark.y)
@@ -80,11 +107,11 @@ func Fragment(dst vec4, p vec2, tint vec4, spark vec4) vec4 {
  if spark.z > 0.0 {
   return ember(p,tint,spark.z,spark.w)
  }
- // A pearl of light with four tapered rays.
+ // A pearl of light. Only the ward adds four tapered rays.
  d := dot(p,p)
  falloff := 1.0-smoothstep(.42,1.0,d)
- core := exp(-d*110.0)
  halo := exp(-d*6.5)*.26 + exp(-d*20.0)*.32
+ core := exp(-d*110.0)
  a := abs(p)
  ray := max(a.x,a.y) + 13.0*min(a.x,a.y)
  flare := max(0.0,1.0-ray)

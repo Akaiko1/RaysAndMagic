@@ -28,6 +28,9 @@ func (cs *CombatSystem) bellAction(m *monsterPkg.Monster3D, roll int) bool {
 			return true
 		}
 	}
+	if roll < telegraph+drain && cs.monsterAction != nil {
+		cs.monsterAction.locked = true
+	}
 	cs.game.cueBellFX(m, bellFXWhisper)
 	return false
 }
@@ -46,6 +49,9 @@ func (cs *CombatSystem) drainHero(m *monsterPkg.Monster3D) bool {
 	m.DrainCD.Arm(d.CooldownSeconds, cs.game.config.GetTPS())
 	lo, hi := d.Band(m.AttackBand())
 	damage := lo + rand.Intn(hi-lo+1)
+	if hasMove(m, "deep_toll") {
+		damage = challengeScale(damage, cs.game.Difficulty.Tier().Drain)
+	}
 	return cs.monsterActionScope(m, nil, func() bool {
 		cs.drainParty(m, d.HealPercent, func() {
 			hit := cs.hitFromMonster(m, damage, d.School.String(), false, 0, false, false)

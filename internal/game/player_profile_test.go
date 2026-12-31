@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/playerprofile"
+	"ugataima/internal/quests"
 	"ugataima/internal/spells"
 	"ugataima/internal/world"
 
@@ -73,14 +75,15 @@ func TestShippedAchievementProductionEvents(t *testing.T) {
 		{"lich", "lichdom", func(g *MMGame) { g.applyLichPromotion(0) }},
 		{"victory", "victory", func(g *MMGame) { g.gameVictory = true; g.updatePlayerProfile(time.Now()) }},
 	}
-	// Every shipped achievement is earned through a real event here.
+	// Every shipped achievement is earned through a real event here; those of one
+	// difficulty in TestDifficultyAchievementsCountUpward.
 	loadShippedAchievements(t)
 	covered := map[string]bool{}
 	for _, tc := range cases {
 		covered[tc.key] = true
 	}
 	for _, def := range config.GetAchievements() {
-		if !covered[def.Key] {
+		if _, _, tiered := strings.Cut(def.AnyOf[0], "@"); !tiered && !covered[def.Key] {
 			t.Errorf("achievement %q has no production-event row", def.Key)
 		}
 	}
@@ -109,15 +112,115 @@ func TestShippedAchievementProductionEvents(t *testing.T) {
 	}
 }
 
+// The deeds of every difficulty's achievements, done on one difficulty, earn
+// its five and those of the easier ones. Combat mode is never read here.
+func TestDifficultyAchievementsCountUpward(t *testing.T) {
+	earns := map[config.Difficulty][]string{
+		config.Normal:     {"normal"},
+		config.Hard:       {"normal", "hard"},
+		config.Impossible: {"normal", "hard", "impossible"},
+	}
+	for _, d := range config.Difficulties {
+		t.Run(string(d), func(t *testing.T) {
+			g := newDisplayedModalHarness(t, 1024, 768).g
+			attachTestProfile(t, g)
+			g.Difficulty = d
+			for _, c := range g.party.Members {
+				c.HitPoints, c.Conditions = 10, nil
+			}
+			hero, kills := g.party.Members[0], 0
+			kill := func(m *monster.Monster3D) {
+				kills++
+				m.ID = fmt.Sprintf("victim-%d", kills)
+				g.combat.awardExperienceAndGold(m)
+			}
+			elite := func(i int, _ string) {
+				kill(&monster.Monster3D{Key: "goblin", Challenge: monster.ChallengeState{Signature: monster.Signatures[i%len(monster.Signatures)]}})
+			}
+			relic, err := items.TryCreateItemFromYAML("noonstill_dial")
+			if err != nil {
+				t.Fatal(err)
+			}
+			deeds := map[string]func(i int, key string){
+				"victories": func(int, string) { g.gameVictory = true; g.updatePlayerProfile(time.Now()) },
+				"steps":     func(int, string) { g.recordProfileStep() },
+				"kills":     func(_ int, key string) { kill(&monster.Monster3D{Key: key}) },
+				"champions": func(int, string) { kill(&monster.Monster3D{Key: "goblin", ChampionKey: "champion"}) },
+				"night_kills": func(int, string) {
+					g.dayNightIsNight = true
+					kill(&monster.Monster3D{Key: "goblin"})
+					g.dayNightIsNight = false
+				},
+				// A boss that falls while a hero is down is not a flawless one.
+				"bosses": func(int, string) {
+					hero.HitPoints = 0
+					kill(&monster.Monster3D{Key: "goblin", Boss: true})
+					hero.HitPoints = 10
+				},
+				"flawless_bosses":  func(int, string) { kill(&monster.Monster3D{Key: "goblin", Boss: true}) },
+				"elites":           elite,
+				"elite_signatures": elite,
+				"cards_found": func(int, string) {
+					g.recordProfileLoot([]items.Item{{Name: "Test Card", Type: items.ItemCard}})
+				},
+				"relics": func(int, string) { g.recordProfileLoot([]items.Item{relic}) },
+				"quest_rewards": func(i int, _ string) {
+					g.recordProfileQuestResolution(&quests.Quest{ID: fmt.Sprintf("errand-%d", i), Completed: true, Definition: &quests.QuestDefinition{Name: "Errand"}})
+				},
+			}
+			owner, target := map[string]string{}, map[string]int64{}
+			for _, def := range config.GetAchievements() {
+				metric, tier, tiered := strings.Cut(def.AnyOf[0], "@")
+				if !tiered {
+					continue
+				}
+				owner[def.Key], target[metric] = tier, def.Target
+				name, key, _ := strings.Cut(metric, ":")
+				if deeds[name] == nil {
+					t.Fatalf("achievement %q: no event here raises %q", def.Key, metric)
+				}
+				for i := range int(def.Target) {
+					deeds[name](i, key)
+				}
+			}
+			g.updatePlayerProfile(time.Now())
+			data, total := &g.playerProfile.Data, 0
+			for key, tier := range owner {
+				_, earned := data.Unlocked[key]
+				if earned != slices.Contains(earns[d], tier) {
+					t.Errorf("%s of %s: earned=%v", key, tier, earned)
+				}
+				if earned {
+					total++
+				}
+			}
+			if want := 5 * len(earns[d]); total != want {
+				t.Errorf("%d achievements earned, want %d", total, want)
+			}
+			for _, metric := range []string{"victories", "night_kills", "flawless_bosses"} {
+				if got := data.Counters[metric+"@"+string(d)]; target[metric] == 0 || got != target[metric] {
+					t.Errorf("%s counted %d, want %d", metric, got, target[metric])
+				}
+			}
+		})
+	}
+}
+
 func TestProfileDoesNotCountAlliesOrRepeatedCorpseCleanup(t *testing.T) {
 	h := newDisplayedModalHarness(t, 1024, 768)
 	g := h.g
 	attachTestProfile(t, g)
 	enemy := &monster.Monster3D{ID: "enemy", Key: "goblin"}
-	for _, m := range []*monster.Monster3D{enemy, enemy, {ID: "ally", Key: "goblin", Bound: true}, {ID: "charmed", Key: "goblin", CharmedByParty: true}} {
+	called := &monster.Monster3D{ID: "called", Key: "goblin", QuestProgressIgnored: true}
+	for _, m := range []*monster.Monster3D{enemy, enemy, called, {ID: "ally", Key: "goblin", Bound: true}, {ID: "charmed", Key: "goblin", CharmedByParty: true}} {
 		g.combat.finishMonsterKill(m)
 	}
-	if got := g.playerProfile.Data.Counters["kills"]; got != 1 {
+	// A called-in foe is a kill of the lifetime, never of the difficulty: a
+	// call can be repeated for ever.
+	if got := g.playerProfile.Data.Counters[config.Normal.Metric("kills")]; got != 1 {
+		t.Fatalf("kills on this difficulty=%d", got)
+	}
+	if got := g.playerProfile.Data.Counters["kills"]; got != 2 {
 		t.Fatalf("kills=%d", got)
 	}
 	if _, ok := g.playerProfile.Data.Unlocked["warlord_slayer"]; ok {

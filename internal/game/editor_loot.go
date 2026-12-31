@@ -17,12 +17,14 @@ import (
 // MonsterDrop is one alternative in a monster's loot table. Share and
 // Items are per roll, after any earlier alternatives have missed. Trial is
 // the table entry it stands in: alternatives of one ordered roll share it.
+// Difficulty is set on a drop of that campaign difficulty alone.
 type MonsterDrop struct {
 	Entry        config.LootEntry
 	Trial, Rolls int
 	Ordered      bool
 	Share        float64
 	Items        ItemOdds
+	Difficulty   config.Difficulty // a relic's: it falls from this one up
 }
 
 // PerKill is the chance that this entry alone gives key in one kill.
@@ -33,12 +35,24 @@ func EditorMonsterDrops(key string, d monster.MonsterDefinition) []MonsterDrop {
 	monsterLootBreakdown(config.GetLootTable(key, d.Boss), func(drop MonsterDrop) {
 		drops = append(drops, drop)
 	})
+	for _, d := range config.Difficulties {
+		monsterLootBreakdown(config.RelicsFrom(d, key), func(drop MonsterDrop) {
+			drop.Difficulty = d
+			drops = append(drops, drop)
+		})
+	}
 	return drops
 }
 
-// EditorMonsterOdds is conditional on a kill or a successful theft.
+// EditorMonsterOdds is conditional on a kill or a successful theft. The relics
+// of a difficulty are not in it: only a kill gives them (EditorDifficultyOdds).
 func EditorMonsterOdds(key string, d monster.MonsterDefinition) ItemOdds {
 	return monsterItemOdds(config.GetLootTable(key, d.Boss))
+}
+
+// EditorDifficultyOdds is what a kill adds from this difficulty up.
+func EditorDifficultyOdds(key string, d config.Difficulty) ItemOdds {
+	return monsterItemOdds(config.RelicsFrom(d, key))
 }
 
 // Each block runs independently. One roll picks one group by Share.

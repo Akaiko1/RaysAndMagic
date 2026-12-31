@@ -1,0 +1,180 @@
+//kage:unit pixels
+package main
+
+//include basics.kageinc
+//include glow_band.kageinc
+//include weapon_noise.kageinc
+//include temple_materials.kageinc
+//include premul_over.kageinc
+
+var Age float  // seconds from the strike, negative before it
+var Span float // seconds from the mark to the strike
+var Room vec4  // the drawn room around the foot: left, top, right, bottom
+var Unit float
+var Seed float
+
+// Straight runs between fixed fracture points. A new current can follow a
+// crack without moving its forks.
+func fissure(u, key float) float {
+	i := floor(u)
+	return mix(fxHash(vec2(i,key)),fxHash(vec2(i+1.0,key)),fract(u))-.5
+}
+
+// Small discharges lift from opposite edges of the clock.
+func gather(p vec2, aa, seed float) vec4 {
+	t := clamp(1.0+Age/Span,.0,1.0)
+	foot, top, side := -Room.w, -Room.y-.69*(1.0-t), Room.z
+	if p.y > top || p.y < foot || abs(p.x) > side { return vec4(0.0) }
+	cycle := t*(4.0+6.0*t)
+	light := vec3(.0)
+	for i := .0; i < 5.0; i += 1.0 {
+		k := seed+17.0*i
+		u := cycle+.217*i
+		f := fract(u)
+		if f > .51+.45*t { continue }
+		s := 1.0-2.0*mod(i,2.0)
+		z := fxHash(vec2(floor(u),k))
+		height := (.18+.78*t*t)*(.52+.48*z)
+		h := p.y/height
+		x := s*p.x-(.34+.15*z)
+		if h > 1.21 || abs(x) > .36 { continue }
+		rise := smoothstep(.0,.52,f)
+		live := life(f,-.02,.08,.25+.21*t,.51+.45*t)
+		live *= (1.0-smoothstep(1.0,1.21,h))*(1.0-smoothstep(.289,.36,abs(x)))
+		path := x+.154*h*h-.067*h
+		path += .17*fissure(h*5.0,k+z)+.055*fissure(h*15.0,k)
+		v := life(h,-.015,.08,rise-.08,rise+.09)
+		tip := length(vec2(path,p.y-rise*height))
+		halo := band(path,.034+aa)
+		core := band(path,.004+aa)*.009/(.006+aa)
+		light += live*(v*(vec3(.08,.48,1.0)*.53*halo+vec3(.58,.93,1.0)*core)+vec3(1.0,.72,.22)*band(tip,.021+aa))
+		light += vec3(1.0,.54,.094)*live*.54*band(length(vec2(x,p.y*1.6)),.053+aa)
+	}
+	light *= .48+.42*t
+	light *= life(p.y,foot,foot+.082,top-.065,top)*(1.0-smoothstep(side-.105,side,abs(p.x)))
+	light = min(vec3(1.0),light)
+	return vec4(light,max(light.r,max(light.g,light.b)))
+}
+
+// The two great breaks run back against the fall, like the enamel on the scale.
+const lowerBreak = 1.54
+const upperBreak = 2.32
+const bendHeight = .16
+
+func channel(h, seed, grain float) float {
+	// Keep the foot and the first tile on the target, with a small flicker.
+	rise := clamp((h-1.04)/(lowerBreak-1.04),.0,1.0)
+	x := .16*rise-.32*clamp((h-lowerBreak)/bendHeight,.0,1.0)
+	x += .32*clamp((h-lowerBreak-bendHeight)/(upperBreak-lowerBreak-bendHeight),.0,1.0)
+	x -= .34*clamp((h-upperBreak)/bendHeight,.0,1.0)
+	x += .27*max(.0,h-upperBreak-bendHeight)
+	rough := .191*fissure(h*3.7,seed)+.067*fissure(h*13.0,seed+1.0)
+	rough += .031*fissure(h*34.0,seed+2.0)*grain
+	return x+rough*smoothstep(.0,.25,h)*(.18+.82*rise)
+}
+
+// A gold lip shears away on each side of the white channel.
+func stroke(p vec2, aa, seed float) vec4 {
+	h := p.y
+	t := Age
+	if h < -.14 || t >= .58 { return vec4(.0) }
+	blue := vec3(.027,.512,1.0)
+	cold := vec3(.62,.992,1.0)
+	gold := vec3(1.0,.554,.074)
+	core := 1.0-smoothstep(.121,.305,t+.027*max(h-.08,.0)*smoothstep(.12,.23,t))
+	live := (1.0-smoothstep(.13,.577,t))*smoothstep(-.082,.026,h)
+	grain := templeFade(34.0/Unit)
+	x := p.x-channel(h,seed,grain)
+	fold := band(min(abs(h-lowerBreak-.5*bendHeight),abs(h-upperBreak-.5*bendHeight)),.121)
+	// The aftercurrent thins inside the same channel.
+	d := x/(1.0+1.02*fold)
+	heat := .091+.02*h+.052*fissure(6.7*h,seed+7.0)
+	w := heat*(.32+.68*core)*(.76+.24*smoothstep(.81,lowerBreak,h))
+	arc := abs(d)
+	fire := vec3(.0)
+	ink := vec4(.0)
+	if arc < .49 {
+		side := sign(d)
+		cell := h*5.3+.42*side-1.9*t
+		f := fract(cell)
+		scallop := (1.0-f)*smoothstep(.0,.11,f)
+		flank := (arc-w*.81)/max(w,.009)
+		rim := flank-.59*scallop
+		shell := life(rim,-.26-aa/w,-.05,.18,.28+aa/w)
+		plate := mix(vec3(.47,.171,.016),gold,.44+.49*scallop)
+		plate += vec3(1.0,.91,.52)*.77*band(rim-.086,.064+aa/w)
+		solid := 1.0-smoothstep(.86*w-aa,1.18*w+aa,arc)
+		ink = vec4(vec3(.024,.21,.52),1.0)*solid
+		ink = overPremul(vec4(plate,1.0)*shell,ink)
+		fire += blue*(.31*band(d,.215)+.69*band(d,.073+aa))
+		fire += gold*.34*band(arc-w*1.19,.038+aa)
+		fire += cold*(.74*band(d,.56*w+aa)+.66*band(arc-w*.66,.011+aa))
+		fire += vec3(1.0)*core*(1.0-smoothstep(.32*w-aa,.52*w+aa,arc))
+		fire += gold*.51*band(h-1.05+7.4*t,.135)*band(d,.239)
+	}
+	// Short leaders start at the elbows, not at the ground.
+	if core > .0 {
+		for i := .0; i < 3.0; i += 1.0 {
+			base := mix(lowerBreak,upperBreak,.5*i)
+			u := (base-h)/(.72+.13*i)
+			if u < .0 || u >= 1.0 { continue }
+			s := 1.0-2.0*mod(i,2.0)
+			gap := p.x-channel(base,seed,grain)-s*(.54*u+.145*bell(u))
+			gap += smoothstep(.0,.19,u)*(.176*fissure(6.0*u,seed+i)+.071*fissure(18.0*u,seed+9.0))
+			spark := core*(1.0-u)
+			fire += spark*(blue*.44*band(gap,.047)+mix(gold,cold,u)*band(gap,.017*spark+aa))
+		}
+	}
+	return live*vec4(ink.rgb+fire,ink.a)
+}
+
+// Convex scales thrown up by the impact. Turn past the light, then fall.
+func shower(p vec2, aa, seed float) vec4 {
+	ink := vec4(.0)
+	for i := .0; i < 17.0; i += 1.0 {
+		a := fract(.618*i+seed)
+		b := fract(.437*i+seed*.79)
+		t := Age-.094*fract(.716*i+seed)
+		if t <= .0 { continue }
+		x := (1.0-2.0*mod(i,2.0))*(.16+.94*a)*t*(2.13-1.26*t)
+		if abs(p.x-x) > .102 { continue }
+		y := .057+t*(1.54+2.53*b-4.78*t)
+		if abs(p.y-y) > .104 { continue }
+		angle := i*2.4+t*(5.0+9.0*a)
+		q := turn(angle)*(p-vec2(x,y))
+		r := .026+.041*fract(.325*i+seed)
+		width := r*(.19+.54*abs(cos(angle*1.46)))
+		u := q.x/width
+		v := q.y/r
+		dist := max(abs(q.x)-width,max(.77*(-q.y-.71*r)+.34*abs(q.x),.62*(q.y-r*(1.0-.83*abs(u)))))
+		fade := life(t,.0,.061,.38+.16*b,.803)*smoothstep(-.154,-.025,y)
+		mask := fade*(1.0-smoothstep(-aa,aa,dist))
+		ref := .5+.5*sin(angle+u*.83)
+		col := mix(vec3(.325,.109,.012),vec3(1.0,.692,.128),ref)
+		col += vec3(1.0,.921,.57)*(.63*band(u+.31-.26*v,.19+aa/width)*ref+.52*band(dist+.004,.003+aa))
+		ink = overPremul(vec4(col,1.0)*mask,ink)
+	}
+	return ink
+}
+
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	aa := .76/max(Unit,1.0)
+	seed := fract(Seed*.7527+.253)
+	p := vec2(src.x*(1.0-2.0*step(.5,seed)),-src.y)
+	if Age < .0 { return color.a*gather(p,aa,seed) }
+	fade := color.a*life(p.y,.012-Room.w,.151-Room.w,-Room.y-.59,-Room.y-.03)*(1.0-smoothstep(Room.z-.156,Room.z-.011,abs(p.x)))
+	ink := stroke(p,aa,seed)
+	if p.y < .61 && Age < .48 {
+		// A low rim races out across the ground, leaving the centre white.
+		hit := 1.0-smoothstep(.056,.32,Age)
+		r := length(p*vec2(1.0,4.56))
+		d := r-.214-.797*(1.0-exp(-7.7*Age))
+		ring := (1.0-smoothstep(.094,.46,Age))*(.51*band(d,.092+aa)+.86*band(d,.016+aa*2.7))
+		splash := vec3(1.0,.668,.129)*ring+vec3(.081,.586,1.0)*.63*band(d+.12,.047+aa)*hit
+		splash += hit*(vec3(.63,.916,1.0)*band(length(p),.213)+vec3(1.0,.917,.68)*band(p.x,.51)*band(p.y,.029+aa))
+		ink += vec4(splash,.0)
+	}
+	if p.y < 1.035 && Age > .0 { ink = overPremul(shower(p,aa,seed),ink) }
+	rgb := min(vec3(1.0),ink.rgb)
+	return fade*vec4(rgb,max(ink.a,max(rgb.r,max(rgb.g,rgb.b))))
+}

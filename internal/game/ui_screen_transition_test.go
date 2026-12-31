@@ -233,6 +233,56 @@ func TestPartyCreationGestureKeepsItsScreen(t *testing.T) {
 	}
 }
 
+// The difficulty page leads to the roster and the roster's Back returns to it,
+// by mouse and by keys. A click on a card chooses without going on, and a step
+// back keeps the choice and the picked heroes.
+func TestDifficultyPageLeadsToTheRosterAndBack(t *testing.T) {
+	for _, input := range []string{"mouse", "keys"} {
+		t.Run(input, func(t *testing.T) {
+			h := newDisplayedModalHarness(t, 1024, 768)
+			g, fp := h.g, installFakePointer(t)
+			const noKey = ebiten.Key(-1)
+			struck := noKey
+			h.loop.inputHandler.keys = keytracker.NewWithSource(func(k ebiten.Key) bool { return k == struck })
+			pointerCancelJustPress = func() bool { return struck == ebiten.KeyEscape } // restored with the fake pointer
+			act := func(key ebiten.Key, r layoutRect) {
+				t.Helper()
+				presentInputScreen(h)
+				if input == "keys" {
+					struck = key
+				} else {
+					fp.moveTo(r.x+3, r.y+3)
+					fp.press()
+				}
+				updateInputScreen(h)
+				struck = noKey
+				fp.release()
+				updateInputScreen(h)
+			}
+
+			g.openNewCampaign()
+			pc, page := g.partyCreate, makeDifficultyLayout(1024, 768)
+			act(ebiten.KeyRight, page.cards[config.Hard.Order()])
+			if pc.difficulty != config.Hard || !pc.choosing {
+				t.Fatalf("choosing Hard left %q, still on the page: %v", pc.difficulty, pc.choosing)
+			}
+			act(ebiten.KeyEnter, page.next)
+			if g.partyCreate != pc || pc.choosing {
+				t.Fatal("Continue did not open the roster")
+			}
+			pc.slots[0], pc.slots[1] = pc.slots[1], pc.slots[0]
+			picked := pc.slots
+			act(ebiten.KeyEscape, layoutRect(partyCreateLayout(pc, 1024, 768).back))
+			if g.partyCreate != pc || !pc.choosing {
+				t.Fatal("Back on the roster did not return to the difficulty page")
+			}
+			if pc.difficulty != config.Hard || pc.slots != picked {
+				t.Fatal("a step back lost the choice or the picked heroes")
+			}
+		})
+	}
+}
+
 func TestTopLevelActionsWaitForDestinationPresentation(t *testing.T) {
 	for _, action := range []string{"load", "creation back", "creation begin"} {
 		t.Run(action, func(t *testing.T) {
@@ -250,11 +300,13 @@ func TestTopLevelActionsWaitForDestinationPresentation(t *testing.T) {
 				row := entrySaveListLayout(1024, 768).rows[firstManualRow]
 				x, y = row.x+3, row.y+3
 			} else {
-				g.enterPartyCreate()
-				layout := partyCreateLayout(g.partyCreate, 1024, 768)
-				r := layout.begin
+				g.openNewCampaign()
+				r := makeDifficultyLayout(1024, 768).back
 				if action == "creation back" {
-					r, want = layout.back, AppScreenMainMenu
+					want = AppScreenMainMenu
+				} else {
+					g.partyCreate.choosing, g.partyCreate.difficulty = false, config.Hard
+					r = layoutRect(partyCreateLayout(g.partyCreate, 1024, 768).begin)
 				}
 				x, y = r.x+3, r.y+3
 				// Restart the real fixture world without replacing it from disk.
@@ -269,6 +321,9 @@ func TestTopLevelActionsWaitForDestinationPresentation(t *testing.T) {
 			}
 			if action == "load" && g.party.Gold != 321 {
 				t.Fatal("Load did not restore the selected save")
+			}
+			if action == "creation begin" && g.CampaignDifficulty() != config.Hard {
+				t.Fatalf("the campaign began on %s, want the chosen Hard", g.CampaignDifficulty())
 			}
 			if !h.ui.modalRedrawBarrierActive() {
 				t.Fatal("undisplayed destination has no input barrier")

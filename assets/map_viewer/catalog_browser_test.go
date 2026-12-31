@@ -182,7 +182,7 @@ func TestMonsterAndFXCatalogSelectionSurvivesGrouping(t *testing.T) {
 		}
 	}
 	fxPage.items = []game.FxItem{{Kind: game.FxWeapon, Key: "blade", Label: "Z Blade"}, {Kind: game.FxSpell, Key: "fire", Label: "Fire"}, {Kind: game.FxWeapon, Key: "axe", Label: "Axe"}}
-	v.browser.fxKind = fxKindTag(game.FxWeapon)
+	v.browser.fxKind = fxShelves[game.FxWeapon]
 	rows := v.fxCatalogRows()
 	i := catalogMoveSelection(rows, -1, 1)
 	if i < 0 || rows[i].index != 2 {
@@ -598,25 +598,24 @@ func TestFailedMapKeepsOnlyVisibleRecoveryControls(t *testing.T) {
 func TestMobAbilityInspectorIncludesTelegraphAndEncounter(t *testing.T) {
 	old := mobsPage
 	t.Cleanup(func() { mobsPage = old })
-	d := monster.MonsterDefinition{Name: "Sentinel", Abilities: monster.Abilities{Telegraph: &monster.TelegraphedAttack{Name: "Ground slam", Kind: "strike", School: "earth", Shape: "burst", Range: 3, WarningSeconds: 2, WarningRounds: 1, CooldownSeconds: 6, CooldownRounds: 3, DamagePercent: 150, DurationSeconds: 6, SustainPercent: 7, BelowHPPercent: 60}}}
+	d := monster.MonsterDefinition{Name: "Sentinel", Abilities: monster.Abilities{Telegraph: &monster.TelegraphedAttack{Name: "Ground slam", Kind: "strike", School: "earth", Shape: "burst", Range: 3, WarningSeconds: 2, CooldownSeconds: 6, DamagePercent: 150, DurationSeconds: 6, SustainPercent: 7, BelowHPPercent: 60}}}
 	v := &viewer{monsterCfg: &monster.MonsterYAMLConfig{Monsters: map[string]monster.MonsterDefinition{"sentinel": d}}, maps: []mapInfo{{Key: "test_arena", Config: &config.MapConfig{Adventure: &config.AdventureConfig{Boss: &config.AdventureBoss{Monster: "sentinel", CooldownSeconds: 9, Lanes: []string{"north"}}}}}}}
 	mobsPage.keys = []string{"sentinel"}
 	mobsPage.selIdx = 0
 	mobsPage.info = buildMobInfoRuntime("sentinel", d, nil, nil, 64)
 	v.browser.mobTab = "Abilities"
-	var text strings.Builder
+	var rows []infoLine
 	for _, r := range v.visibleMobDetails(360) {
-		text.WriteString(r.text)
-		text.WriteByte(' ')
+		rows = append(rows, r.infoLine)
 	}
-	for _, want := range []string{"Ground slam", "Warning:", "2s / 1 TB turn;", "6s / 3 TB turns", "150%", "sustained damage: 7% of attack", "60% HP", "ENCOUNTER: test_arena", "north"} {
-		if !strings.Contains(text.String(), want) {
-			t.Fatalf("missing ability/encounter information %q in %s", want, text.String())
+	text := mobRowsText(rows)
+	for _, want := range []string{"Ground slam: range 3 tiles", "Warning: 2s / 1 TB turn", "Cooldown: 6s / 2 TB turns", "Damage: 150% of attack", "Sustained damage 7% of attack per second, 21% per TB turn", "60% HP", "ENCOUNTER: test_arena", "north"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing ability/encounter information %q in %s", want, text)
 		}
 	}
 	v.browser.mobTab = "Source"
-	rows := v.visibleMobDetails(360)
-	for _, r := range rows {
+	for _, r := range v.visibleMobDetails(360) {
 		if r.header && strings.Contains(r.text, "telegraph") {
 			v.toggleCatalogSection(r.id)
 			break

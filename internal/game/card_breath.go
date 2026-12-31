@@ -110,11 +110,11 @@ func (claim *noteClaim) canBreathe() bool {
 }
 
 // rollDragonBreath is a paid hero action's one breath roll, at its first hit
-// that takes HP from a foe in the fan. Each school rolls once; of several
+// that hurts a foe in the fan. Each school rolls once; of several
 // successes one, picked evenly, is released when the action ends.
-func (cs *CombatSystem) rollDragonBreath(target *monsterPkg.Monster3D, attack partyMonsterAttack, hpLost int) {
+func (cs *CombatSystem) rollDragonBreath(target *monsterPkg.Monster3D, attack partyMonsterAttack, struck bool) {
 	claim := attack.claim
-	if hpLost <= 0 || !attack.HeroBlow || attack.Continuation || !claim.canBreathe() ||
+	if !struck || !attack.HeroBlow || attack.Continuation || !claim.canBreathe() ||
 		monsterIsPartyAlly(target) || cs.game.world == nil {
 		return
 	}

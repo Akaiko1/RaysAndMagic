@@ -140,8 +140,16 @@ func loadIconFrameEntries() map[string]iconFrameEntry {
 				sheet = loadCornerSheet(cfg.ItemCorners.Sheet)
 			}
 			// Leave clearance for diagonal blades and the physical card rims.
-			corner := cfg.ItemCorners.Styles[ornament]
+			style := ornament
+			if ornament == config.RelicRarity {
+				style = "basic"
+			}
+			corner := cfg.ItemCorners.Styles[style]
 			layout := reliefLayout{rail: 1, corner: corner.Size, bevel: []uint8{52, 255, 204, 78}, polished: true}
+			if ornament == config.RelicRarity {
+				layout.bevel = []uint8{64, 255, 170, 48, 98, 201}
+				layout.inlay = true
+			}
 			items[key] = layout.frame(sheet, corner.Bounds(), tint, corner.SlotSize)
 		}
 		entries[name] = items[key]

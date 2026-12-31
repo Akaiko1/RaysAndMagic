@@ -391,6 +391,7 @@ func TestEquipmentSlotRarityValidation(t *testing.T) {
 		"boss":       {Type: "accessory", EquipSlot: "ring", Rarity: "legendary", CatalogGroup: "trophy"},
 		"crafted":    {Type: "accessory", EquipSlot: "ring", Rarity: "unique", CraftedOnly: true},
 		"internal":   {Type: "accessory", EquipSlot: "ring", Rarity: "common", CatalogGroup: "internal"},
+		"relic":      {Type: "accessory", EquipSlot: "ring", Rarity: RelicRarity},
 		"other_slot": {Type: "accessory", EquipSlot: "amulet", Rarity: "unique"},
 	}}
 	for _, tc := range []struct {

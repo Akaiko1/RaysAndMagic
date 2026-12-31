@@ -1,3 +1,17 @@
+func warningShade() vec3 { return vec3(.076, .037, .069) }
+
+// The shaded bed, coloured light and hotter detail under the arrows.
+func warningGlaze(tint vec3, wash, line, hot float) vec3 {
+	return warningShade()*.43 + tint*(.36*wash+.32*line) + mix(tint, vec3(1.), .53)*(.48*hot+.22*line)
+}
+
+// The field and the crest spend the same charge at release.
+const castRelease = 2
+
+func releaseAge(charge float) float {
+	return max(.0,charge-float(castRelease))
+}
+
 // Material codes correspond to config.telegraphStyles.
 const (
 	fxFlameStrip   = 1
@@ -17,4 +31,16 @@ const (
 	fxRainRings    = 15
 	fxThornCage    = 16
 	fxMothSparks   = 17
+	fxFaultLine    = 18
+	fxGarnetDrops  = 19
+	fxSlipstream   = 20
+	fxSplitMail    = 21
+	fxFurnace      = 22
+	fxShutters     = 23
+	fxTwinLinks    = 24
+	fxStandards    = 25
+	fxPileDriver   = 26
+	fxRangefinder  = 27
+	fxMegaliths    = 28
+	fxTaproots     = 29
 )

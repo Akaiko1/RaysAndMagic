@@ -52,7 +52,7 @@ func adventureHoverLines(m mapInfo, x, y int) []string {
 			lines = append(lines, fmt.Sprintf("Lingering: %d per second", e.SustainDamage))
 		}
 		if e.WarningSeconds > 0 {
-			lines = append(lines, fmt.Sprintf("Warning: %.1fs / %d rounds", e.WarningSeconds, e.WarningRounds))
+			lines = append(lines, "Warning: "+config.DurationText(e.WarningSeconds))
 		}
 		if e.BossBelowPercent > 0 {
 			lines = append(lines, fmt.Sprintf("Active below boss HP: %d%%", e.BossBelowPercent))

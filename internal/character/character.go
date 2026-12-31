@@ -350,7 +350,7 @@ func (c *MMCharacter) IsGone() bool {
 	return c != nil && (c.HasCondition(ConditionDead) || c.HasCondition(ConditionEradicated))
 }
 
-// IsFallen reports a hero a revival can raise: knocked out, at 0 HP or dead,
+// IsFallen reports a hero a revival can raise: knocked out, at or below 0 HP or dead,
 // but not eradicated (only Resurrect reaches that).
 func (c *MMCharacter) IsFallen() bool {
 	return c != nil && !c.HasCondition(ConditionEradicated) && (c.IsIncapacitated() || c.HasCondition(ConditionDead))
@@ -375,8 +375,7 @@ func (c *MMCharacter) CanAct() bool {
 }
 
 // CanUseCombatAction reports whether this character may be the actor for an
-// attack, spell, or trap. CanAct deliberately remains the broader "living
-// target" predicate: stunned heroes can still be hit, healed, and revived.
+// attack, spell, or trap. A stunned hero can still be hit or healed.
 func (c *MMCharacter) CanUseCombatAction() bool {
 	return c.CanAct() && !c.IsStunned()
 }
@@ -775,20 +774,21 @@ func (c *MMCharacter) RecalculateMaxStatsGrantingGain(cfg *config.Config) {
 // cadences in the game's endPartyTurn; real time ticks here, and a fight
 // spaces SP regen to the turn-based pace.
 type PartyClock struct {
-	TurnBased bool
-	InCombat  bool
+	AdjustHealing func(*MMCharacter, int) int
+	TurnBased     bool
+	InCombat      bool
 }
 
 // UpdateWithMode advances the character one RT frame on the party clock.
-// Optional absorbers reduce pending DoT damage before HP is deducted.
-func (c *MMCharacter) UpdateWithMode(clock PartyClock, absorbDoT ...func(int) int) {
+// dot is the game's rule for poison and burn.
+func (c *MMCharacter) UpdateWithMode(clock PartyClock, dot ...DoTRule) {
 	// Turn-based mode: regen and poison/burn advance once per party turn
 	// (TickRegen from endPartyTurn, TickPoison/TickBurn from startPartyTurn),
 	// so deliberating over a move doesn't bleed real-time HP.
 	if clock.TurnBased {
 		return
 	}
-	c.updateRegenAndPoison(clock.InCombat, absorbDoT...)
+	c.updateRegenAndPoison(clock, dot...)
 }
 
 // A stun is a rated status.DualClock: a mode switch keeps its spent part.
@@ -834,23 +834,23 @@ func (c *MMCharacter) SpendStunTurn() {
 // TickPoison advances poison by elapsedFrames of game time - one frame in
 // real time, a second of a round in turn-based - and deals the damage that
 // span is worth: one tick per second, so a three-second round bites three
-// times. Optional absorbers stand between the tick and the hero's HP.
-func (c *MMCharacter) TickPoison(elapsedFrames, tps int, absorbDoT ...func(int) int) {
-	c.tickDoT(&c.PoisonFramesRemaining, &c.poisonTickTimer, "poison", ConditionPoisoned, elapsedFrames, tps, absorbDoT...)
+// times. rule is what the game adds, none outside it.
+func (c *MMCharacter) TickPoison(elapsedFrames, tps int, rule ...DoTRule) {
+	c.tickDoT(&c.PoisonFramesRemaining, &c.poisonTickTimer, "poison", ConditionPoisoned, elapsedFrames, tps, rule...)
 }
 
 // TickBurn advances ignite the same way; it runs beside poison on its own clock.
-func (c *MMCharacter) TickBurn(elapsedFrames, tps int, absorbDoT ...func(int) int) {
-	c.tickDoT(&c.BurnFramesRemaining, &c.burnTickTimer, "burn", ConditionBurning, elapsedFrames, tps, absorbDoT...)
+func (c *MMCharacter) TickBurn(elapsedFrames, tps int, rule ...DoTRule) {
+	c.tickDoT(&c.BurnFramesRemaining, &c.burnTickTimer, "burn", ConditionBurning, elapsedFrames, tps, rule...)
 }
 
 // tickDoT is the one body of a hero's once-per-second DoT in both clocks.
-func (c *MMCharacter) tickDoT(left, phase *int, key string, cond Condition, elapsedFrames, tps int, absorbDoT ...func(int) int) {
+func (c *MMCharacter) tickDoT(left, phase *int, key string, cond Condition, elapsedFrames, tps int, rule ...DoTRule) {
 	ticks, expired := status.TickDoT(left, phase, elapsedFrames, tps)
 	if expired {
 		c.RemoveCondition(cond)
 	}
-	c.dotDamage(c.dotTickDamage(key, ticks), absorbDoT...)
+	c.dotDamage(c.dotTickDamage(key, ticks), rule...)
 }
 
 // DoTTickTimers exposes the persisted sub-second cadence phase for poison and
@@ -880,21 +880,29 @@ func (c *MMCharacter) RestoreDoTTickTimers(poison, burn int) {
 	c.burnTickTimer = status.RestoreDoTTickTimer(c.BurnFramesRemaining, burn, tps)
 }
 
-// dotDamage lands DoT damage on a still-standing character; Unconscious is
-// set by the game loop's knockOut sweep, not here. A zero amount (no tick this
-// call) is a no-op. Optional game-owned absorbers spend shared barriers without
-// importing combat rules or retaining runtime callbacks in saved characters.
-func (c *MMCharacter) dotDamage(amount int, absorbDoT ...func(int) int) {
-	if c.HitPoints <= 0 || amount <= 0 {
+// DoTRule is what the game adds to a hero's poison and burn: how low they take
+// HP (0: they end at the fall) and what stands between a tick and the HP. The
+// absorber spends shared barriers, so no rule stays in a saved character.
+type DoTRule struct {
+	HPFloor int
+	Absorb  func(int) int
+}
+
+// dotDamage lands DoT damage down to the rule's floor; the fall and the death
+// are set by the game loop's knockOut sweep, not here. A zero amount (no tick
+// this call) is a no-op.
+func (c *MMCharacter) dotDamage(amount int, rules ...DoTRule) {
+	var rule DoTRule
+	if len(rules) > 0 {
+		rule = rules[0]
+	}
+	if c.IsGone() || c.HitPoints <= rule.HPFloor || amount <= 0 {
 		return
 	}
-	for _, absorb := range absorbDoT {
-		amount = absorb(amount)
+	if rule.Absorb != nil {
+		amount = rule.Absorb(amount)
 	}
-	c.HitPoints -= amount
-	if c.HitPoints < 0 {
-		c.HitPoints = 0
-	}
+	c.HitPoints = max(rule.HPFloor, c.HitPoints-amount)
 }
 
 // regenPeriod is a fresh regeneration period, RT seconds beside TB rounds
@@ -904,7 +912,7 @@ func regenPeriod(sp, inCombat bool) status.DualClock {
 	if sp && inCombat {
 		seconds, rounds = config.Balance().Tempo.CombatSPRegeneration.Seconds, config.Balance().Tempo.CombatSPRegeneration.Rounds
 	}
-	return status.PairClock(float64(seconds), rounds, config.GetTargetTPS(), 1)
+	return status.PairClock(float64(seconds), rounds, config.GetTargetTPS())
 }
 
 // regenLeft is period with spentFrames of RT and spentTurns of TB gone, each
@@ -921,9 +929,10 @@ func regenLeft(period status.DualClock, spentFrames, spentTurns int) status.Dual
 // and pays each one that lapses. When the party starts or stops fighting the
 // running SP period takes the other length, keeping the time already spent.
 // Cards, carried supplies and draughts share the HP period, including before
-// a supply is acquired. An unconscious hero's periods wait.
-func (c *MMCharacter) TickRegen(turn, inCombat bool) {
-	if c.HasCondition(ConditionUnconscious) {
+// a supply is acquired. The periods of a hero who is down wait.
+func (c *MMCharacter) TickRegen(clock PartyClock) {
+	turn, inCombat := clock.TurnBased, clock.InCombat
+	if c.IsDown() {
 		return
 	}
 	if c.SPRegenFight != inCombat {
@@ -937,7 +946,7 @@ func (c *MMCharacter) TickRegen(turn, inCombat bool) {
 		c.RegenerateSpellPoints()
 	}
 	if c.HPRegen.EveryClock(func() status.DualClock { return regenPeriod(false, false) }, turn) {
-		c.ApplyCardRegenTick()
+		c.ApplyCardRegenTick(clock)
 	}
 }
 
@@ -957,14 +966,14 @@ func (c *MMCharacter) RestoreLegacyRegen(spellFrames, hpFrames, spellRounds, hpR
 
 // updateRegenAndPoison ticks poison and the RT regen periods (buffs flow in
 // via BuffBonuses).
-func (c *MMCharacter) updateRegenAndPoison(inCombat bool, absorbDoT ...func(int) int) {
+func (c *MMCharacter) updateRegenAndPoison(clock PartyClock, dot ...DoTRule) {
 	tps := config.GetTargetTPS()
-	c.TickPoison(1, tps, absorbDoT...)
-	c.TickBurn(1, tps, absorbDoT...)
+	c.TickPoison(1, tps, dot...)
+	c.TickBurn(1, tps, dot...)
 	c.tickStunFrames()
 	c.ArmorMelt.TickFrame()
 
-	c.TickRegen(false, inCombat)
+	c.TickRegen(clock)
 }
 
 // CalculateManaRegenAmount returns SP regen per tick based on effective Personality.
@@ -996,7 +1005,7 @@ func (c *MMCharacter) RegenerateSpellPoints() {
 // max. Called on its own frame-timer cadence in RT (updateRegenAndPoison) and
 // on the TB round counter (endPartyTurn), matching RegenerateSpellPoints' two
 // cadences for the two modes.
-func (c *MMCharacter) ApplyCardRegenTick() {
+func (c *MMCharacter) ApplyCardRegenTick(clock PartyClock) {
 	if !c.CanAct() {
 		return
 	}
@@ -1004,7 +1013,11 @@ func (c *MMCharacter) ApplyCardRegenTick() {
 	if percent <= 0 || c.HitPoints >= c.MaxHitPoints {
 		return
 	}
-	c.HitPoints += c.MaxHitPoints * percent / 100
+	amount := c.MaxHitPoints * percent / 100
+	if clock.AdjustHealing != nil {
+		amount = clock.AdjustHealing(c, amount)
+	}
+	c.HitPoints += amount
 	if c.HitPoints > c.MaxHitPoints {
 		c.HitPoints = c.MaxHitPoints
 	}
@@ -1066,13 +1079,19 @@ func (c *MMCharacter) CureRestConditions() {
 	c.Conditions = nil
 }
 
-// Eradicate ends the hero outright: 0 HP, Eradicated as the only state, and no
-// poison, burn or stun left running to resurface after Resurrect.
-func (c *MMCharacter) Eradicate() {
+// Eradicate ends the hero outright.
+func (c *MMCharacter) Eradicate() { c.endLife(ConditionEradicated) }
+
+// Die ends a hero whose HP fell past the campaign's limit.
+func (c *MMCharacter) Die() { c.endLife(ConditionDead) }
+
+// endLife leaves 0 HP and state as the only condition: no poison, burn or stun
+// stays running to resurface after a revival.
+func (c *MMCharacter) endLife(state Condition) {
 	c.ClearReactiveCombat()
 	c.clearRestState()
 	c.HitPoints = 0
-	c.Conditions = []Condition{ConditionEradicated}
+	c.Conditions = []Condition{state}
 }
 
 // ApplyBurn applies or refreshes ignite (fire DoT). It is INDEPENDENT of poison -
@@ -1142,7 +1161,7 @@ func (c *MMCharacter) HasCondition(cond Condition) bool {
 	return false
 }
 
-// IsIncapacitated returns true if the character is unconscious or has 0 HP.
+// IsIncapacitated reports unconsciousness or HP at or below zero.
 // Use this instead of checking HasCondition(ConditionUnconscious) || HitPoints <= 0.
 func (c *MMCharacter) IsIncapacitated() bool {
 	return c.HasCondition(ConditionUnconscious) || c.HitPoints <= 0

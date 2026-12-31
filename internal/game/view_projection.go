@@ -271,6 +271,22 @@ func lobHeight(t, start, apex float64) float64 {
 	return start*(1-t) + 4*apex*t*(1-t)
 }
 
+// bodyDrop is how far below eye level the centre of body a is drawn at (x, y),
+// in world units at its own depth; zero without a body.
+func (g *MMGame) bodyDrop(a monsterVisualAnchor, x, y float64) float64 {
+	if a.sizeTiles <= 0 {
+		return 0
+	}
+	screenX, depth, ok := g.renderHelper.projectToScreenXF(x, y)
+	if !ok {
+		// At or behind the camera plane nothing is drawn: the body's own
+		// height, which the drawn one approaches as it nears the camera.
+		tile := g.config.GetTileSize()
+		return eyeHeightTiles*tile - a.bodyHeight(tile)
+	}
+	return a.centerOffset(g, depth, screenX) * depth / g.viewFocal()
+}
+
 // sink is how fast a shot comes down, as drawn, per unit of its way.
 func (p projectileLaunch) sink(g *MMGame, x, y float64) float64 {
 	step := g.config.GetTileSize() / 16
@@ -299,20 +315,7 @@ func (p projectileLaunch) eyeDrop(g *MMGame, x, y float64) float64 {
 		// A leg toward a body is one straight line from the body it left.
 		start = 1 - max(0, min(1, travel/p.aimDistance))
 	}
-	// The body centre's drawn offset at its own depth, as a height below the eye.
-	drop := func(a monsterVisualAnchor, x, y float64) float64 {
-		if a.sizeTiles <= 0 {
-			return 0
-		}
-		screenX, depth, ok := g.renderHelper.projectToScreenXF(x, y)
-		if !ok {
-			// At or behind the camera plane nothing is drawn: the body's own
-			// height, which the drawn one approaches as it nears the camera.
-			return eyeHeightTiles*tile - a.bodyHeight(tile)
-		}
-		return a.centerOffset(g, depth, screenX) * depth / g.viewFocal()
-	}
-	startDrop := drop(p.startAnchor, p.x+p.startX, p.y+p.startY)
+	startDrop := g.bodyDrop(p.startAnchor, p.x+p.startX, p.y+p.startY)
 	// A target that moved or died after release keeps the body it was aimed at.
 	anchor, ax, ay := p.aimAnchor, p.aimX, p.aimY
 	if dx, dy, ok := p.targetOffset(g.combat); ok {
@@ -320,11 +323,11 @@ func (p projectileLaunch) eyeDrop(g *MMGame, x, y float64) float64 {
 		if !p.passed {
 			// Live proportions, but the body centre measured at release, so a
 			// late measurement cannot make the shot hop between two heights.
-			anchor = visualAnchorFor(p.target)
+			anchor = visualAnchorFor(p.aimAnchor.actor)
 			anchor.bodyCenter = p.aimAnchor.bodyCenter
 		}
 	}
-	aimDrop := drop(anchor, ax, ay)
+	aimDrop := g.bodyDrop(anchor, ax, ay)
 	if p.aimDistance > 0 && !p.passed && travel > p.aimDistance {
 		if p.level {
 			return aimDrop

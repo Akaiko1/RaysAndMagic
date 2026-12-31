@@ -17,16 +17,25 @@ const (
 // attempted action, so a dead or newly friendly foe cannot turn into a party hit.
 type monsterAttackDestination struct{ foe *monster.Monster3D }
 
+// point is where the attacked stand.
+func (d monsterAttackDestination) point(g *MMGame) (float64, float64) {
+	if d.foe == nil {
+		return g.partyPos()
+	}
+	return d.foe.X, d.foe.Y
+}
+
 // Delivery records hostile actions even when they miss, are dodged, or deal
 // zero damage. Spending an action on healing or a buff is not an attack.
 type monsterActionObservation struct {
-	actor       *monster.Monster3D
-	foe         *monster.Monster3D // the action's monster target; nil = the party
-	partyAttack bool
-	actorAttack bool
-	begun       bool // partyCut and predicted are taken
-	partyCut    int  // the cut on the action's damage to the party (partyActionCut)
-	predicted   int  // a prediction's share of it
+	challengeOpen, wholeCast, ambush, companion, locked, hunt bool
+	actor                                                     *monster.Monster3D
+	foe                                                       *monster.Monster3D // the action's monster target; nil = the party
+	partyAttack                                               bool
+	actorAttack                                               bool
+	begun                                                     bool // partyCut and predicted are taken
+	partyCut                                                  int  // the cut on the action's damage to the party (partyActionCut)
+	predicted                                                 int  // a prediction's share of it
 	// partyHPTaken is the HP the action has taken off heroes, shares passed on
 	// to a protector included (heroLosesHP).
 	partyHPTaken int
@@ -69,6 +78,9 @@ func (cs *CombatSystem) runMonsterAction(a *monsterActionObservation, run func()
 	spent := run()
 	if spent && a.foe != nil && a.actorAttack {
 		cs.game.notifyCaravanAttack(a.foe)
+	}
+	if spent && (a.partyAttack || a.actorAttack) {
+		a.actor.Challenge.Reserve = 0
 	}
 	if spent && a.partyAttack && !a.answered {
 		a.answered = true
@@ -121,7 +133,7 @@ func (cs *CombatSystem) monsterAttackStillValid(m *monster.Monster3D, target mon
 	if m.Abilities.BellActions.Authored() && m.Telegraph.Warning.Active() {
 		return false
 	}
-	if !m.TargetsParty() || cs.game.party == nil || len(alivePartyIndices(cs.game.party.Members)) == 0 {
+	if !m.TargetsParty() || cs.game.party == nil || len(cs.game.alivePartyIndices()) == 0 {
 		return false
 	}
 	if !m.CanPursueParty(cs.game.partyPos()) {
@@ -177,6 +189,9 @@ func (cs *CombatSystem) deliverCommittedAttack(m *monster.Monster3D, target mons
 		return true
 	}
 	if target.foe == nil && actionReady {
+		a := cs.monsterAction
+		a.ambush = (cadence == monsterAttackPounce || m.Challenge.Landing) && hasMove(m, "ambush")
+		a.challengeOpen = campaignFirst(m, usedDecision) && cadence != monsterAttackPounce && !a.ambush
 		cs.tryMonsterPartyAbilities(m, cadence)
 	}
 	if cadence == monsterAttackTurn {
@@ -195,6 +210,10 @@ func (cs *CombatSystem) deliverCommittedAttack(m *monster.Monster3D, target mons
 				swings = m.TakeTurnBasedSwings()
 			}
 			cs.deliverMonsterAttack(m, target)
+			if cs.monsterAction.wholeCast {
+				spent = true
+				break
+			}
 			if hit+1 < swings {
 				cs.game.classicAwaitImpact()
 			}
@@ -235,18 +254,16 @@ func (cs *CombatSystem) deliverMonsterAttack(m *monster.Monster3D, target monste
 		cs.performMonsterAttackAgainstParty(m)
 		return
 	}
-	_, _, owner := cs.monsterAttackAim(m, target)
-	cs.performMonsterAttackAgainstMonster(m, target.foe, owner)
+	cs.performMonsterAttackAgainstMonster(m, target.foe, monsterShotOwner(m, target))
 }
 
-func (cs *CombatSystem) monsterAttackAim(m *monster.Monster3D, target monsterAttackDestination) (float64, float64, ProjectileOwner) {
-	if target.foe == nil {
-		x, y := cs.game.partyPos()
-		return x, y, ProjectileOwnerMonster
+// monsterShotOwner says whom a shot of m at target may hurt.
+func monsterShotOwner(m *monster.Monster3D, target monsterAttackDestination) ProjectileOwner {
+	switch {
+	case target.foe == nil:
+		return ProjectileOwnerMonster
+	case m.Bound:
+		return ProjectileOwnerPartyAlly
 	}
-	owner := ProjectileOwnerMonsterAtActor
-	if m.Bound {
-		owner = ProjectileOwnerPartyAlly
-	}
-	return target.foe.X, target.foe.Y, owner
+	return ProjectileOwnerMonsterAtActor
 }

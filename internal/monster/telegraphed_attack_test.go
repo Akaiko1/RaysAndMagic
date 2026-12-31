@@ -8,7 +8,7 @@ import (
 )
 
 func TestTelegraphedAttackValidation(t *testing.T) {
-	good := TelegraphedAttack{Name: "Wave", Kind: "slow", School: "water", Shape: "cone", Range: 5, CooldownSeconds: 9, CooldownRounds: 3, WarningSeconds: 1.25, WarningRounds: 1, DamagePercent: 90, DurationSeconds: 9, Riders: CarryRiders(false)}
+	good := TelegraphedAttack{Name: "Wave", Kind: "slow", School: "water", Shape: "cone", Range: 5, CooldownSeconds: 9, WarningSeconds: 1.25, DamagePercent: 90, DurationSeconds: 9, Riders: CarryRiders(false)}
 	if err := good.validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -43,8 +43,6 @@ func TestTelegraphedAttackValidation(t *testing.T) {
 		{"name", func(a *TelegraphedAttack) { a.Name = "" }},
 		{"range", func(a *TelegraphedAttack) { a.Range = 0 }},
 		{"range-high", func(a *TelegraphedAttack) { a.Range = 9 }},
-		{"cooldown-rounds", func(a *TelegraphedAttack) { a.CooldownRounds = 0 }},
-		{"warning-rounds", func(a *TelegraphedAttack) { a.WarningRounds = 0 }},
 		{"cooldown-nan", func(a *TelegraphedAttack) { a.CooldownSeconds = math.NaN() }},
 		{"warning-inf", func(a *TelegraphedAttack) { a.WarningSeconds = math.Inf(1) }},
 		{"zero-warning", func(a *TelegraphedAttack) { a.WarningSeconds = 0 }},

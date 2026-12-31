@@ -676,7 +676,7 @@ func TestAdvancedFearAndSilenceLifecycle(t *testing.T) {
 		t.Fatal("damage cancelled fear")
 	}
 	m.Silence = framesClock(200)
-	if m.HasRangedAttack() || cs.spawnMonsterRangedAttackAt(m, 0, 0, ProjectileOwnerMonster) {
+	if m.HasRangedAttack() || cs.spawnMonsterRangedAttackAt(m, monsterAttackDestination{}, ProjectileOwnerMonster) {
 		t.Fatal("silenced monster fired")
 	}
 	g.turnBasedMode = true

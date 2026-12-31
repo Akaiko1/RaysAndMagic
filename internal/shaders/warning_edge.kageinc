@@ -1,0 +1,30 @@
+// Shorten the near lip so the floor can be read through it.
+func warningFrame(raw vec4, src vec2, q vec4) (float, float, float, float, float) {
+	u, v, du, dv, fade := curtainFrame(raw, src, q)
+	if q.z < 0. {
+		v *= 1.54
+		dv *= 1.54
+		fade *= .51
+	}
+	return u, v, du, dv, fade
+}
+
+func warningFoot(v, dv float) float {
+	return .9*strip(v, .032, dv) + .57*exp(-10.*v)
+}
+
+// A staggered flight of sparks. The crest can follow the same beat.
+func warningSpark(u, v, t float) (float, float, float, float, float, float) {
+	slot := floor(u * 4.)
+	seed := fract(sin(71.91*slot) * 2157.41)
+	age := fract(3.*t/tau + seed)
+	dx := fract(u*4.) - .5
+	lift := v - .08 - .74*age
+	dotSize := length(vec2(dx, lift))
+	glint := pulse(age) * soft(dotSize/.058)
+	return slot, seed, age, dx, lift, glint
+}
+
+func warningLight(c vec3, a, fade float) vec4 {
+	return vec4(c, clamp(a*fade*.85, 0., 1.))
+}

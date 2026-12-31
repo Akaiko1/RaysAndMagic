@@ -1,0 +1,9 @@
+//kage:unit pixels
+package main
+
+//include field_math.kageinc
+//include telegraph.kageinc
+//include floor_projection.kageinc
+
+//include campaign_pattern.kageinc
+//include warning_lip.kageinc

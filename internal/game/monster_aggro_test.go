@@ -116,7 +116,7 @@ func TestPursuitLimitsAcrossCombatModes(t *testing.T) {
 func TestPursuitTemporaryRetaliation(t *testing.T) {
 	cfg := loadTestConfig(t)
 	t.Cleanup(config.TuneBalance(func(b *config.BalanceConfig) {
-		b.AI.Pursuit.MaxRadiusTiles, b.AI.Pursuit.RetaliationSeconds, b.AI.Pursuit.RetaliationTurns = 9, .1, 3
+		b.AI.Pursuit.MaxRadiusTiles, b.AI.Pursuit.RetaliationSeconds = 9, 3.1 // two turns, the second one short
 	}))
 	for _, tb := range []bool{false, true} {
 		for _, boss := range []bool{false, true} {
@@ -133,7 +133,7 @@ func TestPursuitTemporaryRetaliation(t *testing.T) {
 				g.registerSpawnedMonster(m)
 				g.turnBasedMode = tb
 				g.combat.ApplyDamageToMonster(m, 1, testWeapon("Test"), false)
-				if !m.TargetsParty() || m.Retaliation.Frames != int(.1*float64(cfg.GetTPS())) || m.Retaliation.RadiusTiles != 20+config.Balance().AI.Pursuit.RetaliationMarginTiles {
+				if !m.TargetsParty() || m.Retaliation.Frames != cfg.GetTPS()*31/10 || m.Retaliation.RadiusTiles != 20+config.Balance().AI.Pursuit.RetaliationMarginTiles {
 					t.Fatal("party hit did not grant authored temporary retaliation from its actual range")
 				}
 				// A long shot puts the party in a fight while the retaliation
@@ -269,7 +269,7 @@ func TestPursuitRegionExitAndReentry(t *testing.T) {
 	if !normal.TargetsParty() {
 		t.Fatal("cross-biome party attack received no retaliation")
 	}
-	for i := 0; i < config.Balance().AI.Pursuit.RetaliationTurns; i++ {
+	for i := 0; i < 4; i++ {
 		g.tickMonsterTurnStatuses(normal)
 	}
 	normal.LimitPlayerEngagement(g.camera.X, g.camera.Y)

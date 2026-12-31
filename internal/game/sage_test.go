@@ -923,7 +923,7 @@ func TestChampionSplashIsItsAttackOnTheParty(t *testing.T) {
 			c.RareClass.Prediction = character.FoeMark{Target: source.ID, Value: pct}
 			c.RareClass.Prediction.Clock.Arm(60, g.config.GetTPS())
 		}
-		cs.spawnMonsterSpellProjectile(source, spells.SpellID(spell), target.X, target.Y, ProjectileOwnerMonsterAtActor)
+		cs.spawnMonsterSpellProjectile(source, spells.SpellID(spell), monsterAttackDestination{foe: target}, ProjectileOwnerMonsterAtActor)
 		p := &g.magicProjectiles[0]
 		cs.resolveMonsterProjectileVsMonster(p, target, p.ID)
 		if starfallOf(spell) != nil {

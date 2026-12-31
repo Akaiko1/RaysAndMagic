@@ -335,6 +335,9 @@ func (s itemSources) addMonsterSources(v *viewer, places, hosts sourcePlaces) {
 			continue
 		}
 		s.addOdds(kill, "Monster", d.Name, where)
+		for _, level := range config.Difficulties {
+			s.addOdds(game.EditorDifficultyOdds(key, level), "Monster", d.Name, where+" / "+level.AndUp())
+		}
 		for k, p := range kill {
 			var tierOdds []string
 			for _, pct := range config.Skills().SleightOfHand.ChancePct {

@@ -1,5 +1,10 @@
+# reflection_color selects the main paint of a promoted enemy. On a broken
+# surface, reflection_reach multiplies the colour range (above 1, at most 3)
+# and lets the surrounding paint carry the gleam over small gaps.
 monsters:
   solstice_ember_elemental:
+    reflection_color: "#D8481E"
+    challenge: {channel: fixed}
     name: "Ember Elemental"
     type: "elemental"
     level: 24
@@ -31,15 +36,16 @@ monsters:
         shape: "lane"
         range: 5
         cooldown_seconds: 8
-        cooldown_rounds: 3
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 90
         riders: true
         duration_seconds: 6
         sustain_percent: 17
 
   solstice_cinder_hound:
+    reflection_color: "#523632"
+    reflection_reach: 1.88
+    challenge: {channel: fixed}
     name: "Cinder Hound"
     level: 23
     max_hit_points: 1160
@@ -68,13 +74,14 @@ monsters:
         shape: "lane"
         range: 3
         cooldown_seconds: 8
-        cooldown_rounds: 3
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 115
         riders: true
 
   solstice_kiln_automaton:
+    reflection_color: "#AC5627"
+    reflection_reach: 1.36
+    challenge: {channel: fixed}
     name: "Kiln Automaton"
     type: "automaton"
     level: 25
@@ -105,9 +112,7 @@ monsters:
         shape: "burst"
         range: 2
         cooldown_seconds: 10
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 110
         riders: true
 
@@ -141,6 +146,9 @@ monsters:
     ranged_attack_range: 5
 
   solstice_tide_elemental:
+    reflection_color: "#1C64CD"
+    reflection_reach: 2.04
+    challenge: {channel: fixed}
     name: "Tide Elemental"
     type: "elemental"
     level: 24
@@ -172,14 +180,15 @@ monsters:
         shape: "cone"
         range: 5
         cooldown_seconds: 9
-        cooldown_rounds: 3
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 90
         riders: true
         duration_seconds: 9
 
   solstice_cistern_eel:
+    reflection_color: "#478EDD"
+    reflection_reach: 1.93
+    challenge: {channel: fixed}
     name: "Cistern Eel"
     level: 23
     max_hit_points: 1120
@@ -208,14 +217,15 @@ monsters:
         shape: "burst"
         range: 2
         cooldown_seconds: 10
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 110
         riders: true
         duration_seconds: 9
 
   solstice_flow_automaton:
+    reflection_color: "#C67619"
+    reflection_reach: 1.56
+    challenge: {reinforce: fixed}
     name: "Flow Automaton"
     type: "automaton"
     level: 25
@@ -246,9 +256,7 @@ monsters:
         shape: "target"
         range: 3
         cooldown_seconds: 12
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 0
         duration_seconds: 6
 
@@ -264,9 +272,7 @@ monsters:
         shape: "lane"
         range: 7
         cooldown_seconds: 9
-        cooldown_rounds: 3
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 100
         riders: true
         duration_seconds: 9
@@ -295,6 +301,8 @@ monsters:
     ranged_attack_range: 5
 
   solstice_jade_elemental:
+    reflection_color: "#3F8A45"
+    challenge: {channel: fixed}
     name: "Jade Elemental"
     type: "elemental"
     level: 24
@@ -326,14 +334,14 @@ monsters:
         shape: "target"
         range: 5
         cooldown_seconds: 10
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 75
         riders: true
         duration_seconds: 6
 
   solstice_shardback_burrower:
+    reflection_color: "#0F8A50"
+    challenge: {channel: fixed}
     name: "Shardback Burrower"
     level: 23
     max_hit_points: 1220
@@ -362,13 +370,14 @@ monsters:
         shape: "cone"
         range: 3
         cooldown_seconds: 9
-        cooldown_rounds: 3
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 110
         riders: true
 
   solstice_anchor_automaton:
+    reflection_color: "#AF8040"
+    reflection_reach: 1.36
+    challenge: {channel: fixed}
     name: "Anchor Automaton"
     type: "automaton"
     level: 25
@@ -399,9 +408,7 @@ monsters:
         shape: "burst"
         range: 2
         cooldown_seconds: 12
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 110
         riders: true
 
@@ -434,6 +441,9 @@ monsters:
     ranged_attack_range: 5
 
   solstice_gale_elemental:
+    reflection_color: "#D0C2EE"
+    reflection_reach: 1.79
+    challenge: {channel: fixed}
     flying: true
     abilities:
       telegraph:
@@ -444,9 +454,7 @@ monsters:
         shape: "lane"
         range: 5
         cooldown_seconds: 10
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 80
         riders: true
     name: "Gale Elemental"
@@ -472,6 +480,8 @@ monsters:
     ranged_attack_range: 5
 
   solstice_storm_kite:
+    reflection_color: "#2F55D8"
+    challenge: {channel: fixed}
     projectile_spell: "sparks"
     ranged_attack_range: 4
     flying: true
@@ -484,9 +494,7 @@ monsters:
         shape: "lane"
         range: 3
         cooldown_seconds: 10
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 110
         riders: true
     name: "Storm Kite"
@@ -509,6 +517,9 @@ monsters:
     boss: false
 
   solstice_transfer_automaton:
+    reflection_color: "#AE672B"
+    reflection_reach: 1.47
+    challenge: {channel: fixed}
     flying: true
     abilities:
       telegraph:
@@ -519,9 +530,7 @@ monsters:
         shape: "target"
         range: 5
         cooldown_seconds: 10
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 120
         riders: true
     name: "Transfer Automaton"
@@ -574,6 +583,8 @@ monsters:
     ranged_attack_range: 5
 
   solstice_sunscarab:
+    reflection_color: "#C49A4E"
+    challenge: {channel: fixed}
     name: "Sunscarab"
     level: 22
     max_hit_points: 1000
@@ -597,13 +608,13 @@ monsters:
         shape: "burst"
         range: 2
         cooldown_seconds: 10
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 100
         riders: true
 
   solstice_rain_serpent:
+    reflection_color: "#12848A"
+    challenge: {channel: fixed}
     name: "Rain Serpent"
     level: 22
     max_hit_points: 1000
@@ -629,14 +640,15 @@ monsters:
         shape: "target"
         range: 4
         cooldown_seconds: 9
-        cooldown_rounds: 3
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 90
         riders: true
         duration_seconds: 9
 
   solstice_rootbound_sentinel:
+    reflection_color: "#C28636"
+    reflection_reach: 1.42
+    challenge: {channel: fixed}
     name: "Rootbound Sentinel"
     type: "automaton"
     level: 23
@@ -661,14 +673,14 @@ monsters:
         shape: "target"
         range: 3
         cooldown_seconds: 12
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 70
         riders: true
         duration_seconds: 6
 
   solstice_dusk_moth:
+    reflection_color: "#1F45B8"
+    challenge: {channel: fixed}
     flying: true
     abilities:
       telegraph:
@@ -679,9 +691,7 @@ monsters:
         shape: "target"
         range: 4
         cooldown_seconds: 8
-        cooldown_rounds: 3
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 100
         riders: true
     name: "Dusk Moth"
@@ -707,6 +717,8 @@ monsters:
 
   # Basic Monsters
   goblin:
+    reflection_color: "#9DAA38"
+    challenge: {swarm: fixed, volley: lead, avenge: fixed}
     name: "Goblin"
     banding: true
     level: 1
@@ -726,6 +738,7 @@ monsters:
     resistances: {}
 
   orc:
+    challenge: {}
     name: "Orc"
     banding: true
     level: 3
@@ -744,6 +757,9 @@ monsters:
     resistances: {}
 
   wolf:
+    reflection_color: "#80787D"
+    reflection_reach: 2.48
+    challenge: {pounce: lead, hunting_cry: support}
     name: "Wolf"
     banding: true
     level: 2
@@ -762,6 +778,8 @@ monsters:
     resistances: {}
 
   bear:
+    reflection_color: "#A8441A"
+    challenge: {pounce: lead, rend: support}
     name: "Bear"
     level: 4
     max_hit_points: 130
@@ -778,6 +796,8 @@ monsters:
     resistances: {}
 
   spider:
+    reflection_color: "#4A4C62"
+    challenge: {entangle: lead, rend: support}
     name: "Spider"
     level: 2
     max_hit_points: 60
@@ -794,6 +814,9 @@ monsters:
     resistances: {}
 
   skeleton:
+    reflection_color: "#D8A36D"
+    reflection_reach: 1.35
+    challenge: {swarm: fixed, shield_breaker: lead, avenge: fixed}
     type: "undead"
     name: "Skeleton"
     banding: true
@@ -817,6 +840,8 @@ monsters:
       light: -50
 
   mummy:
+    reflection_color: "#C9AD88"
+    challenge: {venom: fixed, shield_breaker: lead}
     type: "undead"
     name: "Mummy"
     level: 5
@@ -843,6 +868,8 @@ monsters:
       light: -50     # undead: vulnerable to light
 
   minotaur:
+    reflection_color: "#B23A28"
+    challenge: {shield_breaker: lead, follow_through: support}
     name: "Minotaur"
     level: 13
     max_hit_points: 360
@@ -862,6 +889,9 @@ monsters:
       physical: 25
 
   isis:
+    reflection_color: "#E8C2AE"
+    reflection_reach: 1.64
+    challenge: {arc: lead, take_aim: support}
     name: "Isis"
     level: 15
     max_hit_points: 460
@@ -885,6 +915,8 @@ monsters:
       physical: 15
 
   troll:
+    reflection_color: "#7D7A35"
+    challenge: {venom: fixed, shockwave: lead}
     name: "Troll"
     level: 6
     max_hit_points: 160
@@ -907,6 +939,8 @@ monsters:
       physical: 20   # Resistant to physical damage
 
   dragon:
+    reflection_color: "#4B4A5C"
+    challenge: {surge: fixed}
     type: "dragon"
     name: "Black Dragon"
     level: 23
@@ -942,6 +976,8 @@ monsters:
   # `elder_dragon*` entries below summon from the statues; these base entries are
   # the ordinary dragons. They differ only in element (resists/projectile/proc).
   dragon_red:
+    reflection_color: "#B8281F"
+    challenge: {surge: fixed}
     type: "dragon"
     name: "Red Dragon"
     level: 23
@@ -974,6 +1010,8 @@ monsters:
     walkable_tile_overrides: *dragon_dune_flight
 
   dragon_green:
+    reflection_color: "#4C7D2C"
+    challenge: {surge: fixed}
     type: "dragon"
     name: "Green Dragon"
     banding: true
@@ -1004,6 +1042,8 @@ monsters:
     walkable_tile_overrides: *dragon_dune_flight
 
   dragon_gold:
+    reflection_color: "#C27E22"
+    challenge: {surge: fixed}
     type: "dragon"
     name: "Gold Dragon"
     level: 23
@@ -1042,6 +1082,8 @@ monsters:
   # quest lists all four (wild dragons never count). No letter/biome: never
   # map-placed or wild-spawned.
   elder_dragon:
+    reflection_color: "#44405C"
+    challenge: {surge: fixed}
     type: "dragon"
     name: "Elder Black Dragon"
     level: 30
@@ -1072,6 +1114,8 @@ monsters:
     walkable_tile_overrides: *dragon_dune_flight
 
   elder_dragon_red:
+    reflection_color: "#96201F"
+    challenge: {surge: fixed}
     type: "dragon"
     name: "Elder Red Dragon"
     level: 29
@@ -1103,6 +1147,8 @@ monsters:
     walkable_tile_overrides: *dragon_dune_flight
 
   elder_dragon_green:
+    reflection_color: "#3F8A22"
+    challenge: {surge: fixed}
     type: "dragon"
     name: "Elder Green Dragon"
     level: 31
@@ -1132,6 +1178,8 @@ monsters:
     walkable_tile_overrides: *dragon_dune_flight
 
   elder_dragon_gold:
+    reflection_color: "#B07C26"
+    challenge: {surge: fixed}
     type: "dragon"
     name: "Elder Gold Dragon"
     level: 29
@@ -1164,6 +1212,8 @@ monsters:
 
   # Forest-specific monsters
   forest_orc:
+    reflection_color: "#7E3F28"
+    challenge: {swarm: fixed, volley: lead, avenge: fixed}
     name: "Forest Orc"
     banding: true
     level: 4
@@ -1184,6 +1234,9 @@ monsters:
       earth: 25
 
   dire_wolf:
+    reflection_color: "#665C64"
+    reflection_reach: 1.75
+    challenge: {pounce: lead, rend: support}
     name: "Dire Wolf"
     level: 20
     max_hit_points: 720
@@ -1201,6 +1254,8 @@ monsters:
     resistances: {}
 
   alien:
+    reflection_color: "#8A4A98"
+    challenge: {arc: lead, life_tap: support}
     name: "Alien"
     level: 15
     max_hit_points: 500
@@ -1222,6 +1277,8 @@ monsters:
       physical: -50
 
   giant_spider:
+    reflection_color: "#BC8838"
+    challenge: {entangle: lead, rend: support}
     name: "Giant Spider"
     level: 20
     max_hit_points: 760
@@ -1238,6 +1295,8 @@ monsters:
     walkable_tile_overrides: ["thicket"]
 
   forest_spider:
+    reflection_color: "#96492A"
+    challenge: {entangle: lead, rend: support}
     name: "Forest Spider"
     level: 3
     max_hit_points: 72
@@ -1256,6 +1315,8 @@ monsters:
       - "thicket"
 
   treant:
+    reflection_color: "#94592F"
+    challenge: {entangle: lead, crushing_blow: support}
     name: "Treant"
     level: 8
     max_hit_points: 240
@@ -1278,6 +1339,8 @@ monsters:
       physical: 30
 
   pixie:
+    reflection_color: "#8FBCD6"
+    challenge: {surge: fixed}
     name: "Pixie"
     level: 2
     max_hit_points: 66
@@ -1308,6 +1371,8 @@ monsters:
       mind: 75
 
   desert_dervish:
+    reflection_color: "#CDA24C"
+    challenge: {split_shot: lead, take_aim: support}
     name: "Desert Dervish"
     level: 24
     max_hit_points: 1130
@@ -1332,6 +1397,9 @@ monsters:
       - "desert_dune"
 
   bandit:
+    reflection_color: "#68422B"
+    reflection_reach: 1.66
+    challenge: {split_shot: lead, take_aim: support}
     name: "Bandit"
     level: 3
     max_hit_points: 50
@@ -1352,6 +1420,8 @@ monsters:
 
   # Water-specific monsters
   jellyfish:
+    reflection_color: "#2560DC"
+    challenge: {arc: lead}
     name: "Jellyfish"
     legacy_keys: ["medusa"]
     legacy_names: ["Medusa"]
@@ -1378,6 +1448,8 @@ monsters:
       physical: 10
 
   octopus:
+    reflection_color: "#B4302B"
+    challenge: {sustained_fire: fixed}
     name: "Octopus"
     level: 10
     max_hit_points: 330
@@ -1407,6 +1479,8 @@ monsters:
 
   # L6 - fast, fragile beast. Agile (high dodge), pounces from heather/rocks.
   puma:
+    reflection_color: "#B87430"
+    challenge: {ambush: fixed, hunting_cry: lead}
     name: "Puma"
     banding: true
     level: 6
@@ -1432,6 +1506,8 @@ monsters:
 
   # L7 - ranged elf. Dangerous from afar, light dodge, low HP.
   elf_archer:
+    reflection_color: "#1F5E38"
+    challenge: {split_shot: lead, take_aim: support}
     name: "Elf Archer"
     banding: true
     level: 7
@@ -1455,6 +1531,9 @@ monsters:
 
   # L9 - armored elf knight. High AC + physical resist, melee bruiser.
   elf_swordsman:
+    reflection_color: "#285724"
+    reflection_reach: 1.38
+    challenge: {shield_breaker: lead, sacrifice: fixed}
     name: "Elf Swordsman"
     banding: true
     level: 13
@@ -1477,6 +1556,9 @@ monsters:
 
   # L10 - brute. Huge HP, hits hard, slow; resists physical, burns to fire.
   mountain_troll:
+    reflection_color: "#827975"
+    reflection_reach: 1.67
+    challenge: {shield_breaker: lead, shockwave: support}
     name: "Mountain Troll"
     level: 16
     max_hit_points: 480
@@ -1498,6 +1580,8 @@ monsters:
 
   # L11 - glass-cannon caster. Strong fire projectile, squishy, magic-resistant.
   archmage:
+    reflection_color: "#74206E"
+    challenge: {arc: lead, take_aim: support}
     name: "Archmage"
     level: 11
     max_hit_points: 360
@@ -1523,6 +1607,8 @@ monsters:
   # L12 - undead caster mini-boss (top of the 6-12 band, below dragons). Dark
   # bolts, heavy dark/physical resist, vulnerable to fire (undead burns).
   lich:
+    reflection_color: "#7E2A78"
+    challenge: {arc: lead, life_tap: support}
     type: "undead"
     name: "Lich"
     level: 16
@@ -1551,6 +1637,8 @@ monsters:
 
   # Answers the bells of the cleared church (map_configs church.clear_encounter.returning).
   bell_wraith:
+    reflection_color: "#2C9A86"
+    challenge: {deep_toll: fixed}
     type: "undead"
     name: "Bell Wraith"
     level: 24
@@ -1588,9 +1676,7 @@ monsters:
         range: 5
         shared_cooldown: true
         cooldown_seconds: 12
-        cooldown_rounds: 4
         warning_seconds: 1.25
-        warning_rounds: 1
         damage_percent: 80
         riders: false
         duration_seconds: 6
@@ -1610,6 +1696,8 @@ monsters:
           cooldown_seconds: 9
 
   revenant:
+    reflection_color: "#62666A"
+    challenge: {sacrifice: fixed, shield_breaker: lead}
     type: "undead"
     name: "Revenant"
     banding: true
@@ -1638,6 +1726,7 @@ monsters:
   # from a map). Its HP and damage are overwritten at summon time from the
   # caster's Water mastery, so the values here are the Novice tier.
   frost_elemental:
+    challenge: {}
     type: "elemental"
     name: "Frost Elemental"
     level: 12
@@ -1663,6 +1752,7 @@ monsters:
       fire: -50      # ice melts
 
   lich_king:
+    challenge: {arc: lead, life_tap: support}
     type: "undead"
     elite: true
     name: "Lich King"
@@ -1692,6 +1782,9 @@ monsters:
   # --- Culverts (Seabright sewers). Mobs tuned for party L5-8; the Golden Thief
   # Bug is the boss (see abilities melt_armor / inferno / teleport and passive_until_quest). ---
   rat:
+    reflection_color: "#886451"
+    reflection_reach: 1.74
+    challenge: {pounce: lead, avenge: fixed}
     name: "Sewer Rat"
     banding: true
     level: 5
@@ -1711,6 +1804,8 @@ monsters:
     resistances: {}
 
   bat:
+    reflection_color: "#AA4422"
+    challenge: {pounce: lead, rend: support}
     name: "Cave Bat"
     level: 5
     max_hit_points: 72
@@ -1730,6 +1825,8 @@ monsters:
     resistances: {}
 
   thief_bug:
+    reflection_color: "#99522F"
+    challenge: {swarm: fixed, venom: fixed}
     name: "Thief Bug"
     banding: true
     level: 7
@@ -1791,6 +1888,9 @@ monsters:
 
   # --- Japanese Castle (eastern islands) mobs (L12-18) ---
   ashigaru_firelock:
+    reflection_color: "#433C42"
+    reflection_reach: 2.04
+    challenge: {sharpshooter: fixed}
     type: "undead"
     name: "Ashigaru Arquebusier"
     banding: true
@@ -1819,6 +1919,7 @@ monsters:
       light: -50     # undead: vulnerable to light
 
   ronin_marksman:
+    challenge: {sharpshooter: fixed}
     type: "undead"
     elite: true
     name: "Ronin Marksman"
@@ -1849,6 +1950,9 @@ monsters:
       light: -50     # undead: vulnerable to light
 
   ningyo:
+    reflection_color: "#F2C096"
+    reflection_reach: 1.59
+    challenge: {follow_through: lead}
     type: "undead"
     name: "Miyabi Ningyo"
     level: 13
@@ -1875,6 +1979,7 @@ monsters:
       light: -50     # undead: vulnerable to light
 
   vengeful_ningyo:
+    challenge: {follow_through: lead}
     type: "undead"
     elite: true
     name: "Vengeful Ningyo"
@@ -1905,6 +2010,7 @@ monsters:
   # Boss: dormant on the throne (visible, inert) until the castle_armory quest
   # completes, then aggressive - ignores armor, rallies adds, enrages at 30% HP.
   old_samurai:
+    challenge: {ground_break: fixed}
     type: "formless"
     name: "Samurai Warlord"
     boss: true
@@ -1938,6 +2044,8 @@ monsters:
   # tengu the ridge by day; kasa obake and the onmyoji foxes come with the dark
   # (day/night packs in config.yaml).
   kappa:
+    reflection_color: "#2C3464"
+    challenge: {swarm: fixed, entangle: lead, avenge: fixed}
     name: "Kappa"
     banding: true
     level: 18
@@ -1959,6 +2067,8 @@ monsters:
       fire: -20
 
   kasa_obake:
+    reflection_color: "#C02A22"
+    challenge: {follow_through: lead}
     name: "Kasa Obake"
     level: 19
     max_hit_points: 660
@@ -1981,6 +2091,8 @@ monsters:
       physical: 10
 
   karasu_tengu:
+    reflection_color: "#553A55"
+    challenge: {ambush: fixed, hunting_cry: lead}
     name: "Karasu Tengu"
     banding: true
     level: 20
@@ -2008,6 +2120,8 @@ monsters:
       earth: -20
 
   kitsune_onmyoji:
+    reflection_color: "#E8602C"
+    challenge: {mending: fixed, arc: lead}
     name: "Kitsune Onmyoji"
     level: 22
     max_hit_points: 1080
@@ -2038,6 +2152,7 @@ monsters:
   # wards into one web; killing her is Hina's capstone quest. Her orchard guard wakes
   # when the silk burns. Rallies onmyoji foxes, venomous, enrages when hurt.
   sakura_jorogumo:
+    challenge: {ground_break: fixed}
     type: "formless"
     name: "Sakura Jorogumo"
     boss: true
@@ -2069,6 +2184,8 @@ monsters:
 
   # ---- Deep Jungle (Amazon) zone, party L18-24 ----
   ocelot:
+    reflection_color: "#D08E45"
+    challenge: {ambush: fixed, hunting_cry: lead}
     name: "Ocelot"
     banding: true
     level: 18
@@ -2092,6 +2209,8 @@ monsters:
       physical: 10
 
   jungle_goblin:
+    reflection_color: "#918C30"
+    challenge: {volley: lead, rend: support}
     name: "Jungle Goblin"
     level: 18
     max_hit_points: 760
@@ -2111,6 +2230,9 @@ monsters:
       physical: 10
 
   masked_huntress:
+    reflection_color: "#597228"
+    reflection_reach: 1.55
+    challenge: {venom: fixed, lock_on: fixed}
     name: "Masked Huntress"
     banding: true
     type: "human"
@@ -2138,6 +2260,9 @@ monsters:
       body: 30
 
   masked_serpent_dancer:
+    reflection_color: "#196647"
+    reflection_reach: 1.47
+    challenge: {sacrifice: fixed, venom: fixed}
     name: "Masked Serpent Dancer"
     banding: true
     type: "human"
@@ -2163,6 +2288,9 @@ monsters:
       body: 50
 
   masked_hexer_girl:
+    reflection_color: "#617424"
+    reflection_reach: 1.56
+    challenge: {mending: fixed, arc: lead}
     name: "Masked Hexer"
     type: "human"
     level: 22
@@ -2224,6 +2352,7 @@ monsters:
   # boss. No seal/quest (pure wilderness). Melts armor; enrages below
   # abilities.enrage.at_hp once active (enrage is HP-driven, not the ward).
   orc_hero_boss:
+    challenge: {ground_break: fixed}
     type: "formless"
     name: "Orc Warlord"
     boss: true
@@ -2260,6 +2389,7 @@ monsters:
   # Plaza idol: immobile, never attacks; while any idol lives the warlord is
   # warded (invulnerable + rooted, holds the plaza). Break all to drop his ward.
   jungle_idol:
+    challenge: {}
     name: "Warlord Idol"
     level: 20
     max_hit_points: 500
@@ -2373,6 +2503,8 @@ monsters:
   # --- Clock Tower (2026-07-16): the horologist's dungeon, L6-10 band ---
   # Floor 2 fodder: animate dust that clots between the great gears. Clusters.
   dust_slime:
+    reflection_color: "#A8846A"
+    challenge: {swarm: fixed, entangle: lead, avenge: fixed}
     name: "Dust Slime"
     type: "construct"
     banding: true
@@ -2394,6 +2526,9 @@ monsters:
 
   # Floor 2 caster: a maintenance manual that learned to hold a grudge.
   possessed_tome:
+    reflection_color: "#482959"
+    reflection_reach: 1.88
+    challenge: {take_aim: lead, lock_on: fixed}
     name: "Possessed Tome"
     type: "construct"
     level: 25
@@ -2415,6 +2550,8 @@ monsters:
 
   # Floor 3 sentinel: fast, loud, and it WAKES THE WHOLE FLOOR when it rings.
   alarm_clock:
+    reflection_color: "#B57A28"
+    challenge: {sustained_fire: fixed}
     name: "Alarm Sentry"
     type: "automaton"
     level: 28
@@ -2437,6 +2574,8 @@ monsters:
 
   # Floor 3 heavy: the tower's old longcase clocks, pendulums swung like mauls.
   grandfather_clock:
+    reflection_color: "#7A3B1A"
+    challenge: {sustained_fire: fixed}
     name: "Grandfather Clock"
     type: "automaton"
     level: 30
@@ -2491,6 +2630,7 @@ monsters:
   # Old Tally's held-back blow, hanging beside it until broken and striking at
   # every toll: never moves or attacks (inert), and gives nothing when broken.
   owed_chime:
+    challenge: {}
     name: "Owed Chime"
     type: "automaton"
     level: 33
@@ -2510,6 +2650,7 @@ monsters:
 
   # Boss-only adds have independent encounter balance and dedicated sprite families.
   deathbound_mummy:
+    challenge: {}
     type: "undead"
     name: "Deathbound Mummy"
     level: 33
@@ -2528,6 +2669,7 @@ monsters:
     resistances: { mind: 100, body: 65, fire: -25, dark: 60, light: -60 }
 
   enforcer_alien:
+    challenge: {}
     name: "Enforcer Alien"
     level: 35
     max_hit_points: 2240
@@ -2650,6 +2792,8 @@ monsters:
   # ============ ORUUN'S SHIP (L35-40, assets/oruun_ship.map) ============
   # The crew shoots at any range instead of clawing at a neighbour.
   alien_guard:
+    reflection_color: "#6F7538"
+    challenge: {arc: lead, lock_on: fixed}
     name: "Ship Guard"
     level: 35
     max_hit_points: 2250
@@ -2672,6 +2816,8 @@ monsters:
   # Also Oruun's second waves: four at a time, two levels above the guards. HP
   # at 0.8 of the curve.
   alien_engineer:
+    reflection_color: "#C98A22"
+    challenge: {arc: lead, lock_on: fixed}
     name: "Ship Engineer"
     level: 37
     max_hit_points: 2000
@@ -2696,6 +2842,7 @@ monsters:
   # ranged curve: armour and flat wards take most of a small hit. HP at 0.4 of
   # the curve, for it comes in pairs and has nowhere to hide from lightning.
   ship_turret:
+    challenge: {sustained_fire: fixed}
     type: "automaton"
     name: "Ship Turret"
     level: 35
@@ -2944,6 +3091,8 @@ monsters:
 
 
   bronze_gatekeeper:
+    reflection_color: "#B07A3E"
+    challenge: {sacrifice: fixed, shield_breaker: lead}
     banding: true
     band_group: unbroken_trial
     abilities:
@@ -2967,6 +3116,8 @@ monsters:
     attack_cooldown_multiplier: 1.8
 
   gale_novice:
+    reflection_color: "#3B6E68"
+    challenge: {arc: lead, lock_on: fixed}
     banding: true
     band_group: unbroken_trial
     abilities:

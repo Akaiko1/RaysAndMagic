@@ -128,9 +128,9 @@ func (v *viewer) overlayBossFields(d *overlayDocument) []overlayField {
 			}
 			return nil
 		}
-		out := []overlayField{overlayNote(fmt.Sprintf("Heals every round in turn-based combat, every %d seconds in real time, while below its ceiling. Using all linked switches stops it.", config.CombatRoundSeconds)), toggle}
+		out := []overlayField{overlayNote("Heals every " + config.RoundsText(1) + " while below its ceiling. Using all linked switches stops it."), toggle}
 		if enabled {
-			out = append(out, overlayHeading("Healing"), overlayInt("HP restored each round (%)", &b.HealPercent, fmt.Sprintf("Percent of maximum HP restored every round (%d s). Use the toggle to disable.", config.CombatRoundSeconds)), overlayInt("Heals up to (% HP)", &b.HealCeilingPercent, "The boss heals only while below this share of its maximum HP, and never past it."))
+			out = append(out, overlayHeading("Healing"), overlayInt("HP restored each time (%)", &b.HealPercent, "Percent of maximum HP restored every "+config.RoundsText(1)+". Use the toggle to disable."), overlayInt("Heals up to (% HP)", &b.HealCeilingPercent, "The boss heals only while below this share of its maximum HP, and never past it."))
 		}
 		active, all := []string{}, []string{}
 		for _, c := range a.Controls {

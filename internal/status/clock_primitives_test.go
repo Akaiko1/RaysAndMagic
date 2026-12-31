@@ -58,19 +58,12 @@ func TestArmAtTheRoundRate(t *testing.T) {
 	}
 }
 
-// An authored pair keeps its own frames per round; part of it is the same
-// part of both counts.
+// An authored pair keeps its own frames per round.
 func TestPairClock(t *testing.T) {
-	if c := PairClock(1.25, 1, 60, 1); c != (DualClock{Frames: 75, Turns: 1, Rate: 75}) {
-		t.Fatalf("PairClock(1.25 s, 1) = %+v", c)
+	if c := PairClock(5, 3, 60); c != (DualClock{Frames: 300, Turns: 3, Rate: 100}) {
+		t.Fatalf("PairClock(5 s, 3) = %+v", c)
 	}
-	if c := PairClock(4.5, 2, 60, 0.5); c != (DualClock{Frames: 135, Turns: 1, Rate: 135}) {
-		t.Fatalf("half of 4.5 s / 2 rounds = %+v", c)
-	}
-	if c := PairClock(5, 3, 120, 2.0/3); c.Frames != 400 || c.Turns != 2 {
-		t.Fatalf("two thirds of 5 s / 3 rounds = %+v, want 400 frames 2 turns", c)
-	}
-	if c := PairClock(0, 0, 60, 1); c.Active() {
+	if c := PairClock(0, 0, 60); c.Active() {
 		t.Fatalf("an empty pair runs: %+v", c)
 	}
 	// ArmPair arms the same pair on a live clock, never shortens it, and takes
@@ -102,7 +95,7 @@ func TestPairClock(t *testing.T) {
 
 // A repeating period lapses once per span and re-arms on the next tick.
 func TestEveryClock(t *testing.T) {
-	period := func() DualClock { return PairClock(5, 3, 60, 1) }
+	period := func() DualClock { return PairClock(5, 3, 60) }
 	var c DualClock
 	lapses := 0
 	for range 3 * period().Frames {

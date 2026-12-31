@@ -324,6 +324,9 @@ func ItemIconFrame(icon, origin string) (string, color.RGBA, bool) {
 	default:
 		return "", color.RGBA{}, false
 	}
+	if strings.EqualFold(rarity, RelicRarity) {
+		return RelicRarity, RarityRelic, true
+	}
 	if strings.EqualFold(rarity, "unique") {
 		origin = UniqueFrameStyle
 	}

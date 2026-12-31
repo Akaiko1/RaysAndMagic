@@ -15,6 +15,9 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+// turnsHelp ends the help of a field that holds seconds.
+const turnsHelp = " Turn-based play counts it in turns of 3 s, rounded up."
+
 type overlayField struct {
 	label, value, help string
 	kind               string
@@ -212,10 +215,10 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			if e.Kind != config.EffectLane {
 				help = "Charge time after the boss falls below the HP threshold, before the effect starts."
 			}
-			fields = append(fields, overlayFloat("Warning (seconds)", &e.WarningSeconds, help), overlayInt("Warning (rounds)", &e.WarningRounds, "Turn-based warning. "+help))
+			fields = append(fields, overlayFloat("Warning (seconds)", &e.WarningSeconds, help+turnsHelp))
 		}
 		if e.Kind == config.EffectTrap {
-			fields = append(fields, overlayFloat("Rearm (seconds)", &e.RearmSeconds, "Delay before it can hit again on re-entry."), overlayInt("Rearm (rounds)", &e.RearmRounds, "Turn-based rearm delay."))
+			fields = append(fields, overlayFloat("Rearm (seconds)", &e.RearmSeconds, "Delay before it can hit again on re-entry."+turnsHelp))
 		}
 		threshold := overlayInt("Starts at boss HP (%)", &e.BossBelowPercent, "0: always active. Otherwise it charges once the boss is at or below this HP, then starts after its warning.")
 		applyThreshold := threshold.apply
@@ -223,8 +226,8 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			if err := applyThreshold(s); err != nil {
 				return err
 			}
-			if e.BossBelowPercent > 0 && (e.WarningSeconds <= 0 || e.WarningRounds < 1) {
-				e.WarningSeconds, e.WarningRounds = 1.25, 1 // a zero warning would never count down
+			if e.BossBelowPercent > 0 && e.WarningSeconds <= 0 {
+				e.WarningSeconds = 1.25 // a zero warning would never count down
 			}
 			return nil
 		}

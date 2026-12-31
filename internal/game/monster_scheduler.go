@@ -41,6 +41,7 @@ func (gl *GameLoop) runMonsterFrame() {
 }
 
 func (gl *GameLoop) prepareMonsterFrame() {
+	gl.game.prepareCampaignMonsters() // arrivals of this frame's input, before they act
 	// Refresh the party's active "traits" once per frame so passive monsters
 	// that hate a trait (hates.yaml) know whether to turn hostile on sight.
 	monster.PartyTraits["lich"] = gl.game.party.HasLich()
@@ -107,6 +108,7 @@ func (gl *GameLoop) resolveMonsterFrameActions() {
 
 	// Handle combat interactions (only in real-time mode)
 	if !gl.game.turnBasedMode {
+		gl.game.campaignOpeners()
 		gl.game.combat.HandleMonsterInteractions()
 	}
 

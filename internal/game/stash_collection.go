@@ -12,7 +12,7 @@ import (
 )
 
 // The Storage Clerk keeps two cross-save collections inside the shared stash:
-// a showcase with a place per legendary (weapons and gear; never quest items,
+// a showcase with a place per legendary or relic (weapons and gear; never quest items,
 // cards or a weapon nothing gives) that holds up to stash.ShowcaseCopies of
 // it, and a card binder with a pocket per monster card that holds up to
 // stash.AlbumCopies of it. Both live in the same stash file, journal and
@@ -24,6 +24,7 @@ type collectionCatalog struct {
 	items     *config.ItemSystemConfig
 	weapons   *config.WeaponSystemConfig
 	legendary []string
+	showcase  []string
 	cards     []string
 	isStamp   map[string]bool // showcase keys
 	isCard    map[string]bool // binder keys
@@ -51,12 +52,14 @@ func collectionLists() collectionCatalog {
 			}
 		}
 	}
-	var cards []entry
+	var cards, relics []entry
 	if config.GlobalItems != nil {
 		for key, d := range config.GlobalItems.Items {
 			switch {
 			case d.Type == "card":
 				cards = append(cards, entry{key, d.Name, 0})
+			case d.DifficultyRelic():
+				relics = append(relics, entry{key, d.Name, collectionGearOrder[d.Type]})
 			case d.Rarity == "legendary" && d.Type != "quest":
 				group, ok := collectionGearOrder[d.Type]
 				if !ok {
@@ -74,8 +77,14 @@ func collectionLists() collectionCatalog {
 	}
 	slices.SortFunc(stamps, byGroupThenName)
 	slices.SortFunc(cards, byGroupThenName)
+	slices.SortFunc(relics, byGroupThenName)
 	for _, e := range stamps {
 		c.legendary = append(c.legendary, e.key)
+		c.isStamp[e.key] = true
+	}
+	c.showcase = slices.Clone(c.legendary)
+	for _, e := range relics {
+		c.showcase = append(c.showcase, e.key)
 		c.isStamp[e.key] = true
 	}
 	for _, e := range cards {
@@ -93,11 +102,22 @@ func collectionLists() collectionCatalog {
 // weapons first, then armor, accessories, trinkets and devices, each by name.
 func LegendaryCollectionKeys() []string { return collectionLists().legendary }
 
+// ShowcaseKeys preserves the legendary order, followed by the relics.
+func ShowcaseKeys() []string { return collectionLists().showcase }
+
 // CardAlbumKeys lists every monster card with a binder pocket, by name.
 func CardAlbumKeys() []string { return collectionLists().cards }
 
-// legendaryStampKey is the showcase place an item fills, "" when it has none.
+// Profile statistics count legendary equipment only.
 func legendaryStampKey(it items.Item) string {
+	key := showcaseKey(it)
+	if d, ok := config.GetItemDefinition(key); ok && d != nil && d.DifficultyRelic() {
+		return ""
+	}
+	return key
+}
+
+func showcaseKey(it items.Item) string {
 	if key := config.CatalogKey(it); key != "" && collectionLists().isStamp[key] {
 		return key
 	}
@@ -110,7 +130,7 @@ func collectionBagKey(it items.Item, album bool) string {
 	if album {
 		return itemCardKey(it)
 	}
-	return legendaryStampKey(it)
+	return showcaseKey(it)
 }
 
 // collectionPlaces is the binder's pockets or the showcase's places, by key.

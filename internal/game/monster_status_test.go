@@ -324,28 +324,38 @@ func TestMonsterDragonBreathHitsWholePartyThroughNormalHitPath(t *testing.T) {
 }
 
 // A whole-party blast draws its victims from the one list every monster attack
-// uses (alivePartyIndices): the standing heroes take it, a hero already down
-// does not.
-func TestMonsterProjectileAoEHitsStandingHeroesOnly(t *testing.T) {
-	cs := newTestCombatSystemWithConfig(t)
+// uses (alivePartyIndices): the standing heroes take it, and on the
+// difficulties with death so does a hero already down.
+func TestMonsterProjectileAoEVictims(t *testing.T) {
+	for _, tc := range []struct {
+		difficulty config.Difficulty
+		downHurt   bool
+	}{{config.Normal, false}, {config.Hard, true}} {
+		cs := newTestCombatSystemWithConfig(t)
+		cs.game.Difficulty = tc.difficulty
+		for _, member := range cs.game.party.Members {
+			member.HitPoints = 50
+			member.MaxHitPoints = 50
+			member.Luck = 0
+			member.Equipment = nil
+		}
+		const down = 1
+		cs.game.party.Members[down].HitPoints = 0
+		cs.game.party.Members[down].AddCondition(character.ConditionUnconscious)
 
-	for _, member := range cs.game.party.Members {
-		member.HitPoints = 50
-		member.MaxHitPoints = 50
-		member.Luck = 0
-		member.Equipment = nil
-	}
-	const down = 1
-	cs.game.party.Members[down].AddCondition(character.ConditionUnconscious)
+		cs.applyMonsterProjectileDamageAoE(nil, "Archmage", monsterCharacterHit{
+			Parts:      damagecalc.Parts{Normal: 10},
+			DamageType: "fire",
+		})
 
-	cs.applyMonsterProjectileDamageAoE(nil, "Archmage", monsterCharacterHit{
-		Parts:      damagecalc.Parts{Normal: 10},
-		DamageType: "fire",
-	})
-
-	for i, member := range cs.game.party.Members {
-		if hurt := member.HitPoints < 50; hurt == (i == down) {
-			t.Fatalf("member %d (down=%v) HP %d: the blast must hit exactly the standing heroes", i, i == down, member.HitPoints)
+		for i, member := range cs.game.party.Members {
+			before := member.MaxHitPoints
+			if i == down {
+				before = 0
+			}
+			if hurt := member.HitPoints < before; hurt != (i != down || tc.downHurt) {
+				t.Fatalf("%s: member %d (down=%v) HP %d", tc.difficulty.Name(), i, i == down, member.HitPoints)
+			}
 		}
 	}
 }

@@ -20,6 +20,7 @@ func (g *MMGame) rootParty(rounds int) {
 	g.partyRoot.Arm(rounds*config.CombatRoundSeconds, g.config.GetTPS())
 }
 func (g *MMGame) tickPartyRoot(turn bool) {
+	g.tickCampaign(turn)
 	g.tickPartyHinder(turn)
 	g.partyRoot.Tick(turn)
 }
@@ -138,10 +139,13 @@ func (g *MMGame) rallyAuthoredBandHit(target *monster.Monster3D) {
 func (cs *CombatSystem) tryMonsterPartyAbilities(m *monster.Monster3D, cadence monsterAttackCadence) {
 	if m.Abilities.RootParty.Chance > 0 && rand.Float64() < m.Abilities.RootParty.Chance {
 		cs.game.rootParty(config.CombatRounds(m.Abilities.RootParty.Seconds))
+		cs.blockChallengeChoice(m)
 		cs.game.AddCombatMessage(uitext.Text("combat.roots_the_party_in_place", m.Name))
 	}
 	if m.Abilities.RearBlink.Chance > 0 && !cs.game.monsterMovementHeld(m) && rand.Float64() < m.Abilities.RearBlink.Chance {
-		cs.blinkBehindParty(m, cadence)
+		if cs.blinkBehindParty(m, cadence) {
+			cs.blockChallengeChoice(m)
+		}
 	}
 }
 

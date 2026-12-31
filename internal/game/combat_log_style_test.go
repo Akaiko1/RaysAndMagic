@@ -273,7 +273,7 @@ func TestLogLinesCarryTheirTone(t *testing.T) {
 	fight := func(attacker, target *monster.Monster3D) func(t *testing.T) *MMGame {
 		return func(t *testing.T) *MMGame {
 			g := bare()
-			g.reportActorDamage(attacker, target, damageLog{Source: logMonsterName(attacker), Target: monsterLogTarget(target), Amount: 9, School: "physical", Kind: damageLogStrike})
+			g.reportActorDamage(attacker, target, damageLog{Source: logMonsterName(attacker), Target: monsterLogTarget(target, monster.DealtDamage{}), Amount: 9, School: "physical", Kind: damageLogStrike})
 			return g
 		}
 	}

@@ -312,6 +312,8 @@ func generateUniqueMonsterID() string {
 }
 
 type Monster3D struct {
+	NativeChoices []PartyAttack
+	Challenge     ChallengeState
 	Relics        RelicState
 	Telegraph     TelegraphState
 	Arboreal      *ArborealConfig
@@ -830,12 +832,17 @@ type DamageComponent struct {
 
 // DealtDamage is what one packet took off a monster: the combined parts, in
 // packet order each school's share of them, and the HP it actually removed
-// (overkill excluded).
+// (overkill excluded). Absorbed is what a campaign elite's reserve paid.
 type DealtDamage struct {
 	damagecalc.Parts
-	Shares []DamageShare
-	HPLost int
+	Shares   []DamageShare
+	HPLost   int
+	Absorbed int
 }
+
+// Struck reports a packet that hurt, whether HP or the reserve paid for it. A
+// share of the damage dealt counts HPLost alone.
+func (d DealtDamage) Struck() bool { return d.HPLost+d.Absorbed > 0 }
 
 // DamageShare is one school's part of a dealt packet.
 type DamageShare struct {
@@ -902,7 +909,9 @@ func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
 
 	// Apply damage
 	total := dealt.Total()
+	reserve := m.Challenge.Reserve
 	dealt.HPLost = m.loseHP(DamageEvent{Amount: total, Shares: dealt.Shares})
+	dealt.Absorbed = reserve - m.Challenge.Reserve
 	if total > 0 {
 		m.markBossHurt()
 	}
@@ -940,9 +949,17 @@ type DamageEvent struct {
 
 // The worker owns this monster until the serial pass, including lethal ticks.
 func (m *Monster3D) loseHP(hit DamageEvent) int {
-	before := m.HitPoints
-	m.HitPoints = max(0, before-hit.Amount)
-	if m.HitPoints < before {
+	before, loss := m.HitPoints, hit.Amount
+	if m.Challenge.Initialized {
+		m.Challenge.Contact = true
+		if len(hit.Shares) > 0 || hit.Status != "" {
+			absorb := min(m.Challenge.Reserve, hit.Amount)
+			m.Challenge.Reserve -= absorb
+			loss -= absorb
+		}
+	}
+	m.HitPoints = max(0, before-loss)
+	if m.HitPoints < before || loss < hit.Amount {
 		m.damageEvents = append(m.damageEvents, hit)
 	}
 	return before - m.HitPoints
@@ -1061,6 +1078,9 @@ func (m *Monster3D) GetAttackDamage() int {
 // telegraphs, the trap volley) takes its share of.
 func (m *Monster3D) AttackBand() (int, int) {
 	lo, hi := m.DamageMin, m.DamageMax
+	if pct := m.Challenge.AttackPct; pct > 0 && !m.IsPartyControlled() {
+		lo, hi = ScaleDamageBand(lo, hi, float64(100+pct)/100)
+	}
 	if mult := m.Abilities.Enrage.DamageMult; m.IsEnraged() && mult > 0 {
 		lo, hi = int(float64(lo)*mult), int(float64(hi)*mult)
 	}
@@ -1405,21 +1425,21 @@ func (m *Monster3D) CanPounce() bool {
 
 // ArmPounceCooldown starts both mode clocks. The active clock drains its
 // counterpart proportionally, so changing combat mode cannot extend the wait.
-func (m *Monster3D) ArmPounceCooldown(turns int) {
+func (m *Monster3D) ArmPounceCooldown() {
 	if m == nil {
 		return
 	}
-	m.armSlowedCooldown(&m.PounceCD, m.Abilities.Pounce.CooldownSeconds, turns)
+	m.armSlowedCooldown(&m.PounceCD, m.Abilities.Pounce.CooldownSeconds)
 }
 
 // armSlowedCooldown arms a movement or attack cooldown (pounce, phase shift):
 // seconds of RT stretched by the slow active when it is armed
-// (SlowCadenceFactor, as the attack cadence is), beside rounds of TB, where a
-// slow costs skipped turns instead. A slow moves and attacks slower
+// (SlowCadenceFactor, as the attack cadence is), beside the turns of the
+// authored seconds, as a slow costs skipped turns in TB. A slow moves and attacks slower
 // (statuses.yaml); other ability cooldowns keep their pace. Timer exception: a
 // slowed cooldown keeps its own RT/TB rate, as the slow stretches only RT.
-func (m *Monster3D) armSlowedCooldown(clock *status.DualClock, seconds float64, rounds int) {
-	clock.ArmPair(seconds*m.SlowCadenceFactor(), rounds, m.tps())
+func (m *Monster3D) armSlowedCooldown(clock *status.DualClock, seconds float64) {
+	clock.ArmPair(seconds*m.SlowCadenceFactor(), config.CombatRounds(seconds), m.tps())
 }
 
 // ArmTrapVolleyCooldown starts both authored mode clocks. The rated pair keeps

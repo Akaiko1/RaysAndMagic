@@ -16,11 +16,7 @@ func TestMobInfoWalkableTileOverrides(t *testing.T) {
 	for _, key := range []string{"bandit", "forest_spider", "desert_dervish", "dragon"} {
 		t.Run(key, func(t *testing.T) {
 			def := monster.MonsterConfig.Monsters[key]
-			var lines []string
-			for _, line := range buildMobInfo(key, def) {
-				lines = append(lines, line.text)
-			}
-			text := strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
+			text := mobRowsText(buildMobInfo(key, def))
 			if strings.Contains(text, "Habitat:") {
 				t.Fatal("editor still describes movement permission as habitat")
 			}

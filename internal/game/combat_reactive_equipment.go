@@ -153,7 +153,11 @@ func (cs *CombatSystem) resolveIncomingDamage(source *monsterPkg.Monster3D, targ
 		amount = cs.game.blockWithGear(target, amount, true)
 	}
 	amount = cs.shareCappedHit(source, target, cs.redirectDamageThroughSacrifice(target, amount))
-	return cs.game.deferKnockout(source, target, cs.game.deferHitShare(source, target, amount))
+	amount = cs.game.deferKnockout(source, target, cs.game.deferHitShare(source, target, amount))
+	if source != nil && blow {
+		amount = cs.shareLife(target, amount)
+	}
+	return amount
 }
 
 // previewHeroHitDamage is heroHitDefenses without spending anything: the

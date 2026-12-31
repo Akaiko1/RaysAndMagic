@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
@@ -13,8 +12,8 @@ import (
 )
 
 // TelegraphedAttack defines one visible, avoidable special action. Its warning
-// and cooldown are timers authored in RT seconds and TB rounds; its effect
-// (a sustained field, an ally shield, the slow or root it lands) lasts
+// and cooldown are authored in seconds, TB rounding up to whole turns; its
+// effect (a sustained field, an ally shield, the slow or root it lands) lasts
 // DurationSeconds, whole rounds, the same span in both modes. Runtime keeps
 // them on DualClocks (TelegraphState).
 type TelegraphedAttack struct {
@@ -24,12 +23,10 @@ type TelegraphedAttack struct {
 	Shape         TelegraphShape          `yaml:"shape"`
 	Range         int                     `yaml:"range"`
 	WarningVisual *config.TelegraphVisual `yaml:"warning_visual,omitempty"`
-	// Timer exception: cooldown and warning are authored RT/TB pairs, not the
-	// 1 round = 3 s conversion; the warning is a reaction window.
+	// Timer exception: cooldown and warning may be non-whole-round spans, their
+	// TB rounds round up; the warning is a reaction window.
 	CooldownSeconds float64 `yaml:"cooldown_seconds"`
-	CooldownRounds  int     `yaml:"cooldown_rounds"`
 	WarningSeconds  float64 `yaml:"warning_seconds"`
-	WarningRounds   int     `yaml:"warning_rounds"`
 	DurationSeconds int     `yaml:"duration_seconds,omitempty"` // whole rounds, both modes: no exception
 	DamagePercent   int     `yaml:"damage_percent"`
 	SustainPercent  int     `yaml:"sustain_percent,omitempty"` // a lingering field's damage per second, percent of the attack
@@ -101,7 +98,7 @@ func (a *TelegraphedAttack) validate() error {
 	if !slices.Contains(telegraphSchools, a.School) {
 		return fmt.Errorf("invalid telegraphed school %q", a.School)
 	}
-	if a.Name == "" || a.Range < 1 || a.Range > MaxTelegraphRange || a.CooldownRounds < 1 || a.WarningRounds < 1 || a.DamagePercent < 0 || a.DamagePercent > MaxAttackPercent || a.BelowHPPercent < 0 || a.BelowHPPercent > 100 || a.SustainPercent < 0 || a.SustainPercent > MaxAttackPercent {
+	if a.Name == "" || a.Range < 1 || a.Range > MaxTelegraphRange || a.DamagePercent < 0 || a.DamagePercent > MaxAttackPercent || a.BelowHPPercent < 0 || a.BelowHPPercent > 100 || a.SustainPercent < 0 || a.SustainPercent > MaxAttackPercent {
 		return fmt.Errorf("invalid telegraphed attack bounds")
 	}
 	for _, v := range []float64{a.CooldownSeconds, a.WarningSeconds} {
@@ -148,6 +145,8 @@ type TelegraphState struct {
 	Direction  [2]int           `json:"direction,omitempty"`
 	TargetID   string           `json:"target_id,omitempty"`
 	Released   bool             `json:"released,omitempty"`
+	// Landing: released, but Classic turns still hold the strike back.
+	Landing bool `json:"-"`
 	// Cut is the release's cut on the party kept by its lingering field:
 	// Read the Signs, or the prediction the release spent.
 	Cut int `json:"cut,omitempty"`
@@ -156,6 +155,9 @@ type TelegraphState struct {
 	LegacyWarning   float64 `json:"warning,omitempty"`
 	LegacyRemaining float64 `json:"remaining,omitempty"`
 }
+
+// Announced: the tiles are marked and the strike has not landed on them yet.
+func (s *TelegraphState) Announced() bool { return s.Warning.Active() || s.Landing }
 
 func (s TelegraphState) Clone() TelegraphState { s.Tiles = append([][2]int(nil), s.Tiles...); return s }
 
@@ -178,27 +180,27 @@ func (s TelegraphState) MapTiles(f func(x, y int) (int, int)) TelegraphState {
 	return s
 }
 
-// CooldownClock arms the authored cooldown: RT seconds beside TB rounds.
+// CooldownClock arms the authored cooldown.
 func (a *TelegraphedAttack) CooldownClock(tps int) status.DualClock {
-	return status.PairClock(a.CooldownSeconds, a.CooldownRounds, tps, 1)
+	return status.FromSeconds(a.CooldownSeconds, tps)
 }
 
-// WarningClock arms the authored warning: RT seconds beside TB rounds.
+// WarningClock arms the authored warning.
 func (a *TelegraphedAttack) WarningClock(tps int) status.DualClock {
-	return status.PairClock(a.WarningSeconds, a.WarningRounds, tps, 1)
+	return status.FromSeconds(a.WarningSeconds, tps)
 }
 
 // MigrateLegacy reads an old save's spans left into the clocks.
 func (s *TelegraphState) MigrateLegacy(a *TelegraphedAttack, tps int) {
 	if a != nil {
 		if s.LegacyCooldown > 0 {
-			s.Cooldown = status.PairClock(a.CooldownSeconds, a.CooldownRounds, tps, s.LegacyCooldown)
+			s.Cooldown = status.FromSeconds(s.LegacyCooldown*a.CooldownSeconds, tps)
 		}
 		if s.LegacyWarning > 0 {
-			s.Warning = status.PairClock(a.WarningSeconds, a.WarningRounds, tps, s.LegacyWarning)
+			s.Warning = status.FromSeconds(s.LegacyWarning*a.WarningSeconds, tps)
 		}
 		if s.LegacyRemaining > 0 {
-			s.Remaining = status.PairClock(float64(a.DurationSeconds), config.CombatRounds(a.DurationSeconds), tps, s.LegacyRemaining)
+			s.Remaining = status.FromSeconds(s.LegacyRemaining*float64(a.DurationSeconds), tps)
 		}
 	}
 	s.LegacyCooldown, s.LegacyWarning, s.LegacyRemaining = 0, 0, 0
@@ -209,11 +211,10 @@ func (s *TelegraphState) MigrateLegacy(a *TelegraphedAttack, tps int) {
 func (a *TelegraphedAttack) lines(d MonsterDefinition) []EffectLine {
 	school := a.School.String()
 	var out []EffectLine
-	add := func(text string) { out = append(out, EffectLine{Text: text, School: school}) }
+	add := func(text string) { out = append(out, effectLine(school, text)) }
 	add(uitext.Text("monster.telegraph", a.Name, a.Kind, a.Shape, a.Range))
 	add(uitext.Text("monster.telegraph_timing",
-		config.DurationTextOf(config.NumberText(a.WarningSeconds), strconv.Itoa(a.WarningRounds), a.WarningRounds == 1),
-		config.DurationTextOf(config.NumberText(a.CooldownSeconds), strconv.Itoa(a.CooldownRounds), a.CooldownRounds == 1)))
+		config.DurationText(a.WarningSeconds), config.DurationText(a.CooldownSeconds)))
 	if a.Kind == TelegraphShield {
 		add(uitext.Text("monster.telegraph_shield", TelegraphShieldAbsorption(d.DamageMin, d.DamageMax)))
 	} else if a.DamagePercent > 0 {
@@ -222,7 +223,7 @@ func (a *TelegraphedAttack) lines(d MonsterDefinition) []EffectLine {
 	if a.DurationSeconds > 0 {
 		text := uitext.Text("monster.telegraph_duration", config.DurationText(a.DurationSeconds))
 		if a.Kind != TelegraphShield && a.SustainPercent > 0 {
-			text += uitext.Text("monster.telegraph_sustain", a.SustainPercent)
+			text += uitext.Text("monster.telegraph_sustain", a.SustainPercent, a.SustainPercent*config.CombatRoundSeconds)
 		}
 		add(text)
 	}
@@ -230,7 +231,7 @@ func (a *TelegraphedAttack) lines(d MonsterDefinition) []EffectLine {
 		add(uitext.Text("monster.telegraph_shared"))
 	}
 	if a.BelowHPPercent > 0 {
-		out = append(out, EffectLine{Text: uitext.Text("monster.telegraph_below_hp", a.BelowHPPercent)})
+		out = append(out, effectLine("", uitext.Text("monster.telegraph_below_hp", a.BelowHPPercent)))
 	}
 	return out
 }

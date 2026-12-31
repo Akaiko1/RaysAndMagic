@@ -133,7 +133,7 @@ func TestInvulnerableBossAbsorbsPoisonInBothModes(t *testing.T) {
 // attacks slower - but never their turn-based rounds, where it skips turns.
 func TestSlowDragsAbilityCooldownsInRealTimeOnly(t *testing.T) {
 	const tps = 120
-	pounce := func(m *Monster3D) *status.DualClock { m.ArmPounceCooldown(2); return &m.PounceCD }
+	pounce := func(m *Monster3D) *status.DualClock { m.ArmPounceCooldown(); return &m.PounceCD }
 	phase := func(m *Monster3D) *status.DualClock { m.ArmPhaseShiftCooldown(); return &m.PhaseShiftCD }
 	for _, c := range []struct {
 		name          string
@@ -158,7 +158,7 @@ func TestSlowDragsAbilityCooldownsInRealTimeOnly(t *testing.T) {
 func TestPounceCooldownCarriesAcrossModes(t *testing.T) {
 	m := &Monster3D{Abilities: Abilities{Pounce: PounceAbility{CooldownSeconds: 4}}}
 	const tps = 120
-	m.ArmPounceCooldown(2)
+	m.ArmPounceCooldown()
 	if m.PounceCD.Frames != 4*tps || m.PounceCD.Turns != 2 {
 		t.Fatalf("armed pounce cooldown = %d frames/%d turns, want %d/2",
 			m.PounceCD.Frames, m.PounceCD.Turns, 4*tps)
@@ -184,7 +184,7 @@ func TestPounceCooldownCarriesAcrossModes(t *testing.T) {
 			m.PounceCD.Frames, m.PounceCD.Turns)
 	}
 
-	m.ArmPounceCooldown(2)
+	m.ArmPounceCooldown()
 	for range tps {
 		m.TickAbilityClocks(false)
 	}

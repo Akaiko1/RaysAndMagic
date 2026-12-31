@@ -39,6 +39,9 @@ func (v *viewer) ensureFXPage() {
 	fxPage.items = p.Items()
 	if len(fxPage.items) > 0 {
 		p.Select(fxPage.items[0])
+		// Hundreds of effects: open the shelf of the one on the stage only.
+		shown := fxGroupPrefix + fxItemGroup(fxPage.items[0])
+		v.setCatalogFolds(v.fxCatalogRows(), func(group string) bool { return group != shown })
 		rows := v.fxCatalogRows()
 		if i := catalogSelectedRow(rows, v.browser.fxSelection, fxPage.selIdx); i >= 0 {
 			list, _ := v.fxCatalogLayout()
@@ -47,30 +50,27 @@ func (v *viewer) ensureFXPage() {
 	}
 }
 
-// The filter lists the categories in this order.
-var fxCategories = [...]struct {
-	kind game.FxKind
-	tag  string
-}{
-	{game.FxSpell, "[spell]"},
-	{game.FxTechnique, "[technique]"},
-	{game.FxWeapon, "[weapon]"},
-	{game.FxFlask, "[flask]"},
-	{game.FxTrap, "[trap]"},
-	{game.FxTile, "[tile]"},
-	{game.FxAbyss, "[abyss]"},
-	{game.FxCard, "[card]"},
-	{game.FxStatus, "[status]"},
-	{game.FxMonster, "[monster]"},
-	{game.FxGear, "[gear]"},
-	{game.FxDialogue, "[dialogue]"},
+// fxShelves names the kinds of the catalog.
+var fxShelves = map[game.FxKind]string{
+	game.FxAbyss:       "Abysses",
+	game.FxFlask:       "Flasks",
+	game.FxGear:        "Gear",
+	game.FxHeroCard:    "Hero cards",
+	game.FxMonsterCard: "Monster cards",
+	game.FxMonster:     "Monsters",
+	game.FxSpell:       "Spells",
+	game.FxDialogue:    "Talking portraits",
+	game.FxTechnique:   "Techniques",
+	game.FxTelegraph:   "Telegraphs",
+	game.FxTile:        "Tile marks",
+	game.FxTrap:        "Traps",
+	game.FxWeapon:      "Weapons",
 }
 
-func fxKindTag(k game.FxKind) string {
-	for _, category := range fxCategories {
-		if category.kind == k {
-			return category.tag
-		}
+// fxItemGroup is an item's list group: its shelf, and its part of the shelf.
+func fxItemGroup(item game.FxItem) string {
+	if item.Group == "" {
+		return fxShelves[item.Kind]
 	}
-	return "[?]"
+	return fxShelves[item.Kind] + " - " + item.Group
 }

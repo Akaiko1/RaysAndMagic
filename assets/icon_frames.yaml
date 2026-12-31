@@ -405,6 +405,16 @@ icons:
   icon_item_red_dragon_statuette: basic
   icon_item_ectoplasm: basic
   icon_item_spectral_shroud: basic
+  icon_item_winterpack_mantle: basic
+  icon_item_noonstill_dial: basic
+  icon_item_silent_queen_cameo: basic
+  icon_item_inertia_engine: basic
+  icon_item_red_elder_claw: basic
+  icon_item_hoardheart_ruby: boss
+  icon_item_unblinking_eye: basic
+  icon_item_underhill_buckle: basic
+  icon_item_starless_scale: basic
+  icon_item_stormclock_scale: basic
   icon_item_bell_of_the_departed: basic
   icon_item_bell_wraith_card: basic
   icon_item_revenant_blade_shard: basic

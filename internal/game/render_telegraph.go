@@ -1,37 +1,63 @@
 package game
 
 import (
+	"math"
+	"slices"
+
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
+	"ugataima/internal/status"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // The footprint is fixed when the attack starts. Do not derive the origin
 // from the actor, or the target from the current camera position. The mask
-// spans warningReach tiles each way; telegraph_floor.kage repeats both.
+// spans warningReach tiles each way; warning_floor.kageinc repeats both.
 const (
 	warningReach    = monster.MaxTelegraphRange
 	warningDiameter = 2*warningReach + 1
 )
 
-// Arrow modes of telegraph_floor.kage: chevrons along a lane, outward from a
+// Cast motion carries charge up to 1, then release progress from this offset.
+const castRelease = 2
+
+// Arrow modes of warning_floor.kageinc: chevrons along a lane, outward from a
 // burst or cone, or closing over a target. castToll is no warning: the rings of
-// a shared field that lingers on its tiles.
+// a shared field that lingers on its tiles. A round sign follows a caster
+// or ally and never invites a step.
 const (
 	castLane = iota
 	castRadial
 	castTarget
 	castToll
+	castFocus
+	castCross
+	castSign
 )
 
 type telegraphRenderer struct {
 	warnings []warningDraw
-	knell    *monster.Monster3D // the bell monster whose knell covers the party's tile
+	rims     []warningRim // one per warning the party stands in
 
-	cast [4]float32
-	tint [3]float32
+	cast, motion [4]float32
+	tint         [3]float32
 	warningMask
 }
+
+// warningRim is the light along the lower edge of the view while the party
+// stands in a warning and sees none of its tiles.
+type warningRim struct {
+	tiles     [][2]int
+	age, span float64 // seconds: from the strike (negative before it), and the warning's length
+	warningPaint
+	along [2]float32 // direction of a marked line in the view
+}
+
+const (
+	warningRimPart = .23 // the rim's share of the view height
+	warningRimFade = .22 // seconds the rim outlives the strike
+)
 
 type warningMask struct {
 	rows [warningDiameter]float32
@@ -39,11 +65,25 @@ type warningMask struct {
 
 // Both passes consume the same per-frame mask and visibility decision.
 type warningDraw struct {
-	state    *monster.TelegraphState // a caster's own, or a shared field
-	attack   *monster.TelegraphedAttack
-	material int // 0 = plain edges, no floor or curtain of its own
-	span     groundSpan
-	mask     warningMask
+	warningPaint
+	state  *monster.TelegraphState
+	mode   int
+	center [2]float64 // tile units, follows the actor only for a sign
+	motion [4]float32
+	span   groundSpan
+	mask   warningMask
+}
+
+type warningPaint struct {
+	material int
+	ink      [3]int
+}
+
+func warningInk(v *config.TelegraphVisual) warningPaint {
+	if v == nil {
+		return warningPaint{ink: classicWarningColor}
+	}
+	return warningPaint{material: v.Material(), ink: v.Color}
 }
 
 // has: tile (x, y) is in the footprint the mask was set from.
@@ -69,34 +109,196 @@ func (fx *warningMask) setMask(s *monster.TelegraphState) [4]int {
 
 func (r *Renderer) prepareTelegraphs(ts, limit float64) {
 	fx := &r.telegraphFX
-	add := func(s *monster.TelegraphState, a *monster.TelegraphedAttack, styled bool) {
-		if len(s.Tiles) == 0 || (!s.Warning.Active() && !s.Remaining.Active()) {
-			return
-		}
-		w := warningDraw{state: s, attack: a}
-		if styled && a != nil && a.WarningVisual != nil {
-			w.material = a.WarningVisual.Material()
-		}
+	px, py := r.game.GetPlayerTilePosition()
+	add := func(w warningDraw, onParty bool, seconds float64) {
+		s := w.state
+		w.center = [2]float64{float64(s.Origin[0]) + .5, float64(s.Origin[1]) + .5}
 		rect := w.mask.setMask(s)
+		if onParty && seconds > 0 && !s.Remaining.Active() && w.mask.has(s, px, py) {
+			rim := warningRim{tiles: s.Tiles, age: r.game.warningAge(s, seconds), span: seconds, warningPaint: w.warningPaint}
+			if w.mode == castCross {
+				right, forward := r.cameraBasis().toCamera(float64(w.motion[0]), float64(w.motion[1]))
+				rim.along = [2]float32{float32(right), float32(-forward)}
+			}
+			fx.rims = append(fx.rims, rim)
+		}
 		if w.material != 0 {
 			var ok bool
 			w.span, ok = r.groundSpan(rect, 0, ts, limit)
 			if !ok {
 				return
 			}
+		} else if s.Remaining.Active() {
+			w.ink = [3]int{255, 90, 30}
 		}
 		fx.warnings = append(fx.warnings, w)
 	}
-	px, py := r.game.GetPlayerTilePosition()
-	for _, m := range r.game.world.Monsters {
-		if m != nil && m.IsAlive() {
-			add(&m.Telegraph, monsterTelegraph(m), m.Telegraph.Warning.Active())
-			if fx.knell == nil && r.game.bellRimShown(m, px, py) { // one knell at a time
-				fx.knell = m
+	native := func(s *monster.TelegraphState, a *monster.TelegraphedAttack, styled, onParty bool) {
+		if len(s.Tiles) == 0 || !s.Announced() && !s.Remaining.Active() {
+			return
+		}
+		w := warningDraw{state: s, warningPaint: warningInk(nil)}
+		seconds := 0.
+		if a != nil {
+			seconds = a.WarningSeconds
+			if styled {
+				w.warningPaint = warningInk(a.WarningVisual)
+			}
+			switch {
+			case !s.Announced():
+				w.mode = castToll
+			case a.Shape == monster.TelegraphBurst, a.Shape == monster.TelegraphCone:
+				w.mode = castRadial
+			case a.Shape == monster.TelegraphTarget:
+				w.mode = castTarget
+			}
+		}
+		add(w, onParty, seconds)
+	}
+	// A release runs the original mask or circle through the same two
+	// passes. Motion.z is charge in 0..1, then 2 plus the age of the hit.
+	mark := func(w warningDraw, span float64) {
+		w.mode = castFocus
+		if tiles := w.state.Tiles; len(tiles) > 1 {
+			w.mode = castCross
+			for i := range 2 {
+				w.motion[i] = float32(tiles[1][i] - tiles[0][i])
+			}
+		}
+		add(w, span > 0, span)
+	}
+	sign := func(w warningDraw, x, y float64) {
+		w.mode = castSign
+		w.motion[0] = 1.04 + .36*w.motion[3]
+		x, y = x/ts, y/ts
+		rad := float64(w.motion[0]) * .5
+		if area, ok := r.groundAreaSpan([4]float64{x - rad, y - rad, x + rad, y + rad}, ts, limit); ok {
+			w.span, w.center = area, [2]float64{x, y}
+			fx.warnings = append(fx.warnings, w)
+		}
+	}
+	for i := range r.game.castImpacts {
+		v := &r.game.castImpacts[i]
+		t := v.age(r.game.frameCount)
+		if !visualPlays(t) || v.field == nil && !v.sign {
+			continue
+		}
+		w := warningDraw{state: v.field, warningPaint: v.warningPaint}
+		w.motion[2], w.motion[3] = float32(castRelease+t), float32(v.power)
+		if v.shot != nil {
+			w.motion[3] = float32(spellStep(0, sightArrival, t))
+		}
+		if v.field != nil {
+			mark(w, 0)
+		} else {
+			sign(w, v.x, v.y)
+		}
+	}
+	// A campaign warning stays marked until its caster acts.
+	if c := &r.game.pressure.Warning; c.Caster != "" {
+		span := campaignWarningSeconds()
+		w := warningDraw{state: &c.Field, warningPaint: campaignInk(c.Move)}
+		w.motion[2] = float32(1 + r.game.warningAge(&c.Field, span)/span)
+		w.motion[3] = float32(c.storedBlows())
+		if len(c.Field.Tiles) > 0 {
+			mark(w, span)
+		} else {
+			follow := func(id string) {
+				if m := r.game.monsterByID(id); m != nil && m.IsAlive() {
+					x, y := r.monsterVisualPosition(m)
+					sign(w, x, y)
+				}
+			}
+			if len(c.Allies) == 0 {
+				follow(c.Caster)
+			}
+			for _, id := range c.Allies {
+				follow(id)
 			}
 		}
 	}
-	r.game.eachSharedTelegraph(func(t *sharedTelegraph, a *monster.TelegraphedAttack) { add(&t.Field, a, true) })
+	for _, m := range r.game.world.Monsters {
+		if m == nil || len(m.Telegraph.Tiles) == 0 || !m.IsAlive() {
+			continue
+		}
+		a := monsterTelegraph(m)
+		onParty := telegraphOnParty(m)
+		native(&m.Telegraph, a, m.Telegraph.Announced(), onParty)
+		if onParty && a != nil {
+			if age, ok := r.game.knellFading(m, px, py); ok {
+				fx.rims = append(fx.rims, warningRim{tiles: m.Telegraph.Tiles, age: age, span: bellWarningSeconds(m), warningPaint: warningInk(a.WarningVisual)})
+			}
+		}
+	}
+	r.game.eachSharedTelegraph(func(t *sharedTelegraph, a *monster.TelegraphedAttack) { native(&t.Field, a, true, true) })
+}
+
+// strikeAge is the seconds from the strike a clock counts down to, negative
+// before it. One that waits, for the party's turn or for its caster's, swings
+// about the middle instead of running out.
+func (g *MMGame) strikeAge(c status.DualClock, seconds, swing float64) float64 {
+	if g.turnBasedMode || !c.Active() {
+		return seconds * (-.52 + swing*math.Sin(3*g.worldSeconds()))
+	}
+	return -float64(c.Frames) / float64(g.tickRate())
+}
+
+func (g *MMGame) warningAge(s *monster.TelegraphState, seconds float64) float64 {
+	return g.strikeAge(s.Warning, seconds, .34)
+}
+
+// marksShow: some part of the tiles is in view, above the party bar and
+// before the walls. Nine points stand for a tile.
+func (r *Renderer) marksShow(screen *ebiten.Image, tiles [][2]int) bool {
+	g, h := r.game, r.game.renderHelper
+	ts, limit, proj := g.config.GetTileSize(), r.groundReach(), worldProjectionOf(screen)
+	right, bottom := float64(screen.Bounds().Dx()), float64(worldViewportBottom(g))
+	for _, t := range tiles {
+		for i := range 9 {
+			x, depth, ok := h.projectToScreenXF((float64(t[0])+float64(i%3*2+1)/6)*ts, (float64(t[1])+float64(i/3*2+1)/6)*ts)
+			if !ok || depth > limit {
+				continue
+			}
+			y := h.calculateFloorScreenYF(depth)
+			if g.wallHides(int(x), depth, 0, y) {
+				continue
+			}
+			if x, y = proj.presentedPoint(x, y); x >= 0 && x < right && y < bottom {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// drawWarningRim warns a party along the lower edge of the view of a warning
+// it stands in and cannot see, wherever the caster is.
+func (r *Renderer) drawWarningRim(screen *ebiten.Image) {
+	rims := r.telegraphFX.rims
+	unseen := slices.IndexFunc(rims, func(rim warningRim) bool { return !r.marksShow(screen, rim.tiles) })
+	w, h := screen.Bounds().Dx(), worldViewportBottom(r.game)
+	part := int(float64(h) * warningRimPart)
+	if unseen < 0 || w <= 0 || part <= 0 {
+		return
+	}
+	rim := &rims[unseen]
+	opts := &ebiten.DrawRectShaderOptions{Uniforms: map[string]any{
+		"Foot":   []float32{float32(w) / 2, float32(h)},
+		"Height": float32(h),
+		"Ink":    []float32{float32(rim.ink[0]) / 255, float32(rim.ink[1]) / 255, float32(rim.ink[2]) / 255},
+		"Age":    float32(rim.age),
+		"Clock":  r.fieldClock(),
+		"Style":  float32(rim.material),
+		"Along":  rim.along[:],
+		"Span":   float32(rim.span),
+		"Fade":   float32(warningRimFade),
+	}}
+	opts.GeoM.Translate(0, float64(h-part))
+	program := "warning_rim.kage"
+	if config.CampaignMaterial(rim.material) {
+		program = "campaign_rim.kage"
+	}
+	screen.DrawRectShader(w, part, shaderProgram(program), opts)
 }
 
 // One draw per visible warning keeps overlapping casters independent.
@@ -108,28 +310,24 @@ func (r *Renderer) drawTelegraphFloor(dst *ebiten.Image, view floorViewport, ver
 		if w.material == 0 || !view.clip(w.span, limit, vertices) {
 			continue
 		}
-		a, s := w.attack, w.state
-		fx.warningMask = w.mask
-		mode := castLane
-		switch {
-		case !s.Warning.Active():
-			mode = castToll
-		case a.Shape == monster.TelegraphBurst, a.Shape == monster.TelegraphCone:
-			mode = castRadial
-		case a.Shape == monster.TelegraphTarget:
-			mode = castTarget
-		}
-		fx.cast = [4]float32{float32(s.Origin[0]) + .5, float32(s.Origin[1]) + .5, float32(w.material), float32(mode)}
-		for i, c := range a.WarningVisual.Color {
+		fx.warningMask, fx.motion = w.mask, w.motion
+		fx.cast = [4]float32{float32(w.center[0]), float32(w.center[1]), float32(w.material), float32(w.mode)}
+		for i, c := range w.ink {
 			fx.tint[i] = float32(c) / 255
 		}
 		un := r.fieldUniforms(limit)
 		if _, ok := un["Cast"]; !ok {
 			un["Cast"] = fx.cast[:]
+			un["Motion"] = fx.motion[:]
 			un["Color"] = fx.tint[:]
 			un["Rows"] = fx.rows[:]
+			un["Mouths"] = sprayBeds[:]
 		}
-		worldDrawFloorShader(dst, vertices, indices, shaderProgram("telegraph_floor.kage"), &ebiten.DrawTrianglesShaderOptions{Uniforms: un})
+		program := "telegraph_floor.kage"
+		if config.CampaignMaterial(w.material) {
+			program = "campaign_floor.kage"
+		}
+		worldDrawFloorShader(dst, vertices, indices, shaderProgram(program), &ebiten.DrawTrianglesShaderOptions{Uniforms: un})
 	}
 }
 
@@ -137,9 +335,24 @@ func (r *Renderer) drawTelegraphFloor(dst *ebiten.Image, view floorViewport, ver
 // usual. Only exposed sides get particle effects. An edge facing the camera
 // uses a lower crest so the cue on the floor remains legible.
 func (r *Renderer) collectWarningEdges(w *warningDraw, ts, maxDepth float64) {
-	s, color := w.state, w.attack.WarningVisual.Color
+	if w.mode == castSign {
+		r.collectCastRing(w.warningPaint, w.center[0]*ts, w.center[1]*ts, .45*float64(w.motion[0])*ts, ts, maxDepth,
+			.46+.32*float64(w.motion[3]), float64(w.motion[2]))
+		return
+	}
+	s, color := w.state, w.ink
 	cam := r.game.camera
-	ox, oy := float64(s.Origin[0])+.5, float64(s.Origin[1])+.5
+	ox, oy := w.center[0], w.center[1]
+	rise := auraRiseFraction
+	if config.CampaignMaterial(w.material) {
+		// Inside the mark, bring the crest above the party panel. Keep a
+		// single height along the whole lane as the party crosses a seam.
+		d := 2.
+		for _, cell := range s.Tiles {
+			d = min(d, math.Hypot(cam.X/ts-float64(cell[0])-.5, cam.Y/ts-float64(cell[1])-.5))
+		}
+		rise += 1.18 * spellStep(1.48, .69, d)
+	}
 	for _, tile := range s.Tiles {
 		for i, side := range tileEdges(tile[0], tile[1]) {
 			n := auraCardinalDirections[i]
@@ -152,12 +365,14 @@ func (r *Renderer) collectWarningEdges(w *warningDraw, ts, maxDepth float64) {
 			if side.vertical {
 				fixed = float64(side.x) - ox
 			}
-			e := r.collectAuraSegmentUV(x0, y0, x1, y1, u, u+1, ts, auraRiseFraction, 0, 1, maxDepth, color)
+			if w.mode == castCross {
+				u -= fixed // both rails meet at the centre of the party tile
+			}
+			e := r.collectAuraSegmentUV(x0, y0, x1, y1, u, u+1, ts, rise, 0, 1, maxDepth, color)
 			if e == nil {
 				continue
 			}
-			e.program = warningCurtain
-			e.material = w.material
+			e.warningEdge(w.warningPaint, float64(w.motion[2]))
 			e.fixed = float32(fixed)
 			if (cam.X-x0)*float64(n[0])+(cam.Y-y0)*float64(n[1]) > 0 {
 				e.material = -w.material

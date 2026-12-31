@@ -88,16 +88,19 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 			cs.refreshMonsterAITarget(m)
 			cs.game.startMonsterSpellVisual(def, m)
 		} else {
+			if guard := cs.game.guardOf(m); guard == nil || guard.MonsterType == monster.TypeUndead {
+				m = cs.game.directRecipient(m, cs.claim)
+			}
 			cs.game.startMonsterSpellVisual(def, m)
 			// This is an undead-only execution, not Disintegrate (which undead
 			// resist). A successful roll replaces damage rather than adding to
 			// it; a boss takes the spell with the sear instead.
 			switch {
 			case rand.Float64() >= a.InstantKillChance:
-				cs.markSecondToll(caster, m, cs.advancedSpellDamage(id, def, caster, m, instakillNone), cs.claim)
+				cs.markSecondToll(caster, m, cs.advancedSpellDamage(id, def, caster, m, instakillNone).Struck(), cs.claim)
 			case instakillOn(m) == instakillSear:
 				cs.game.logCombatLine(logToneGood, uitext.Text("combat.instakill.withstands", logSlot, logSlot), logMonsterName(m), logSchoolWord(a.DamageSchool, def.Name))
-				cs.markSecondToll(caster, m, cs.advancedSpellDamage(id, def, caster, m, instakillSear), cs.claim)
+				cs.markSecondToll(caster, m, cs.advancedSpellDamage(id, def, caster, m, instakillSear).Struck(), cs.claim)
 			default:
 				cs.slayOutright(m, def.DamageType(), cs.partySpellAttack(caster, string(id), damagecalc.Parts{}, false, cs.claim))
 				cs.game.logCombatLine(logToneGood, uitext.Text("combat.instakill.destroys", logSlot, logSlot), logSchoolWord(a.DamageSchool, def.Name), logMonsterName(m))
@@ -155,7 +158,7 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 			if !cs.game.classicRunning() {
 				cs.spawnAreaTargetFlight(def, m, victimIndex)
 			}
-			drained += cs.advancedSpellDamage(id, def, caster, m, instakillNone)
+			drained += cs.advancedSpellDamage(id, def, caster, m, instakillNone).HPLost
 			changed = true
 		}
 		if a.Kind == config.MechanicSouldrinker && drained > 0 {
@@ -245,12 +248,10 @@ func (cs *CombatSystem) spawnTargetFlight(rays *config.SpellTargetFlightsConfig,
 }
 
 // advancedSpellDamage resolves and reports one spell victim before kill
-// settlement; instakillSear adds the instakill sear to the hit. Its return
-// value is HP lost; the log shows the resolved packet, which can exceed HP
-// lost on an overkill.
-func (cs *CombatSystem) advancedSpellDamage(id spells.SpellID, def spells.SpellDefinition, caster *character.MMCharacter, m *monster.Monster3D, outcome instakillOutcome) int {
+// settlement; instakillSear adds the instakill sear to the hit.
+func (cs *CombatSystem) advancedSpellDamage(id spells.SpellID, def spells.SpellDefinition, caster *character.MMCharacter, m *monster.Monster3D, outcome instakillOutcome) monster.DealtDamage {
 	if !m.IsAlive() {
-		return 0 // an earlier ray's kill, or its Wildfire, got there first
+		return monster.DealtDamage{} // an earlier ray's kill, or its Wildfire, got there first
 	}
 	parts, crit := cs.spellHit(def, caster)
 	attack := cs.partySpellAttack(caster, string(id), parts, crit, cs.claim)
@@ -258,7 +259,7 @@ func (cs *CombatSystem) advancedSpellDamage(id spells.SpellID, def spells.SpellD
 		attack = withInstakillSear(attack, m)
 	}
 	hit, _ := cs.landPartyHit(m, partyBlow{attack: attack, name: def.Name, school: def.DamageType()})
-	return hit.HPLost
+	return hit.DealtDamage
 }
 
 // applyAdvancedSpellImpact runs only after a successful player projectile hit.

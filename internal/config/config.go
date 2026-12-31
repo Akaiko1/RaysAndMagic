@@ -54,8 +54,8 @@ const InstakillSearMaxHPPct = 20
 // elemental curve.
 
 // CombatRounds converts real-time seconds to whole TB rounds, rounding up.
-func CombatRounds(seconds int) int {
-	return mathutil.CeilDiv(seconds, CombatRoundSeconds)
+func CombatRounds[T int | float64](seconds T) int {
+	return int(math.Ceil(float64(seconds)/CombatRoundSeconds - 1e-9))
 }
 
 // RoundFrames is the RT length of rounds TB turns, in frames.
@@ -119,10 +119,13 @@ func ScaledRoundsText(pct int) string {
 }
 
 // DurationText writes compact status durations through the catalog templates.
-func DurationText(seconds int) string {
+func DurationText[T int | float64](seconds T) string {
 	rounds := CombatRounds(seconds)
-	return DurationTextOf(strconv.Itoa(seconds), strconv.Itoa(rounds), rounds == 1)
+	return DurationTextOf(NumberText(float64(seconds)), strconv.Itoa(rounds), rounds == 1)
 }
+
+// RoundsText is DurationText of a span counted in rounds.
+func RoundsText(rounds int) string { return DurationText(rounds * CombatRoundSeconds) }
 
 // DurationTextOf writes already formatted seconds and TB turns, such as the
 // per-tier ladders "300/360/420/480" and "100/120/140/160", in the same
@@ -1185,12 +1188,11 @@ type SpellDefinitionConfig struct {
 	// potion). FullHeal restores them to maximum HP.
 	Revive   bool `yaml:"revive,omitempty"`
 	FullHeal bool `yaml:"full_heal,omitempty"`
-	// Raise Dead: revives the first fallen ally (Unconscious/Dead, NOT eradicated)
-	// to this percentage of max HP. Distinct from Resurrect (Revive+FullHeal).
+	// Raise Dead restores this share of max HP to the first dead ally,
+	// else the first unconscious one. Only Resurrect reaches the eradicated.
 	ReviveHpPct int `yaml:"revive_hp_pct,omitempty"`
 
-	// HealParty makes a heal_amount spell restore EVERY party member (Mass Heal),
-	// not just the caster/target.
+	// HealParty gives a heal_amount spell to every living ally (Mass Heal).
 	HealParty bool `yaml:"heal_party,omitempty"`
 
 	// StunChance (0..1): on a projectile hit, chance to also stun the struck
@@ -1394,6 +1396,9 @@ type GraphicsConfig struct {
 
 	// GoldReflection paces the gleam on monsters with gold_reflection.
 	GoldReflection GoldReflectionRenderConfig `yaml:"gold_reflection"`
+
+	// EliteReflection is the same gleam in a campaign elite's own paint.
+	EliteReflection EliteReflectionRenderConfig `yaml:"elite_reflection"`
 }
 
 // ColumnsPerRay is how many screen columns one ray draws, one at least.
@@ -1492,17 +1497,27 @@ func (c MapConfigs) ValidateWallTorches() error {
 // WallTorchMaxLightRadiusTiles keeps a torch's light within a room's reach.
 const WallTorchMaxLightRadiusTiles = 8
 
+type namedValue struct {
+	name  string
+	value float64
+}
+
+// checkShares refuses a value outside [0, 1], naming its key under prefix.
+func checkShares(prefix string, values ...namedValue) error {
+	for _, v := range values {
+		if !(v.value >= 0 && v.value <= 1) { // NaN fails too
+			return fmt.Errorf("%s%s: %v must lie in [0, 1]", prefix, v.name, v.value)
+		}
+	}
+	return nil
+}
+
 func (c WallTorchRenderConfig) Validate() error {
 	if !(c.LightRadiusTiles > 0 && c.LightRadiusTiles <= WallTorchMaxLightRadiusTiles) {
 		return fmt.Errorf("graphics.wall_torches.light_radius_tiles: %v is outside (0, %d]", c.LightRadiusTiles, WallTorchMaxLightRadiusTiles)
 	}
-	for _, v := range []struct {
-		key   string
-		value float64
-	}{{"light_intensity", c.LightIntensity}, {"self_light", c.SelfLight}} {
-		if !(v.value >= 0 && v.value <= 1) {
-			return fmt.Errorf("graphics.wall_torches.%s: %v is outside 0-1", v.key, v.value)
-		}
+	if err := checkShares("graphics.wall_torches.", namedValue{"light_intensity", c.LightIntensity}, namedValue{"self_light", c.SelfLight}); err != nil {
+		return err
 	}
 	if !(c.BodyTiles > 0) {
 		return fmt.Errorf("graphics.wall_torches.body_tiles: %v must be above 0", c.BodyTiles)
@@ -1553,8 +1568,8 @@ func (h WallTorchHaloConfig) validate(key string) error {
 	if !(h.Size > 0 && h.Size <= WallTorchMaxHaloSize) {
 		return fmt.Errorf("graphics.wall_torches.%s.size: %v is outside (0, %d]", key, h.Size, WallTorchMaxHaloSize)
 	}
-	if !(h.Opacity >= 0 && h.Opacity <= 1) {
-		return fmt.Errorf("graphics.wall_torches.%s.opacity: %v is outside 0-1", key, h.Opacity)
+	if err := checkShares("graphics.wall_torches."+key, namedValue{".opacity", h.Opacity}); err != nil {
+		return err
 	}
 	return validateTorchColor(key+".color", h.Color)
 }
@@ -1619,8 +1634,8 @@ func (c GoldReflectionRenderConfig) Validate() error {
 			return fmt.Errorf(key+"ramp[%d].at: %v must be above the stop before it (%v)", i, stop.At, c.Ramp[i-1].At)
 		}
 		for _, v := range stop.Color {
-			if !(v >= 0 && v <= 1) {
-				return fmt.Errorf(key+"ramp[%d].color: %v must lie in [0, 1]", i, stop.Color)
+			if err := checkShares(key, namedValue{fmt.Sprintf("ramp[%d].color", i), v}); err != nil {
+				return err
 			}
 		}
 	}
@@ -1630,13 +1645,9 @@ func (c GoldReflectionRenderConfig) Validate() error {
 	if !(c.PaintWhite <= 1) {
 		return fmt.Errorf(key+"paint_white: %v must be at most 1", c.PaintWhite)
 	}
-	for _, f := range []struct {
-		name  string
-		value float64
-	}{{"contrast", c.Contrast}, {"side_light", c.SideLight}, {"band_swing", c.BandSwing}, {"glint", c.Glint}} {
-		if !(f.value >= 0 && f.value <= 1) {
-			return fmt.Errorf(key+"%s: %v must lie in [0, 1]", f.name, f.value)
-		}
+	if err := checkShares(key, namedValue{"contrast", c.Contrast}, namedValue{"side_light", c.SideLight},
+		namedValue{"band_swing", c.BandSwing}, namedValue{"glint", c.Glint}); err != nil {
+		return err
 	}
 	for _, f := range []struct {
 		name  string
@@ -1698,11 +1709,12 @@ const BuffFxMaxSeconds = 5
 
 func (c BuffFxRenderConfig) Validate() error {
 	const key = "graphics.buff_fx."
+	if err := checkShares(key, namedValue{"first_frame_fade_in", c.FirstFrameFadeIn}); err != nil {
+		return err
+	}
 	switch {
 	case !(c.Seconds > 0 && c.Seconds <= BuffFxMaxSeconds):
 		return fmt.Errorf(key+"seconds: %v is outside (0, %d]", c.Seconds, BuffFxMaxSeconds)
-	case !(c.FirstFrameFadeIn >= 0 && c.FirstFrameFadeIn <= 1):
-		return fmt.Errorf(key+"first_frame_fade_in: %v is outside [0, 1]", c.FirstFrameFadeIn)
 	case !(c.LastFrameFadeOut >= 0 && c.LastFrameFadeOut < 1):
 		return fmt.Errorf(key+"last_frame_fade_out: %v is outside [0, 1): the last frame must show at full strength", c.LastFrameFadeOut)
 	case !(c.HeightFraction > 0 && c.HeightFraction <= 1):
@@ -2057,10 +2069,7 @@ func validateGlow(path string, widthPx float64, maxWidthPx int, strength float64
 	if !(widthPx >= 1 && widthPx <= float64(maxWidthPx)) {
 		return fmt.Errorf("%s.width_px: %v is outside 1-%d", path, widthPx, maxWidthPx)
 	}
-	if !(strength >= 0 && strength <= 1) {
-		return fmt.Errorf("%s.strength: %v is outside 0-1", path, strength)
-	}
-	return nil
+	return checkShares(path, namedValue{".strength", strength})
 }
 
 // ValveCondensationConfig is the moisture on a valve wheel nobody has turned
@@ -3101,8 +3110,8 @@ func parseConfig(data []byte, dir string) (*Config, error) {
 	if !(v.TurnStepSeconds >= 0 && v.TurnStepSeconds <= 2) {
 		return nil, fmt.Errorf("graphics.view.turn_step_seconds must be in [0, 2], got %g", v.TurnStepSeconds)
 	}
-	if !(v.WidePaniniDistance >= 0 && v.WidePaniniDistance <= 1) {
-		return nil, fmt.Errorf("graphics.view.wide_panini_distance must be in [0, 1], got %g", v.WidePaniniDistance)
+	if err := checkShares("graphics.view.", namedValue{"wide_panini_distance", v.WidePaniniDistance}); err != nil {
+		return nil, err
 	}
 	if !(v.WideFocalRatio > 0 && v.WideFocalRatio <= 1) {
 		return nil, fmt.Errorf("graphics.view.wide_focal_ratio must be in (0, 1], got %g", v.WideFocalRatio)
@@ -3203,6 +3212,9 @@ func parseConfig(data []byte, dir string) (*Config, error) {
 		return nil, err
 	}
 	if err := config.Graphics.GoldReflection.Validate(); err != nil {
+		return nil, err
+	}
+	if err := config.Graphics.EliteReflection.Validate(); err != nil {
 		return nil, err
 	}
 	if err := validateNightMoteRenderConfig(config.Graphics.NightMotes); err != nil {
@@ -3702,6 +3714,9 @@ func validateWeaponConfig(cfg *WeaponSystemConfig) error {
 			return fmt.Errorf("weapon %q: %w", key, err)
 		}
 		def.Rarity = rarity
+		if rarity == RelicRarity {
+			return fmt.Errorf("weapon %q: relic rarity requires a difficulty item", key)
+		}
 		if def.MonsterOnly && def.KitOnly {
 			return fmt.Errorf("weapon %q: monster_only already keeps it from every source; drop kit_only", key)
 		}
@@ -4166,7 +4181,8 @@ type ItemDefinitionConfig struct {
 	UseJumpExtraTiles  int    `yaml:"use_jump_extra_tiles,omitempty"`
 	UseCooldownSeconds int    `yaml:"use_cooldown_seconds,omitempty"`
 	// CatalogGroup is the pool generated loot takes the item from
-	// (CatalogGroups); empty means general, internal is never handed out.
+	// (CatalogGroups); empty means general. No pool holds internal goods and
+	// relics (Withheld).
 	CatalogGroup   string           `yaml:"catalog_group,omitempty"`
 	BrewColor      [3]int           `yaml:"brew_color,omitempty"`
 	BrewedFrom     string           `yaml:"brewed_from,omitempty"`
@@ -4206,7 +4222,10 @@ type ItemDefinitionConfig struct {
 	// a round ago when that was higher, at most once per this many seconds
 	// (whole rounds; Chrono Cape).
 	RewindCooldownSeconds int `yaml:"rewind_cooldown_seconds,omitempty"`
-	// The Bell Wraith's cloak and amulet (wraith_gear.go).
+	// RelicPower is the one original effect of a wearable (relic_power.go).
+	RelicPower *RelicPower `yaml:"relic_power,omitempty"`
+	// A shade on the tile a step leaves, and a bell mark on a foe
+	// (wraith_gear.go).
 	BorrowedShadow *BorrowedShadowConfig `yaml:"borrowed_shadow,omitempty"`
 	SecondToll     *SecondTollConfig     `yaml:"second_toll,omitempty"`
 	// DeferDamagePct: this share of each enemy hit on the wearer is booked
@@ -4477,7 +4496,7 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 		if def == nil {
 			return fmt.Errorf("item '%s' has empty definition", key)
 		}
-		if err := validateCatalogGroup(key, def.CatalogGroup, def.Type, def.Type == "quest" || def.CraftedOnly || def.HarvestSprite != ""); err != nil {
+		if err := validateCatalogGroup(key, def.CatalogGroup, def.Type, def.Type == "quest" || def.CraftedOnly || def.HarvestSprite != "" || def.DifficultyRelic()); err != nil {
 			return err
 		}
 		rarity, err := canonicalRarity(def.Rarity)
@@ -4501,6 +4520,9 @@ func validateItemConfig(cfg *ItemSystemConfig) error {
 			if err := ValidateEffectSeconds(fmt.Sprintf("item %q: rewind_cooldown_seconds", key), def.RewindCooldownSeconds); err != nil {
 				return err
 			}
+		}
+		if err := def.validateRelicPower(); err != nil {
+			return fmt.Errorf("item %q: %w", key, err)
 		}
 		if err := def.validateWraithGear(); err != nil {
 			return fmt.Errorf("item %q: %w", key, err)
@@ -4895,7 +4917,9 @@ type BossDropCaps struct {
 }
 
 type LootTablesConfig struct {
-	BossDropCaps   *BossDropCaps          `yaml:"boss_drop_caps,omitempty"`
+	BossDropCaps *BossDropCaps `yaml:"boss_drop_caps,omitempty"`
+	// RelicDropCap is the highest DifficultyLoot chance on an ordinary enemy.
+	RelicDropCap   float64                `yaml:"relic_drop_cap"`
 	CardDropChance CardDropChance         `yaml:"card_drop_chance"`
 	Loots          map[string][]LootEntry `yaml:"loots"`
 	LootGroups     map[string][]LootEntry `yaml:"loot_groups,omitempty"`
@@ -4906,6 +4930,9 @@ type LootTablesConfig struct {
 	// boss. This keeps universal boss drops data-driven without giving kills,
 	// theft, crates, and editor views divergent tables.
 	BossLoot []LootEntry `yaml:"boss_loot,omitempty"`
+	// DifficultyLoot is what only a kill gives, from its campaign difficulty up
+	// (DifficultyDrops). It stays out of every other loot path.
+	DifficultyLoot map[Difficulty][]DifficultyDrop `yaml:"difficulty_loot,omitempty"`
 	// Named pools grant weighted picks, fixed supplies, packs and gold together.
 	WeightedLootTables map[string]*WeightedLootTable `yaml:"loot_tables"`
 	// Crates: loot behavior per loot_crate NPC key (chests placed via @).
@@ -5028,6 +5055,7 @@ func (r RarityRange) Contains(tier int) bool { return tier >= r.Min && tier <= r
 // ParseRarityRange reads a rarity gate: "" any, "rare" exactly,
 // "common-uncommon" a span, "uncommon+" that tier and up.
 func ParseRarityRange(s string) (RarityRange, error) {
+	// Open-ended ordinary reward pools never include campaign relics.
 	all := RarityRange{0, RarityTier("unique")}
 	s = strings.ToLower(strings.TrimSpace(s))
 	tier := func(name string) (int, error) {
@@ -5089,7 +5117,7 @@ func CrateSoundKeys() []string {
 }
 
 type LootEntry struct {
-	Type   string  `yaml:"type"` // weapon|item|harvest|set|table|first_of|gold
+	Type   string  `yaml:"type"` // weapon|item|harvest|set|table|first_of|gold; RelicLoot at runtime only
 	Key    string  `yaml:"key"`
 	Chance float64 `yaml:"chance"`
 	Rolls  int     `yaml:"rolls,omitempty"` // independent attempts; 0 defaults to one
@@ -5249,6 +5277,9 @@ func ParseLootTables(data []byte) (*LootTablesConfig, error) {
 		return nil, err
 	}
 	if err := validateBossLoot(&loots); err != nil {
+		return nil, err
+	}
+	if err := validateDifficultyLoot(&loots); err != nil {
 		return nil, err
 	}
 	if err := validateCrates(&loots); err != nil {
@@ -5583,7 +5614,7 @@ func validateCrateRollSource(tables map[string]*WeightedLootTable, crate string,
 }
 
 // rarityTiers is the closed set of item rarities, in ascending order.
-var rarityTiers = []string{"common", "uncommon", "rare", "legendary", "unique"}
+var rarityTiers = []string{"common", "uncommon", "rare", "legendary", "unique", RelicRarity}
 
 // RarityTier maps a rarity name to its place in rarityTiers, common when
 // unset. Every rarity gate and ordering reads it. Case-insensitive.

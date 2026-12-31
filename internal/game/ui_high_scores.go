@@ -9,33 +9,40 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/highscore"
 )
 
-// highScoresLayout is the High Scores screen: ranked runs on the left, the
-// chosen run on the right. Drawing and clicks share it.
+// highScoresLayout is the High Scores screen: the heading and a tab per
+// difficulty in the title band, ranked runs on the left, the chosen run on the
+// right. Drawing and clicks share it.
 type highScoresLayout struct {
-	panel, title, list, detail layoutRect
-	footerY                    int
-	back                       layoutRect // the title page's Back; zero in game
+	panel, title, heading, list, detail layoutRect
+	tabs                                [len(config.Difficulties)]layoutRect
+	footerY                             int
+	back                                layoutRect // the title page's Back; zero in game
 }
 
 // The footer hint; in game Esc closes the screen, on the title Back does.
 const (
-	highScoresHint   = "Click a run to see its party | Up/Down: choose"
+	highScoresHint   = "Up/Down or click: choose a run | Left/Right: difficulty"
 	highScoresEscTip = " | Esc: close"
 )
 
 const (
-	highScoresW       = 820
-	highScoresH       = 560
-	highScoresInset   = 20
-	highScoresListW   = 300
-	highScoresRowH    = 40
-	highScoresPitch   = 44
-	highScoresHeroH   = 52
-	highScoresGearSz  = 22
-	highScoreGearCols = 6 // two rows hold every worn slot
+	highScoresW         = 820
+	highScoresH         = 560
+	highScoresInset     = 20
+	highScoresBandInset = 20 // the title band's ends, clear of the corner ornaments
+	highScoresTabMinW   = 96
+	highScoresTabH      = 28
+	highScoresTabGap    = 8
+	highScoresListW     = 300
+	highScoresRowH      = 40
+	highScoresPitch     = 44
+	highScoresHeroH     = 52
+	highScoresGearSz    = 22
+	highScoreGearCols   = 6 // two rows hold every worn slot
 )
 
 // makeHighScoresLayout fills the panel; withBack (the title page) puts Back in
@@ -44,6 +51,15 @@ func makeHighScoresLayout(screenW, screenH int, withBack bool) highScoresLayout 
 	panel := centeredRect(screenW, screenH, min(screenW-24, highScoresW), min(screenH-24, highScoresH))
 	c := layoutRect{panel.x + highScoresInset, panel.y + 14, panel.w - 2*highScoresInset, panel.h - 14 - highScoresInset}
 	l := highScoresLayout{panel: panel, title: layoutRect{c.x, c.y, c.w, saveListTitleH}}
+	l.heading = layoutRect{l.title.x + highScoresBandInset, l.title.y, 2 * uiTextWidth(uitext.Text("ui.menu_high_scores")), l.title.h}
+	tabW := highScoresTabMinW
+	for _, d := range config.Difficulties {
+		tabW = max(tabW, uiTextWidth(d.Name())+24)
+	}
+	for i := range l.tabs {
+		x := l.title.right() - highScoresBandInset - (len(l.tabs)-i)*(tabW+highScoresTabGap) + highScoresTabGap
+		l.tabs[i] = layoutRect{x, l.title.y + (l.title.h-highScoresTabH)/2, tabW, highScoresTabH}
+	}
 	top := l.title.bottom() + saveListGap
 	footerTop := c.bottom() - uiTextCharHeight
 	l.footerY = footerTop
@@ -79,7 +95,18 @@ func (ui *UISystem) drawHighScoresOverlay(screen *ebiten.Image) {
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{0, 0, 0, 170})
 	ui.drawThemeFrame(screen, l.panel.x, l.panel.y, l.panel.w, l.panel.h)
 	ui.drawCornerDecor(screen, l.panel, decorTopCorners)
-	drawRowHeading(screen, uitext.Text("ui.menu_high_scores"), l.title, 2, rarityGold)
+	drawRowHeading(screen, uitext.Text("ui.menu_high_scores"), l.heading, 2, rarityGold)
+	difficulty := g.highScoreDifficulty.Normalized()
+	for i, d := range config.Difficulties {
+		if d == difficulty {
+			ui.metal = frameGold
+		}
+		ui.drawLabelButton(screen, l.tabs[i], plainButtonLook, d.Name(), true, true, func() { g.setHighScoreDifficulty(d) })
+		if d == difficulty {
+			drawButtonSelection(screen, l.tabs[i])
+			ui.metal = frameSilver
+		}
+	}
 	if inGame {
 		drawUITextColored(screen, clipUIText(highScoresHint+highScoresEscTip, l.title.w), l.title.x, l.footerY, gameplayInk.muted)
 	} else {
@@ -92,15 +119,16 @@ func (ui *UISystem) drawHighScoresOverlay(screen *ebiten.Image) {
 		drawCenteredTextWithShadow(screen, "The high scores could not be read.", l.list.x, l.list.y, l.panel.w-2*highScoresInset, 40, gameplayInk.muted)
 		return
 	}
-	if len(board.Entries) == 0 {
-		msg := "No victories yet. Win the game to record a run: experience, gold, party level and speed all score."
+	runs := board.Runs(difficulty)
+	if len(runs) == 0 {
+		msg := uitext.Text("ui.scores_empty", difficulty.Name())
 		ui.drawWrappedTextWithOverflow(screen, msg, layoutRect{l.list.x, l.list.y + 8, l.panel.w - 2*highScoresInset, 3 * (uiTextCharHeight + 4)}, 3, uiTextCharHeight+4)
 		return
 	}
-	chosen := max(0, min(g.highScoreSelection, len(board.Entries)-1))
+	chosen := max(0, min(g.highScoreSelection, len(runs)-1))
 
 	mx, my := uiCursorPosition()
-	for i, e := range board.Entries {
+	for i, e := range runs {
 		r := l.row(i)
 		if r.bottom() > l.list.bottom() {
 			break
@@ -112,7 +140,7 @@ func (ui *UISystem) drawHighScoresOverlay(screen *ebiten.Image) {
 			g.highScoreSelection = index
 		})
 	}
-	ui.drawHighScoreDetail(screen, l.detail, chosen, board.Entries[chosen])
+	ui.drawHighScoreDetail(screen, l.detail, chosen, runs[chosen])
 }
 
 // drawHighScoreRow is one run: its rank (a medal for the first three), the
@@ -123,7 +151,8 @@ func (ui *UISystem) drawHighScoreRow(screen *ebiten.Image, r layoutRect, rank in
 		ui.drawButtonFrame(screen, r.x, r.y, r.w, r.h, true)
 	}
 	if chosen {
-		drawButtonSelection(screen, r)
+		// The score and date occupy both lines. Keep the marker beside the medal.
+		drawFilledRect(screen, r.x+4, r.y+4, 2, r.h-8, rarityGold)
 	}
 	badge := layoutRect{r.x + 8, r.y + (r.h-22)/2, 22, 22}
 	label := strconv.Itoa(rank + 1)
@@ -243,20 +272,41 @@ func (ui *UISystem) drawHighScoreDetail(screen *ebiten.Image, d layoutRect, rank
 	}
 }
 
-// stepHighScoreSelection moves the High Scores detail with Up/Down.
+// openHighScores opens the High Scores in game, on the campaign's difficulty.
+func (g *MMGame) openHighScores() {
+	g.setHighScoreDifficulty(g.CampaignDifficulty())
+	g.showHighScores = true
+}
+
+// setHighScoreDifficulty turns the High Scores to d's runs, the best one chosen.
+func (g *MMGame) setHighScoreDifficulty(d config.Difficulty) {
+	if d.Normalized() != g.highScoreDifficulty.Normalized() {
+		g.highScoreDifficulty, g.highScoreSelection = d, 0
+	}
+}
+
+// stepHighScoreSelection moves the High Scores: Left/Right turns to another
+// difficulty, Up/Down chooses a run.
 func (g *MMGame) stepHighScoreSelection(pressed func(ebiten.Key) bool) {
+	if pressed(ebiten.KeyLeft) {
+		g.setHighScoreDifficulty(g.highScoreDifficulty.Step(-1))
+	}
+	if pressed(ebiten.KeyRight) {
+		g.setHighScoreDifficulty(g.highScoreDifficulty.Step(1))
+	}
 	board, err := highscore.LoadCached()
-	if err != nil || len(board.Entries) == 0 {
+	if err != nil {
 		return
 	}
-	g.highScoreSelection = max(0, min(g.highScoreSelection, len(board.Entries)-1))
+	last := max(0, len(board.Runs(g.highScoreDifficulty))-1)
+	g.highScoreSelection = max(0, min(g.highScoreSelection, last))
 	if pressed(ebiten.KeyUp) {
 		g.highScoreSelection--
 	}
 	if pressed(ebiten.KeyDown) {
 		g.highScoreSelection++
 	}
-	g.highScoreSelection = max(0, min(g.highScoreSelection, len(board.Entries)-1))
+	g.highScoreSelection = max(0, min(g.highScoreSelection, last))
 }
 
 // groupedInt writes n with thousands separators: 1234567 -> "1,234,567".

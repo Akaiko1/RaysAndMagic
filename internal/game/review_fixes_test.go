@@ -265,7 +265,7 @@ func TestWeakenScalesWholeOutgoingPacketOnce(t *testing.T) {
 		{name: "projectile", pct: 25, normal: 80, trueDmg: 20, carriesTrue: true, snapshot: true,
 			fire: func(t *testing.T, cs *CombatSystem, m *monsterPkg.Monster3D, normal int) func() damagecalc.Parts {
 				m.DamageMin, m.DamageMax = normal, normal
-				cs.spawnMonsterSpellProjectile(m, "firebolt", cs.game.camera.X, cs.game.camera.Y, ProjectileOwnerMonster)
+				cs.spawnMonsterSpellProjectile(m, "firebolt", monsterAttackDestination{}, ProjectileOwnerMonster)
 				if len(cs.game.magicProjectiles) != 1 {
 					t.Fatalf("spawned projectiles = %d, want 1", len(cs.game.magicProjectiles))
 				}

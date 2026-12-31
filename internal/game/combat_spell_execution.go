@@ -205,7 +205,7 @@ func (cs *CombatSystem) applySpellEffect(spellID spells.SpellID, spellDef spells
 		target := -1
 		if !spellDef.HealParty {
 			// The quick bar and the book: handHealTarget, skipping a hero
-			// at 0 HP for the most wounded, else the caster; a self-only
+			// at or below 0 HP for the most wounded, else the caster; a self-only
 			// heal stays on the caster.
 			target = cs.handHealTarget(caster, spellDef, cs.castHovered)
 			if target >= 0 && !cs.game.party.Members[target].IsLiving() {

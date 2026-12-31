@@ -20,6 +20,7 @@ type encounterGear struct {
 }
 
 type heroGearUses struct {
+	Hoard    int    `json:"hoard,omitempty"`
 	Ember    int    `json:"ember,omitempty"`
 	Ward     int    `json:"ward,omitempty"`
 	WardFrom string `json:"ward_from,omitempty"` // the name of the set that gave the ward

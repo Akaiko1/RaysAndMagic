@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	uitext "ugataima/assets/text"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/stats"
 )
@@ -181,10 +182,37 @@ func TestSaveListAndTownPortalFitEveryFont(t *testing.T) {
 	})
 }
 
+// The difficulty page grows with its wrapped text, and no campaign starts
+// without its Continue: in every font it stands whole on every interface frame,
+// its doubled names inside the cards and its hint between Back and Continue.
+func TestDifficultyPageFitsEveryFont(t *testing.T) {
+	frames := interfaceFrameSizes(t)
+	forEachUIFont(t, func(t *testing.T) {
+		for _, size := range frames {
+			l := makeDifficultyLayout(size[0], size[1])
+			if p := l.panel; p.x < 0 || p.y < 0 || p.right() > size[0] || p.bottom() > size[1] {
+				t.Errorf("%v: the page %+v leaves the screen", size, p)
+			}
+			if l.next.bottom() > l.panel.bottom() || l.next.y < l.note.bottom() || l.note.y < l.cards[0].bottom() {
+				t.Errorf("%v: cards %+v, note %+v and Continue %+v collide or leave the panel %+v", size, l.cards[0], l.note, l.next, l.panel)
+			}
+			if hint := uitext.Text("ui.difficulty_hint"); uiTextWidth(hint) > l.next.x-l.back.right() {
+				t.Errorf("%v: the hint runs into Back or Continue", size)
+			}
+			for _, d := range config.Difficulties {
+				if 2*uiTextWidth(d.Name()) > l.textW {
+					t.Errorf("%v: %s leaves its card", size, d.Name())
+				}
+			}
+		}
+	})
+}
+
 // The High Scores screen holds a full board in every font, on Large and on
 // the smallest frame, in game and on the title (Back in its footer): ten
 // two-line runs, and a run's detail with its score parts and four heroes
-// whose names keep room beside their gear.
+// whose names keep room beside their gear. The difficulty tabs clear the
+// heading and stay in the title band.
 func TestHighScoresFitEveryFont(t *testing.T) {
 	forEachUIFont(t, func(t *testing.T) {
 		for _, tc := range []struct {
@@ -195,6 +223,9 @@ func TestHighScoresFitEveryFont(t *testing.T) {
 			l := makeHighScoresLayout(size[0], size[1], tc.withBack)
 			if last := l.row(9); last.bottom() > l.list.bottom() {
 				t.Errorf("%v: the tenth run ends at %d, the list at %d", size, last.bottom(), l.list.bottom())
+			}
+			if first, last := l.tabs[0], l.tabs[len(l.tabs)-1]; l.heading.right() > first.x || last.right() > l.title.right() {
+				t.Errorf("%v: heading %+v and tabs %+v to %+v do not share the title band %+v", size, l.heading, first, last, l.title)
 			}
 			if 2*uiTextCharHeight+2 > highScoresRowH {
 				t.Errorf("two lines need %dpx of a %dpx row", 2*uiTextCharHeight+2, highScoresRowH)

@@ -26,8 +26,11 @@ func TestMain(m *testing.M) {
 	}
 	g := &editorTestLoop{m: m, done: make(chan struct{})}
 	ebiten.SetWindowSize(320, 240)
-	// Keep uploads moving when the test window is behind the editor.
+	// Keep uploads moving when the test window is behind another one: macOS
+	// hands a covered window hardly any display frames.
 	ebiten.SetRunnableOnUnfocused(true)
+	ebiten.SetVsyncEnabled(false)
+	ebiten.SetTPS(ebiten.SyncWithFPS)
 	if err := ebiten.RunGame(g); err != nil {
 		panic(err)
 	}

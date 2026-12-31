@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -9,6 +10,33 @@ import (
 	"ugataima/internal/config"
 	"ugataima/internal/game"
 )
+
+func TestMobCampaignTabs(t *testing.T) {
+	v := overlayTestViewer(t)
+	v.pageCards = map[int][]contentCard{pageItems: groupCardsBySection(buildItemsCards())}
+	v.switchPage(pageMobs)
+	v.Layout(1200, 800)
+	v.ensureMobsPage()
+	if mobsPage.initErr != "" {
+		t.Fatal(mobsPage.initErr)
+	}
+	for _, key := range []string{"dire_wolf", "ashigaru_firelock", "troll", "dragon_brood_mother"} {
+		v.selectMob(slices.Index(mobsPage.keys, key))
+		for _, tab := range []string{"Overview", "Abilities"} {
+			v.browser.mobTab = tab
+			rows := v.mobDetailRows()
+			for _, tier := range config.Difficulties[1:] {
+				found := slices.ContainsFunc(rows, func(l infoLine) bool { return l.header && l.text == strings.ToUpper(tier.Name()) })
+				if found != (tab == "Abilities") {
+					t.Fatalf("%s %s section on %s: %v", key, tier, tab, found)
+				}
+			}
+		}
+	}
+	if !slices.Contains(mobCatalogGroup(v.monsterCfg.Monsters["dire_wolf"], "Ability"), "Rend") {
+		t.Fatal("missing ability group")
+	}
+}
 
 func TestMobDropTable(t *testing.T) {
 	v := overlayTestViewer(t)
@@ -20,6 +48,22 @@ func TestMobDropTable(t *testing.T) {
 	for key, def := range v.monsterCfg.Monsters {
 		table := v.buildMobDrops(key, pane.w)
 		odds := game.EditorMonsterOdds(key, def)
+		section, heading := map[string]string{}, ""
+		for _, l := range table.lines {
+			if l.fold != "" {
+				heading = l.label
+			}
+			section[l.key] = heading
+		}
+		for d, want := range map[config.Difficulty]string{config.Hard: "- Hard+ (", config.Impossible: "- Impossible ("} {
+			extra := game.EditorDifficultyOdds(key, d)
+			maps.Copy(odds, extra)
+			for k := range extra {
+				if !strings.HasPrefix(section[k], want) {
+					t.Errorf("%s lists %s under %q, want %q", key, k, section[k], want)
+				}
+			}
+		}
 		seen := map[string]bool{}
 		for _, l := range table.lines {
 			if l.key == "" {

@@ -1,0 +1,267 @@
+//kage:unit pixels
+package main
+
+//include curtain.kageinc
+//include field_math.kageinc
+//include telegraph.kageinc
+
+// Looking up into the underside of the blow. A dense core inside
+// two planes of compressed air, a polished lip and a flat striking face.
+func fallingPress(x, v, t, du, dv, fade float, ink vec3) vec4 {
+	y := v-(.723-8.57*t)
+	r := abs(x)
+	if y < -.06 && v > .178 || r > .949 { return vec4(.0) }
+	d := r-.682
+	a := min(.028,du*2.)
+	b := min(.013,dv)
+	// The short axis of the face dwindles as it passes the eye.
+	thick := .012+.066*abs(y-v+.386)
+	z := length(vec2(x/.682,y/thick))-1.
+	aa := min(.52,max(a/.682,b/thick))
+	base := 1.-smoothstep(-aa,aa,z)
+	body := (1.-smoothstep(-a,a,d))*smoothstep(-b,b,y)
+	shoulder := strip(d+.037,.024,a)
+	panel := strip(d+.179,.064,a)
+	bank := .31+.31*smoothstep(-.648,.422,x)+.11*cos(8.*x)
+	steel := mix(vec3(.044,.094,.177),ink,bank+.27*panel)
+	steel += ink*(.31*shoulder+.6*strip(d+.015,.006,a))
+	steel *= .51+.49*smoothstep(.011,.086,y)
+	steel += vec3(.49,.66,.87)*strip(y-.032,.004,b)
+	edge := strip(z+.123,.084,aa)
+	face := vec3(.026,.052,.091)+ink*(.144+.197*x+.14*strip(z+.28,.045,aa))
+	c := mix(steel,face+edge*vec3(.96,1.,1.),base)
+	rim := strip(y-.008,.006,b)*(1.-smoothstep(-a,a,d))
+	c += vec3(.93,.959,1.)*rim
+	weight := max(base,body*(1.-smoothstep(.089,.334,y)))
+	// Dirt races in over the grass just before contact.
+	if v < .178 {
+		lane := 12.*r+83.*t*t
+		scatter := floor(lane)*sign(x)
+		salt := fract(sin(3.51*scatter+.77)*783.19)
+		skip := fract(salt*8.91)
+		path := v-.009-(.02+.139*skip)*smoothstep(.0,.084,t)*(1.-r)
+		dust := fract(lane)-.23-.54*salt
+		clod := max(abs(path+.022*dust*(salt-.5)),.034*abs(dust))-.002-.005*skip
+		grit := (1.-smoothstep(-b,b,clod))+.44*soft(path/.009)*soft((dust-.082)/.151)
+		grit *= smoothstep(.001,.041,t)*(1.-smoothstep(.739,.934,r))*smoothstep(.0,.12,r)
+		c = mix(c,mix(vec3(.31,.162,.079),vec3(.95,.706,.391),step(.0,path+.007*dust)),min(1.,grit))
+		weight = max(weight,min(1.,grit))
+	}
+	return vec4(c,weight*smoothstep(.0,.27,fade)*(1.-smoothstep(.77,.98,v)))
+}
+
+// A central vent and five smaller pockets, split at scene depths. Height
+// starts at the ground. The light below the spray lives on the floor ray.
+func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
+	u,v,du,dv,fade := curtainFrame(raw,src,q)
+	id := floor(u*.5+.25)
+	x := 2.*(u-2.*id)-1.
+	if abs(x) >= .978 || v <= .0 || v >= .986 { return vec4(.0) }
+	fx := abs(q.z)
+	t := clamp(color.a-1.,.0,1.)
+	// The last specks of the blow fly low. The dying threads fall
+	// into the shutters. Skip the empty upper part of their carrier.
+	if fx == fxPileDriver {
+		if t < .081 && id == .0 { return fallingPress(x,v,t,du,dv,fade,color.rgb) }
+		if v > .382 || t > .77 { return vec4(.0) }
+	}
+	if fx == fxShutters && (v > .96-.49*t || t > .79) { return vec4(.0) }
+	if fx == fxMegaliths && v > .65+3.*t { return vec4(.0) }
+	ink := color.rgb
+	close := smoothstep(.85,2.,src.y/max(1.,imageDstSize().y))
+	aa := min(.061,max(2.*du,dv))
+	seed := fract(id*.618034+.17)
+	phase := seed*tau
+	side := step(.5,id)
+	time := max(.0,t-.078*seed*side)
+	rise := smoothstep(.0,.34,time)
+	fall := smoothstep(.36,.96,time)
+	jump := rise*(1.-fall)
+	flash := 1.-smoothstep(.023,.28,time)
+	lean := x+(.51-seed)*v+.041*sin(v*17.+phase+9.*time)
+	whorl := sin(19.*v+5.*lean+phase-12.*time)
+	crackle := cos(37.*lean-9.*v+phase+7.*time)
+	// A torn, flared mouth. No horizontal end to a column of light.
+	root := .016+.082*x*x+.009*whorl+.006*crackle
+	heel := soft((v-root)/.065)*soft(lean/.38)
+	rubble := .0
+	fire := .0
+	hot := .0
+	mass := .0
+	surface := vec3(.036,.002,.098)
+	tone := ink
+	steam := .0
+	launch := time
+	if fx == fxFaultLine {
+		// Liquid fire. Each tongue tears into two thin strands as it rises.
+		tip := (.48+.41*seed)*(.23+.75*jump)
+		z := v/max(.1,tip)
+		axis := lean+(.046+.088*z)*whorl+.035*crackle
+		gap := abs(axis)-.33*v
+		core := soft(axis/(.082+.205*soft(z/.48)))
+		fork := soft(gap/(.031+.064*soft(z/.57)))
+		jet := (1.-smoothstep(.47,1.1,z+.13*whorl+.11*crackle))*(1.-fall)
+		fire = jet*(.61*soft(axis/.31)+.73*fork+.83*core)+.76*heel
+		hot = jet*(core*(.91-.55*v)+.62*fork+.48*strip(gap,.013,aa))+.85*heel
+		steam = .21*soft((z-.73)/.33)*soft(axis/.33)*jump
+		tone = vec3(.93,.078,.004)
+	} else if fx == fxSlipstream {
+		// U points into the lane on both outer tiles. The centre splits
+		// the two incoming fronts into opposing, white-hot forks.
+		lane := step(.0,-q.z)
+		run := mix(-abs(x),x,lane)
+		head := soft((run+.84-1.46*rise)/.296)
+		height := .42+.12*sin(phase+7.*time)
+		wind := v-height-.047*sin(11.*run+phase-8.*time)-.025*sin(27.*run+13.*time)-.016*sin(53.*run+phase)
+		path := wind-.23*run
+		gap := mix(abs(wind)-abs(.29-.76*rise)*abs(x),path,lane)
+		split := gap+.076+.054*sin(14.*run+9.*time)
+		fire = soft(gap/.052)*(.37+.72*head)+soft(wind/.143)*soft(x/.26)*jump*(1.-lane)
+		hot = strip(gap,min(.012,1.51*dv),dv)*(.55+.65*head)+.64*strip(split,.006,dv)*head
+		fire += .54*heel*flash
+		tone = vec3(.083,.36,1.)
+	} else if fx == fxShutters {
+		// Frayed rays between the leaves slip down into the last gap.
+		taper := .086+.81*v+.19*(1.-rise)
+		wind := x/taper+.22*v+.19*seed-.19
+		if abs(wind) > 1.23 { return vec4(.0) }
+		channel := wind*6.7
+		dust := fract(floor(channel)*.713+seed)
+		rib := fract(channel)-.16-.64*dust
+		wet := v-(.23+.53*dust)*(1.-smoothstep(.0,.63,t))
+		streak := soft(wet/(.047+.089*seed))*(1.-smoothstep(.52,.73,t))*(1.-smoothstep(.84,1.19,abs(wind)))
+		strand := min(abs(rib),abs(rib-.109)*1.73)
+		px := 13.4*du/taper
+		fire = .57*streak*soft(rib/.139)+.23*heel*flash
+		hot = strip(strand,min(.036,1.12*px),px)*streak
+		hot += strip(rib,.079,px)*strip(wet,.008,dv)*streak
+		tone = vec3(.34,.018,.93)
+	} else if fx == fxPileDriver {
+		// A hard front of grit rolls outwards from the dent.
+		launch = max(.0,t-.081)
+		stamp := soft((t-.104)/.034)
+		fire += 1.23*heel*stamp
+		hot += .73*stamp*strip(v-root-.042,.012,dv)
+		tone = vec3(.165,.327,.598)
+		rubble = 1.
+		if launch > .0 && launch < .63 {
+			f := min(1.,launch*1.64)
+			run := abs(x)-.818*f
+			soil := cellHash(floor(vec2(51.*run,121.*(v-.11*pulse(f)))))
+			bank := v-.03-(.086+.043*side)*pulse(f)+.39*abs(run)+.037*whorl-.036*soil
+			dust := (1.-smoothstep(-.012,.009,bank))*pulse(f)
+			fire += dust*(.32+.48*soil)
+			hot += strip(bank,.007,dv)*pulse(f)*(.36+.41*soil)
+			tone = mix(tone,vec3(.56,.392,.224),dust)
+			// Low tumbling clods. A lit cap, a dark side, a clipped corner.
+			row := 3.21*x/(.42+.8*f)+phase
+			salt := fract(floor(row)*.749+seed)
+			fly := clamp(f*(.86+.76*salt),.0,1.)
+			life := pulse(fly)
+			h := v-.033-(.122+.173*salt)*life
+			a := (fract(row)-.5)*(.147+.138*f)
+			qp := turn(fly*6.2+phase)*vec2(a,h)
+			size := (.022+.037*salt)*smoothstep(.0,.34,life)*(1.-smoothstep(.45,.615,launch))
+			corner := max(abs(qp.x)+.61*abs(qp.y)-size,abs(qp.y+.16*qp.x)-.52*size)
+			mass = (1.-smoothstep(-aa,aa,corner))*smoothstep(.0,.009,size)*(1.-smoothstep(.71,.86,abs(x)))
+			surface = mix(vec3(.168,.098,.063),vec3(.54,.412,.29),salt)
+			surface *= .61+.88*step(.13*size,qp.y-.22*qp.x)
+			surface += vec3(.37,.302,.21)*strip(qp.y-.36*size,.002,aa)
+		}
+	} else if fx == fxMegaliths {
+		// A chipped course turns in flight. Broad flat planes meet at
+		// a sunlit arris. Only the underside picks up the furnace.
+		f := min(1.,time*(1.19+.42*seed))
+		arc := 4.*f*(1.-f)
+		z := v-.025-(.27+.39*seed)*arc
+		life := smoothstep(.0,.17,arc)*(1.-.49*close)
+		if abs(z) < .26*life && abs(x) < .85 {
+			b := turn((seed-.5)*(.83+4.1*f))*vec2(x+.44*(seed-.5)*arc,z*mix(2.69,4.57,side))
+			b /= max(.001,life)
+			px := min(.065,max(du*2.,dv*mix(2.69,4.57,side))/max(.01,life))
+			w := .365+.13*seed
+			a := b.x+.17*b.y
+			cap := b.y+.047*a-.136-.057*seed
+			toe := -b.y-.149+.068*a
+			end := abs(a)-w
+			nick := .044*max(.0,1.-abs(a+.16)*17.)+.018*knot(18.*a)
+			jag := .023*(cellHash(floor(b*31.))-.5)*(1.-smoothstep(.007,.02,px))
+			stone := max(max(cap+nick,toe),max(end,.69*abs(a)+abs(b.y+.17*a)-.44))+jag
+			mass = 1.-smoothstep(-px,px,stone)
+			lip := cap+.123-.083*a+nick*.63
+			bevel := strip(lip,min(.009,px*1.4),px)
+			top := smoothstep(-px,px,lip)
+			right := smoothstep(-px,px,a-.24+.28*b.y+.084*seed)
+			pit := mix(cellHash(floor(b*65.)),.5,smoothstep(.003,.009,px))
+			surface = mix(vec3(.314,.219,.172),vec3(.82,.672,.466),top)
+			surface *= 1.-.48*right*(1.-top)
+			surface += ink*(.51*bevel+.097*(pit-.5)+.061*strip(cap+.061,.006,px)*top)
+			surface += vec3(1.,.309,.022)*(.72*soft(toe/.042)+.28*soft((end+.016)/.021)*right)
+			surface *= 1.-.39*strip(b.x+.075+.63*b.y+.026*knot(24.*b.y),.006,px)*smoothstep(-.08,.056,b.y)
+		}
+		fire = heel*(.97+.27*crackle)
+		hot = .62*heel*soft(v/.137)
+		tone = vec3(.95,.255,.024)
+		rubble = 1.
+	} else if fx == fxStandards {
+		z := v-.108-.72*time+.184*x*x+.018*whorl
+		ring := min(abs(z),abs(z+.16))
+		ray := abs(lean)-.64*v
+		fire = .71*soft(ring/.066)+.42*soft(ray/.12)*soft(z/.23)+.61*heel*flash
+		hot = strip(ring,.012,aa)*(.57+.38*whorl)+.58*strip(z+.282,.009,aa)
+		tone = vec3(1.,.39,.023)
+	}
+	// Loose soil at the base of the burst. The leading clods split
+	// off from the ragged lip, leaving just a few grains behind.
+	if rubble > .0 && v < .31 && launch < .65 {
+		kick := min(1.,launch*1.65)
+		skirt := abs(x)-.78*kick
+		g := vec2(skirt,v-.113*pulse(kick))
+		sand := cellHash(floor(g*vec2(63.,173.)))
+		clod := cellHash(floor(g*vec2(23.,78.)))
+		edge := abs(skirt)*.32+abs(v-.033-.093*pulse(kick))-.043*clod-.033*sand
+		steam = (1.-smoothstep(-.012,.025,edge))*(.18+.79*sand)*pulse(kick)
+	}
+	// Chips fly on separate arcs. Keep the lit end a few pixels wide
+	// and the other end dark enough to read against the sky.
+	scale := .42+.77*min(1.,launch*2.31)
+	cell := 5.5*x/scale+phase
+	grain := fract(sin(73.11*floor(cell)+phase)*2157.41)
+	flight := min(1.,launch*(1.09+.57*grain+.59*rubble))
+	mote := fract(cell)-.5+.124*sin(8.*time+4.*grain)
+	apex := .13+.69*grain
+	if fx == fxPileDriver {
+		apex = .041+.256*grain
+	}
+	if fx == fxShutters {
+		flight = 1.-min(1.,.24+t*(.96+.29*grain))
+		apex *= .68
+	}
+	z := v-apex*4.*flight*(1.-flight)
+	sx := max(.001,11.*du/scale)
+	life := smoothstep(.0,.22,pulse(flight))
+	size := (.72+1.14*grain+.83*rubble)*life
+	shear := mote+.67*z*(grain-.5)
+	chip := strip(shear,min(.101,size*sx),sx)*strip(z,min(.009+.009*rubble,size*dv*(1.+abs(.5-flight))),dv)
+	cinder := strip(mote-.193,min(.066,.83*sx),sx)*strip(z+.117*apex,min(.007,1.72*dv),dv)
+	chip = max(chip,cinder)*life
+	if close > .0 && t < .21 && (fx == fxMegaliths || fx == fxFaultLine) {
+		lead := v-.149-.344*grain-2.7*t
+		drift := mote+.071+.098*sin(32.*grain+10.*t)+2.8*(grain-.5)*lead
+		chip += close*strip(drift,1.08*sx,sx)*strip(lead,3.8*dv,dv)*(1.-smoothstep(.04,.21,t))
+	}
+	body := mix(tone,ink,min(1.,.21+.57*fire))
+	c := mix(body,mix(ink,vec3(1.),.83),min(1.,hot))
+	c = mix(c,mix(vec3(.27,.166,.102),ink,.39),steam)
+	a := min(.98,.79*fire+.68*hot+.91*steam)
+	cover := (1.-smoothstep(.61,.978,abs(x)))*(1.-smoothstep(.79,.986,v))*smoothstep(.0,root+.044,v)
+	a *= cover*fade*(1.-.43*close)*(1.-smoothstep(.54,1.,t))
+	chip = min(1.,chip)*cover
+	spark := mix(tone*.46,ink*1.44,step(.36,grain))
+	if rubble > .0 {
+		spark = mix(vec3(.21,.114,.052),ink*.79,step(.29,grain)*step(.0,z+.002))
+	}
+	c = mix(c,spark,chip)
+	c = mix(c,surface,mass)
+	return vec4(c,max(a,max(mass,chip)*smoothstep(.0,.17,fade)))
+}

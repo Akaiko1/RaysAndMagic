@@ -240,8 +240,16 @@ func (r *Renderer) drawWeaponMaterialWarm(dst *ebiten.Image) {
 		r.weaponMaterialOpts.Images[0] = nil
 	}
 	r.drawMagicWarm(dst)
-	r.wardParticles.opts.Blend = ebiten.BlendLighter
-	worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("ward_mote.kage"), &r.wardParticles.opts)
+	// Volley can throw a knife before anyone equips one.
+	relicMeshes.get(relicThrowingKnife, buildRelicMesh)
+	// Reserve the projection uniforms even if warm-up runs outside Panini.
+	if r.wardParticles.opts.Uniforms == nil {
+		r.wardParticles.opts.Uniforms = make(map[string]any, 2)
+	}
+	for _, blend := range [...]ebiten.Blend{ebiten.BlendLighter, ebiten.BlendSourceOver} {
+		r.wardParticles.opts.Blend = blend
+		worldDrawTrianglesShader(dst, r.weaponMaterialQuad[:], quadIndices, shaderProgram("ward_mote.kage"), &r.wardParticles.opts)
+	}
 	r.drawCameraVolume(dst, 8, 8, 2, 0, equipmentTransform(-1, .1, 0, -1), shaderProgram("sandglass_khopesh.kage"), &r.weaponMaterialOpts, sandglassMesh(), [3]int{255, 255, 255}, 0, true)
 	for _, body := range []meleeBody{bodySilverSword, bodyGoldSword} {
 		mesh := meleeWeaponMeshes.get(body, buildMeleeWeaponMesh)

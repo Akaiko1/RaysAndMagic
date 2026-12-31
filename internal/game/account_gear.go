@@ -75,17 +75,17 @@ func (cs *CombatSystem) shareCappedHit(source *monsterPkg.Monster3D, target *cha
 }
 
 // deferHitShare is the Debtor's Ledger: the worn share of an enemy hit is
-// booked as the wearer's debt instead of landing now.
+// booked as the standing wearer's debt instead of landing now.
 func (g *MMGame) deferHitShare(source *monsterPkg.Monster3D, target *character.MMCharacter, amount int) int {
 	def := target.DeferDamageItem()
-	if source == nil || def == nil {
+	if source == nil || def == nil || target.HitPoints <= 0 {
 		return amount
 	}
 	debt := amount * def.DeferDamagePct / 100
 	if debt <= 0 {
 		return amount
 	}
-	g.bookHeroDebt(source, target, debt, def.DeferDamageRounds)
+	g.bookDebt(source, target, debt, def.DeferDamageRounds, def.RelicPower != nil && def.RelicPower.Kind == config.ReturnBlow)
 	return amount - debt
 }
 
@@ -94,10 +94,15 @@ func (g *MMGame) deferHitShare(source *monsterPkg.Monster3D, target *character.M
 // the party's own turn starts counting after that turn: the party always has
 // a turn to answer it, and its rounds stay whole in either mode.
 func (g *MMGame) bookHeroDebt(source *monsterPkg.Monster3D, hero *character.MMCharacter, amount, rounds int) {
+	g.bookDebt(source, hero, amount, rounds, false)
+}
+
+func (g *MMGame) bookDebt(source *monsterPkg.Monster3D, hero *character.MMCharacter, amount, rounds int, returnable bool) {
 	hero.Clockwork.BookDebt(character.HeroDebt{
-		Amount:    amount,
-		AfterTurn: g.turnBasedMode && g.currentTurn == 0,
-		Attacker:  profileAttacker(source, ""),
+		Returnable: returnable,
+		Amount:     amount,
+		AfterTurn:  g.turnBasedMode && g.currentTurn == 0,
+		Attacker:   profileAttacker(source, ""),
 	}, rounds, g.config.GetTPS())
 }
 
@@ -121,7 +126,7 @@ func (g *MMGame) deferKnockout(source *monsterPkg.Monster3D, target *character.M
 	g.knockoutDebtsUsed++
 	g.bookHeroDebt(source, target, amount, card.CardKnockoutDebtRounds)
 	g.logCombatLine(logToneGood, uitext.Text("combat.knockout_debt", logSlot, logSlot, logSlot),
-		logAbility(card.Name), logHeroName(target), config.DurationText(card.CardKnockoutDebtRounds*config.CombatRoundSeconds))
+		logAbility(card.Name), logHeroName(target), config.RoundsText(card.CardKnockoutDebtRounds))
 	return 0
 }
 
@@ -153,7 +158,7 @@ func (g *MMGame) landHeroDebts(ch *character.MMCharacter, due []character.HeroDe
 	if ch.HitPoints <= 0 {
 		ko = 1
 	}
-	g.creditProfileShares(due, max(0, before-max(0, ch.HitPoints)), ko)
+	g.creditProfileShares(due, hpLost(before, ch.HitPoints), ko)
 }
 
 // settleBenchedDebts lands what a hero outside the active party still owes,
@@ -172,7 +177,7 @@ func settleBenchedDebts(hero *character.MMCharacter, owed []character.HeroDebt) 
 
 // landPassedDamage lands damage already resolved elsewhere on a hero - a
 // redirected, shared or delayed share of a hit: no mitigation or hit rules
-// again. It logs line with the amount (its Target and Amount filled in here)
+// again. It logs line with the amount (its Amount filled in here)
 // and may knock the hero out; the HP it took grows Drakehide scales and
 // flashes the card (with the impact sound when it is a hit of its own), so a
 // share Preservation stops entirely shows nothing on the card.
@@ -180,7 +185,7 @@ func (cs *CombatSystem) landPassedDamage(hero *character.MMCharacter, amount int
 	if amount <= 0 {
 		return
 	}
-	line.Target, line.Amount = heroLogTarget(hero), amount
+	line.Amount = amount
 	lost := cs.heroLosesHP(hero, amount, "", &line)
 	if idx := cs.game.partyIndex(hero); idx >= 0 && lost > 0 {
 		if sound {

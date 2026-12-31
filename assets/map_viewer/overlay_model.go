@@ -145,9 +145,9 @@ func (d *overlayDocument) addEffect(kind config.EffectKind, box [4]int) int {
 	e := config.EnvironmentEffect{ID: d.uniqueID(string(kind)), Name: map[config.EffectKind]string{config.EffectTrap: "Pressure plate", config.EffectOccupation: "Hazardous ground", config.EffectTransfer: "Transfer", config.EffectLane: "Attack lane"}[kind], Kind: kind, Rect: box, School: "earth", Damage: 25}
 	switch kind {
 	case config.EffectTrap:
-		e.RearmSeconds, e.RearmRounds = 6, 2
+		e.RearmSeconds = 6
 	case config.EffectLane:
-		e.WarningSeconds, e.WarningRounds, e.DurationSeconds = 1.25, 1, 6
+		e.WarningSeconds, e.DurationSeconds = 1.25, 6
 	case config.EffectTransfer:
 		e.Damage, e.DamagePercent = 0, 0
 		e.School = ""
@@ -622,7 +622,7 @@ func (v *viewer) validateOverlay(d *overlayDocument) error {
 		return err
 	}
 	for _, e := range a.Effects {
-		if e.SustainDamage < 0 || e.DamagePercent < 0 || e.SustainPercent < 0 || e.WarningRounds < 0 || e.DurationSeconds < 0 || e.RearmRounds < 0 {
+		if e.SustainDamage < 0 || e.DamagePercent < 0 || e.SustainPercent < 0 || e.DurationSeconds < 0 {
 			return fmt.Errorf("%s: values cannot be negative", e.Name)
 		}
 		if e.Kind != config.EffectTransfer {
@@ -686,10 +686,10 @@ func (d *overlayDocument) changeKind(index int, kind config.EffectKind) error {
 		e.Visual = nil // the classic curtain fits every kind
 	}
 	if kind != config.EffectTrap {
-		e.RearmSeconds, e.RearmRounds = 0, 0
+		e.RearmSeconds = 0
 	}
 	if kind != config.EffectLane && e.BossBelowPercent == 0 {
-		e.WarningSeconds, e.WarningRounds = 0, 0
+		e.WarningSeconds = 0
 	}
 	if kind != config.EffectTransfer {
 		e.Destination = [2]int{}
@@ -709,9 +709,9 @@ func (d *overlayDocument) changeKind(index int, kind config.EffectKind) error {
 	}
 	switch kind {
 	case config.EffectTrap:
-		e.RearmSeconds, e.RearmRounds = 6, 2
+		e.RearmSeconds = 6
 	case config.EffectLane:
-		e.WarningSeconds, e.WarningRounds, e.DurationSeconds = 1.25, 1, 6
+		e.WarningSeconds, e.DurationSeconds = 1.25, 6
 	case config.EffectTransfer:
 		e.Damage, e.SustainDamage, e.DamagePercent, e.SustainPercent = 0, 0, 0, 0
 		e.School, e.SecondarySchool = "", ""

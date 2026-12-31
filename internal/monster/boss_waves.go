@@ -59,7 +59,7 @@ func (w WavesAbility) lines() []EffectLine {
 	for i, g := range w.Groups {
 		parts[i] = uitext.Text("monster.ability.waves_group", g.Total, MonsterNameOf(g.Monster), g.Count)
 	}
-	return []EffectLine{{Text: uitext.Text("monster.ability.waves", strings.Join(parts, uitext.Text("monster.ability.waves_then")))}}
+	return []EffectLine{effectLine("", uitext.Text("monster.ability.waves", strings.Join(parts, uitext.Text("monster.ability.waves_then"))))}
 }
 
 // WaveState is how far a wave boss's adds have come. Save-backed.

@@ -26,7 +26,7 @@ func (r *Renderer) collectTechniqueHits(out []UnifiedSpriteRenderData, cx, cy fl
 			out = r.collectLoreFlames(out, v)
 			continue
 		}
-		if v.target == nil || spellWorldStyles[v.kind].technique == "" {
+		if v.target == nil || !spellWorldStyles[v.kind].onBody() {
 			continue
 		}
 		// It follows the foe, then stays where the body fell; the contact

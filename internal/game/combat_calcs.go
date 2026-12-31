@@ -64,7 +64,7 @@ func (cs *CombatSystem) applyStrongMagicBurn(caster *character.MMCharacter, def 
 		return
 	}
 	cs.game.reportDamage(logToneBad, damageLog{
-		Target: heroLogTarget(caster),
+		Target: cs.game.heroLogTarget(caster),
 		Amount: burn,
 		Kind:   damageLogBurnCost,
 	})

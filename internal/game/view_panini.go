@@ -46,12 +46,19 @@ func (p paniniProjection) presentedY(x, y float64) float64 {
 	return p.row(y, p.columnMagnification(x))
 }
 
+// uiToViewPoint is UI point (x, y) in the pixels of the 3D view as it is shown;
+// inside is false outside the window.
+func (g *MMGame) uiToViewPoint(x, y int) (vx, vy float64, inside bool) {
+	vx = (float64(x) + 0.5) * float64(g.worldWidth()) / float64(g.config.GetScreenWidth())
+	vy = (float64(y) + 0.5) * float64(g.worldHeight()) / float64(g.config.GetScreenHeight())
+	return vx, vy, x >= 0 && y >= 0 && x < g.config.GetScreenWidth() && y < g.config.GetScreenHeight()
+}
+
 func (g *MMGame) uiToScenePoint(x, y int) (int, int) {
-	sx := (float64(x) + 0.5) * float64(g.worldWidth()) / float64(g.config.GetScreenWidth())
-	sy := (float64(y) + 0.5) * float64(g.worldHeight()) / float64(g.config.GetScreenHeight())
+	sx, sy, inside := g.uiToViewPoint(x, y)
 	// Do not warp outside-window input back into the frame near the inverse
 	// projection's asymptote. HUD ownership is resolved in UI coordinates first.
-	if x < 0 || y < 0 || x >= g.config.GetScreenWidth() || y >= g.config.GetScreenHeight() {
+	if !inside {
 		return -1, -1
 	}
 	if g.gameLoop != nil {

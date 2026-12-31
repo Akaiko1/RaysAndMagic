@@ -860,7 +860,7 @@ func TestScreenBannerLinesAreAsciiAndFit(t *testing.T) {
 	g := bannerGame(t)
 	lines := []string{
 		g.interactionPromptText(promptTestNPC(g, "Sewerman Garran")),
-		legendaryDropBannerText([]string{"Wyrmcleaver, the Closing Jaws"}),
+		dropBannerText("legendary", []string{"Wyrmcleaver, the Closing Jaws"}),
 	}
 	for _, text := range lines {
 		for _, r := range text {

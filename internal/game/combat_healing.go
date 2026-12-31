@@ -22,6 +22,7 @@ func (cs *CombatSystem) healMember(idx, amount int) *character.MMCharacter {
 	if m == nil {
 		return nil
 	}
+	amount = cs.game.campaignHeal(m, amount)
 	before := m.HitPoints
 	m.HitPoints += amount
 	if m.HitPoints > m.MaxHitPoints {

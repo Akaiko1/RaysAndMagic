@@ -203,6 +203,7 @@ func (g *MMGame) resetTimedEffects() {
 	g.partyWasInFight, g.knockoutDebtsUsed = false, 0
 	g.encounterGear = encounterGear{}
 	g.restoreWraithGear(wraithGear{})
+	g.relicGear, g.stormView = relicGear{}, nil
 	g.openerCooldown, g.partyMoveClock = status.DualClock{}, status.DualClock{}
 	g.rareBookMessage = ""
 	g.brewAnimation = nil

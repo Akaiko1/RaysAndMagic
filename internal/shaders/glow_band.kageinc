@@ -1,0 +1,9 @@
+// band is a soft line of half width w; life rises over a..b and falls over c..d.
+func band(x, w float) float {
+	z := x / w
+	return exp(-z * z)
+}
+
+func life(x, a, b, c, d float) float {
+	return smoothstep(a, b, x) * (1. - smoothstep(c, d, x))
+}

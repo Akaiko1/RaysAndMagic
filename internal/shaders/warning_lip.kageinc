@@ -1,0 +1,36 @@
+// A foreshortened row of the tile underfoot, folded up above the party.
+var Foot vec2
+var Height float
+var Ink vec3
+var Style float
+var Along vec2
+var Age float
+var Span float
+var Fade float
+
+func Fragment(raw vec4, src vec2, color vec4) vec4 {
+	at := (raw.xy-imageDstOrigin()-Foot)/Height
+	st := vec2(at.x*1.85, at.y*4.8+.495)
+	p := vec2(fract(st.x+.5)-.5, st.y)
+	active := clamp(1.+Age/max(.001, Span), 0., 1.)
+	aa := 2.4/Height
+	beat := periodic(4.*Clock)
+	cover := smoothstep(-.22, -.055, at.y) * (1.-smoothstep(.46, .88, abs(at.x)))
+	cover *= smoothstep(-Span, .12-Span, Age) * (1.-smoothstep(.01, Fade, Age))
+	if cover <= 0. {
+		return vec4(0.)
+	}
+	base := Ink * .22
+	if Style > 0. {
+		if dot(Along, Along) > .5 {
+			p = vec2(dot(p, Along),dot(p, vec2(-Along.y, Along.x)))
+		}
+		base = warningPattern(p, p, vec2(1., 0.), 0., Style, Clock, aa, beat, active, 0., Ink)
+	}
+	// Two brass arrowheads point in from the shoulders of the strip.
+	tip := abs(at.x)-.32+.072*active-abs(at.y+.073)*.81
+	chevron := max(abs(abs(tip)-.022)-.009, abs(at.y+.073)-.061)
+	base = mix(base, warningShade(), strip(max(0., chevron), .008, aa))
+	base = mix(base, vec3(1., .86, .42), 1.-smoothstep(-aa, aa, chevron))
+	return vec4(min(vec3(1.), base*1.38), 1.) * cover * (.76+.17*beat)
+}

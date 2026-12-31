@@ -1912,6 +1912,9 @@ func (ui *UISystem) drawGenericDialog(screen *ebiten.Image, dialogX, dialogY, _ 
 	drawUIText(screen, uitext.Text("dialog.press_esc_to_close"), layout.footer[0].x, layout.footer[0].y)
 }
 
+// defeatRed is GAME OVER's heading; Impossible wears it too.
+var defeatRed = color.RGBA{220, 60, 50, 255}
+
 // drawGameOverOverlay draws a simple game over screen with options
 func (ui *UISystem) drawGameOverOverlay(screen *ebiten.Image) {
 	g := ui.game
@@ -1922,15 +1925,20 @@ func (ui *UISystem) drawGameOverOverlay(screen *ebiten.Image) {
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{45, 0, 0, 215})
 
 	// Big GAME OVER heading + subtitle.
-	drawScaledMetalCenteredText(screen, uitext.Text("ui.game_over_title"), w/2, h/2-150, 4.0, color.RGBA{220, 60, 50, 255})
+	drawScaledMetalCenteredText(screen, uitext.Text("ui.game_over_title"), w/2, h/2-150, 4.0, defeatRed)
 	drawCenteredTextWithShadow(screen, uitext.Text("ui.game_over_subtitle"), w/2-140, h/2-104, 280, 16, color.RGBA{205, 185, 185, 255})
 
-	// Button menu (same look as the title screen).
+	// Button menu (same look as the title screen). New Game keeps the
+	// difficulty the run was lost on, and names it unless it is Normal.
+	newGame := uitext.Text("ui.menu_new_game")
+	if mark := difficultyMark(g.Difficulty); mark != "" {
+		newGame = uitext.Text("ui.menu_new_game_on", mark)
+	}
 	btns := []struct {
 		label  string
 		action func()
 	}{
-		{uitext.Text("ui.menu_new_game"), func() { g.startNewGameWithParty(character.NewParty(g.config)) }},
+		{newGame, func() { g.startNewGameWithParty(character.NewParty(g.config)) }},
 		{uitext.Text("ui.save_heading_load"), func() { g.returnToMainMenu(); g.openEntryLoad() }},
 		{uitext.Text("ui.menu_main_menu"), func() { g.returnToMainMenu() }},
 		{uitext.Text("ui.menu_quit"), func() { g.exitRequested = true }},
@@ -1992,10 +2000,15 @@ func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
 
 	metricX := panelX + 48
 	metricW := panelW - 96
-	drawVictoryMetric(screen, "Gold earned", fmt.Sprintf("%d", scoreData.Gold), metricX, panelY+129, metricW)
-	drawVictoryMetric(screen, "Experience earned", fmt.Sprintf("%d", scoreData.TotalExperience), metricX, panelY+154, metricW)
-	drawVictoryMetric(screen, "Average party level", fmt.Sprintf("%d", scoreData.AverageLevel), metricX, panelY+179, metricW)
-	drawVictoryMetric(screen, "Completion time", playTimeStr, metricX, panelY+204, metricW)
+	for i, metric := range [...]struct{ label, value string }{
+		{uitext.Text("ui.difficulty"), g.CampaignDifficulty().Name()},
+		{"Gold earned", fmt.Sprintf("%d", scoreData.Gold)},
+		{"Experience earned", fmt.Sprintf("%d", scoreData.TotalExperience)},
+		{"Average party level", fmt.Sprintf("%d", scoreData.AverageLevel)},
+		{"Completion time", playTimeStr},
+	} {
+		drawVictoryMetric(screen, metric.label, metric.value, metricX, panelY+120+i*23, metricW)
+	}
 
 	controlsY := panelY + panelH + 20
 	if !g.victoryScoreSaved {
@@ -2014,9 +2027,9 @@ func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
 	} else {
 		result := uitext.Text("ui.victory_recorded")
 		if g.victoryRank < 0 {
-			result = uitext.Text("ui.victory_missed", highscore.MaxKeep)
+			result = uitext.Text("ui.victory_missed", strings.ToUpper(g.CampaignDifficulty().Name()), highscore.MaxKeep)
 		}
-		drawCenteredTextWithShadow(screen, result, centerX-220, controlsY+8, 440, 20, rarityGold)
+		drawCenteredTextWithShadow(screen, result, centerX-280, controlsY+8, 560, 20, rarityGold)
 		drawCenteredTextWithShadow(screen, "H - view High Scores", centerX-180, controlsY+43, 360, 18, color.RGBA{205, 198, 175, 255})
 		drawCenteredTextWithShadow(screen, "ESC - continue in free mode", centerX-200, controlsY+65, 400, 18, color.RGBA{205, 198, 175, 255})
 	}
@@ -2208,7 +2221,7 @@ func (g *MMGame) payQuestRewards(rewards *quests.QuestRewards, loot []items.Item
 	}
 	for _, item := range loot {
 		g.party.AddItem(item)
-		g.AddCombatMessage(uitext.Text("combat.you_receive", item.CountedName()))
+		g.logLoot(uitext.Text("combat.you_receive", item.CountedName()), []items.Item{item}, combatMessageWhite)
 	}
 	g.announceLegendaryDrops(loot)
 }

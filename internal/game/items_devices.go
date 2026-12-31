@@ -179,5 +179,3 @@ func deviceCooldownProgress(item items.Item) float64 {
 	}
 	return max(0, min(1, 1-float64(item.DeviceCooldown.Frames)/float64(total)))
 }
-
-func deviceCooldownTurns(item items.Item) int { return item.DeviceCooldown.Turns }

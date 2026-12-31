@@ -218,9 +218,9 @@ func TestStarRainStrikesTilesAsStarsLand(t *testing.T) {
 	}
 }
 
-// Resurrect lifts the eradicated first (nothing else can), then any other
-// fallen ally in slot order; Raise Dead keeps its first-fallen, never-eradicated
-// rule. With no one fallen the SP is kept.
+// Resurrect lifts the eradicated first (nothing else can); then both revival
+// spells take the dead before the unconscious, whom Awaken wakes too. Raise
+// Dead never reaches the eradicated. With no one fallen the SP is kept.
 type fallenMember struct {
 	slot int
 	cond character.Condition
@@ -238,7 +238,7 @@ func TestReviveSpellsPickTheirTarget(t *testing.T) {
 		{"resurrect/unconscious only", "resurrect", []state{{2, character.ConditionUnconscious}}, 2},
 		{"resurrect/dead only", "resurrect", []state{{1, character.ConditionDead}}, 1},
 		{"resurrect/nobody", "resurrect", nil, -1},
-		{"raise_dead/first fallen, not eradicated", "raise_dead", []state{{1, character.ConditionUnconscious}, {3, character.ConditionEradicated}}, 1},
+		{"raise_dead/the dead first, not eradicated", "raise_dead", []state{{0, character.ConditionUnconscious}, {1, character.ConditionDead}, {3, character.ConditionEradicated}}, 1},
 		{"raise_dead/only eradicated", "raise_dead", []state{{3, character.ConditionEradicated}}, -1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

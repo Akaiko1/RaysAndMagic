@@ -9,20 +9,14 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// The looks of bell_wraith.kage: the three bell actions and the rim a knell
-// aimed at the party's tile draws along the lower edge of its view.
+// The looks of bell_wraith.kage: the three bell actions.
 const (
 	bellFXWhisper = iota + 1
 	bellFXKnell
 	bellFXDrain
-	bellFXRim
 )
 
-const (
-	bellArtSize    = 512. // the authored frame the bell's place is measured on
-	bellRimPart    = .23  // the rim's share of the view height
-	bellRimSeconds = .22  // the rim's fade after the release
-)
+const bellArtSize = 512. // the authored frame the bell's place is measured on
 
 // bellFXSeconds is how long each cue shows after its strike; no cue shows none.
 var bellFXSeconds = [...]float64{bellFXWhisper: .49, bellFXKnell: .9, bellFXDrain: 1.1}
@@ -40,17 +34,13 @@ func (g *MMGame) cueBellFX(m *monster.Monster3D, cue int) {
 }
 
 // bellFX is the look a bell monster shows now and its age in seconds from the
-// strike, negative during the warning. A turn-based warning waits for the
-// party, so its charge breathes about the middle instead of running out.
+// strike, negative during the warning.
 func (g *MMGame) bellFX(m *monster.Monster3D) (look int, age float64) {
 	if !m.IsAlive() || !m.Abilities.BellActions.Authored() {
 		return 0, 0
 	}
-	if m.Telegraph.Warning.Active() {
-		if g.turnBasedMode {
-			return bellFXKnell, bellWarningSeconds(m) * (-.52 + .34*math.Sin(3*g.worldSeconds()))
-		}
-		return bellFXKnell, -float64(m.Telegraph.Warning.Frames) / float64(g.tickRate())
+	if m.Telegraph.Announced() {
+		return bellFXKnell, g.warningAge(&m.Telegraph, bellWarningSeconds(m))
 	}
 	if age = float64(g.frameCount-m.FXCueFrame) / float64(g.tickRate()); age < 0 || age >= bellFXSeconds[m.FXCue] {
 		return 0, 0
@@ -142,40 +132,14 @@ func (r *Renderer) drawBellFX(screen *ebiten.Image, s UnifiedSpriteRenderData, h
 	})
 }
 
-// bellRimShown: m's knell covers tile (x, y) and is about to strike or just did.
-func (g *MMGame) bellRimShown(m *monster.Monster3D, x, y int) bool {
-	if !slices.Contains(m.Telegraph.Tiles, [2]int{x, y}) {
-		return false
-	}
+// knellFading: m's knell has just struck tile (x, y), at the given age.
+func (g *MMGame) knellFading(m *monster.Monster3D, x, y int) (age float64, ok bool) {
 	look, age := g.bellFX(m)
-	return look == bellFXKnell && age < bellRimSeconds
-}
-
-// drawBellRim warns a party standing on a knell's tile along the lower edge of
-// the view, wherever the caster is.
-func (r *Renderer) drawBellRim(screen *ebiten.Image) {
-	m := r.telegraphFX.knell
-	if m == nil {
-		return
-	}
-	w, h := screen.Bounds().Dx(), worldViewportBottom(r.game)
-	part := int(float64(h) * bellRimPart)
-	if w <= 0 || part <= 0 {
-		return
-	}
-	_, age := r.game.bellFX(m)
-	r.drawBellShader(screen, m, 0, h-part, w, part, map[string]any{
-		"Anchor":     []float32{float32(w) / 2, float32(h)},
-		"WaveOffset": []float32{0, 0},
-		"Radius":     float32(h),
-		"Age":        float32(age),
-		"Mode":       float32(bellFXRim),
-		"Reach":      float32(1),
-	})
+	return age, look == bellFXKnell && age >= 0 && age < warningRimFade && slices.Contains(m.Telegraph.Tiles, [2]int{x, y})
 }
 
 func (r *Renderer) drawBellShader(screen *ebiten.Image, m *monster.Monster3D, x, y, w, h int, uniforms map[string]any) {
-	uniforms["Span"] = []float32{float32(bellWarningSeconds(m)), bellRimSeconds}
+	uniforms["Span"] = float32(bellWarningSeconds(m))
 	opts := &ebiten.DrawRectShaderOptions{Blend: ebiten.BlendLighter, Uniforms: uniforms}
 	opts.GeoM.Translate(float64(x), float64(y))
 	screen.DrawRectShader(w, h, shaderProgram("bell_wraith.kage"), opts)

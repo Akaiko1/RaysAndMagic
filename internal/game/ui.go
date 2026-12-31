@@ -250,7 +250,8 @@ func (ui *UISystem) Draw(screen *ebiten.Image) {
 	ui.clearQueuedTooltips()
 
 	defer func() { ui.renderedModalSnapshot = ui.topModalSnapshot() }()
-	// Draw base game UI elements
+	// Let HUD controls and higher overlays own their usual tooltips.
+	ui.offerHeadBadgeTooltip()
 	ui.drawGameplayUI(screen)
 	ui.drawDebugInfo(screen)
 	// A short window has no room beside the debug panel: the story card stays whole.

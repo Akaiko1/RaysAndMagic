@@ -202,7 +202,7 @@ func TestAdventureTerrainCadence(t *testing.T) {
 			g, wm, ts := travelFixture(t)
 			g.combat = NewCombatSystem(g)
 			g.turnBasedMode = tb
-			a := &config.AdventureConfig{Effects: []config.EnvironmentEffect{{ID: "plate", Kind: "trap", Name: "Plate", Rect: [4]int{6, 7, 6, 7}, School: "physical", Damage: 35, RearmSeconds: 6, RearmRounds: 2}}}
+			a := &config.AdventureConfig{Effects: []config.EnvironmentEffect{{ID: "plate", Kind: "trap", Name: "Plate", Rect: [4]int{6, 7, 6, 7}, School: "physical", Damage: 35, RearmSeconds: 6}}}
 			wm.MapConfigs["forest"] = &config.MapConfig{Adventure: a}
 			for _, c := range g.party.Members {
 				c.HitPoints = 10000

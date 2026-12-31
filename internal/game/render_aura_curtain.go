@@ -12,6 +12,14 @@ func curtainShader(p fieldProgram) *ebiten.Shader {
 	switch p {
 	case warningCurtain:
 		return shaderProgram("telegraph_edge.kage")
+	case campaignCurtain:
+		return shaderProgram("campaign_edge.kage")
+	case campaignCurrent:
+		return shaderProgram("campaign_current.kage")
+	case lifeCurtain:
+		return shaderProgram("life_cord.kage")
+	case campaignImpact:
+		return shaderProgram("campaign_impact.kage")
 	case materialCurtain:
 		return shaderProgram("ground_edge.kage")
 	}
@@ -35,6 +43,8 @@ type auraCurtainEdge struct {
 	density                                 float32
 	rgb                                     [3]int
 	coverageBlend                           bool
+	lip, lipStep                            float64 // signed facing along U for a round flame
+	axis, axisStep                          float64 // a cord's height along U, in curtain heights
 	program                                 fieldProgram
 	material                                int
 	fixed                                   float32 // fixed axis relative to the cast origin
@@ -189,7 +199,18 @@ func (r *Renderer) appendAuraCurtain(screen *ebiten.Image, s UnifiedSpriteRender
 			SrcX: float32(bottom), SrcY: float32(rise),
 			ColorR: float32(edge.rgb[0]) / 255, ColorG: float32(edge.rgb[1]) / 255, ColorB: float32(edge.rgb[2]) / 255, ColorA: float32(edge.alpha),
 			Custom0: float32(inv), Custom1: float32(edge.uq0 + (x-edge.left)*edge.uqStep), Custom2: edge.density, Custom3: float32(1 / edge.maxDepth)}
-		if edge.program != classicCurtain {
+		if edge.lipStep != 0 || edge.lip != 0 {
+			u := (edge.uq0 + (x-edge.left)*edge.uqStep) / inv
+			facing := math.Abs(edge.lip + u*edge.lipStep)
+			// The curtain reads 1 - Custom3/inv as its fade. Keep the
+			// distance fade and spend what remains towards either tangent.
+			v.Custom3 = float32(inv - (inv-1/edge.maxDepth)*spellStep(rimTangent, .66, facing))
+		}
+		switch edge.program {
+		case classicCurtain:
+		case lifeCurtain:
+			v.Custom2 = float32(edge.axis + (edge.uq0+(x-edge.left)*edge.uqStep)/inv*edge.axisStep)
+		default:
 			v.Custom2 = float32(edge.material)
 		}
 		if edge.program == warningCurtain {
@@ -222,7 +243,10 @@ func (r *Renderer) flushAuraCurtains(screen *ebiten.Image) {
 	if len(indices) > 0 {
 		op := r.curtainOptions()
 		op.Blend = additiveGlowBlend
-		if r.auraCurtainCoverage {
+		if r.groundFX.batch == campaignCurtain {
+			// Radiance above a translucent dye keeps the crest visible on snow.
+			op.Blend = ebiten.BlendSourceOver
+		} else if r.auraCurtainCoverage {
 			// The shader emits straight alpha. Retain true hue over bright
 			// floors for tactical boundaries, with the same animated material.
 			op.Blend = auraCoverageBlend

@@ -362,7 +362,7 @@ func TestTurnBased_PounceLandsAdjacentAndStrikes(t *testing.T) {
 				if dx > 1 || dy > 1 || dx+dy == 0 {
 					t.Fatalf("invalid pounce landing %d,%d", tx, ty)
 				}
-				if puma.PounceCD.Turns != config.Balance().Boss.TurnBasedPounceCooldownTurns {
+				if puma.PounceCD.Turns != 2 { // 4 s
 					t.Fatal("pounce did not spend cooldown")
 				}
 			}

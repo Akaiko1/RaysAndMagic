@@ -2,7 +2,6 @@ package monster
 
 import (
 	"math"
-	"ugataima/internal/mathutil"
 	"ugataima/internal/status"
 )
 
@@ -53,7 +52,7 @@ func (m *Monster3D) RetaliateAgainstParty(x, y float64) {
 	m.WasAttacked = true
 	r := &m.Retaliation
 	r.RadiusTiles = math.Max(m.PursuitLimitTiles(), math.Hypot(m.X-x, m.Y-y)/m.tileSize()+c.RetaliationMarginTiles)
-	r.ArmPair(c.RetaliationSeconds, c.RetaliationTurns, m.tps())
+	r.ArmSeconds(c.RetaliationSeconds, m.tps())
 	m.JoinPlayerFight()
 }
 
@@ -68,14 +67,7 @@ func (m *Monster3D) RestoreRetaliation(saved RetaliationState) {
 	if m.config == nil || saved.Frames <= 0 || math.IsNaN(saved.RadiusTiles) || math.IsInf(saved.RadiusTiles, 0) || saved.RadiusTiles <= 0 {
 		return
 	}
-	c := m.ai().Pursuit
-	full := status.PairClock(c.RetaliationSeconds, c.RetaliationTurns, m.tps(), 1) // the leash RetaliateAgainstParty arms
-	rate := full.Rate
-	if rate <= 0 {
-		return
-	}
-	saved.Frames = min(saved.Frames, full.Frames)
-	saved.Rate = rate
-	saved.Turns = mathutil.CeilDiv(saved.Frames, rate)
+	full := status.FromSeconds(m.ai().Pursuit.RetaliationSeconds, m.tps()) // the leash RetaliateAgainstParty arms
+	saved.DualClock = status.FromFrames(min(saved.Frames, full.Frames), m.tps())
 	m.Retaliation = saved
 }

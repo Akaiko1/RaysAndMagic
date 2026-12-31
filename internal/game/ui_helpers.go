@@ -1480,6 +1480,7 @@ func rarityRGBA(rarity string) color.RGBA {
 
 var (
 	// Combat messages retain their own base tints.
+	combatMessageWhite  = color.White
 	combatMessageGold   = color.RGBA{255, 205, 40, 255}
 	combatMessagePurple = color.RGBA{190, 100, 255, 255}
 	combatMessageOrange = color.RGBA{255, 140, 40, 255}
@@ -1487,13 +1488,24 @@ var (
 	combatMessageRed    = color.RGBA{255, 70, 70, 255}
 )
 
-func lootMessageColor(drops []items.Item) color.Color {
-	for _, item := range drops {
-		if strings.EqualFold(item.Rarity, "legendary") {
-			return rarityColor("legendary")
+// logLoot writes a line about items the party takes, in lootMessageColor.
+func (g *MMGame) logLoot(message string, loot []items.Item, base color.Color) {
+	g.AddColoredCombatMessage(message, lootMessageColor(loot, base))
+}
+
+// lootMessageColor is the rarity colour of the best item from legendary up,
+// and the line's usual tint below that.
+func lootMessageColor(loot []items.Item, base color.Color) color.Color {
+	best := ""
+	for _, it := range loot {
+		if r := itemRarity(it); rarityTier(r) > rarityTier(best) {
+			best = r
 		}
 	}
-	return combatMessageGold
+	if rarityTier(best) < rarityTier(bannerLegendaryRarity) {
+		return base
+	}
+	return rarityRGBA(best)
 }
 
 func itemRarity(item items.Item) string {

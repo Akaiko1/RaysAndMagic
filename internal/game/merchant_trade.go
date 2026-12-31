@@ -206,7 +206,7 @@ func (g *MMGame) buyMerchantUnits(entry *character.MerchantStockItem, n int) boo
 			delete(g.ecology.Stock, entry.RewardKey)
 		}
 		g.syncCaravanStock()
-		g.AddCombatMessage(uitext.Text("caravan.collected", merchantUnitsLabel(entry, n)))
+		g.logLoot(uitext.Text("caravan.collected", merchantUnitsLabel(entry, n)), []items.Item{entry.Item}, combatMessageWhite)
 		return true
 	case priceBarter:
 		return g.barterMerchantUnits(entry, n)
@@ -329,7 +329,7 @@ func (g *MMGame) onlyForSale(item items.Item) bool {
 		return false
 	}
 	def, key, ok := config.ItemDefOf(item)
-	return ok && !def.WorksWhenCarried() && !character.ItemHasUse(key) && legendaryStampKey(item) == "" &&
+	return ok && !def.WorksWhenCarried() && !character.ItemHasUse(key) && showcaseKey(item) == "" &&
 		(g.questManager == nil || !g.questManager.WantsItem(key))
 }
 

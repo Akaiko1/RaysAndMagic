@@ -459,8 +459,11 @@ func cardTooltipLines(c *contentCard) []tooltipLine {
 		var lines []tooltipLine
 		for _, source := range c.tooltipRows {
 			if len(source.Runs) == 0 {
-				for _, row := range wrapTooltipLines(source.Text, 80) {
-					lines = append(lines, tooltipLine{text: row, kind: source.Kind})
+				// A newline starts a line of its own, as on the game's card.
+				for _, paragraph := range strings.Split(source.Text, "\n") {
+					for _, row := range wrapTooltipLines(paragraph, 80) {
+						lines = append(lines, tooltipLine{text: row, kind: source.Kind})
+					}
 				}
 				continue
 			}

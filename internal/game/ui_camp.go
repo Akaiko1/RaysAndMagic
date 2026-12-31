@@ -2,7 +2,6 @@ package game
 
 import (
 	"fmt"
-	"image"
 	"image/color"
 	"strconv"
 
@@ -93,19 +92,13 @@ func (ui *UISystem) drawHUDIconHoverGlow(screen *ebiten.Image, key string, r lay
 }
 
 // autoStatsParts splits the AUTO cell r: the word stands whole on the bottom
-// edge, and the badge takes the middle of the room above it at a whole-pixel
-// scale. art is the painted part of the badge's size x size image.
-func autoStatsParts(r layoutRect, size int, art image.Rectangle) (icon layoutRect, wordY int) {
+// edge, and the badge, a square tile, fills the room above it.
+func autoStatsParts(r layoutRect) (icon layoutRect, wordY int) {
 	top, bottom := activeUIFont().inkRows(uitext.Text("advanced.auto_label"))
 	wordY = r.bottom() - uiLabelRadius - bottom
 	room := wordY + top - uiLabelRadius - r.y
-	scale := max(1, r.w/size)
-	return layoutRect{
-		x: r.x + (r.w-art.Dx()*scale)/2 - art.Min.X*scale,
-		y: r.y + (room-art.Dy()*scale)/2 - art.Min.Y*scale,
-		w: size * scale,
-		h: size * scale,
-	}, wordY
+	side := min(r.w, room)
+	return layoutRect{r.x + (r.w-side)/2, r.y + (room-side)/2, side, side}, wordY
 }
 
 // drawAutoStatsHUD is the party's AUTO button beside the camp: every hero
@@ -121,7 +114,7 @@ func (ui *UISystem) drawAutoStatsHUD(screen *ebiten.Image) {
 	hover := !ui.hudClicksBlocked() && isMouseHoveringBox(mouseX, mouseY, r.x, r.y, r.right(), r.bottom())
 	// The badge art is already a framed tile: it is the button.
 	sprite := g.sprites.GetSprite(statBadgeStyle.icon)
-	icon, wordY := autoStatsParts(r, sprite.Bounds().Dx(), g.sprites.ImageVisibleBounds(sprite))
+	icon, wordY := autoStatsParts(r)
 	drawPartyProgressionBadgeAura(screen, icon.x, icon.y, icon.w, icon.h, statBadgeStyle.tint, g.badgeAuraPulse(ui.game.uiSeconds()))
 	if hover {
 		ui.drawHUDIconHoverGlow(screen, statBadgeStyle.icon, icon)

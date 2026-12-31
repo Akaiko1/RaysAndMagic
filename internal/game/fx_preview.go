@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 	"sort"
+	"strings"
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -37,7 +38,7 @@ type FxPreview struct {
 	stageY    float64
 }
 
-// FxKind groups the preview catalog.
+// FxKind is the shelf of the catalog an author looks on for an effect.
 type FxKind int
 
 const (
@@ -45,12 +46,13 @@ const (
 	FxWeapon
 	FxTrap
 	FxTile
-	FxCard
-	FxStatus
+	FxHeroCard    // what the party strip shows on a hero
+	FxMonsterCard // powers of the monster cards a party collects
 	FxFlask
 	FxTechnique
 	FxAbyss
 	FxMonster
+	FxTelegraph // announced attacks: the warning and the strike
 	FxGear
 	FxDialogue
 )
@@ -58,12 +60,15 @@ const (
 // FxItem is one selectable effect in the editor's FX tab.
 type FxItem struct {
 	Kind  FxKind
+	Group string // the part of the shelf it stands on, "" for a shelf in one piece
 	Key   string
 	Label string
 	// Tile exhibits: camera pose to view them.
 	camX, camY, camA float64
-	// Status exhibits: the motif, staged on the hero card or a stage monster.
+	// Status exhibits: the motif on the hero card, or what puts a state on the
+	// stage monster.
 	status statusVisuals
+	mark   func(*MMGame, *monster.Monster3D)
 	impact cardImpact
 	onHero bool
 	// Charged variants are separate catalog entries; normal attacks stay comparable.
@@ -75,7 +80,12 @@ type FxItem struct {
 	source   *config.ItemDefinitionConfig
 	actor    string
 	bell     int
-	fall     character.Condition
+	shot     string // a flying campaign move with a picture on contact
+	campaign bool   // a cast of Hard and Impossible, staged on any actor
+	// reflection stages the actor for its shining paint, an elite beside an
+	// ordinary copy.
+	reflection bool
+	fall       character.Condition
 }
 
 const fxStageMapKey = "fx_stage"
@@ -90,31 +100,46 @@ const fxHeroIdx = 0
 // fxStatusDummyKey is the preferred stage actor for monster status motifs.
 const fxStatusDummyKey = "orc"
 
+// The named parts of the shelves. Spells, techniques and weapons go by their
+// school, class and weapon skill.
+const (
+	fxGroupHits     = "Hits and healing"
+	fxGroupStates   = "States"
+	fxGroupUnused   = "Not in the game yet"
+	fxGroupAttacks  = "Attacks"
+	fxGroupGlow     = "Glow"
+	fxGroupOwn      = "Monster abilities"
+	fxGroupCampaign = "Hard and Impossible"
+	fxGroupRelics   = "Relics"
+	fxGroupWorn     = "Worn items"
+)
+
 // fxCardExhibits is the one list of party-card effects: catalog entry, what
-// starts it on the sandbox hero, and the HUD draw call that paints it.
+// starts it on the sandbox hero, and the HUD draw call that paints it. A state
+// is named by its row of the status table.
 var fxCardExhibits = []struct {
-	key, label string
-	start      func(g *MMGame, hero *character.MMCharacter)
-	draw       func(ui *UISystem, dst *ebiten.Image, x, y, w, h int)
+	key, state, label string
+	start             func(g *MMGame, hero *character.MMCharacter)
+	draw              func(ui *UISystem, dst *ebiten.Image, x, y, w, h int)
 }{
-	{"ignite", "Card: burning (ignite DoT)",
+	{"ignite", "burn", "",
 		func(_ *MMGame, h *character.MMCharacter) { h.AddCondition(character.ConditionBurning) },
 		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) { ui.drawCardIgnite(dst, x, y, w, h, fxHeroIdx) }},
-	{"poison", "Card: poisoned (bubbles)",
+	{"poison", "poison", "",
 		func(_ *MMGame, h *character.MMCharacter) { h.AddCondition(character.ConditionPoisoned) },
 		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) {
 			ui.drawCardPoisonBubbles(dst, x, y, w, h, fxHeroIdx)
 		}},
-	{"stun", "Card: stunned (stars)",
+	{"stun", "stun", "",
 		func(_ *MMGame, h *character.MMCharacter) { h.AddCondition(character.ConditionStunned) },
 		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) { ui.drawCardStunStars(dst, x, y, w, h) }},
-	{"flame", "Card: scorch",
+	{"flame", "", "Scorch",
 		func(g *MMGame, _ *character.MMCharacter) { g.TriggerPartyFlame(fxHeroIdx) },
 		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) { ui.drawCardFlames(dst, x, y, w, h, fxHeroIdx) }},
-	{"spark", "Card: damage taken (flash + sparks)",
+	{"spark", "", "Damage taken",
 		func(g *MMGame, _ *character.MMCharacter) { g.triggerDamageFx(fxHeroIdx) },
 		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) { ui.drawCardSparks(dst, x, y, w, h, fxHeroIdx) }},
-	{"heal", "Card: heal (rising +)",
+	{"heal", "", "Heal",
 		func(g *MMGame, _ *character.MMCharacter) { g.TriggerPartyHeal(fxHeroIdx) },
 		func(ui *UISystem, dst *ebiten.Image, x, y, w, h int) { ui.drawCardHealPlus(dst, x, y, w, h, fxHeroIdx) }},
 }
@@ -140,6 +165,11 @@ func NewFxPreview(cfg *config.Config) (*FxPreview, error) {
 	world.GlobalWorldManager.CurrentMapKey = fxStageMapKey
 
 	p.g = newMMGame(cfg, true)
+	// A solo start still needs a second portrait for the crossing exhibits.
+	if party := p.g.party; len(party.Members) == 1 && len(party.Captive) > 0 {
+		party.AddMember(party.Captive[0])
+		party.Captive = party.Captive[1:]
+	}
 	p.g.turnBasedMode = false
 	p.g.selectedChar = 0
 
@@ -254,17 +284,22 @@ func (p *FxPreview) Items() []FxItem {
 	sort.Strings(spellKeys)
 	for _, k := range spellKeys {
 		d := config.GlobalSpells.Spells[k]
+		it := FxItem{Kind: FxSpell, Group: character.MagicSchoolID(d.School).DisplayName(), Key: k, Label: d.Name}
 		if d.Mechanic != nil && d.Mechanic.Kind == config.MechanicVvoidBeacon {
-			out = append(out, FxItem{Kind: FxSpell, Key: k, Label: d.Name + " (mark)", beacon: beaconMark}, FxItem{Kind: FxSpell, Key: k, Label: d.Name + " (return)", beacon: beaconRecall})
+			back := it
+			it.Label, it.beacon = d.Name+" (mark)", beaconMark
+			back.Label, back.beacon = d.Name+" (return)", beaconRecall
+			out = append(out, it, back)
 		} else {
-			out = append(out, FxItem{Kind: FxSpell, Key: k, Label: d.Name})
+			out = append(out, it)
 		}
 	}
 
 	if c := config.GlobalTechniques; c != nil {
 		for _, d := range c.Techniques {
 			if d.Visual != "" {
-				out = append(out, FxItem{Kind: FxTechnique, Key: d.Key, Label: d.Name, onHero: d.TargetsHero()})
+				class, _ := character.ClassFromKey(d.Book) // checked at load
+				out = append(out, FxItem{Kind: FxTechnique, Group: class.String(), Key: d.Key, Label: d.Name, onHero: d.TargetsHero()})
 			}
 		}
 	}
@@ -275,9 +310,11 @@ func (p *FxPreview) Items() []FxItem {
 	sort.Strings(weaponKeys)
 	for _, k := range weaponKeys {
 		def := config.GlobalWeapons.Weapons[k]
-		out = append(out, FxItem{Kind: FxWeapon, Key: k, Label: def.Name})
+		it := FxItem{Kind: FxWeapon, Group: weaponClassLabel(def.Category), Key: k, Label: def.Name}
+		out = append(out, it)
 		if def.Signature != nil && def.Signature.ChargeLimit > 0 {
-			out = append(out, FxItem{Kind: FxWeapon, Key: k, Label: def.Name + " (charged)", charged: true})
+			it.Label, it.charged = def.Name+" (charged)", true
+			out = append(out, it)
 		}
 	}
 	var flaskKeys []string
@@ -304,16 +341,31 @@ func (p *FxPreview) Items() []FxItem {
 	}
 
 	for _, c := range fxCardExhibits {
-		out = append(out, FxItem{Kind: FxCard, Key: c.key, Label: c.label})
+		it := FxItem{Kind: FxHeroCard, Group: fxGroupHits, Key: c.key, Label: c.label}
+		if c.state != "" {
+			it.Group, it.Label = fxGroupStates, config.Status(c.state).Name
+		}
+		out = append(out, it)
+	}
+	onMonster := func(key string, flag statusVisuals, mark func(*MMGame, *monster.Monster3D)) {
+		if mark != nil && fxStatusDummy() != "" {
+			out = append(out, FxItem{Kind: FxMonster, Group: fxGroupStates, Key: "monster_" + key, Label: config.Status(key).Name, status: flag, mark: mark})
+		}
 	}
 	for _, e := range statusVisualCatalog {
-		if e.monster != nil && fxStatusDummy() != "" {
-			out = append(out, FxItem{Kind: FxStatus, Key: "monster_" + e.key, Label: "Monster: " + e.label(), status: e.flag})
-		}
+		onMonster(e.key, e.flag, e.monster)
 		if e.hero != nil {
-			out = append(out, FxItem{Kind: FxStatus, Key: "hero_" + e.key, Label: "Hero card: " + e.label(), status: e.flag, onHero: true})
+			it := FxItem{Kind: FxHeroCard, Group: fxGroupStates, Key: "hero_" + e.key, Label: e.label(), status: e.flag, onHero: true}
+			if config.Status(e.key).PartyUnused {
+				it.Group = fxGroupUnused
+			}
+			out = append(out, it)
 		}
 	}
+	onMonster("burn", 0, func(g *MMGame, m *monster.Monster3D) { m.ApplyBurn(g.framesForSeconds(statusStageSeconds), 0) })
+	onMonster("stun", 0, func(g *MMGame, m *monster.Monster3D) {
+		m.Stun.Refresh(g.framesForSeconds(statusStageSeconds), statusStageTurns)
+	})
 	if catalog := character.NPCConfigInstance; catalog != nil {
 		for _, key := range sortedMapKeys(dialogueMotion.Portraits) {
 			if npc := catalog.NPCs[key]; npc != nil && npc.Dialogue != nil {
@@ -322,6 +374,14 @@ func (p *FxPreview) Items() []FxItem {
 		}
 	}
 	return append(out, p.g.combatExhibits()...)
+}
+
+// weaponClassLabel names a weapon class by the skill that wields it.
+func weaponClassLabel(category string) string {
+	if skill, ok := character.WeaponSkillForCategory(strings.ToLower(category)); ok {
+		return skill.String()
+	}
+	return humanizeKey(category)
 }
 
 // fxStatusDummy picks the stage actor for monster motifs: the preferred key,
@@ -348,12 +408,16 @@ func fxStatusDummy() string {
 
 // usesCardStage reports whether the selection paints on the party-card box.
 func (it FxItem) usesCardStage() bool {
-	return it.Kind == FxCard && it.source == nil || it.onHero
+	return it.Kind == FxHeroCard || it.onHero
 }
 
 // Select switches the previewed effect and fires it immediately.
 func (p *FxPreview) Select(item FxItem) {
 	world.GlobalWorldManager.CurrentMapKey = fxStageMapKey
+	if item.reflection && item.actor != p.sel.actor {
+		// Dozens of species are looked through in a row: keep the art of one.
+		p.g.gameLoop.renderer.resetMapRenderResourceResidency()
+	}
 	p.sel = item
 	p.tick = 0
 	p.clearTransient()
@@ -414,12 +478,16 @@ func (p *FxPreview) clearTransient() {
 	g.starRains = nil
 	g.clearBreath()
 	g.sharedTelegraphs = nil
+	g.pressure = campaignPressure{}
+	g.castImpacts = nil
+	g.Difficulty = config.Normal
 	g.cardSlots[0] = cardSlot{}
 	g.traps = g.traps[:0]
 	g.trapBursts = g.trapBursts[:0]
 	g.buffFxAnims = g.buffFxAnims[:0]
 	g.clearCardFx()
 	g.elementalAttackEffects = g.elementalAttackEffects[:0]
+	g.monsterCorpses = nil
 	g.screenShake = 0
 	p.clearStage()
 }
@@ -463,6 +531,10 @@ func (p *FxPreview) spawn() {
 	}
 	if p.sel.combatExhibit() {
 		p.stageCombatExhibit(m)
+		return
+	}
+	if p.sel.status != 0 || p.sel.mark != nil {
+		p.stageStatus(m)
 		return
 	}
 	switch p.sel.Kind {
@@ -583,7 +655,7 @@ func (p *FxPreview) spawn() {
 		}
 	case FxTile, FxAbyss:
 		// Static world FX - nothing to spawn; the camera already points at it.
-	case FxCard:
+	case FxHeroCard:
 		if p.sel.impact.style != "" {
 			g.triggerCardImpact(fxHeroIdx, p.sel.impact)
 			return
@@ -593,8 +665,6 @@ func (p *FxPreview) spawn() {
 				c.start(g, m)
 			}
 		}
-	case FxStatus:
-		p.stageStatus(m)
 	}
 }
 
@@ -657,31 +727,25 @@ func (p *FxPreview) stageTargets(key string, offsets [][2]float64) {
 	}
 }
 
-// refreshStagedStatus re-applies the selected motif's state to the staged
-// actor; every catalog setter refreshes rather than stacks.
+// refreshStagedStatus re-applies the selected state to the staged actor; every
+// setter refreshes rather than stacks.
 func (p *FxPreview) refreshStagedStatus() {
-	e, ok := statusVisualEntryFor(p.sel.status)
-	if !ok {
-		return
-	}
 	if len(p.g.world.Monsters) != 1 {
 		p.stageStatus(p.caster())
 		return
 	}
-	e.monster(p.g, p.g.world.Monsters[0])
+	p.sel.mark(p.g, p.g.world.Monsters[0])
 }
 
 // stageStatus reproduces the motif from real game state: on the hero for card
 // motifs, on a fresh stage monster facing the camera for world motifs.
 func (p *FxPreview) stageStatus(hero *character.MMCharacter) {
-	e, ok := statusVisualEntryFor(p.sel.status)
-	if !ok {
-		return
-	}
 	p.clearStage()
 	g := p.g
 	if p.sel.onHero {
-		e.hero(g, hero)
+		if e, ok := statusVisualEntryFor(p.sel.status); ok {
+			e.hero(g, hero)
+		}
 		return
 	}
 	key := fxStatusDummy()
@@ -695,7 +759,7 @@ func (p *FxPreview) stageStatus(hero *character.MMCharacter) {
 		return
 	}
 	m.Direction = math.Atan2(p.homeY-m.Y, p.homeX-m.X)
-	e.monster(g, m)
+	p.sel.mark(g, m)
 	g.registerSpawnedMonster(m)
 }
 
@@ -824,7 +888,7 @@ func (p *FxPreview) Step() {
 		p.tick = 0
 		// Refresh a staged monster in place: the effects pass ticks control
 		// timers (Charm, Bind), and a new actor would reseed its animation.
-		if p.sel.Kind == FxStatus && !p.sel.onHero {
+		if p.sel.mark != nil {
 			p.refreshStagedStatus()
 			return
 		}
@@ -903,7 +967,9 @@ func (p *FxPreview) Scene() *ebiten.Image {
 			}
 		}
 	}
-	if p.sel.onHero && p.sel.combatExhibit() {
+	if d := p.sel.source; p.sel.shot != "" || d != nil && relicCrosses(d) {
+		p.g.gameLoop.ui.drawPartyUI(p.scene)
+	} else if d != nil && relicPictured(d) || p.sel.onHero && p.sel.combatExhibit() {
 		p.drawPortraitExhibit()
 	} else if p.sel.usesCardStage() {
 		p.drawCardStage(p.scene)
@@ -935,7 +1001,7 @@ func (p *FxPreview) drawCardStage(screen *ebiten.Image) {
 		p.g.gameLoop.renderer.drawTechniqueWard(screen, p.g.party.Members[fxHeroIdx], x, y, w, h)
 		return
 	}
-	if p.sel.Kind == FxStatus {
+	if p.sel.status != 0 {
 		// Same painter and state derivation as the HUD's party card.
 		hero := p.g.party.Members[fxHeroIdx]
 		statusCanvas{dst: screen, x: float64(x), y: float64(y), w: float64(w), h: float64(h),

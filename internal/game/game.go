@@ -83,6 +83,7 @@ func (o ProjectileOwner) hostile() bool {
 type MagicProjectile struct {
 	Launch    projectileLaunch      // Runtime-only; save/load discards projectiles.
 	HitBudget *spellVolleyHitBudget // Shared by the physical fragments of one cast; also runtime-only.
+	Challenge *challengeShot        // Runtime-only; a campaign move, its blows land in place of the bolt's own.
 	claim     *noteClaim
 	loosed    int // MMGame.releaseStamp at its release
 
@@ -141,8 +142,9 @@ type SlashEffect struct {
 }
 
 type Arrow struct {
-	Burst                  *burstRound // Runtime-only; a shot of a random volley.
-	ReleaseDelay           int         // Pending volley shots hold a Classic action but cannot move or hit.
+	Burst                  *burstRound    // Runtime-only; a shot of a random volley.
+	Challenge              *challengeShot // Runtime-only; a campaign move, its blows land in place of the shot's own.
+	ReleaseDelay           int            // Pending volley shots hold a Classic action but cannot move or hit.
 	Signature              weaponSignatureShot
 	FireAuraPercent        int
 	FireAuraSchool         monster.DamageType // Snapshotted with damage; later effect expiry cannot change a flying shot.
@@ -246,6 +248,9 @@ type MapPose struct {
 }
 
 type MMGame struct {
+	Difficulty               config.Difficulty
+	pressure                 campaignPressure
+	castImpacts              []castImpact
 	adventure                AdventureState
 	arenaBarrierMessageAfter int64
 	projectedAdventures      map[string]projectedAdventure
@@ -491,8 +496,10 @@ type MMGame struct {
 	// (saved; a new fight re-arms it like the opener).
 	knockoutDebtsUsed int
 	encounterGear     encounterGear
+	relicGear         relicGear
 	wraithGear        wraithGear // the party's shade and toll mark (saved)
 	shadeView         *shadeView
+	stormView         *stormView
 	// fightAggroAnswered: the automatic turn-based switch had its one chance
 	// in this fight - a monster pressed the party, or the player left
 	// turn-based mode by hand.
@@ -643,6 +650,7 @@ type MMGame struct {
 	// Legendary names collected since the last tick. One event can drop several
 	// containers, and they announce together as one heading.
 	pendingLegendaryDrops []string
+	pendingRelicDrops     []string
 
 	// Combat log: one ordered list of (text, color) entries. The HUD shows the
 	// last maxMessages of them; the scrollable overlay shows up to
@@ -667,6 +675,8 @@ type MMGame struct {
 	// each slot's timers belong to: a slot that changes hands (a roster swap,
 	// a load) shows none of its last hero's overlays.
 	cardFxTimers  [cardFxCount][4]int
+	relicFlashes  [4][]string
+	crossings     [len(crossingLooks)]partyCrossing
 	cardImpacts   [4]cardImpact
 	cardFxOwners  [4]*character.MMCharacter
 	portraitSlots []heroPortraitMotion
@@ -2249,7 +2259,7 @@ func (g *MMGame) enterPostVictoryFreeMode() {
 
 // AddCombatMessage adds a combat message to the message queue
 func (g *MMGame) AddCombatMessage(message string) {
-	g.AddColoredCombatMessage(message, color.White)
+	g.AddColoredCombatMessage(message, combatMessageWhite)
 }
 
 // AddColoredCombatMessage appends a combat-log entry with an explicit display
@@ -2300,6 +2310,7 @@ func (g *MMGame) prepareRandomSummon(distanceTiles float64) *monster.Monster3D {
 	}
 	key := keys[rand.Intn(len(keys))]
 	m := monster.NewMonster3DFromConfig(sx, sy, key, g.config)
+	m.Challenge.Excluded = g.Difficulty.Tier() != nil
 	m.QuestProgressIgnored = true // Dead Branch / ad-hoc summons are not map quest targets.
 	return m
 }
@@ -2407,6 +2418,7 @@ const (
 	fxSpark                // whole-card red flash + spark burst on a hit
 	fxHeal                 // rising green "+" on a heal
 	fxImpact               // named spell impact
+	fxRelic                // activated equipment
 	cardFxCount
 )
 
@@ -2491,6 +2503,7 @@ func (g *MMGame) triggerCardFx(fx cardFx, characterIndex, frames int) {
 
 func (g *MMGame) clearCardFx() {
 	g.cardImpacts = [4]cardImpact{}
+	g.relicFlashes, g.crossings = [4][]string{}, [len(crossingLooks)]partyCrossing{}
 	g.cardFxTimers, g.cardFxOwners = [cardFxCount][4]int{}, [4]*character.MMCharacter{}
 }
 
@@ -3064,9 +3077,7 @@ func (g *MMGame) ensureSelectedCanActRT() {
 	}
 }
 
-// sweepLethalDoTVictims routes members a DoT tick just dropped to 0 HP through
-// the real knockOut (Lich Card save + message). Nil-safe for tests that build a
-// game without a CombatSystem.
+// sweepLethalDoTVictims settles falls and deaths after poison or fire ticks.
 func (g *MMGame) sweepLethalDoTVictims() {
 	if g.combat != nil {
 		g.combat.knockOutLethalDoTVictims()
@@ -3116,20 +3127,20 @@ func (g *MMGame) startPartyTurn(initial ...bool) {
 	// regardless of stun, same as in RT.
 	//
 	// The sweep also has to finish BEFORE the action slots below - otherwise a
-	// member ticked to 0 HP reads as unable to act this round even when the card
+	// member ticked to 0 HP or below reads as unable to act this round even when the card
 	// would have saved them, and the KO message lags a frame behind its cause.
 	if len(initial) == 0 || !initial[0] {
 		for range config.CombatRoundSeconds {
 			hurt := false
 			for _, m := range g.party.Members {
 				hp := m.HitPoints
-				m.TickPoison(tps, tps, g.absorbCelestialDamage)
+				m.TickPoison(tps, tps, g.heroDoTRule())
 				hurt = hurt || hp != m.HitPoints
 			}
 			g.sweepLethalDoTVictims()
 			for _, m := range g.party.Members {
 				hp := m.HitPoints
-				m.TickBurn(tps, tps, g.absorbCelestialDamage)
+				m.TickBurn(tps, tps, g.heroDoTRule())
 				hurt = hurt || hp != m.HitPoints
 			}
 			g.sweepLethalDoTVictims()
@@ -3197,11 +3208,16 @@ func (g *MMGame) updatePartyClocks() {
 	}
 	// Turn-based frames tick no regen (endPartyTurn does), so only real time
 	// asks whether the party fights.
-	clock := character.PartyClock{TurnBased: g.turnBasedMode}
+	clock := character.PartyClock{TurnBased: g.turnBasedMode, AdjustHealing: g.campaignHeal}
 	if !clock.TurnBased {
 		clock.InCombat = g.partyInCombat()
 	}
-	g.party.UpdateWithMode(clock, g.absorbCelestialDamage)
+	g.party.UpdateWithMode(clock, g.heroDoTRule())
+}
+
+// heroDoTRule is the game's side of the heroes' poison and burn in both clocks.
+func (g *MMGame) heroDoTRule() character.DoTRule {
+	return character.DoTRule{HPFloor: g.Difficulty.HeroHPFloor(), Absorb: g.absorbCelestialDamage}
 }
 
 // tbBonusActionPool is the party's turn-based bonus-action pool before a tempo
@@ -3339,7 +3355,7 @@ func (g *MMGame) endPartyTurn() {
 	g.tickShade(true)
 	inCombat := g.partyInCombat()
 	for _, member := range g.party.Members {
-		member.TickRegen(true, inCombat)
+		member.TickRegen(character.PartyClock{TurnBased: true, InCombat: inCombat, AdjustHealing: g.campaignHeal})
 		member.SpendStunTurn()
 	}
 
@@ -3367,7 +3383,7 @@ func (g *MMGame) skipTurnBasedPartyTurnWithoutActor() bool {
 	if g.classicUnresolved() {
 		return false
 	}
-	if !g.turnBasedMode || g.currentTurn != 0 || !g.partyAllExhausted() {
+	if !g.turnBasedMode || g.currentTurn != 0 || !g.partyAllExhausted() || g.relicBeforeHandoff() {
 		return false
 	}
 	for _, member := range g.party.Members {

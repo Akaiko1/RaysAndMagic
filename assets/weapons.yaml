@@ -688,9 +688,10 @@ weapons:
       hitbox: standard
 
     graphics:
-      max_size: 20
-      min_size: 2
-      base_size: 8
+      projectile_fx: throwing_knife
+      max_size: 61
+      min_size: 9
+      base_size: 42
       color: [160, 160, 160]  # Gray knives
 
   holy_mace:

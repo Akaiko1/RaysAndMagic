@@ -19,11 +19,7 @@ func TestElementalEditorCatalogUsesConfiguredProfile(t *testing.T) {
 		t.Run(key, func(t *testing.T) {
 			ctx := game.MonsterCatalogEffectContext(cfg)
 			rows := buildMobInfoRuntime(key, def, nil, nil, 0, ctx)
-			var texts []string
-			for _, row := range rows {
-				texts = append(texts, row.text)
-			}
-			text := strings.Join(strings.Fields(strings.Join(texts, " ")), " ")
+			text := mobRowsText(rows)
 			excluded := def.Champion != "" || def.WarlordIdol || def.Inert || def.Disposition != "" || def.PointBlank || def.Emplacement
 			if excluded {
 				if strings.Contains(text, "Elemental Attack:") {
@@ -33,7 +29,7 @@ func TestElementalEditorCatalogUsesConfiguredProfile(t *testing.T) {
 					t.Fatalf("a shooter that never strikes by hand shows melee: %s", text)
 				}
 			} else {
-				for _, want := range []string{"Melee: Physical", "Elemental Attack: 37%, x3 raw melee damage (biome-dependent)"} {
+				for _, want := range []string{"Melee: Physical", "Elemental Attack: 37% x3 raw melee damage (biome-dependent)"} {
 					if !strings.Contains(text, want) {
 						t.Fatalf("missing %q in %s", want, text)
 					}

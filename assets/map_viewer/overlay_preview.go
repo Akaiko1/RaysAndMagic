@@ -439,14 +439,14 @@ func (v *viewer) drawSceneSample(dst *ebiten.Image, d *overlayDocument, f overla
 		timing := "While the party stands inside"
 		switch e.Kind {
 		case config.EffectTrap:
-			timing = fmt.Sprintf("Rearm in %g s or %d rounds", e.RearmSeconds, e.RearmRounds)
+			timing = "Hits again after " + config.DurationText(e.RearmSeconds)
 		case config.EffectLane:
-			timing = fmt.Sprintf("Warning for %g s or %d rounds", e.WarningSeconds, e.WarningRounds)
+			timing = "Warning: " + config.DurationText(e.WarningSeconds)
 		case config.EffectTransfer:
 			timing = "When the party enters"
 		}
 		if e.BossBelowPercent > 0 {
-			timing = fmt.Sprintf("HP <= %d%%, then %g s or %d rounds", e.BossBelowPercent, e.WarningSeconds, e.WarningRounds)
+			timing = fmt.Sprintf("HP <= %d%%, then %s", e.BossBelowPercent, config.DurationText(e.WarningSeconds))
 		}
 		game.DrawShadedText(dst, clipText(timing, r.w-24), r.x+12, r.y+65, overlayMuted)
 		return

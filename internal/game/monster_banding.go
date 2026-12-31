@@ -333,6 +333,7 @@ func (gl *GameLoop) stackMonsterBand(id int, band []*monster.Monster3D) {
 		}
 		return
 	}
+	gl.game.grantSwarm(band)
 	leader := band[0]
 	for idx, m := range band {
 		m.BandID = id

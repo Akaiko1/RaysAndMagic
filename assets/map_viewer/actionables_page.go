@@ -108,7 +108,7 @@ func actionableRows(width int) ([]actionRow, int) {
 		add(actionRow{kind: actionGroup, h: actionablesGroupH, text: group.title})
 		for _, key := range config.StatusKeys() {
 			s := config.Status(key)
-			if (s.Party != "") != group.party || (s.Monsters != "") != group.monster {
+			if (s.PartyText() != "") != group.party || (s.Monsters != "") != group.monster {
 				continue
 			}
 			add(actionRow{kind: actionName, h: actionablesNameH, text: s.Name})

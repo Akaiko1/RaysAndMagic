@@ -1,6 +1,7 @@
 package game
 
 import (
+	"maps"
 	"slices"
 	"sort"
 	"testing"
@@ -26,7 +27,7 @@ func TestFxPreview_CatalogAndSpawnCycle(t *testing.T) {
 	for _, it := range items {
 		kinds[it.Kind]++
 	}
-	for _, k := range []FxKind{FxSpell, FxWeapon, FxTechnique, FxTrap, FxCard, FxStatus, FxFlask, FxAbyss, FxMonster, FxGear} {
+	for _, k := range []FxKind{FxSpell, FxWeapon, FxTechnique, FxTrap, FxHeroCard, FxMonsterCard, FxFlask, FxAbyss, FxMonster, FxTelegraph, FxGear} {
 		if kinds[k] == 0 {
 			t.Errorf("FX catalog has no entries of kind %d", k)
 		}
@@ -76,6 +77,34 @@ func TestFxPreview_CatalogAndSpawnCycle(t *testing.T) {
 	p.Select(items[next])
 	if len(holes.pits) != 0 {
 		t.Errorf("a chasm stays open under exhibit %q", items[next].Key)
+	}
+
+	// Every announced attack of the data stands on one shelf and warns when picked.
+	warned := map[string]bool{}
+	for _, it := range items {
+		if it.Kind != FxTelegraph {
+			continue
+		}
+		p.Select(it)
+		if it.campaign {
+			warned[it.Key] = p.g.pressure.Warning.Move == it.Key
+		} else {
+			warned[it.actor] = p.g.world.Monsters[0].Telegraph.Warning.Active()
+		}
+	}
+	announced := slices.Collect(maps.Keys(config.Balance().Campaign.WarningVisuals))
+	for key, def := range monster.MonsterConfig.Monsters {
+		if def.Abilities.Telegraph != nil {
+			announced = append(announced, key)
+		}
+	}
+	for _, key := range announced {
+		if !warned[key] {
+			t.Errorf("telegraph %q is missing or gives no warning (listed: %v)", key, slices.Contains(slices.Collect(maps.Keys(warned)), key))
+		}
+	}
+	if len(announced) < 13 || len(warned) != len(announced) {
+		t.Errorf("%d telegraphs on the shelf, %d in the data", len(warned), len(announced))
 	}
 
 	// A projectile spell must actually put a projectile or a hit burst in play.
@@ -190,7 +219,7 @@ func TestFxPreview_PresentationClockAdvancesOncePerStep(t *testing.T) {
 	p := fxPreviewForTest(t, cfg)
 	seen := map[FxKind]bool{}
 	for _, it := range p.Items() {
-		if it.Kind != FxCard && seen[it.Kind] {
+		if (it.Kind != FxHeroCard || it.status != 0) && seen[it.Kind] {
 			continue
 		}
 		seen[it.Kind] = true
@@ -280,13 +309,10 @@ func TestFxPreview_StatusExhibitsStageRealState(t *testing.T) {
 	var spell FxItem
 	listed := map[string]FxItem{}
 	for _, it := range p.Items() {
-		switch it.Kind {
-		case FxStatus:
+		if it.status != 0 {
 			listed[it.Key] = it
-		case FxSpell:
-			if spell.Key == "" {
-				spell = it
-			}
+		} else if it.Kind == FxSpell && spell.Key == "" {
+			spell = it
 		}
 	}
 	for _, e := range statusVisualCatalog {
@@ -343,6 +369,56 @@ func TestFxPreview_StatusExhibitsStageRealState(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// The reflection belongs to one promoted spawn: the ordinary copy beside it
+// never shines, its own corpse still does, and the exhibit then starts over.
+func TestFxPreview_ReflectionBelongsToTheElite(t *testing.T) {
+	cfg := setupPreviewSandboxTest(t)
+	// Like the editor, resolve the walking, attacking and death sheets
+	// from the asset root even when no other test has warmed the index.
+	t.Chdir("../..")
+	p := fxPreviewForTest(t, cfg)
+	g, r := p.g, p.g.gameLoop.renderer
+	items := p.Items()
+	at := slices.IndexFunc(items, func(it FxItem) bool { return it.reflection && it.actor == "ashigaru_firelock" })
+	if at < 0 {
+		t.Fatal("a promotable monster has no reflection exhibit")
+	}
+	p.Select(items[at])
+	pair := slices.Clone(g.world.Monsters)
+	if len(pair) != 2 {
+		t.Fatalf("%d monsters on the stage, want an ordinary copy and an elite", len(pair))
+	}
+	for i, m := range pair {
+		if shines := r.mobMetal(m.Key, m.Challenge.Promoted).pigment != nil; shines != (i == 1) {
+			t.Errorf("copy %d shines=%v", i, shines)
+		}
+	}
+	stepUntil := func(what string, done func() bool) {
+		t.Helper()
+		for range g.framesForSeconds(30) {
+			if done() {
+				return
+			}
+			p.Step()
+		}
+		t.Fatalf("the exhibit never reached: %s", what)
+	}
+	stepUntil("death", func() bool { return len(g.monsterCorpses) > 0 })
+	if len(g.monsterCorpses) != 2 {
+		t.Fatalf("%d corpses, want both copies", len(g.monsterCorpses))
+	}
+	for _, c := range g.monsterCorpses {
+		elite := c.y > p.homeY // it stands to the right of the party
+		if shines := r.mobMetal(c.key, c.promoted).pigment != nil; shines != elite {
+			t.Errorf("corpse of the elite=%v shines=%v", elite, shines)
+		}
+	}
+	stepUntil("replay", func() bool { return len(g.world.Monsters) > 0 })
+	if len(g.world.Monsters) != 2 || g.world.Monsters[1] == pair[1] || !g.world.Monsters[1].Challenge.Promoted {
+		t.Error("the replay does not stage a fresh pair")
 	}
 }
 
@@ -444,5 +520,80 @@ func TestFxPreview_RewardAttackCycles(t *testing.T) {
 		if !found {
 			t.Errorf("missing catalog variant: %+v", tc)
 		}
+	}
+}
+
+// A relic is listed only for a picture of its own, which starts with the item's
+// flash and plays again. Every shadow cloak has a look of its own.
+func TestFxPreview_RelicPictures(t *testing.T) {
+	p := fxPreviewForTest(t, setupPreviewSandboxTest(t))
+	g := p.g
+	last := len(g.party.Members) - 1
+	crossing := func(kind config.PowerKind) bool {
+		shown := false
+		for i, look := range crossingLooks {
+			if _, ok := g.crossingAge(i); ok {
+				c := g.crossings[i]
+				shown = look.kind == kind && c.from == g.party.Members[fxHeroIdx] && c.to == g.party.Members[last]
+			}
+		}
+		return shown
+	}
+	pictures := map[config.PowerKind]func() bool{
+		config.StormReturn: func() bool { return g.relicGear.Storm.Delay.Active() },
+		config.TrueSight: func() bool {
+			v := g.spellWorldVisuals
+			return len(v) == 1 && v[0].kind == worldTrueSight && v[0].target == g.world.Monsters[0]
+		},
+		config.TearFlame: func() bool { // on the foe the fire goes over to
+			v := g.spellWorldVisuals
+			return len(v) > 0 && v[0].kind == worldEmberClaws && v[0].target == g.world.Monsters[1]
+		},
+		config.PackCall:  func() bool { return crossing(config.PackCall) },
+		config.ShareLife: func() bool { return crossing(config.ShareLife) },
+	}
+	looks := map[string]string{}
+	for _, it := range p.Items() {
+		if it.Kind != FxGear {
+			continue
+		}
+		switch d := it.source; {
+		case d.BorrowedShadow != nil:
+			p.Select(it)
+			v := g.shadeView
+			if v == nil || !g.wraithGear.Shade.stands() || looks[v.look] != "" {
+				t.Fatalf("%s: shade %+v, looks %v", it.Label, v, looks)
+			}
+			looks[v.look] = it.Key
+		case d.RelicPower != nil:
+			kind := d.RelicPower.Kind
+			shown := pictures[kind]
+			if shown == nil {
+				t.Fatalf("%s: listed twice or without a picture", it.Label)
+			}
+			delete(pictures, kind)
+			p.Select(it)
+			for range 2 {
+				if !shown() || g.cardFxActive(fxRelic, fxHeroIdx) == 0 || !slices.Equal(g.relicFlashes[fxHeroIdx], []string{it.Key}) {
+					t.Fatalf("%s: no picture or item flash: %v", it.Label, g.relicFlashes)
+				}
+				struck := false
+				for p.Step(); p.tick > 0 && p.tick < g.framesForSeconds(20); p.Step() {
+					struck = struck || kind == config.StormReturn && g.world.Monsters[0].HitPoints < g.world.Monsters[0].MaxHitPoints
+				}
+				if struck != (kind == config.StormReturn) || p.tick != 0 {
+					t.Fatalf("%s: struck %v, replayed %v", it.Label, struck, p.tick == 0)
+				}
+			}
+		}
+	}
+	cloaks := 0
+	for _, d := range config.GlobalItems.Items {
+		if d.BorrowedShadow != nil {
+			cloaks++
+		}
+	}
+	if len(pictures) != 0 || cloaks < 2 || len(looks) != cloaks {
+		t.Fatalf("%d relics without a picture, %d cloaks with looks %v", len(pictures), cloaks, looks)
 	}
 }

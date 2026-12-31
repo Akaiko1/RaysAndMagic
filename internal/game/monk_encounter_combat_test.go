@@ -188,7 +188,7 @@ func TestMonsterSpellStunUsesImpactSpell(t *testing.T) {
 					if champion {
 						m.ChampionKey = "test"
 					}
-					cs.spawnMonsterSpellProjectile(m, spells.SpellID(spell), g.camera.X, g.camera.Y, ProjectileOwnerMonster)
+					cs.spawnMonsterSpellProjectile(m, spells.SpellID(spell), monsterAttackDestination{}, ProjectileOwnerMonster)
 					p := &g.magicProjectiles[0]
 					p.X, p.Y = g.camera.X, g.camera.Y
 					if targetKind == "party" {
@@ -397,7 +397,7 @@ func TestMonsterSpellStunRespectsDefenses(t *testing.T) {
 			for i := 0; i < 64; i++ {
 				c.HitPoints = 5000
 				c.Stun = status.DualClock{}
-				cs.spawnMonsterSpellProjectile(m, "lightning", g.camera.X, g.camera.Y, ProjectileOwnerMonster)
+				cs.spawnMonsterSpellProjectile(m, "lightning", monsterAttackDestination{}, ProjectileOwnerMonster)
 				p := &g.magicProjectiles[len(g.magicProjectiles)-1]
 				p.X, p.Y = g.camera.X, g.camera.Y
 				g.collisionSystem.UpdateEntity(p.ID, p.X, p.Y)

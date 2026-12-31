@@ -1,5 +1,7 @@
 # Lifetime unlock rules. Metrics are emitted by committed gameplay events.
 # any_of is an OR over counters; target is the required minimum.
+# metric@normal, metric@hard and metric@impossible count what was done in a
+# campaign of that difficulty or a harder one.
 
 achievements:
   - key: first_steps
@@ -57,3 +59,111 @@ achievements:
     name: "Champion of the Realm"
     description: "Complete the main quest and win the game."
     icon: "icon_achievement_victory"
+
+  # Normal or higher
+  - key: normal_victory
+    any_of: ["victories@normal"]
+    target: 1
+    name: "Peace at Last"
+    description: "Win the game on Normal or higher."
+    icon: "icon_achievement_normal_victory"
+
+  - key: normal_bosses
+    any_of: ["bosses@normal"]
+    target: 5
+    name: "Five Fewer Monsters"
+    description: "Defeat 5 bosses on Normal or higher."
+    icon: "icon_achievement_normal_bosses"
+
+  - key: normal_quests
+    any_of: ["quest_rewards@normal"]
+    target: 15
+    name: "Word Gets Around"
+    description: "Complete 15 quests on Normal or higher."
+    icon: "icon_achievement_normal_quests"
+
+  - key: normal_steps
+    any_of: ["steps@normal"]
+    target: 10000
+    name: "Worn Soles"
+    description: "Walk 10000 steps on Normal or higher."
+    icon: "icon_achievement_normal_steps"
+
+  - key: normal_cards
+    any_of: ["cards_found@normal"]
+    target: 10
+    name: "The First Page"
+    description: "Find 10 monster cards on Normal or higher."
+    icon: "icon_achievement_normal_cards"
+
+  # Hard or higher
+  - key: hard_victory
+    any_of: ["victories@hard"]
+    target: 1
+    name: "The Hard Way"
+    description: "Win the game on Hard or higher."
+    icon: "icon_achievement_hard_victory"
+
+  - key: hard_champions
+    any_of: ["champions@hard"]
+    target: 5
+    name: "Crowd Favorite"
+    description: "Defeat 5 arena champions on Hard or higher."
+    icon: "icon_achievement_hard_champions"
+
+  - key: hard_elder_dragon
+    any_of: ["kills:elder_dragon@hard", "kills:elder_dragon_red@hard", "kills:elder_dragon_green@hard", "kills:elder_dragon_gold@hard"]
+    target: 1
+    name: "The Seal Was Safer"
+    description: "Defeat an Elder Dragon on Hard or higher."
+    icon: "icon_achievement_hard_elder_dragon"
+
+  - key: hard_night_kills
+    any_of: ["night_kills@hard"]
+    target: 100
+    name: "Night Shift"
+    description: "Defeat 100 monsters at night on Hard or higher."
+    icon: "icon_achievement_hard_night_kills"
+
+  - key: hard_relics
+    any_of: ["relics@hard"]
+    target: 2
+    name: "Hard to Come By"
+    description: "Win 2 relics on Hard or higher."
+    icon: "icon_achievement_hard_relics"
+
+  # Impossible
+  - key: impossible_victory
+    any_of: ["victories@impossible"]
+    target: 1
+    name: "So It Was Possible"
+    description: "Win the game on Impossible."
+    icon: "icon_achievement_impossible_victory"
+
+  - key: impossible_elites
+    any_of: ["elites@impossible"]
+    target: 25
+    name: "Pick of the Pack"
+    description: "Defeat 25 elites on Impossible."
+    icon: "icon_achievement_impossible_elites"
+
+  - key: impossible_signatures
+    any_of: ["elite_signatures@impossible"]
+    target: 8
+    name: "Eight Signatures"
+    description: "Defeat an elite with each of the 8 elite attacks on Impossible."
+    icon: "icon_achievement_impossible_signatures"
+
+  - key: impossible_flawless
+    any_of: ["flawless_bosses@impossible"]
+    target: 3
+    name: "Everyone Still Standing"
+    description: "Defeat 3 bosses on Impossible with no hero down."
+    icon: "icon_achievement_impossible_flawless"
+
+  - key: impossible_sekhat
+    any_of: ["kills:sekhat_weigher@impossible"]
+    target: 1
+    name: "Tipping the Scales"
+    description: "Defeat Sekhat the Weigher on Impossible."
+    icon: "icon_achievement_impossible_sekhat"

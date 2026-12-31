@@ -5,7 +5,6 @@ import (
 	"slices"
 	"sort"
 	uitext "ugataima/assets/text"
-	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/monster"
 )
@@ -118,10 +117,9 @@ func (g *MMGame) scatterMonsterToFreeTile(m *monster.Monster3D, ctx, cty int, ti
 }
 
 // partyTurnUnsettled: a Fast turn normally overlaps the flight of the party's
-// shots with the enemies' answer. The answer waits only for a breath on its way
-// and for shots of the turn which can still release one, meet the bell that
-// hangs a toll or ring the toll that hangs: all three count rounds from where
-// they land, a bell that recharges included.
+// shots with the enemies' answer. Finish shots with round-sensitive riders
+// (breath, the bell, or a relic) before the enemies answer. A kill may even
+// give a spent hero another action.
 func (g *MMGame) partyTurnUnsettled() bool {
 	if g.breathInFlight() {
 		return true
@@ -130,14 +128,14 @@ func (g *MMGame) partyTurnUnsettled() bool {
 	for i := range g.arrows {
 		a := &g.arrows[i]
 		if a.flying() && a.HeroBlow && !a.Continuation &&
-			(breath && a.claim.canBreathe() || toll.Life.Active() && toll.answeredBy(a.Attacker, a)) {
+			(a.SkipMonster == nil && g.relicShotPending(a.Attacker, a.claim, false, false) || breath && a.claim.canBreathe() || toll.Life.Active() && toll.answeredBy(a.Attacker, a)) {
 			return true
 		}
 	}
 	for i := range g.magicProjectiles {
 		p := &g.magicProjectiles[i]
 		if p.flying() && !p.NoCollide && !p.controls() &&
-			(breath && p.claim.canBreathe() || p.oneTarget() && g.heldToll(p.Attacker, p.claim) != nil) {
+			(breath && p.claim.canBreathe() || p.oneTarget() && (g.heldToll(p.Attacker, p.claim) != nil || g.relicShotPending(p.Attacker, p.claim, true, false))) {
 			return true
 		}
 	}
@@ -216,6 +214,8 @@ func (gl *GameLoop) runMonsterPassTB() {
 			}
 			hurt = hurt || hp != m.HitPoints
 		}
+		// A caster that loses this turn loses its cast.
+		g.dropLostWarning()
 		if hurt {
 			g.classicBeat()
 		}
@@ -227,6 +227,7 @@ func (gl *GameLoop) runMonsterPassTB() {
 	gl.game.updateAuthoredBandAggro()
 
 	gl.game.simulateRemoteEcology(true, tickTurnStatuses)
+	g.campaignOpeners()
 
 	// Process each monster's turn.
 	clear(gl.tbCarried)
@@ -477,6 +478,9 @@ func (gl *GameLoop) monsterCombatStepTB(m *monster.Monster3D) {
 		return
 	}
 
+	if gl.game.combat.runChallengeCast(m, true) {
+		return
+	}
 	// Resolve aim after any earlier actor or special has displaced the party.
 	playerX, playerY := gl.game.partyPos()
 
@@ -485,9 +489,11 @@ func (gl *GameLoop) monsterCombatStepTB(m *monster.Monster3D) {
 	if m.CanPounce() {
 		if gl.game.combat.monsterPouncePointInReachTB(m, playerX, playerY, m.PounceCD.Turns) {
 			if gl.game.combat.executePounce(m, playerX, playerY) {
+				m.Challenge.Landing = hasMove(m, "ambush")
 				gl.game.AddCombatMessage(uitext.Text("combat.pounces_at_the_party", m.Name))
 				gl.monsterAttackTurnBased(m)
-				m.ArmPounceCooldown(config.Balance().Boss.TurnBasedPounceCooldownTurns)
+				m.Challenge.Landing = false
+				m.ArmPounceCooldown()
 				return
 			}
 			// Couldn't land adjacent - fall through to a normal step this turn.
@@ -502,7 +508,7 @@ func (gl *GameLoop) monsterCombatStepTB(m *monster.Monster3D) {
 			gl.game.releaseMonsterAttackPost(m)
 			gl.monsterMoveTurnBased(m)
 		}
-	} else if !gl.tryPhaseShiftTB(m) {
+	} else if !gl.tryPhaseShiftTB(m) && !gl.game.combat.challengeApproach(m, true) {
 		// Phase Shift is this turn's movement; without it the walk runs.
 		gl.monsterMoveTurnBased(m)
 	}
@@ -587,12 +593,12 @@ func (gl *GameLoop) tryMonsterAttackFoeTurnBased(attacker, foe *monster.Monster3
 }
 
 // alivePartyIndices returns indices of party members who can still take a hit
-// (CanAct: HP > 0 and conscious), in order. Every monster target pick - a
-// swing, a shot, a whole-party attack, a field - draws from it.
-func alivePartyIndices(members []*character.MMCharacter) []int {
-	indices := make([]int, 0, len(members))
-	for i, m := range members {
-		if m.CanAct() {
+// (canBeHit), in order. Every monster target pick - a swing, a shot, a
+// whole-party attack, a field - draws from it.
+func (g *MMGame) alivePartyIndices() []int {
+	indices := make([]int, 0, len(g.party.Members))
+	for i, m := range g.party.Members {
+		if g.canBeHit(m) {
 			indices = append(indices, i)
 		}
 	}

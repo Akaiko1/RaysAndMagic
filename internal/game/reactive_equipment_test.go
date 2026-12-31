@@ -279,6 +279,24 @@ func TestSunscarabConsecutiveAttacker(t *testing.T) {
 	if ch.ReactiveCombat.RepeatedHits != 0 {
 		t.Fatal("removed card left stored chain")
 	}
+
+	// A save between two blows below zero must not cost the hero the second cut.
+	g.Difficulty = config.Hard
+	g.cardSlots[0].key = "sunscarab_card"
+	ch.HitPoints = 0
+	ch.AddCondition(character.ConditionUnconscious)
+	cs.monsterHitCharacter(m, ch, m.Name, hit)
+	if ch.HitPoints >= 0 || ch.IsGone() {
+		t.Fatalf("first blow left %d HP, conditions %v", ch.HitPoints, ch.Conditions)
+	}
+	ch = restoreCharacterSave(buildCharacterSave(ch))
+	g.party.Members[0] = ch
+	before = ch.HitPoints
+	hit.Parts.Normal = 28
+	cs.monsterHitCharacter(m, ch, m.Name, hit)
+	if want := hit.Parts.Normal * (100 - 2*def.CardRepeatedHitReductionPct) / 100; ch.IsGone() || before-ch.HitPoints != want {
+		t.Fatalf("second blow after reload: %d to %d HP, want loss %d", before, ch.HitPoints, want)
+	}
 }
 
 func TestReactiveProtectionAcrossHitDispatchers(t *testing.T) {

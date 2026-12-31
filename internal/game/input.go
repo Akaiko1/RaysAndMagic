@@ -381,6 +381,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 	g.maxPartyLevel = 0
 	g.returningEncounters = nil
 	g.sharedTelegraphs = nil
+	g.pressure = campaignPressure{}
 	g.dayNightFrames = 0
 	g.dayNightIsNight = false
 	g.dayNightDay = 0
@@ -524,7 +525,7 @@ func (ih *InputHandler) handleVictoryInput() {
 	if ih.game.victoryScoreSaved {
 		// H to view high scores
 		if ih.keys.Consume(ebiten.KeyH) {
-			ih.game.showHighScores = true
+			ih.game.openHighScores()
 		}
 		// ESC closes the victory overlay and continues the finished save.
 		if ih.keys.Consume(ebiten.KeyEscape) {
@@ -580,6 +581,7 @@ func (ih *InputHandler) saveVictoryScore() {
 
 	entry := highscore.Entry{
 		PlayerName:  name,
+		Difficulty:  ih.game.CampaignDifficulty(),
 		Score:       finalScore,
 		Gold:        scoreData.Gold,
 		Experience:  scoreData.TotalExperience,
@@ -601,7 +603,7 @@ func (ih *InputHandler) saveVictoryScore() {
 		return
 	}
 	if rank >= 0 { // the High Scores screen opens on the run just recorded
-		ih.game.highScoreSelection = rank
+		ih.game.highScoreDifficulty, ih.game.highScoreSelection = entry.Difficulty, rank
 	}
 
 	ih.game.victoryRank = rank
@@ -1331,6 +1333,7 @@ func (ih *InputHandler) finishStep(x, y float64) {
 	g.partyMoved(oldX, oldY)
 	entered := g.leftTile(fromX, fromY)
 	if entered {
+		g.breakTether()
 		if shade != nil {
 			g.leaveShade(shade, fromX, fromY)
 		}
@@ -2958,7 +2961,7 @@ func (ih *InputHandler) handleQuestPropInteract(questID string, words *character
 			g.party.AddItem(it)
 		}
 		if found := lootListText(loot, gold); found != "" && words.LootLine != "" {
-			g.AddCombatMessage(fmt.Sprintf(words.LootLine, found))
+			g.logLoot(fmt.Sprintf(words.LootLine, found), loot, combatMessageWhite)
 		}
 		g.announceLegendaryDrops(loot)
 	}
@@ -3274,8 +3277,11 @@ func (ih *InputHandler) performPendingRepeat() {
 }
 
 // consumeEnter takes a new press of either Enter key.
-func (ih *InputHandler) consumeEnter() bool {
-	return ih.keys.Consume(ebiten.KeyEnter) || ih.keys.Consume(ebiten.KeyNumpadEnter)
+func (ih *InputHandler) consumeEnter() bool { return enterPressed(ih.keys.Consume) }
+
+// enterPressed asks pressed for either Enter key.
+func enterPressed(pressed func(ebiten.Key) bool) bool {
+	return pressed(ebiten.KeyEnter) || pressed(ebiten.KeyNumpadEnter)
 }
 
 func (ih *InputHandler) keyHeld(k ebiten.Key) bool {

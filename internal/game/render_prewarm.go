@@ -2808,6 +2808,11 @@ func (r *Renderer) drawMapRenderStandeeShaderWarm(target *ebiten.Image, task *ma
 		{DstX: 1, DstY: 1, SrcX: srcX, SrcY: srcY, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom2: 1},
 	}
 	target.DrawTrianglesShader32(vertices, quadIndices32, shaderProgram("standee_trilinear.kage"), shaderOpts())
+	// Promoted elite materials (render_elite_reflection.go).
+	target.DrawTrianglesShader32(vertices, quadIndices32, shaderProgram("standee_elite.kage"), shaderOpts())
+	target.DrawTrianglesShader32(vertices, quadIndices32, shaderProgram("elite_paint.kage"), shaderOpts())
+	target.DrawTrianglesShader32(vertices, quadIndices32, shaderProgram("elite_sprite.kage"), shaderOpts())
+	target.DrawTrianglesShader32(vertices, quadIndices32, shaderProgram("gold_sprite.kage"), shaderOpts())
 	for i := range vertices {
 		vertices[i].SrcX = srcX + 1
 		vertices[i].ColorG = 1.0 / 100

@@ -11,28 +11,44 @@ import (
 	"ugataima/internal/spells"
 )
 
-const fxKnellRetreat = 2 // tiles to back away from the warning
+const fxWarningRetreat = 2 // tiles to back away from a warning
 
 // The lab selects the result of the roll. Actors, timings and materials still
 // come from the same definitions and painters as an encounter.
 func (g *MMGame) combatExhibits() []FxItem {
 	var out []FxItem
 	for key, d := range config.GlobalItems.Items {
+		it := FxItem{Kind: FxGear, Group: fxGroupWorn, Key: key, source: d}
+		name := ""
 		switch {
 		case d.CardBreathSchool != "":
-			out = append(out, FxItem{Kind: FxCard, Key: key, source: d, Label: "Dragon Breath - " + config.TitleWords(d.CardBreathSchool) + " (" + d.Name + ")"})
+			it.Kind, it.Group, name = FxMonsterCard, "", "Dragon Breath - "+config.TitleWords(d.CardBreathSchool)
 		case d.CardGhostFormPct > 0:
-			out = append(out, FxItem{Kind: FxCard, Key: key, source: d, onHero: true, Label: "Ghost Form (" + d.Name + ")"})
+			it.Kind, it.Group, it.onHero, name = FxMonsterCard, "", true, "Ghost Form"
 		case d.BorrowedShadow != nil:
-			out = append(out, FxItem{Kind: FxGear, Key: key, source: d, Label: "Borrowed Shadow (" + d.Name + ")"})
+			name = "Borrowed Shadow"
 		case d.SecondToll != nil:
-			out = append(out, FxItem{Kind: FxGear, Key: key, source: d, Label: "Second Toll (" + d.Name + ")"})
+			name = "Second Toll"
+		case relicPictured(d):
+			it.Group, name = fxGroupRelics, humanizeKey(string(d.RelicPower.Kind))
+		default:
+			continue
 		}
+		it.Label = name + " (" + d.Name + ")"
+		out = append(out, it)
 	}
 	for _, condition := range []character.Condition{character.ConditionUnconscious, character.ConditionDead, character.ConditionEradicated} {
-		out = append(out, FxItem{Kind: FxStatus, Key: "hero_" + condition.StatusKey(), Label: "Hero card: " + condition.String(), onHero: true, fall: condition})
+		out = append(out, FxItem{Kind: FxHeroCard, Group: fxGroupStates, Key: "hero_" + condition.StatusKey(), Label: condition.String(), onHero: true, fall: condition})
+	}
+	if actor := fxStatusDummy(); actor != "" {
+		for id := range config.Balance().Campaign.WarningVisuals {
+			out = append(out, FxItem{Kind: FxTelegraph, Group: fxGroupCampaign, Key: id, Label: humanizeKey(id), actor: actor, campaign: true})
+		}
 	}
 	seen := make(map[cardImpact]bool)
+	// One real caster per look. Prefer the shortest name, then the first
+	// key, so duplicate schools keep the same example across reloads.
+	shots := make(map[string]FxItem)
 	for key, d := range monster.MonsterConfig.Monsters {
 		for _, a := range d.Abilities.PartyAttacks {
 			hit := g.cardImpactFor(a.Key, a.School)
@@ -40,38 +56,95 @@ func (g *MMGame) combatExhibits() []FxItem {
 				continue
 			}
 			seen[hit] = true
-			out = append(out, FxItem{Kind: FxCard, Key: "incoming_" + a.Key + "_" + a.School.String(),
-				Label: "Card: " + a.Name + " (" + config.TitleWords(a.School.String()) + ")", impact: hit})
+			out = append(out, FxItem{Kind: FxHeroCard, Group: fxGroupHits, Key: "incoming_" + a.Key + "_" + a.School.String(),
+				Label: a.Name + " (" + config.TitleWords(a.School.String()) + ")", impact: hit})
+		}
+		shine := ""
+		switch {
+		case d.ReflectionColor != "":
+			shine = "elite"
+		case d.GoldReflection > 0:
+			shine = "gold"
+		}
+		if shine != "" {
+			out = append(out, FxItem{Kind: FxMonster, Group: fxGroupGlow, Key: key + "_reflection", Label: d.Name + " (" + shine + ")", actor: key, reflection: true})
+		}
+		if a := d.Abilities.Telegraph; a != nil {
+			out = append(out, FxItem{Kind: FxTelegraph, Group: fxGroupOwn, Key: key + "_telegraph", Label: a.Name + " (" + d.Name + ")", actor: key})
+		}
+		if d.HasProjectile() {
+			for move := range d.Challenge {
+				look := move
+				switch move {
+				case "arc":
+					look += "_" + shotSchool(d.ProjectileSpell, d.ProjectileWeapon)
+				case "life_tap":
+				default:
+					continue
+				}
+				label := humanizeKey(move) + " (" + d.Name + ")"
+				old, ok := shots[look]
+				if !ok || len(label) < len(old.Label) || len(label) == len(old.Label) && key < old.actor {
+					shots[look] = FxItem{Kind: FxMonster, Group: fxGroupAttacks, Key: key + "_" + move, Label: label, actor: key, shot: move}
+				}
+			}
 		}
 		b := d.Abilities.BellActions
 		if !b.Authored() {
 			continue
 		}
 		add := func(cue int, name string) {
-			out = append(out, FxItem{Kind: FxMonster, Key: key + "_" + strings.ReplaceAll(strings.ToLower(name), " ", "_"),
-				Label: d.Name + " - " + name, actor: key, bell: cue})
+			out = append(out, FxItem{Kind: FxMonster, Group: fxGroupAttacks, Key: key + "_" + strings.ReplaceAll(strings.ToLower(name), " ", "_"),
+				Label: name + " (" + d.Name + ")", actor: key, bell: cue})
 		}
 		add(bellFXWhisper, b.BoltName)
-		add(bellFXKnell, d.Abilities.Telegraph.Name)
 		add(bellFXDrain, b.Drain.Name)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
+	for _, shot := range shots {
+		out = append(out, shot)
+	}
+	// Two species may share a name.
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Label != out[j].Label {
+			return out[i].Label < out[j].Label
+		}
+		return out[i].Key < out[j].Key
+	})
 	return out
 }
 
-// The catalog groups by the source of an effect. Its stage can be the
-// world or a portrait, and its cycle can last longer than a standard cast.
+// combatExhibit: an effect with a stage of its own, the world or a portrait,
+// and a cycle that can last longer than a standard cast.
 func (it FxItem) combatExhibit() bool {
 	return it.actor != "" || it.source != nil || it.fall != character.ConditionNormal
 }
 
+// relicPictured: the relic powers with a picture of their own. The rest show
+// the shared hit bursts and the worn item's flash.
+func relicPictured(d *config.ItemDefinitionConfig) bool {
+	if d.RelicPower == nil {
+		return false
+	}
+	switch d.RelicPower.Kind {
+	case config.StormReturn, config.TrueSight, config.TearFlame:
+		return true
+	}
+	return relicCrosses(d)
+}
+
+// relicCrosses: the power runs over the party strip to the hero it helped.
+func relicCrosses(d *config.ItemDefinitionConfig) bool { return relicCrossingOf(d.RelicPower) >= 0 }
+
+// relicExhibitWound is the hit the exhibit's relics answer, in HP.
+const relicExhibitWound = 30
+
 func (p *FxPreview) stageCombatExhibit(hero *character.MMCharacter) {
 	g, it := p.g, p.sel
 	switch it.Kind {
-	case FxStatus:
+	case FxHeroCard:
 		hero.HitPoints = 0
 		hero.AddCondition(it.fall)
-	case FxCard:
+	case FxMonsterCard:
 		if it.onHero {
 			g.cardSlots[0] = cardSlot{key: it.Key}
 			hero.RareClass.GhostForm.Clock.Arm(it.source.CardGhostFormSeconds, g.tickRate())
@@ -81,29 +154,68 @@ func (p *FxPreview) stageCombatExhibit(hero *character.MMCharacter) {
 		}
 	case FxGear:
 		d := it.source
-		if d.BorrowedShadow != nil {
+		switch {
+		case d.BorrowedShadow != nil:
 			x, y := g.GetPlayerTilePosition()
 			g.leaveShade(d.BorrowedShadow, x+2, y)
-		} else {
+		case relicCrosses(d):
+			g.spendOnAlly(hero, g.party.Members[len(g.party.Members)-1], d)
+		case relicPictured(d):
+			switch d.RelicPower.Kind {
+			case config.StormReturn:
+				p.stageTargets(fxStatusDummy(), [][2]float64{{3, 0}})
+				g.markStorm(hero, g.world.Monsters[0], d, relicExhibitWound)
+			case config.TearFlame:
+				// One foe burns already, the next stands clear of it.
+				p.stageTargets(fxStatusDummy(), [][2]float64{{2.6, -.8}, {3, .8}})
+				m := g.world.Monsters[0]
+				m.ApplyBurn(g.framesForSeconds(float64(d.RelicPower.Duration)), relicActorID(hero))
+				g.combat.tearFlame(hero, m, d, relicExhibitWound)
+			default:
+				p.stageTargets(fxStatusDummy(), [][2]float64{{3, 0}})
+				g.guideShot(hero, g.world.Monsters[0], d)
+			}
+		default:
 			p.stageTargets(fxStatusDummy(), [][2]float64{{2, 0}})
 			g.startSecondToll(hero, g.world.Monsters[0], d.SecondToll)
 		}
+	case FxTelegraph:
+		if it.campaign {
+			p.stageCampaignCast()
+		} else {
+			p.stageWarning()
+		}
 	case FxMonster:
 		def, _ := monster.MonsterConfig.GetMonsterByKey(it.actor)
+		if it.reflection {
+			p.stageReflection(def)
+			return
+		}
 		distance := previewStageDistanceTiles(def)
-		if it.bell == bellFXKnell {
-			distance += fxKnellRetreat
+		if it.shot != "" {
+			// Room to see the spell separate from the caster.
+			distance = 4
+			if def.ProjectileSpell != "" {
+				if bolt, err := g.config.GetSpellConfig(def.ProjectileSpell); err == nil {
+					distance = min(distance, bolt.RangeTiles)
+				}
+			} else if weapon, ok := config.GetWeaponDefinition(def.ProjectileWeapon); ok {
+				distance = min(distance, weapon.Physics.RangeTiles)
+			}
 		}
 		p.stageTargets(it.actor, [][2]float64{{distance, 0}})
 		m := g.world.Monsters[0]
 		m.IsEngagingPlayer = true
-		if it.bell == bellFXKnell {
-			// Start on the marked tile, then back out to see the floor rings.
-			g.placeParty(p.homeX+fxKnellRetreat*g.config.GetTileSize(), p.homeY)
-			g.combat.beginTelegraph(m, monsterTelegraph(m))
+		g.armMonsterAttackAnimation(m)
+		if it.shot != "" {
+			g.Difficulty = config.Impossible
+			m.Challenge.Initialized = true
+			if it.shot == "life_tap" {
+				m.HitPoints /= 2
+			}
+			g.combat.tryChallengeMove(m, it.shot, false)
 			return
 		}
-		g.armMonsterAttackAnimation(m)
 		g.cueBellFX(m, it.bell)
 		if it.bell == bellFXWhisper {
 			p.incomingBolt(spells.SpellID(m.ProjectileSpell), m.X, m.Y)
@@ -132,9 +244,9 @@ func (p *FxPreview) incomingBolt(id spells.SpellID, x, y float64) {
 func (p *FxPreview) advanceCombatExhibit() bool {
 	g := p.g
 	switch p.sel.Kind {
-	case FxStatus:
+	case FxHeroCard:
 		return true
-	case FxCard:
+	case FxMonsterCard:
 		if !p.sel.onHero {
 			return g.breath != nil
 		}
@@ -142,6 +254,15 @@ func (p *FxPreview) advanceCombatExhibit() bool {
 		form.Clock.TickFrame()
 		return p.tick < g.framesForSeconds(float64(p.sel.source.CardGhostFormSeconds)+fxRespawnSeconds)
 	case FxGear:
+		if d := p.sel.source; relicPictured(d) {
+			g.tickRelicGear(false)
+			g.UpdateMonsterHitTintTimers()
+			shown := relicCrossingSeconds + fxRespawnSeconds
+			if d.RelicPower.Kind == config.StormReturn { // the lightning comes after its delay
+				shown += float64(d.RelicPower.Duration)
+			}
+			return p.tick < g.framesForSeconds(shown)
+		}
 		g.tickWraithGear(false)
 		if s := g.wraithGear.Shade; s.Life.Active() && p.tick == g.framesForSeconds(shadeExhibitSeconds) {
 			p.incomingBolt(shadeExhibitBolt, p.stageX, p.stageY)
@@ -150,28 +271,193 @@ func (p *FxPreview) advanceCombatExhibit() bool {
 			return v.burst == 0 || g.frameCount-v.burst <= int64(g.framesForSeconds(shadeBurstSeconds))
 		}
 		return g.wraithGear.Toll.Life.Active()
-	case FxMonster:
+	case FxTelegraph:
 		g.UpdateMonsterHitTintTimers()
-		m := g.world.Monsters[0]
-		if p.sel.bell == bellFXKnell {
-			if m.Telegraph.Warning.Active() {
-				span := monsterTelegraph(m).WarningClock(g.tickRate()).Frames
-				t := math.Max(0, math.Min(1, 2*float64(m.Telegraph.Warning.Frames)/float64(span)-.4))
-				g.placeParty(p.homeX+fxKnellRetreat*g.config.GetTileSize()*t*t*(3-2*t), p.homeY)
-			}
-			g.tickMonsterTelegraphs(false)
-			g.sharedFieldExposures(false)
-			if s := g.sharedTelegraphOf(m); s != nil && (m.Telegraph.Warning.Active() || s.Field.Remaining.Active()) {
-				return true
-			}
+		if p.sel.campaign {
+			return p.advanceCampaignCast()
+		}
+		return p.advanceWarning()
+	case FxMonster:
+		if p.sel.reflection {
+			return p.advanceReflection()
+		}
+		g.UpdateMonsterHitTintTimers()
+		if p.sel.shot != "" {
+			_, leaping := g.crossingAge(arcCrossing)
+			return leaping || len(g.castImpacts) > 0 || p.attackVisualsActive() || p.tick < g.framesForSeconds(fxRespawnSeconds)
 		}
 		return p.tick < g.framesForSeconds(bellFXSeconds[p.sel.bell]+fxRespawnSeconds) || p.attackVisualsActive()
 	}
 	return false
 }
 
+// stageWarning starts a monster's own telegraph on the party, which stands on
+// a marked tile and then backs out to see the whole pattern. A shield goes to
+// a companion instead.
+func (p *FxPreview) stageWarning() {
+	g := p.g
+	def, _ := monster.MonsterConfig.GetMonsterByKey(p.sel.actor)
+	a := def.Abilities.Telegraph
+	near := previewStageDistanceTiles(def)
+	if a.Kind == monster.TelegraphShield {
+		side := min(1, float64(a.Range)/2) // both stand within its reach
+		p.stageTargets(p.sel.actor, [][2]float64{{near + 1, -side}, {near + 1, side}})
+	} else {
+		if a.Shape != monster.TelegraphTarget {
+			near = max(near, float64(a.Range-1)) // the party can step off its far end
+		}
+		near = min(near, float64(a.Range))
+		p.stageTargets(p.sel.actor, [][2]float64{{near + fxWarningRetreat, 0}})
+		p.retreatFromWarning(1)
+	}
+	m := g.world.Monsters[0]
+	m.IsEngagingPlayer = true
+	if a.BelowHPPercent > 0 {
+		m.HitPoints = m.MaxHitPoints * a.BelowHPPercent / 100
+	}
+	g.combat.beginTelegraph(m, monsterTelegraph(m))
+}
+
+func (p *FxPreview) advanceWarning() bool {
+	g, m := p.g, p.g.world.Monsters[0]
+	a, s := monsterTelegraph(m), &m.Telegraph
+	span := a.WarningClock(g.tickRate()).Frames
+	if s.Warning.Active() && a.Kind != monster.TelegraphShield {
+		p.retreatFromWarning(float64(s.Warning.Frames) / float64(span))
+	}
+	g.tickMonsterTelegraphs(false)
+	g.monsterFieldExposures(false)
+	if s.Warning.Active() || s.Remaining.Active() {
+		return true
+	}
+	if t := g.sharedTelegraphOf(m); t != nil && t.Field.Remaining.Active() {
+		return true
+	}
+	return p.tick < span+g.framesForSeconds(fxRespawnSeconds) || p.attackVisualsActive()
+}
+
+func (p *FxPreview) retreatFromWarning(left float64) {
+	t := spellStep(.2, .7, left)
+	p.g.placeParty(p.homeX+fxWarningRetreat*p.g.config.GetTileSize()*t, p.homeY)
+}
+
+// Stage the actual announcement on a clear floor. Only a tile warning
+// moves the party back. The other signs stay under the actors.
+func (p *FxPreview) stageCampaignCast() {
+	g, id := p.g, p.sel.Key
+	g.Difficulty = config.Impossible
+	offsets := [][2]float64{{3, 0}}
+	if id == "crossfire" {
+		// See all three cells side by side after the retreat.
+		offsets[0] = [2]float64{fxWarningRetreat + 1, 2}
+	} else if id == "war_cry" {
+		offsets = append(offsets, [2]float64{3.6, -1.26}, [2]float64{3.6, 1.26})
+	}
+	p.stageTargets(p.sel.actor, offsets)
+	if len(g.world.Monsters) == 0 {
+		return
+	}
+	for _, m := range g.world.Monsters {
+		m.IsEngagingPlayer, m.Challenge.Initialized = true, true
+	}
+	m := g.world.Monsters[0]
+	if len(g.challengeTiles(m, id)) != 0 {
+		p.retreatFromWarning(1)
+	}
+	if id == "entangle" {
+		g.combat.tryChallengeMove(m, id, true)
+		return
+	}
+	g.combat.announceChallenge(m, id)
+}
+
+func (p *FxPreview) advanceCampaignCast() bool {
+	g := p.g
+	w := &g.pressure.Warning
+	span := g.framesForSeconds(campaignWarningSeconds())
+	if w.Caster != "" {
+		left := float64(w.Field.Warning.Frames) / float64(span)
+		if len(w.Field.Tiles) > 0 {
+			p.retreatFromWarning(left)
+		}
+		if w.Move == "reprisal" {
+			w.Strikes = int((1 - left) * float64(config.Balance().Campaign.Elite.ReprisalLimit+1))
+		}
+		if w.Move == "entangle" && w.Field.Warning.Frames == 1 {
+			g.breakTether()
+		}
+		g.tickCampaign(false)
+		if w.Caster != "" && !w.Field.Warning.Active() {
+			m, cast := g.monsterByID(w.Caster), *w
+			g.closeChallenge(false)
+			g.combat.landChallengeCast(m, cast)
+		}
+	}
+	return p.tick < span+g.framesForSeconds(config.Balance().Campaign.ReleaseSeconds+fxRespawnSeconds)
+}
+
+// The pace of a reflection exhibit: the gleam runs with the walk, the turn and
+// the strike; on gold it stands still with the body, on an elite it never does.
+const (
+	reflectionWalkSeconds   = 5.0
+	reflectionWalkTiles     = .25 // radius of the loop
+	reflectionStrikeSeconds = 2.0 // the strike and the stand after it
+)
+
+// stageReflection stages a monster whose paint shines. A species that can be
+// promoted stands as two copies, the ordinary one left and the elite right.
+func (p *FxPreview) stageReflection(def *monster.MonsterDefinition) {
+	distance := previewStageDistanceTiles(def)
+	if def.ReflectionColor == "" {
+		p.stageTargets(p.sel.actor, [][2]float64{{distance, 0}})
+		return
+	}
+	// Far enough back for both bodies to fit the view.
+	size := def.GetSizeGameMultiplier()
+	distance += size / 2
+	side := .4*size + .1
+	p.stageTargets(p.sel.actor, [][2]float64{{distance, -side}, {distance, side}})
+	p.g.world.Monsters[1].Challenge.Promoted = true
+}
+
+// advanceReflection walks the copies once round a loop, which shows them from
+// every side, then lets them strike, stand and fall together.
+func (p *FxPreview) advanceReflection() bool {
+	g := p.g
+	if len(g.world.Monsters) == 0 {
+		g.updateMonsterDeaths()
+		return len(g.monsterCorpses) > 0
+	}
+	g.UpdateMonsterHitTintTimers()
+	walk := g.framesForSeconds(reflectionWalkSeconds)
+	switch {
+	case p.tick <= walk:
+		start := g.gameLoop.captureMonsterFramePositions()
+		radius := reflectionWalkTiles * float64(g.config.GetTileSize())
+		sin, cos := math.Sincos(2 * math.Pi * float64(p.tick) / float64(walk))
+		for _, m := range g.world.Monsters {
+			m.X, m.Y = m.SpawnX+radius*(1-cos), m.SpawnY+radius*sin
+			g.collisionSystem.UpdateEntity(m.ID, m.X, m.Y)
+		}
+		g.gameLoop.faceMonstersAlongFrameMotion(start)
+	case p.tick == walk+1:
+		for _, m := range g.world.Monsters {
+			g.armMonsterAttackAnimation(m)
+		}
+	case p.tick > walk+g.framesForSeconds(reflectionStrikeSeconds) && g.world.Monsters[0].AttackAnimFrames == 0:
+		for _, m := range g.world.Monsters {
+			g.beginMonsterDeath(m)
+		}
+		p.clearStage()
+		return len(g.monsterCorpses) > 0
+	}
+	return true
+}
+
 // Draw the HUD's layered portrait at its authored size, then enlarge the
 // whole frame for inspection, including the seal that signals Ghost Form.
+// Gear keeps it in the corner: its item flashes there while the world shows
+// the effect.
 func (p *FxPreview) drawPortraitExhibit() {
 	g := p.g
 	ui, hero := g.gameLoop.ui, g.party.Members[fxHeroIdx]
@@ -183,6 +469,11 @@ func (p *FxPreview) drawPortraitExhibit() {
 	base := g.portraitSpriteName(hero)
 	ui.drawPartyPortrait(p.portrait, fxHeroIdx, base, base, box, false, portraitFall(hero))
 	ui.drawPartyPortraitFrame(p.portrait, 0, 0, box)
+	if !p.sel.onHero {
+		height := g.worldHeight() / 3
+		drawImageScaled(p.scene, p.portrait, pad, g.worldHeight()-height-pad, height*w/h, height)
+		return
+	}
 	if hero.RareClass.GhostForm.Ready() {
 		var badges [heroSealSlots]stackBadge
 		for _, b := range g.heroStackBadges(badges[:0], hero, nil) {

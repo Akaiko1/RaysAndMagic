@@ -238,7 +238,7 @@ func TestTelegraphTurnPositionAndPasses(t *testing.T) {
 				contractMonsterFrame(g, gl)
 				if transfer {
 					m.Telegraph.Warning = status.DualClock{}
-					a := &config.AdventureConfig{Effects: []config.EnvironmentEffect{{ID: "transfer", Name: "Transfer", Kind: "transfer", School: "air", Rect: [4]int{6, 6, 6, 6}, Destination: [2]int{5, 6}, WarningSeconds: 1, WarningRounds: 1}}}
+					a := &config.AdventureConfig{Effects: []config.EnvironmentEffect{{ID: "transfer", Name: "Transfer", Kind: "transfer", School: "air", Rect: [4]int{6, 6, 6, 6}, Destination: [2]int{5, 6}, WarningSeconds: 1}}}
 					world.GlobalWorldManager = &world.WorldManager{CurrentMapKey: "forest", MapConfigs: map[string]*config.MapConfig{"forest": {Adventure: a}}}
 					g.adventureVisit("forest").effectState("transfer").Warning = roundClock()
 				}

@@ -1,0 +1,41 @@
+// The strip layout in custom.z: render_standee.go's standeeStrip* constants,
+// kept equal by TestShaderConstantsMatchGo.
+const (
+	standeeStripMarker = 1
+	standeeStripLayerStride = 4
+	standeeStripFilterStride = 2
+)
+const standeeStripBlendBase = 0.25
+const standeeStripBlendSpan = 0.5
+
+// standeeSurfaceAt reads the vertices of one standee surface at the
+// perspective-space point dst: the full-size source position p; data, its mip
+// blend, surface, filter flag and horizontal scale in texels per pixel; the
+// art rows per screen pixel; and the share of the pixel the surface covers.
+// It takes derivatives: call it before any branch.
+func standeeSurfaceAt(dst vec2, src vec2, custom vec4) (p vec2, data vec4, rows float, share float) {
+	p = src
+	data = vec4(custom.xyz, abs(custom.w))
+	// Wide strips carry affine reciprocal depth and U/depth, plus the
+	// projected top and height. Reconstruct perspective at the pixel centre.
+	// A single column is drawn at its share already.
+	u := 0.5
+	if custom.z < 0.0 {
+		u = custom.y / custom.x
+	}
+	middle, side := standeeSideCoverage(u, dfdx(u), custom.w >= 0.0)
+	if custom.z < 0.0 {
+		projection := src - imageSrc0Origin()
+		v := (dst.y-projection.x)/projection.y
+		p = standeeSourcePosition(middle, v)
+		packed := -data.z-standeeStripMarker
+		layer := floor(packed/standeeStripLayerStride)
+		filterData := packed-standeeStripLayerStride*layer
+		filtered := floor(filterData/standeeStripFilterStride)
+		blend := clamp((filterData-standeeStripFilterStride*filtered-standeeStripBlendBase)/standeeStripBlendSpan, 0.0, 1.0)
+		data = vec4(blend, layer, filtered, data.w*side)
+	}
+	rows = length(vec2(dfdx(p.y), dfdy(p.y)))
+	share = side * standeeGroundCoverage(p.y-imageSrc0Origin().y, imageSrc0Size().y, rows)
+	return p, data, rows, share
+}

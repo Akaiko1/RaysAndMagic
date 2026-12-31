@@ -206,7 +206,7 @@ func (g *MMGame) damageEnvironment(e config.EnvironmentEffect, ticks int) {
 		if dealt, shares := g.combat.damagePartyMemberSchools(i, c, packets, false, nil); dealt > 0 {
 			g.reportDamage(logToneBad, damageLog{
 				Source: logSchoolWord(e.School, e.Name),
-				Target: heroLogTarget(c),
+				Target: g.heroLogTarget(c),
 				Amount: dealt,
 				School: e.School,
 				Shares: shares,
@@ -397,7 +397,7 @@ func (g *MMGame) resolveEnvironmentArrival(chargeTraps bool) {
 			}
 			if charge && e.Kind == config.EffectTrap && !wasInside && !s.Triggered && !s.Rearm.Active() {
 				s.Triggered = true
-				s.Rearm = status.PairClock(e.RearmSeconds, e.RearmRounds, g.config.GetTPS(), 1)
+				s.Rearm = status.FromSeconds(e.RearmSeconds, g.config.GetTPS())
 				g.damageEnvironment(e, 1)
 			}
 			// A current never chains: one under the receiving tile sleeps until
@@ -622,7 +622,7 @@ func (g *MMGame) beginLaneVolley(m *monster.Monster3D, a *config.AdventureConfig
 	}
 	for _, id := range pattern {
 		e := a.Effect(id)
-		v.effectState(id).Warning = status.PairClock(e.WarningSeconds, e.WarningRounds, tps, 1)
+		v.effectState(id).Warning = status.FromSeconds(e.WarningSeconds, tps)
 	}
 	return pattern
 }
@@ -692,7 +692,7 @@ func (s *EnvironmentState) startThreshold(e config.EnvironmentEffect, tps int) b
 		return false
 	}
 	s.Activated = true
-	s.Warning = status.PairClock(e.WarningSeconds, e.WarningRounds, tps, 1)
+	s.Warning = status.FromSeconds(e.WarningSeconds, tps)
 	return true
 }
 

@@ -12,46 +12,60 @@ import (
 	"ugataima/internal/stats"
 )
 
-// tbPreviewRounds is how many rounds the sheet plays out below a TB rate.
-const tbPreviewRounds = 5
+// tbPreviewTurns is how many turns the sheet plays out below a TB rate.
+const tbPreviewTurns = 5
 
-// tbRateText is a turn-based count per action ("attacks", "moves") to the
-// second decimal. Rates are fractional because the remainder accumulates
-// between actions (monster/turn_based_cadence.go).
+// tbRateText is a turn-based count per action ("moves") to the second
+// decimal. Rates are fractional because the remainder accumulates between
+// actions (monster/turn_based_cadence.go).
 func tbRateText(what string, rate float64) string {
-	return fmt.Sprintf("TB %s/round: %.2f", what, rate)
+	return fmt.Sprintf("%s per TB turn: %.2f", what, rate)
 }
 
-// tbSequenceText plays the first rounds from a fresh carry exactly as combat
+// attackTempoText is how often the monster attacks, in both modes, and its
+// rate per TB turn. enraged reads it below the monster's enrage mark.
+func attackTempoText(def monster.MonsterDefinition, cooldownMult float64, enraged bool) (string, float64) {
+	m := &monster.Monster3D{AttackCooldownMultiplier: cooldownMult, Abilities: def.Abilities, HitPoints: def.Abilities.Enrage.AtHP + 1}
+	label := "Attacks"
+	if enraged {
+		m.HitPoints, label = def.Abilities.Enrage.AtHP, "Enraged attacks"
+	}
+	rate, seconds := m.TurnBasedAttackRate(), float64(m.AttackCooldownFrames())/float64(config.GetTargetTPS())
+	return fmt.Sprintf("%s: every %.3gs / %.3g per TB turn", label, seconds, rate), rate
+}
+
+// tbSequenceText plays the first turns from a fresh carry exactly as combat
 // deals them, with their total and average.
 func tbSequenceText(rate float64) string {
-	counts := monster.TurnBasedSequence(rate, tbPreviewRounds)
+	counts := monster.TurnBasedSequence(rate, tbPreviewTurns)
 	parts := make([]string, len(counts))
 	total := 0
 	for i, n := range counts {
 		parts[i] = strconv.Itoa(n)
 		total += n
 	}
-	return fmt.Sprintf("First %d rounds: %s = %d (avg %.2f)", tbPreviewRounds, strings.Join(parts, " "), total, float64(total)/tbPreviewRounds)
+	return fmt.Sprintf("First %d TB turns: %s = %d (avg %.2f)", tbPreviewTurns, strings.Join(parts, " "), total, float64(total)/tbPreviewTurns)
 }
 
-// appendTBRateLines adds one rate line and its five-round preview below it.
-func appendTBRateLines(out []infoLine, label, what string, rate float64) []infoLine {
+// appendTempo adds one rate line and its five-turn preview below it.
+func appendTempo(out []infoLine, text string, rate float64) []infoLine {
 	return append(out,
-		infoLine{text: label + tbRateText(what, rate), col: mobStatDefault},
+		infoLine{text: text, col: mobStatDefault},
 		infoLine{text: tbSequenceText(rate), col: overlayMuted, depth: 1})
 }
 
-// appendTurnBasedAttackLines adds the TB swing rate, then the same pair while
-// enraged when the monster authors an enrage speed-up. Champions follow their
-// own fixed rule instead.
-func appendTurnBasedAttackLines(out []infoLine, def monster.MonsterDefinition, cooldownMult float64) []infoLine {
+// appendAttackTempo adds the attack tempo, then the same while enraged when
+// the monster authors an enrage speed-up. Champions follow their own fixed
+// rule in TB and their weapons in RT.
+func appendAttackTempo(out []infoLine, def monster.MonsterDefinition, cooldownMult float64) []infoLine {
 	if def.Champion != "" {
-		return append(out, infoLine{text: fmt.Sprintf("TB attacks/round: %d (champion rule)", monster.ChampionTurnBasedSwings), col: mobStatDefault})
+		return append(out, infoLine{text: fmt.Sprintf("Attacks: its weapon's RT cooldown / %d per TB turn (champion rule)", monster.ChampionTurnBasedSwings), col: mobStatDefault})
 	}
-	out = appendTBRateLines(out, "", "attacks", monster.TurnBasedAttackRate(false, cooldownMult, def.Abilities.Enrage.CooldownMult, false))
+	text, rate := attackTempoText(def, cooldownMult, false)
+	out = appendTempo(out, text, rate)
 	if e := def.Abilities.Enrage; e.AtHP > 0 && e.CooldownMult > 0 {
-		out = appendTBRateLines(out, "Enraged ", "attacks", monster.TurnBasedAttackRate(false, cooldownMult, e.CooldownMult, true))
+		text, rate = attackTempoText(def, cooldownMult, true)
+		out = appendTempo(out, text, rate)
 	}
 	return out
 }
@@ -68,7 +82,7 @@ func tbPatrolRate(def monster.MonsterDefinition, speed float64) float64 {
 }
 
 // tbStationaryText marks a monster that never moves.
-const tbStationaryText = "TB moves/round: 0 (stationary)"
+const tbStationaryText = "Moves per TB turn: 0 (stationary)"
 
 // appendTurnBasedMoveLines adds the TB step rates for the movement speed:
 // the approach, then the calm walk.
@@ -76,8 +90,9 @@ func appendTurnBasedMoveLines(out []infoLine, def monster.MonsterDefinition, spe
 	if speed <= 0 {
 		return append(out, infoLine{text: tbStationaryText, col: mobStatDefault})
 	}
-	out = appendTBRateLines(out, "", "moves", tbMoveRate(def, speed))
-	return appendTBRateLines(out, "", "patrol moves", tbPatrolRate(def, speed))
+	walk, patrol := tbMoveRate(def, speed), tbPatrolRate(def, speed)
+	out = appendTempo(out, tbRateText("Moves", walk), walk)
+	return appendTempo(out, tbRateText("Patrol moves", patrol), patrol)
 }
 
 // appendChampionTierLines lays a champion's arena tiers side by side, easiest

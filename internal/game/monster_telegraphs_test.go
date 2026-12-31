@@ -723,14 +723,14 @@ func expireTelegraphWarning(g *MMGame, m *monster.Monster3D, turn bool) {
 	}
 }
 
-// An old save's parts of each telegraph span come back as clocks at the
-// authored seconds/rounds of each.
+// An old save's parts of each telegraph span come back as clocks of that part
+// of the authored seconds.
 func TestTelegraphLegacySave(t *testing.T) {
 	var s monster.TelegraphState
 	if err := json.Unmarshal([]byte(`{"warning":0.5,"cooldown":0.5,"remaining":0.5}`), &s); err != nil {
 		t.Fatal(err)
 	}
-	a := &monster.TelegraphedAttack{WarningSeconds: 1.25, WarningRounds: 1, CooldownSeconds: 4.5, CooldownRounds: 2, DurationSeconds: 6}
+	a := &monster.TelegraphedAttack{WarningSeconds: 1.25, CooldownSeconds: 4.5, DurationSeconds: 6}
 	s.MigrateLegacy(a, 60)
 	if s.Warning.Frames != 38 || s.Warning.Turns != 1 || s.Cooldown.Frames != 135 || s.Cooldown.Turns != 1 ||
 		s.Remaining.Frames != 180 || s.Remaining.Turns != 1 || s.LegacyWarning != 0 || s.LegacyCooldown != 0 || s.LegacyRemaining != 0 {

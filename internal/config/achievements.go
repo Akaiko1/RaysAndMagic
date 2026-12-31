@@ -3,8 +3,26 @@ package config
 import (
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"ugataima/internal/strictyaml"
 )
+
+// metricTier parts a counter's name from the easiest difficulty it counts.
+const metricTier = "@"
+
+// Metric is the lifetime counter of what happened on this campaign difficulty
+// or a harder one: kills@hard beside kills.
+func (d Difficulty) Metric(name string) string { return name + metricTier + string(d.Normalized()) }
+
+// Metrics are the counters of name that a campaign of this difficulty raises.
+func (d Difficulty) Metrics(name string) []string {
+	var out []string
+	for _, from := range d.AndEasier() {
+		out = append(out, from.Metric(name))
+	}
+	return out
+}
 
 // AchievementDef declares presentation and lifetime counter unlock rules.
 type AchievementDef struct {
@@ -42,6 +60,11 @@ func LoadAchievementConfig(filename string) (*AchievementsConfig, error) {
 	for _, def := range cfg.Achievements {
 		if def.Key == "" || seen[def.Key] || len(def.AnyOf) == 0 || def.Target <= 0 {
 			return nil, fmt.Errorf("invalid achievement rule: %q", def.Key)
+		}
+		for _, metric := range def.AnyOf {
+			if _, d, tiered := strings.Cut(metric, metricTier); tiered && !slices.Contains(Difficulties[:], Difficulty(d)) {
+				return nil, fmt.Errorf("achievement %q: metric %q names an unknown difficulty (want one of %v)", def.Key, metric, Difficulties)
+			}
 		}
 		seen[def.Key] = true
 	}

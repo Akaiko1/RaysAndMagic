@@ -225,14 +225,21 @@ func restoreCharacterSave(cs CharacterSave) *character.MMCharacter {
 	m.ActionsRemaining = cs.ActionsRemaining
 	m.ActorID, m.ReactiveCombat, m.Clockwork = cs.ActorID, cs.ReactiveCombat, cs.Clockwork
 	m.ScaleStacks = max(0, cs.ScaleStacks)
-	// A fallen hero has 0 HP and no charge protection, whatever an older save
-	// kept; Eradicate owns the rest of an eradicated hero's state (a lesser
-	// fall or a burn beside it).
-	if m.HasCondition(character.ConditionEradicated) {
+	// Discard charges, wards and forms from before the fall, even in older
+	// saves. Eradicate and Die also clear lesser conditions and their clocks.
+	switch {
+	case m.HasCondition(character.ConditionEradicated):
 		m.Eradicate()
-	} else if m.IsDown() {
-		m.HitPoints = 0
+	case m.HasCondition(character.ConditionDead):
+		m.Die()
+	case m.IsDown():
+		m.HitPoints = min(0, m.HitPoints)
 		m.ClearReactiveCombat()
+		// Enemy hits after the fall can start a fresh Sunscarab chain.
+		if cs.HitPoints <= 0 {
+			m.ReactiveCombat.LastAttackerID = cs.ReactiveCombat.LastAttackerID
+			m.ReactiveCombat.RepeatedHits = cs.ReactiveCombat.RepeatedHits
+		}
 	}
 	m.TBRoundActionFloor = cs.TBRoundActionFloor
 	if m.TBRoundActionFloor <= 0 && m.ActionsRemaining > 0 {

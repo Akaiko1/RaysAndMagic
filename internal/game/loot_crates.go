@@ -385,7 +385,7 @@ func (g *MMGame) grantCrateLoot(npc *character.NPC, loot []items.Item, gold, are
 	g.recordProfileLootSource(loot, crate != nil && crate.TreasureChest)
 	for _, it := range loot {
 		g.party.AddItem(it)
-		g.AddColoredCombatMessage(uitext.Text("combat.found_item", it.CountedName()), lootMessageColor([]items.Item{it}))
+		g.logLoot(uitext.Text("combat.found_item", it.CountedName()), []items.Item{it}, combatMessageGold)
 	}
 	g.announceLegendaryDrops(loot)
 	if gold > 0 {

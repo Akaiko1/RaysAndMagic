@@ -155,7 +155,7 @@ var mainMenuOptions = []menuChoice{
 	{key: "continue", text: func() string { return uitext.Text("ui.menu_continue") }, action: func(g *MMGame) { g.closeMainMenu() }},
 	{key: "save", text: func() string { return uitext.Text("ui.menu_save") }, action: func(g *MMGame) { g.openSaveLoad(MenuSaveSelect) }},
 	{key: "load", text: func() string { return uitext.Text("ui.menu_load") }, action: func(g *MMGame) { g.openSaveLoad(MenuLoadSelect) }},
-	{key: "scores", text: func() string { return uitext.Text("ui.menu_high_scores") }, action: func(g *MMGame) { g.showHighScores = true }},
+	{key: "scores", text: func() string { return uitext.Text("ui.menu_high_scores") }, action: func(g *MMGame) { g.openHighScores() }},
 	{key: "settings", text: func() string { return uitext.Text("ui.settings") }, action: func(g *MMGame) {
 		g.mainMenuMode = MenuSettings
 		g.beginAudioSettings()

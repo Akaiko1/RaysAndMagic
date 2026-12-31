@@ -1,6 +1,7 @@
 package game
 
 import (
+	"image"
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -9,13 +10,15 @@ import (
 	"ugataima/internal/monster"
 )
 
-// goldMaterial is the gold response of one drawn frame (gold_reflection.kageinc).
-// The zero value draws the paint as it is.
+// goldMaterial is the metal response of one drawn frame: gold
+// (gold_reflection.kageinc), or a promoted elite's own paint
+// (elite_metal.kageinc). The zero value draws the paint as it is.
 type goldMaterial struct {
-	strength float32 // authored gold_reflection, 0..1
-	phase    float32 // 0..1: how far the gleam has run across the body
-	centre   float32 // the body's centre column on the destination
-	width    float32 // the body's width there
+	strength float32       // authored gold_reflection, 0..1
+	phase    float32       // 0..1: how far the gleam has run across the body
+	centre   float32       // the body's centre column on the destination
+	width    float32       // the body's width there
+	pigment  *elitePigment // the paint that shines instead of the gold
 }
 
 func monsterGoldStrength(key string) float32 {
@@ -25,14 +28,27 @@ func monsterGoldStrength(key string) float32 {
 	return monster.MonsterConfig.Monsters[key].GoldReflection
 }
 
-// monsterGleam advances a gold monster's gleam for this frame and returns its
-// phase in passes across the body (graphics.gold_reflection in config.yaml
-// paces the walk). x, y is where the body is drawn, without
-// the hit rattle. The bearing is taken from the camera as drawn, less the
+// mobMetal is the metal a monster of this key shines in, not yet placed on its
+// body. promoted is monster.ChallengeState's: it belongs to one spawn, never
+// to its species or its art.
+func (r *Renderer) mobMetal(key string, promoted bool) goldMaterial {
+	if promoted {
+		if pigment := r.monsterPigment(key); pigment != nil {
+			return goldMaterial{pigment: pigment}
+		}
+	}
+	return goldMaterial{strength: monsterGoldStrength(key)}
+}
+
+// monsterGleam advances a shining monster's gleam for this frame and returns
+// its phase in passes across the body (graphics.gold_reflection in config.yaml
+// paces the walk, elite_reflection the elite that stands still). x, y is where
+// the body is drawn, without the hit rattle. The bearing is taken from the camera as drawn, less the
 // shake: the logical camera jumps a whole tile while a turn-based step is
 // still gliding, and the gleam would jump with it.
 func (r *Renderer) monsterGleam(m *monster.Monster3D, x, y float64) float64 {
-	if monsterGoldStrength(m.Key) <= 0 {
+	metal := r.mobMetal(m.Key, m.Challenge.Promoted)
+	if metal == (goldMaterial{}) {
 		return 0
 	}
 	tile := float64(r.game.config.GetTileSize())
@@ -49,17 +65,21 @@ func (r *Renderer) monsterGleam(m *monster.Monster3D, x, y float64) float64 {
 	m.GleamStruck += max(0, strike-m.GleamStrikeLast)
 	m.GleamStrikeLast = strike
 	m.GleamPhase = math.Atan2(y-pose.y, x-pose.x)/math.Pi + walked + m.GleamStruck
+	if metal.pigment != nil {
+		m.GleamPhase += float64(r.game.frameCount) / float64(r.game.tickRate()) / r.game.config.Graphics.EliteReflection.SecondsPerPass
+	}
 	return m.GleamPhase
 }
 
-// mobGold is the gold of the mob frame f drawn at s.
+// mobGold is the metal of the mob frame f drawn at s.
 func (r *Renderer) mobGold(s UnifiedSpriteRenderData, f mobFrame) goldMaterial {
-	strength := monsterGoldStrength(f.key)
-	if strength <= 0 {
-		return goldMaterial{}
+	metal := r.mobMetal(f.key, f.promoted)
+	if metal == (goldMaterial{}) {
+		return metal
 	}
-	return goldMaterial{strength: strength, phase: float32(f.gleam - math.Floor(f.gleam)),
-		centre: float32(s.screenXF), width: float32(s.sizeF)}
+	metal.phase = float32(f.gleam - math.Floor(f.gleam))
+	metal.centre, metal.width = float32(s.screenXF), float32(s.sizeF)
+	return metal
 }
 
 func (m goldMaterial) uniform(dst []float32) {
@@ -69,8 +89,8 @@ func (m goldMaterial) uniform(dst []float32) {
 	}
 }
 
-// goldLookPack is graphics.gold_reflection's look as the GoldRamp and
-// GoldLook uniforms of gold_reflection.kageinc.
+// goldLookPack is graphics.gold_reflection's look as the GoldRamp uniform of
+// gold_reflection.kageinc and the GoldLook uniform of gleam.kageinc.
 type goldLookPack struct {
 	ramp []float32 // GoldRampStops x (r, g, b, at)
 	look []float32 // 3 x vec4, laid out as the shader reads them
@@ -114,24 +134,33 @@ func (r *Renderer) setStandeeGold(opts *ebiten.DrawTrianglesShaderOptions, gold 
 	gold.uniform(values)
 }
 
-// goldSprite is one shaded copy of a source frame.
+// goldSprite is one image made from a source frame: a copy shaded as metal,
+// or, with levels set, the paint an elite's token shines in (elitePaintFor).
 type goldSprite struct {
 	image    *ebiten.Image
-	strength float32
+	metal    goldMaterial
 	mirrored bool
+	levels   []image.Rectangle
 }
 
-// goldSpriteFrame returns src as gold for the paths that draw a plain image
-// (flat billboards, UI portraits): each source frame is shaded once per
-// strength and side, with the gleam at phase zero, and evicted with its
+func (r *Renderer) keepGoldSprite(src *ebiten.Image, made goldSprite) {
+	if r.goldSprites == nil {
+		r.goldSprites = make(map[*ebiten.Image][]goldSprite)
+	}
+	r.goldSprites[src] = append(r.goldSprites[src], made)
+}
+
+// metalSpriteFrame returns src as mobMetal's metal for the paths that draw a
+// plain image (flat billboards, UI portraits): each source frame is shaded
+// once per metal and side, with the gleam at phase zero, and evicted with its
 // source. A frame the caller draws mirrored is shaded lit from its right, so
 // the light stays on the left.
-func (r *Renderer) goldSpriteFrame(src *ebiten.Image, strength float32, mirrored bool) *ebiten.Image {
-	if src == nil || strength <= 0 {
+func (r *Renderer) metalSpriteFrame(src *ebiten.Image, metal goldMaterial, mirrored bool) *ebiten.Image {
+	if src == nil || metal.strength <= 0 && metal.pigment == nil {
 		return src
 	}
 	for _, cached := range r.goldSprites[src] {
-		if cached.strength == strength && cached.mirrored == mirrored {
+		if cached.levels == nil && cached.metal == metal && cached.mirrored == mirrored {
 			return cached.image
 		}
 	}
@@ -142,22 +171,26 @@ func (r *Renderer) goldSpriteFrame(src *ebiten.Image, strength float32, mirrored
 	size := src.Bounds().Size()
 	frame := ebiten.NewImage(size.X, size.Y)
 	values := make([]float32, 4)
-	goldMaterial{strength: strength}.uniform(values)
+	metal.uniform(values)
 	look := r.goldLookUniforms()
+	program := "gold_sprite.kage"
+	uniforms := map[string]any{"GoldReflection": values, "LitSide": lit, "GoldRamp": look.ramp, "GoldLook": look.look}
+	if metal.pigment != nil {
+		program = "elite_sprite.kage"
+		r.setEliteMatch(uniforms, metal.pigment)
+		uniforms["EliteLook"] = r.eliteLookUniforms().look
+	}
+	// The default blend copies onto an empty image, and is the one warmed.
 	opts := &ebiten.DrawRectShaderOptions{
-		Blend:    ebiten.BlendCopy,
-		Uniforms: map[string]any{"GoldReflection": values, "LitSide": lit, "GoldRamp": look.ramp, "GoldLook": look.look},
+		Uniforms: uniforms,
 		Images:   [4]*ebiten.Image{src},
 	}
-	frame.DrawRectShader(size.X, size.Y, shaderProgram("gold_sprite.kage"), opts)
-	if r.goldSprites == nil {
-		r.goldSprites = make(map[*ebiten.Image][]goldSprite)
-	}
-	r.goldSprites[src] = append(r.goldSprites[src], goldSprite{image: frame, strength: strength, mirrored: mirrored})
+	frame.DrawRectShader(size.X, size.Y, shaderProgram(program), opts)
+	r.keepGoldSprite(src, goldSprite{image: frame, metal: metal, mirrored: mirrored})
 	return frame
 }
 
-// releaseGoldSprites frees every gold copy still cached.
+// releaseGoldSprites frees every image still cached.
 func (r *Renderer) releaseGoldSprites() {
 	for src, golds := range r.goldSprites {
 		for _, gold := range golds {

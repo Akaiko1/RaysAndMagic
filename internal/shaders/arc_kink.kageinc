@@ -1,0 +1,7 @@
+// Interpolate straight between broken tips. The leader holds its course
+// through both strokes. Only the smaller branches find fresh paths.
+func kink(x, key float) float {
+	i := floor(x)
+	v := fract(sin((vec2(i,i+1.)+key)*31.17)*279.87)
+	return mix(v.x,v.y,fract(x))-.5
+}

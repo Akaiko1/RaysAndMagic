@@ -1,0 +1,43 @@
+//kage:unit pixels
+package main
+
+//include curtain.kageinc
+//include field_math.kageinc
+
+// U runs out to the wound, Custom.z is the height of the straight thread
+// there. The fixed ends stay put while
+// the bright knot runs inwards, winding up the fibres behind it.
+func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
+	u,v,du,dv,fade := curtainFrame(raw,src,q)
+	t := color.a-2.
+	bow := 4.*u*(1.-u)
+	// The wound opens below the eye as the bolt hits. The last
+	// twist lifts across the breast instead of hiding behind the shot.
+	path := v-q.z-bow*(.31-.471*u)+.317*u*u*smoothstep(.0,.058,t)
+	if abs(path) > .147 { return vec4(.0) }
+	head := 1.-smoothstep(.0,.74,t)
+	burn := step(.0,t)
+	if burn > .0 && u-head > .34 { return vec4(.0) }
+	live := (.67+.33*burn)*(1.-smoothstep(.67,.85,t))
+	run := 16.*u+4.*Clock
+	vein := path-.017*bow*sin(run)
+	width := clamp(dv+.39*du,.0008,.016)
+	pearl := soft((u-head)/.117)*burn
+	skein := (.016+.059*bow)*(.67+.43*burn)
+	fibre := vein-skein*sin(26.*u+5.*Clock)
+	wisp := vein+.67*skein*sin(38.*u+7.*Clock)
+	core := strip(vein,min(.009,.7*dv)+.008*pearl,width)
+	shimmer := (.39+.57*periodic(run))*strip(fibre,.0019,width)
+	shimmer += .63*strip(wisp,.0016,width)+.35*strip(vein+.46*skein*cos(run),.001,width)
+	halo := soft(vein/min(.029+.049*pearl,8.*dv+.011))
+	wake := soft((u-head-.09)/.133)*burn
+	snap := (1.-smoothstep(.031,.32,u-head))*burn
+	// A few travelling beads collect into the bright head.
+	bead := soft(knot(8.*u+4.*Clock/tau)/.084)*soft(fibre/.012)
+	glass := .67*halo+.71*shimmer+.58*bead+.93*core
+	shine := glass*(1.+wake)+pearl*halo
+	a := min(1.,shine)*live*smoothstep(.0,.64,fade)
+	a *= (1.-burn+snap)*smoothstep(.0,.024,u)*(1.-smoothstep(.961,1.,u))
+	c := color.rgb*(.48+.53*glass)+vec3(.87,1.,.86)*(.79*core+.37*shimmer+.44*bead+.9*pearl)
+	return vec4(c,a)
+}

@@ -15,11 +15,12 @@ const BalancePath = "assets/balance.yaml"
 // BalanceConfig is assets/balance.yaml: the rules' numbers that belong to no
 // single item, spell or monster. The file documents each key.
 type BalanceConfig struct {
-	AI     AIBalance     `yaml:"ai"`
-	Boss   BossBalance   `yaml:"boss"`
-	Tempo  TempoBalance  `yaml:"tempo"`
-	Combat CombatBalance `yaml:"combat"`
-	Camp   CampBalance   `yaml:"camp"`
+	Campaign CampaignBalance `yaml:"campaign"`
+	AI       AIBalance       `yaml:"ai"`
+	Boss     BossBalance     `yaml:"boss"`
+	Tempo    TempoBalance    `yaml:"tempo"`
+	Combat   CombatBalance   `yaml:"combat"`
+	Camp     CampBalance     `yaml:"camp"`
 }
 
 type AIBalance struct {
@@ -71,10 +72,9 @@ type AIBalance struct {
 // party hit grants it.
 type MonsterPursuitConfig struct {
 	MaxRadiusTiles float64 `yaml:"max_radius_tiles"`
-	// Timer exception: the retaliation leash is an authored RT/TB pair, not
-	// the 1 round = 3 s conversion.
+	// Timer exception: the retaliation leash may be a non-whole-round span, its
+	// TB rounds round up.
 	RetaliationSeconds     float64 `yaml:"retaliation_seconds"`
-	RetaliationTurns       int     `yaml:"retaliation_turns"`
 	RetaliationMarginTiles float64 `yaml:"retaliation_margin_tiles"`
 }
 
@@ -96,9 +96,8 @@ type PathfindingBalance struct {
 }
 
 type BossBalance struct {
-	LowHealthRangeHPPct          int `yaml:"low_health_range_hp_pct"`
-	NovaRangedRollSeconds        int `yaml:"nova_ranged_roll_seconds"`
-	TurnBasedPounceCooldownTurns int `yaml:"turn_based_pounce_cooldown_turns"`
+	LowHealthRangeHPPct   int `yaml:"low_health_range_hp_pct"`
+	NovaRangedRollSeconds int `yaml:"nova_ranged_roll_seconds"`
 }
 
 // PeriodBalance is an authored real-time / turn-based period pair.
@@ -263,6 +262,9 @@ const breathCrossSeconds = 1.
 
 // checkBalance holds the limits beyond "every number positive".
 func checkBalance(b *BalanceConfig) error {
+	if err := b.Campaign.check(); err != nil {
+		return err
+	}
 	t := b.Tempo
 	for _, rule := range []struct {
 		key string

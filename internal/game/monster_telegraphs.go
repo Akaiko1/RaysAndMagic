@@ -32,10 +32,10 @@ func (h *PartyHinderState) migrateLegacy(tps int) {
 	}
 	seconds := float64(window * config.CombatRoundSeconds)
 	if h.LegacySlow > 0 {
-		h.Slow = status.PairClock(seconds, window, tps, h.LegacySlow)
+		h.Slow = status.FromSeconds(h.LegacySlow*seconds, tps)
 	}
 	if h.LegacyRecovery > 0 {
-		h.Recovery = status.PairClock(seconds, window, tps, h.LegacyRecovery)
+		h.Recovery = status.FromSeconds(h.LegacyRecovery*seconds, tps)
 	}
 	h.LegacySlow, h.LegacyRecovery, h.LegacyWindow = 0, 0, 0
 }
@@ -219,6 +219,9 @@ func (cs *CombatSystem) beginTelegraph(m *monster.Monster3D, a *monster.Telegrap
 	}
 	tps := g.config.GetTPS()
 	*s = monster.TelegraphState{Warning: a.WarningClock(tps), Tiles: tiles, Origin: [2]int{TileIndex(m.X, ts), TileIndex(m.Y, ts)}, TargetID: targetID}
+	if actor == nil {
+		g.countNative(m)
+	}
 	if a.SharedCooldown {
 		g.claimSharedTelegraph(m)
 	} else {
@@ -271,7 +274,7 @@ func (g *MMGame) tickMonsterTelegraphs(turn bool) {
 			if a.Kind != monster.TelegraphShield {
 				g.announceTelegraphRelease(m, a)
 			}
-			g.classicBeat()
+			g.classicLanding(s)
 			if !s.Released || !g.monsterPresent(m) || !g.telegraphAllowed(m) {
 				s.Cancel()
 				continue
@@ -285,6 +288,19 @@ func (g *MMGame) tickMonsterTelegraphs(turn bool) {
 		}
 		g.combat.armMonsterRTAttackCooldowns(m)
 	}
+}
+
+// classicLanding pauses between a release and its strike with the tiles still
+// marked. A timeline dropped in the pause unwinds through here.
+func (g *MMGame) classicLanding(s *monster.TelegraphState) {
+	s.Landing = true
+	defer func() { s.Landing = false }()
+	g.classicBeat()
+}
+
+// telegraphOnParty: m's special is aimed at the party and not at a creature.
+func telegraphOnParty(m *monster.Monster3D) bool {
+	return m.Telegraph.TargetID == "" && m.TargetsParty()
 }
 
 // tickRemoteTelegraphs is the telegraph step of a world the party is not on:
@@ -308,10 +324,15 @@ func (g *MMGame) telegraphFoe(m *monster.Monster3D) *monster.Monster3D {
 
 func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.TelegraphedAttack) {
 	s := &m.Telegraph
+	m.Challenge.Reserve = 0
 	if a.Kind == monster.TelegraphShield {
 		if ally := g.monsterByID(s.TargetID); ally != nil && g.telegraphShieldReaches(m, a, ally) {
 			frames, rounds := config.EffectClock(a.DurationSeconds, g.config.GetTPS())
-			ally.ApplySoak(monster.TelegraphShieldAbsorption(m.DamageMin, m.DamageMax), frames, rounds)
+			soak := monster.TelegraphShieldAbsorption(m.DamageMin, m.DamageMax)
+			if hasMove(m, "reinforce") {
+				soak = challengeScale(soak, g.Difficulty.Tier().Reinforce)
+			}
+			ally.ApplySoak(soak, frames, rounds)
 			g.AddCombatMessage(uitext.Text("combat.telegraph.shield", m.Name, ally.Name, a.Name))
 			vx, vy := g.combat.monsterVisualPos(ally)
 			g.createElementalAbilityImpact(vx, vy, a.School.String(), ally)
@@ -325,8 +346,11 @@ func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.Telegr
 	// field on the party keeps Read the Signs, and a prediction's cut only
 	// when the release struck the party and so spent the prediction.
 	raw := damagecalc.Parts{Normal: attackShare(m, a.DamagePercent), True: m.TrueDamage}
+	if s.TargetID == "" && hasMove(m, "channel") {
+		raw.Normal = challengeScale(raw.Normal, g.Difficulty.Tier().Channel)
+	}
 	s.Cut = 0
-	if s.TargetID == "" && m.TargetsParty() {
+	if telegraphOnParty(m) {
 		cut, _ := g.partyActionCut(m)
 		s.Cut, _ = g.signsRead(m)
 		px, py := g.GetPlayerTilePosition()
@@ -413,7 +437,7 @@ func (g *MMGame) burnTelegraphFieldParty(source *monster.Monster3D, name, school
 		if dealt > 0 {
 			g.reportDamage(logToneBad, damageLog{
 				Source: logMonsterAs(source, name),
-				Target: heroLogTarget(c),
+				Target: g.heroLogTarget(c),
 				Amount: dealt,
 				School: school,
 				Shares: shares,
@@ -460,7 +484,7 @@ func (g *MMGame) monsterFieldExposures(turn bool) []environmentExposure {
 		// new weapon hit; on the party under the release's cut.
 		share := damagecalc.Parts{Normal: attackShare(m, a.SustainPercent)}
 		rate := m.OutgoingDamage(share).Normal
-		if s.TargetID == "" && m.TargetsParty() && slices.Contains(s.Tiles, [2]int{x, y}) {
+		if telegraphOnParty(m) && slices.Contains(s.Tiles, [2]int{x, y}) {
 			out = append(out, environmentExposure{effect: config.EnvironmentEffect{Name: a.Name, School: a.School.String(), Damage: m.OutgoingDamageCut(share, s.Cut).Normal}, seconds: elapsed, source: m})
 		} else if foe := g.telegraphFoe(m); foe != nil {
 			fieldPulses(&s.PulseCarry, elapsed, func(step float64) { s.Carry += step * float64(rate) }, func() {
@@ -483,16 +507,14 @@ func (r *Renderer) collectMonsterTelegraphs() {
 	}
 	alpha, density := r.auraEdgeParams()
 	ts, reach := g.config.GetTileSize(), r.groundReach()
+	r.collectCastImpacts(ts, reach)
 	for i := range r.telegraphFX.warnings {
 		w := &r.telegraphFX.warnings[i]
 		if w.material != 0 {
 			r.collectWarningEdges(w, ts, reach)
 			continue
 		}
-		rgb := classicWarningColor
-		if !w.state.Warning.Active() {
-			rgb = [3]int{255, 90, 30}
-		}
+		rgb := w.ink
 		for _, tile := range w.state.Tiles {
 			for _, d := range auraCardinalDirections {
 				if !fieldEdgeSkipped(d, w.mask.has(w.state, tile[0]+d[0], tile[1]+d[1]), true) {

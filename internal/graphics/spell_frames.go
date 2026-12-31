@@ -30,6 +30,7 @@ type reliefLayout struct {
 	pad, rail, corner int
 	bevel             []uint8
 	polished          bool
+	inlay             bool
 }
 
 // Only the corner needs extra source detail. Keep it once per metal and
@@ -175,6 +176,35 @@ func (layout reliefLayout) render(corner *image.RGBA, tint color.RGBA, scale int
 		}
 	}
 
+	// The four split-cut stones bridge the two amethyst rails. Build them
+	// with the shared relief once at each resolution, including small slots.
+	if layout.inlay {
+		for v := 0; v < 12*scale; v++ {
+			for u := -12 * scale; u < 12*scale; u++ {
+				x, y := 2*u+1, 2*v+1-11*scale
+				dist := max(x, -x) + 2*max(y, -y)
+				if dist > 22*scale {
+					continue
+				}
+				stone := shade(54, 255)
+				switch {
+				case dist < 8*scale:
+					stone = color.RGBA{244, 225, 255, 255}
+				case dist < 16*scale && x+y < 0:
+					stone = shade(255, 255)
+				case dist < 16*scale:
+					stone = shade(151, 255)
+				case dist < 19*scale:
+					stone = color.RGBA{232, 201, 255, 255}
+				}
+				a, b := side/2+u, side-1-v
+				frame.SetRGBA(a, v, stone)
+				frame.SetRGBA(v, a, stone)
+				frame.SetRGBA(a, b, stone)
+				frame.SetRGBA(b, a, stone)
+			}
+		}
+	}
 	// Reflect one complete silver relief. Its premultiplied luminance preserves
 	// both the highlights and the openings between the ornament and the rail.
 	last := side - 1

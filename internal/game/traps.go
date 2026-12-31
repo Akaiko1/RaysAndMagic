@@ -443,7 +443,7 @@ func (cs *CombatSystem) reportIndirectHit(m *monsterPkg.Monster3D, dealt monster
 	cs.spawnHitSparks(m)
 	cs.game.reportDamage(logToneGood, damageLog{
 		Source: logAbility(sourceName),
-		Target: monsterLogTarget(m),
+		Target: monsterLogTarget(m, dealt),
 		Amount: dealt.Total(),
 		School: school,
 		Shares: dealtShares(dealt),

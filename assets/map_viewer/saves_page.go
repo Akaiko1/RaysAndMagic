@@ -495,11 +495,11 @@ func buildStashDetail() (party, loot []infoLine) {
 			addItem(fmt.Sprintf("  %d: ", i+1), it)
 		}
 	}
-	stamps, pieces := game.LegendaryCollectionKeys(), 0
+	stamps, pieces := game.ShowcaseKeys(), 0
 	for _, place := range s.Collection {
 		pieces += len(place)
 	}
-	loot = appendInfoHeader(loot, "Legendary Collection (%d/%d, %d pieces)", len(s.Collection), len(stamps), pieces)
+	loot = appendInfoHeader(loot, "Legendaries and Relics (%d/%d, %d pieces)", len(s.Collection), len(stamps), pieces)
 	for _, key := range stamps {
 		if place := s.Collection[key]; len(place) > 0 {
 			addItem(fmt.Sprintf("  x%d ", len(place)), stash.Top(place))

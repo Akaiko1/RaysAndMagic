@@ -34,13 +34,14 @@ func TestBalanceRejectsBadValues(t *testing.T) {
 	t.Cleanup(func() { balance.value.Store(previous) })
 	shipped := string(assets.BalanceYAML)
 	for _, tc := range []struct{ name, from, to, key string }{
+		{"missing cast", "    rupture:       {style: fault_line, color: [255, 144, 46]}\n", "", "campaign.warning_visuals.rupture"},
+		{"unknown material", "style: fault_line", "style: typo", "campaign.warning_visuals.rupture"},
 		{"zero", "tether_radius_tiles: 4", "tether_radius_tiles: 0", "ai.tether_radius_tiles"},
 		{"missing", "  band_max_members: 3\n", "", "ai.band_max_members"},
 		{"negative nested", "relentless_margin_tiles: 48", "relentless_margin_tiles: -1", "ai.pathfinding.relentless_margin_tiles"},
 		{"zero monster timer", "attack_cooldown_seconds: 1 ", "attack_cooldown_seconds: 0 ", "ai.attack_cooldown_seconds"},
 		{"infinite leash", "max_radius_tiles: 16", "max_radius_tiles: .inf", "ai.pursuit.max_radius_tiles"},
 		{"invalid leash time", "retaliation_seconds: 10", "retaliation_seconds: .nan", "ai.pursuit.retaliation_seconds"},
-		{"missing leash turns", "retaliation_turns: 4", "retaliation_turns: 0", "ai.pursuit.retaliation_turns"},
 		{"enter fraction over 1", "attack_enter_range_fraction: 0.9", "attack_enter_range_fraction: 1.1", "ai.attack_enter_range_fraction"},
 		{"flee chance over 1", "flee_after_attacks_chance: 0.5", "flee_after_attacks_chance: 1.5", "ai.flee_after_attacks_chance"},
 		{"empty list", "dragon: [disintegrate]", "dragon: []", "combat.type_immunities.dragon"},

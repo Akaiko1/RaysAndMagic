@@ -305,13 +305,13 @@ func TestDragonBreathRollBelongsToOnePaidAction(t *testing.T) {
 			g, near, _ := breathFight(t, false, tc.card)
 			attack, hp := blow(), 5
 			tc.edit(g, &attack, &hp, near)
-			g.combat.rollDragonBreath(near, attack, hp)
+			g.combat.rollDragonBreath(near, attack, hp > 0)
 			if got := g.combat.breathPending != ""; got != tc.want {
 				t.Fatalf("breath due = %t, want %t", got, tc.want)
 			}
 			// The recharge is over: the action still has no second roll.
 			g.combat.breathPending, g.breathRecharge = "", status.DualClock{}
-			g.combat.rollDragonBreath(near, attack, hp)
+			g.combat.rollDragonBreath(near, attack, hp > 0)
 			if g.combat.breathPending != "" {
 				t.Fatal("the action rolled twice")
 			}

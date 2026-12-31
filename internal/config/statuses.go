@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	uitext "ugataima/assets/text"
 	"ugataima/internal/strictyaml"
 )
 
@@ -20,6 +22,9 @@ type StatusDefinition struct {
 	Party    string `yaml:"party"`
 	Monsters string `yaml:"monsters"`
 	Rule     string `yaml:"rule"`
+	// PartyUnused stands in for Party: the engine knows the state on a hero, but
+	// nothing in the game applies it yet.
+	PartyUnused bool `yaml:"party_unused"`
 
 	PercentPerSecond     int   `yaml:"percent_per_second"`
 	BossPercentPerSecond int   `yaml:"boss_percent_per_second"`
@@ -29,6 +34,7 @@ type StatusDefinition struct {
 	HinderPercent        int   `yaml:"hinder_percent"`
 	SkipEveryTurns       int   `yaml:"skip_every_turns"`
 	Seconds              int   `yaml:"seconds"`
+	BelowHP              int   `yaml:"below_hp"`
 }
 
 // statusRule is what the code needs from one status: which sides it reaches
@@ -60,7 +66,7 @@ var statusRules = []statusRule{
 	{key: "paralyzed", party: true},
 	{key: "stone", party: true},
 	{key: "unconscious", party: true},
-	{key: "dead", party: true},
+	{key: "dead", party: true, numbers: []string{"below_hp"}},
 	{key: "eradicated", party: true},
 }
 
@@ -142,8 +148,11 @@ func (d *StatusDefinition) validate(r statusRule) error {
 	if d.Name == "" {
 		return fmt.Errorf("name is required")
 	}
-	if (d.Party != "") != r.party || (d.Monsters != "") != r.monster {
+	if (d.Party != "" || d.PartyUnused) != r.party || (d.Monsters != "") != r.monster {
 		return fmt.Errorf("party/monsters texts must match the sides the status reaches")
+	}
+	if d.Party != "" && d.PartyUnused {
+		return fmt.Errorf("party_unused: true replaces the party text")
 	}
 	for _, n := range d.numberFields() {
 		needed := slices.Contains(r.numbers, n.tag)
@@ -212,6 +221,7 @@ var statusNumberBounds = map[string][2]int{
 	"hinder_percent":          {1, 99},
 	"skip_every_turns":        {2, 100},
 	"seconds":                 {CombatRoundSeconds, 3600},
+	"below_hp":                {-1000, -1},
 }
 
 // statusNumber is one numeric field of a row, in declaration order.
@@ -317,7 +327,12 @@ func (d *StatusDefinition) text(raw string) string {
 }
 
 // PartyText is what the status does to the party ("" when it never does).
-func (d *StatusDefinition) PartyText() string { return d.text(d.Party) }
+func (d *StatusDefinition) PartyText() string {
+	if d.PartyUnused {
+		return uitext.Text("reference.party_unused")
+	}
+	return d.text(d.Party)
+}
 
 // MonsterText is what the status does to monsters ("" when it never does).
 func (d *StatusDefinition) MonsterText() string { return d.text(d.Monsters) }

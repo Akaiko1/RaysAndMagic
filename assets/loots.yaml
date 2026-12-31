@@ -2,6 +2,7 @@
 #   loots:       per-monster drop tables for kills and Sleight of Hand.
 #                Only non-boss tables contribute to a chest's "map" pool.
 #   boss_loot:   appended to the table of every boss: true monster
+#   difficulty_loot: relics that a kill leaves from their campaign difficulty up
 #   crates:      placed chests and props (npcs.yaml loot_crate NPCs, by key)
 #   loot_tables: named weighted pools (sword racks, encounter reward chests,
 #                crate slots)
@@ -25,6 +26,10 @@ card_drop_chance:
 # Maximum chance of at least one copy per credited kill, after all rolls.
 # Guaranteed materials and currency are exempt. Gold has its own min/max.
 boss_drop_caps: {item: 0.33, material: 0.60}
+
+# Highest chance of a difficulty_loot relic on an ordinary enemy. A boss may go
+# up to boss_drop_caps.item.
+relic_drop_cap: 0.08
 
 loots:
   solstice_ember_elemental:
@@ -1303,6 +1308,25 @@ boss_loot:
   - type: "item"
     key: "skeleton_key"
     chance: 0.05
+
+# Hard and Impossible relics (items.yaml rarity: relic).
+# One roll per credited kill on that difficulty or a harder one, beside the
+# monster's own table: Impossible also gives everything listed under hard. A
+# theft, a chest, a summoned add or passing wildlife never gives one. Each relic
+# has one monster and one entry.
+difficulty_loot:
+  hard:
+    - {monster: dire_wolf, item: winterpack_mantle, chance: 0.03}
+    - {monster: desert_dervish, item: noonstill_dial, chance: 0.03}
+    - {monster: elf_archer, item: silent_queen_cameo, chance: 0.04}
+    - {monster: solstice_flow_automaton, item: inertia_engine, chance: 0.06}
+    - {monster: elder_dragon_red, item: red_elder_claw, chance: 0.08}
+  impossible:
+    - {monster: dragon_brood_mother, item: hoardheart_ruby, chance: 0.30}
+    - {monster: bronze_gatekeeper, item: unblinking_eye, chance: 0.08}
+    - {monster: troll, item: underhill_buckle, chance: 0.08}
+    - {monster: elder_dragon, item: starless_scale, chance: 0.08}
+    - {monster: elder_dragon_gold, item: stormclock_scale, chance: 0.08}
 
 # Crates, keyed by their npcs.yaml loot_crate NPC key. A crate either rolls
 # a loot_table (authored treasure) or `rolls` slots; each slot picks ONE

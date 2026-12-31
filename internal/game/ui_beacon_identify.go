@@ -117,7 +117,8 @@ func (ui *UISystem) drawIdentifyMonster(screen *ebiten.Image) {
 	drawFilledRect(screen, portrait.x, portrait.y, portrait.w, portrait.h, beaconInk.card)
 	if g.gameLoop != nil && g.gameLoop.renderer != nil {
 		if sprite, _ := g.gameLoop.renderer.getMonsterSprite(m); sprite != nil {
-			sprite = g.gameLoop.renderer.goldSpriteFrame(sprite, monsterGoldStrength(m.Key), false)
+			r := g.gameLoop.renderer
+			sprite = r.metalSpriteFrame(sprite, r.mobMetal(m.Key, m.Challenge.Promoted), false)
 			b := sprite.Bounds()
 			scale := min(float64(portrait.w-24)/float64(b.Dx()), float64(portrait.h-24)/float64(b.Dy()))
 			w, h := int(float64(b.Dx())*scale), int(float64(b.Dy())*scale)
@@ -191,6 +192,19 @@ func (g *MMGame) identifyMonsterLines(m *monster.Monster3D) []identifyLine {
 		}
 	}
 	lines := []identifyLine{body(uitext.Text("identify.vitals", m.Level, m.HitPoints, m.MaxHitPoints))}
+	if campaign := CampaignMonsterLines(def, g.CampaignDifficulty(), m); len(campaign) > 0 {
+		lines = append(lines, section(g.CampaignDifficulty().Name())...)
+		if w := g.pressure.Warning; w.Caster == m.ID && w.Move != "" {
+			lines = append(lines, body(uitext.Text("challenge.armed", humanizeKey(w.Move))))
+		}
+		if guard := g.guardOf(m); guard != nil {
+			lines = append(lines, body(uitext.Text("challenge.protection", guard.Name)))
+		}
+		for _, line := range campaign {
+			lines = append(lines, body(line))
+		}
+		lines = append(lines, identifyLine{})
+	}
 	if kind := def.TypeLine(); kind != "" {
 		lines = append(lines, body(kind))
 	}

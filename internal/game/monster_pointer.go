@@ -34,6 +34,7 @@ type monsterPickFrame struct {
 }
 
 func (r *Renderer) beginMonsterPickFrame() {
+	r.headHover = headBadgeHover{}
 	f := &r.monsterPick
 	g := r.game
 	f.world = g.world

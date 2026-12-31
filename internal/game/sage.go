@@ -286,6 +286,7 @@ func loreElemental(d *config.TechniqueDefinition) bool {
 // All its hits, even projectiles landing after another action, share the
 // first paid note. Only the sage's identity is fixed; her study stays live.
 type noteClaim struct {
+	reprisal bool
 	paidFrom uint64
 	parent   *noteClaim // free follow-ups share the note, but do not spend an action
 	paid     bool       // the hero spent an action on it: a hit may roll a card's breath
