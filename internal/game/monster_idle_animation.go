@@ -16,7 +16,10 @@ import (
 func ValidateMonsterAnimations(catalog *monster.MonsterYAMLConfig, paths map[string]string) error {
 	for key, def := range catalog.Monsters {
 		name := def.GetSpriteFromConfig()
-		if def.Model != "" && paths[name] == "" {
+		if def.Model != "" && monsterModels[def.Model] == nil {
+			return fmt.Errorf("monster %q: unknown model %q", key, def.Model)
+		}
+		if MonsterUsesStaticSprite(def.Model) && paths[name] == "" {
 			return fmt.Errorf("monster %q: missing model silhouette %s.png", key, name)
 		}
 		for _, kind := range monsterDefinitionAnimations(def) {

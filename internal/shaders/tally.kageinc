@@ -1,0 +1,78 @@
+// Old Tally's finishes, following fitCoal in render_fittings.go.
+const (
+	fitBellMetal = 28
+	fitBell = 29
+	fitBellPaint = 30
+	tallyPulseSteps = 64
+)
+
+// UVs are in the original 512-pixel cel. Image 3 can be a reduced level
+// of the same cel; never sample the legs or timber in a neighbouring cell.
+func tallyPaint(at vec2) vec4 {
+	size := imageSrc3Size()
+	px := clamp(at*(size/512.)-.5, vec2(0), size-1.)
+	i := floor(px)+.5+imageSrc0Origin()
+	t := fract(px)
+	return mix(mix(imageSrc3At(i), imageSrc3At(i+vec2(1,0)),t.x),
+		mix(imageSrc3At(i+vec2(0,1)),imageSrc3At(i+vec2(1,1)),t.x),t.y)
+}
+
+// Unroll the front and turn the cheek around the back, never the face.
+// Across the lip repeat the central opening 24 times, fading at distance.
+func tallyShell(p, wide vec2, base vec3, light, shine, pulse float) vec3 {
+	a, z := p.x, p.y
+	face := abs(a)
+	// Fold the outer cheek back over the rear, meeting at the same UV
+	// from either side of the seam. Stay outside the eyes.
+	u := sin(clamp(a,-1.14,1.14))*(1.-.13*smoothstep(1.14,2.,face))
+	radius := 166. - 22.*smoothstep(.33,.435,z) - 50.*smoothstep(.422,.602,z) - 9.*smoothstep(.565,.755,z) - 16.*smoothstep(.759,.821,z)
+	y := 323.-(z-.331)*455. + (1.-max(.0,cos(a)))*mix(10.,4.,smoothstep(.47,.61,z))*smoothstep(.415,.49,z)
+	pt := vec2(256.-u*radius,y)
+	arc := 24./(2.*3.14159265)
+	if z < .415 {
+		pt.x = 256.-(fract(a*arc+.5)-.5)*39.
+	}
+	art := tallyPaint(pt)
+	if face > 1.22 && z >= .415 {
+		rear := tallyPaint(vec2(256.-(.85+.095*cos(a*3.))*radius,y))
+		art = mix(art,rear,smoothstep(1.22,2.84,face))
+	}
+	metal := mix(vec3(.38,.22,.14),art.rgb,smoothstep(.34,.94,art.a))
+	if z < .415 {
+		metal = mix(vec3(.51,.31,.16),metal,templeFade(wide.x*arc))
+	}
+	rgb := metal*(.87+.31*light)
+	rgb += vec3(.33,.62,.76)*.18*exp(-abs(light-.63)*23.) + vec3(.46,.33,.18)*shine*.68
+	rgb += vec3(.09,.055,.02)*exp(-abs(light-.42)*52.)
+	amber := smoothstep(.74,.98,metal.r)*smoothstep(.19,.56,metal.g)*(1.-smoothstep(.12,.38,metal.b))
+	rgb += vec3(.46,.21,.005)*amber
+	if pulse > 0. {
+		age := (pulse-1.)/tallyPulseSteps
+		front := abs(acos(clamp(cos(a-.61),-1.,1.))-age*6.35)
+		wave := exp(-front*3.8-abs(z-.37)*20.)*(1.-smoothstep(.29,.77,age))
+		rgb += vec3(1.35,.79,.23)*wave + vec3(.43,.16,.03)*exp(-age*5.-abs(z-.379)*17.)
+	}
+	return rgb*base
+}
+
+func tallyFitting(p vec2, packed vec4, light, shine float, across vec2) vec4 {
+	whole := floor(packed*.5)
+	own := packed-2*whole-.5
+	base, look, seed := own.rgb, whole.b, whole.a
+	rgb := base
+	if look == fitBell {
+		rgb = tallyShell(p,across,base,light,shine,seed)
+	} else if look == fitBellPaint {
+		art := tallyPaint(p)
+		rgb = mix(vec3(.78,.45,.19)*(.53+light), art.rgb*(.77+.47*light), smoothstep(.43,.94,art.a))
+		rgb = (rgb+vec3(.54,.36,.20)*shine)*base
+	} else {
+		half := whole.rg/fitUnits
+		chip := fitGrain(p*half+seed*.16,across*half,vec2(63.,48.))
+		wear := smoothstep(.53,.74,light)
+		rgb = base*(.38+light+.27*wear)*(.94+chip*.13)+vec3(.033,.014,.007)
+		rgb += vec3(.84,.58,.27)*(.44*exp(-abs(light-.72)*17.)+.82*shine)
+		rgb += vec3(.32,.41,.47)*.20*exp(-abs(light-.36)*34.)
+	}
+	return vec4(clamp(rgb,0,1.6)*own.a,own.a)
+}

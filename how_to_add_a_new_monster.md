@@ -76,8 +76,8 @@ sheet contains four square cells.
 - Use `walking` and `dying` for ordinary creatures. Include `attacking`
   for monsters with melee damage or a projectile.
 - Arboreal creatures also use `climbing`, `jumping`, `descending` and `perched`.
-- A fish uses only `leaping`. A model uses its own motion and a standalone
-  silhouette for selection and identification.
+- A fish uses only `leaping`. For a monster drawn as a 3D model see `model`
+  below.
 - The default impact point is the visible vertical centre of the first walk
   frame. Only set `impact_center_y` to preserve an intentional aim point.
   It is a fraction of the frame height from the top, with 0 for automatic
@@ -135,8 +135,10 @@ Plain flags stay top-level keys:
   random summon calls it. See `ship_turret`.
 - `model`: draws the monster as a 3D model of that shape
   (`internal/game/render_monster_model.go`). The model turns its own parts at
-  the target and leaves a dark wreck; it needs no walking, attacking or dying
-  sheets. `sprite` is still required: it is the picture on the monster's card.
+  the target and leaves a dark wreck. A model with its own silhouette
+  (`ship_turret`) needs only a static `sprite`. A painted model (`old_tally`)
+  takes its paint from the first walking frame and keeps the usual animation
+  sheets for the editor, cards and play with 3D props off.
 - `attack_cooldown_multiplier`: the one attack speed (default 1; 0.5 attacks
   twice as often). Real time scales the attack cooldown by it. Turn-based
   combat turns it into swings per attack action, `1 / multiplier`, which can

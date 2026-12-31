@@ -1074,7 +1074,8 @@ func (r *Renderer) drawPropModelHoverHalo(dst *ebiten.Image) {
 		return
 	}
 	r.flushWorldFaces(dst)
-	cols := hoverHaloColumns{banded: true, after: m.hover.rimmed, upTo: m.hover.painted}
+	// A body is painted whole, and maybe ahead of its own faces (paintAhead).
+	cols := hoverHaloColumns{banded: !m.hoversBody(), after: m.hover.rimmed, upTo: m.hover.painted}
 	m.hover.rimmed, m.hover.pending = m.hover.painted, false
 	r.hoveredPropRim(dst, cols)
 }

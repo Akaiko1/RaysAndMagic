@@ -162,7 +162,7 @@ func (b *trapBuilder) bear() {
 		}
 		b.part(worldModelPoint{}, func(t float64) propTransform {
 			sn, cs := math.Sincos(side * (.14 + 1.03*mathutil.SmoothStep(t/jawSnap)))
-			return propTransform{scale: 1, turn: [3]worldModelPoint{{1, 0, 0}, {0, cs, -sn}, {0, sn, cs}}, shift: worldModelPoint{0, 0, .078}}
+			return propTransform{scale: 1, turn: propRoll(cs, sn), shift: worldModelPoint{0, 0, .078}}
 		})
 	}
 }

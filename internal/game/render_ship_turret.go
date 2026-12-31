@@ -25,7 +25,7 @@ var (
 
 // turretTurn is how the head stands: it points where the gun aims, and a
 // broken one drops its nose and sinks on its yoke.
-func turretTurn(aim gunAim) propTransform {
+func turretTurn(aim modelMotion) propTransform {
 	sn, cs := math.Sincos(.62 * aim.wreck)
 	drop := turnAbout(propPitch(cs, sn), worldModelPoint{-.03, 0, turretAxis})
 	drop.shift.z -= .05 * aim.wreck
@@ -43,7 +43,7 @@ func buildTurretModel(coarse bool) *propModel {
 		b.triangles = b.triangles[:0]
 		return faces
 	}
-	part := func(aimed func(gunAim) (propTransform, bool)) {
+	part := func(aimed func(modelMotion) (propTransform, bool)) {
 		m.parts = append(m.parts, propPart{faces: take(), pivot: worldModelPoint{0, 0, turretAxis}, aimed: aimed})
 	}
 	// Each group counts its parts from a place of its own, what only the full
@@ -62,18 +62,18 @@ func buildTurretModel(coarse bool) *propModel {
 	group(5, func() { b.turretShield(-1) })
 	group(6, func() { b.turretShield(1) })
 	group(7, b.turretSensor)
-	part(func(aim gunAim) (propTransform, bool) { return turretTurn(aim), true })
+	part(func(aim modelMotion) (propTransform, bool) { return turretTurn(aim), true })
 
 	group(8, b.turretCluster)
-	part(func(aim gunAim) (propTransform, bool) {
+	part(func(aim modelMotion) (propTransform, bool) {
 		sn, cs := math.Sincos(aim.spin)
-		spin := turnAbout([3]worldModelPoint{{1, 0, 0}, {0, cs, -sn}, {0, sn, cs}}, worldModelPoint{0, 0, turretAxis})
+		spin := turnAbout(propRoll(cs, sn), worldModelPoint{0, 0, turretAxis})
 		spin.shift.x -= .05 * aim.kick
 		return spin.then(turretTurn(aim)), true
 	})
 
 	b.turretFire()
-	part(func(aim gunAim) (propTransform, bool) { return turretTurn(aim), aim.flash > 0 })
+	part(func(aim modelMotion) (propTransform, bool) { return turretTurn(aim), aim.flash > 0 })
 	return m
 }
 

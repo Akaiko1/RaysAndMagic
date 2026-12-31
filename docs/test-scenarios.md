@@ -10,6 +10,7 @@ bin/test_spells.command
 bin/test_dialogs.command
 bin/test_oruun.command
 bin/test_oruun_bridge.command
+bin/test_old_tally.command
 bin/test_garden.command
 ```
 
@@ -57,6 +58,7 @@ Supported fields:
 | `watcher`, `camp_talk` | Replace those sections of `config.yaml` for the run (same keys, same checks). |
 | `map`, `x`, `y`, `angle` | Map-local tile position and heading in radians; works in separate and stitched worlds. |
 | `safe_radius` | Clear existing monsters within this many tiles of the start, without rewards; later quest spawns are unaffected. |
+| `boss_only` | Remove non-boss monsters from the start map at launch without rewards. Requires a live boss and cannot be combined with `safe_radius` or clearing the start map. |
 | `items`, `gold` | Extra inventory item keys and gold. |
 | `supplies` | Item key and count: the party has at least this many of each, counting what its build already carries. |
 | `quests` | Activate quests through the normal acceptance and spawn rules. Omit to test the NPC offer. |
@@ -105,6 +107,13 @@ into its beam, throw the switch in the engine rooms, cross the bridge passage an
 fight the captain. `bin/test_oruun_bridge.command` starts the same party in the
 ship's hall with the shields down and the crew near the start gone, a few steps
 from the fight. Saves remain in `test-runs/oruun/` and `test-runs/oruun_bridge/`.
+
+## Old Tally
+
+`bin/test_old_tally.command` starts the equipped level-30 Seabright party
+two tiles from Old Tally, the only monster on the floor. Switch 3D Props on
+or off to compare the bell with its sprite. He still summons small chimes
+during combat, and they stay flat in both modes.
 
 ## The Sakura Garden
 

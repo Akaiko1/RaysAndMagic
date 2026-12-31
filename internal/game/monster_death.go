@@ -44,7 +44,7 @@ func (g *MMGame) monsterDeathAnimation(m *monster.Monster3D) (string, int) {
 	if g == nil || g.sprites == nil || m == nil {
 		return "", 0
 	}
-	if m.Model != "" {
+	if g.usesMonsterModel(m) {
 		return monsterDeathKind, 1 // no strip: it breaks down over death.model_seconds
 	}
 	for _, facing := range monsterFacings {
@@ -69,7 +69,9 @@ func (g *MMGame) beginMonsterDeath(m *monster.Monster3D) {
 	if m.StandeeYawTick == 0 {
 		yaw = math.Atan2(y-g.camera.Y, x-g.camera.X) + math.Pi/2
 	}
-	if m.Model != "" {
+	var model string
+	if animation == monsterDeathKind {
+		model = m.Model
 		yaw = m.ModelYaw
 	}
 	mirror := m.StandeeMirror
@@ -95,7 +97,7 @@ func (g *MMGame) beginMonsterDeath(m *monster.Monster3D) {
 		mirror = resolved
 	}
 	g.monsterCorpses = append(g.monsterCorpses, monsterCorpse{
-		key: m.Key, spriteName: m.GetSpriteType(), animation: animation, model: m.Model,
+		key: m.Key, spriteName: m.GetSpriteType(), animation: animation, model: model,
 		x: x, y: y, sizeTiles: m.GetSizeGameMultiplier(), yaw: yaw,
 		mirror: mirror, flying: m.Flying,
 		arborealHeight: m.VisualHeightTiles(),

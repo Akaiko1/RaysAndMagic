@@ -29,6 +29,7 @@ type TestScenario struct {
 	X          int              `yaml:"x"`
 	Y          int              `yaml:"y"`
 	SafeRadius float64          `yaml:"safe_radius"`
+	BossOnly   bool             `yaml:"boss_only"`
 	Angle      float64          `yaml:"angle"`
 	Gold       int              `yaml:"gold"`
 	Items      []string         `yaml:"items"`
@@ -101,6 +102,9 @@ func LoadTestScenarios(path string) (map[string]TestScenario, error) {
 	for key, s := range data.Scenarios {
 		if key == "" || strings.ContainsAny(key, "/\\.") || s.Level < 0 || s.Level > 100 || len(s.Party) > partySize || s.Gold < 0 || s.SpeedTarget < 0 || s.EnduranceTarget < 0 || s.SafeRadius < 0 || ((s.SafeRadius > 0 || len(s.Switches) > 0) && s.Map == "") {
 			return nil, fmt.Errorf("invalid scenario %q", key)
+		}
+		if s.BossOnly && (s.Map == "" || s.SafeRadius > 0 || slices.Contains(s.ClearMaps, s.Map)) {
+			return nil, fmt.Errorf("scenario %q: boss_only requires a start map without safe_radius or clearing that map", key)
 		}
 		// A bench party is a complete build: it owns the roster, stats and spells.
 		if s.BenchParty != "" && (len(s.Party) > 0 || s.Level == 0 || s.SpeedTarget > 0 || s.EnduranceTarget > 0 || s.LearnSchoolSpells || s.SkillMastery != "") {
@@ -227,6 +231,14 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 	for _, key := range maps {
 		if wm == nil || wm.WorldByKey(key) == nil {
 			return fmt.Errorf("scenario: unloaded map %q", key)
+		}
+	}
+	if s.BossOnly {
+		w := wm.WorldByKey(s.Map)
+		if !slices.ContainsFunc(w.Monsters, func(m *monster.Monster3D) bool {
+			return m.IsBoss() && m.IsAlive() && g.monsterIsFrom(w, m, s.Map)
+		}) {
+			return fmt.Errorf("scenario: no live boss on %q", s.Map)
 		}
 	}
 	for _, key := range s.CompleteNPCEncounters {
@@ -490,10 +502,14 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 			}
 			g.useAdventureControl(id)
 		}
-		if s.SafeRadius > 0 {
+		if s.BossOnly || s.SafeRadius > 0 {
 			radius := s.SafeRadius * float64(g.config.GetTileSize())
 			g.world.Monsters = slices.DeleteFunc(g.world.Monsters, func(m *monster.Monster3D) bool {
-				if math.Hypot(m.X-px, m.Y-py) > radius {
+				if s.BossOnly {
+					if m.IsBoss() || !g.monsterIsFrom(g.world, m, s.Map) {
+						return false
+					}
+				} else if math.Hypot(m.X-px, m.Y-py) > radius {
 					return false
 				}
 				g.collisionSystem.UnregisterEntity(m.ID)

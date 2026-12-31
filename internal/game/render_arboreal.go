@@ -12,7 +12,7 @@ import (
 var arborealAnimations = []string{"climbing", "jumping", "descending", "perched"}
 
 func (r *Renderer) specialMotionSprite(m *monster.Monster3D, standee bool) (*ebiten.Image, bool) {
-	if m.Model != "" {
+	if MonsterUsesStaticSprite(m.Model) {
 		// The model draws itself. Picking and Identify use its full-size silhouette.
 		return r.game.sprites.GetSprite(m.GetSpriteType()), false
 	}

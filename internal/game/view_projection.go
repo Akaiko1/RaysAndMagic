@@ -41,6 +41,7 @@ func (g *MMGame) viewFOV() float64 {
 type monsterVisualAnchor struct {
 	actor                  *monster.Monster3D // whose body it is; nil for a fallen or bodiless one
 	spriteName, key        string             // key is the monster's key in monsters.yaml
+	model                  string             // a corpse keeps the mode it fell in
 	sizeTiles, heightTiles float64
 	flying                 bool
 	bodyCenter             float64 // visible body centre as a share of frame height; 0 = frame centre
@@ -80,7 +81,7 @@ func (g *MMGame) measureMonsterBody(mon *monster.Monster3D) {
 	if mon.BodyCenterFrac > 0 || g.sprites == nil || mon.IsFish() {
 		return
 	}
-	if mon.Model != "" {
+	if MonsterUsesStaticSprite(mon.Model) {
 		if b, _, h, ok := g.sprites.SpriteVisibleFrameBounds(mon.GetSpriteType()); ok && h > 0 {
 			mon.BodyCenterFrac = float64(b.Min.Y+b.Max.Y) / (2 * float64(h))
 		}
@@ -169,12 +170,22 @@ func (a monsterVisualAnchor) frame(g *MMGame, depth, ground, size, screenX, fall
 
 	art := g.renderHelper.monsterArt(a.spriteName, a.key)
 	base, perFit := g.monsterFrameScale(p, a, art.half, depth, screenX)
+	height := 1 - art.top
+	model := a.model
+	if a.actor != nil && g.usesMonsterModel(a.actor) {
+		model = a.actor.Model
+	}
+	if def := monsterModels[model]; def != nil && def.frameRadius > 0 {
+		// Unlike a flat token, feet and crown can both be nearer than
+		// the centre by the model's radius, whichever way it faces.
+		height, base = 1, 1/p.columnMagnification(screenX)
+		perFit = base * def.frameRadius / g.viewFocal()
+	}
 	scale := func(fit float64) float64 { return max(0, base-perFit*fit) }
 	headroom := viewport * v.MonsterHeadroomRatio
 	above, below := horizon-headroom, viewport-horizon
 	// fits is the largest size whose art, from its visible top down to the
 	// frame bottom, spans at most room + slope*scale(size) rows.
-	height := 1 - art.top
 	fits := func(room, slope float64) float64 {
 		den, num := height+slope*perFit, room+slope*base
 		if den <= 0 {

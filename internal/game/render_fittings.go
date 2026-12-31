@@ -17,34 +17,37 @@ import (
 
 // The finishes, by name in ship_fittings.kageinc.
 const (
-	fitPaint   = iota // a painted plate: joint, chamfer, corner bolts, chips
-	fitWorn           // the same, knocked about
-	fitSmooth         // painted, without joint or bolts: small and round parts
-	fitSunk           // the floor of a recess
-	fitBrass          // a brass plate on its screws
-	fitSlate          // veined stone
-	fitLouvre         // slots across the plate
-	fitHazard         // warning stripes
-	fitGrille         // round holes
-	fitKeys           // rows of keys
-	fitStencil        // letters painted on what lies under them
-	fitStrap          // webbing, along the face
-	fitDial           // a gauge's face and needle
-	fitTube           // bare metal
-	fitHose           // ribbed rubber
-	fitWool           // a blanket
-	fitLeaf           // an oak's leaf, cut out of its face
-	fitShell          // a beetle's enamel
-	fitGlass          // clear glass
-	fitCast           // cast metal with one bolt in its middle
-	fitMatte          // wax, paper, earth: nothing to chip or shine
-	fitPetal          // a cherry's petal, cut out of its face
-	fitPlank          // a sawn board, its grain along the longer side
-	fitBeam           // the same, nailed down at both ends
-	fitLog            // bark along the face, burnt toward its far end
-	fitSawn           // the end of a log
-	fitStone          // rough stone
-	fitCoal           // charred wood with its colour glowing in the cracks
+	fitPaint     = iota // a painted plate: joint, chamfer, corner bolts, chips
+	fitWorn             // the same, knocked about
+	fitSmooth           // painted, without joint or bolts: small and round parts
+	fitSunk             // the floor of a recess
+	fitBrass            // a brass plate on its screws
+	fitSlate            // veined stone
+	fitLouvre           // slots across the plate
+	fitHazard           // warning stripes
+	fitGrille           // round holes
+	fitKeys             // rows of keys
+	fitStencil          // letters painted on what lies under them
+	fitStrap            // webbing, along the face
+	fitDial             // a gauge's face and needle
+	fitTube             // bare metal
+	fitHose             // ribbed rubber
+	fitWool             // a blanket
+	fitLeaf             // an oak's leaf, cut out of its face
+	fitShell            // a beetle's enamel
+	fitGlass            // clear glass
+	fitCast             // cast metal with one bolt in its middle
+	fitMatte            // wax, paper, earth: nothing to chip or shine
+	fitPetal            // a cherry's petal, cut out of its face
+	fitPlank            // a sawn board, its grain along the longer side
+	fitBeam             // the same, nailed down at both ends
+	fitLog              // bark along the face, burnt toward its far end
+	fitSawn             // the end of a log
+	fitStone            // rough stone
+	fitCoal             // charred wood with its colour glowing in the cracks
+	fitBellMetal        // the belfry's dark bronze and brass
+	fitBell             // skirt and waist, in angle and height
+	fitBellPaint        // timbers, nose and escapements, in painted pixels
 )
 
 // fitUnits is how many steps of a half size make a tile in a packed colour.

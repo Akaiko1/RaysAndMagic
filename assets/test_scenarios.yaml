@@ -196,6 +196,17 @@ scenarios:
     y: 16
     safe_radius: 10.5
     switches: [bridge_shield]
+  # Duel the live bell in the Belfry Halls.
+  old_tally:
+    bench_party: seabright
+    level: 30
+    map: clock_tower_3
+    boss_only: true
+    x: 17
+    y: 19
+    angle: -1.5707963267948966
+    story_seen: [prologue]
+    supplies: {health_potion: 20, mana_potion: 20}
   # Benchmark parties (assets/bench_parties.yaml): one per party and level.
   bench_seabright_15: {bench_party: seabright, level: 15}
   bench_seabright_20: {bench_party: seabright, level: 20}

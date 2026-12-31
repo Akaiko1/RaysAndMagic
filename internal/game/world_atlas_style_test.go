@@ -282,11 +282,11 @@ func TestAtlasMiniaturesAndAnimationCoverage(t *testing.T) {
 			t.Fatalf("missing or shared icon %q for %s and %s", icon, key, seen[icon])
 		}
 		seen[icon] = key
-		if (paths[def.Sprite] != "") != (def.Model != "") {
-			t.Errorf("%s: only models need a standalone silhouette", key)
+		if (paths[def.Sprite] != "") != MonsterUsesStaticSprite(def.Model) {
+			t.Errorf("%s: only sheetless models need a standalone silhouette", key)
 		}
 		plan := mapRenderPrewarmPlan{monsterDecode: []mapMonsterPrewarmResource{{key: key, spriteName: def.Sprite}}}
-		if slices.Contains(mapRenderSourceRequests(plan), graphics.SpriteResourceRequest{Name: def.Sprite}) != (def.Model != "") {
+		if slices.Contains(mapRenderSourceRequests(plan), graphics.SpriteResourceRequest{Name: def.Sprite}) != MonsterUsesStaticSprite(def.Model) {
 			t.Errorf("%s: unexpected static source request", key)
 		}
 	}

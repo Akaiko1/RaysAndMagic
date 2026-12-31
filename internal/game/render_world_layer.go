@@ -27,6 +27,8 @@ type layerBody struct {
 	bounds     image.Rectangle  // the pixels it can cover
 	projection paniniProjection // what bent it
 	ship       bool             // it has the warship's materials
+	paint      *ebiten.Image    // streamed monster paint for this draw only
+	fade       float64          // fade the resolved body as a whole
 }
 
 // emptied is the body's storage for the next model.
@@ -104,16 +106,30 @@ func (d *layerBody) join(vertices []ebiten.Vertex, corners []uint32) {
 	}
 }
 
-// drawLayerBodies draws the queued whole models on the layer in one pass.
+// drawLayerBodies keeps painter order. Only a different source or opacity
+// separates consecutive bodies into different resolves.
 func (r *Renderer) drawLayerBodies(dst *ebiten.Image) {
 	l := &r.worldMesh.layer
-	if len(l.bodies) == 0 {
-		return
+	for rest := l.bodies; len(rest) > 0; {
+		first, n := rest[0], 1
+		for n < len(rest) && rest[n].paint == first.paint && rest[n].fade == first.fade {
+			n++
+		}
+		r.drawLayerRun(dst, rest[:n])
+		rest = rest[n:]
 	}
+	clear(l.bodies)
+	l.bodies = l.bodies[:0]
+}
+
+func (r *Renderer) drawLayerRun(dst *ebiten.Image, bodies []*layerBody) {
+	l := &r.worldMesh.layer
+	paint, fade := bodies[0].paint, bodies[0].fade
 	var bounds image.Rectangle
 	program := worldProgram
 	l.vertices, l.indices = l.vertices[:0], l.indices[:0]
-	for _, body := range l.bodies {
+	for _, body := range bodies {
+		body.paint = nil
 		bounds = bounds.Union(body.bounds)
 		if body.ship {
 			program = worldShipProgram
@@ -124,10 +140,10 @@ func (r *Renderer) drawLayerBodies(dst *ebiten.Image) {
 			l.indices = append(l.indices, base+i)
 		}
 	}
-	clear(l.bodies)
-	l.bodies = l.bodies[:0]
 	r.bindWorldMaterialUniforms()
-	r.passWorldLayer(dst, bounds, l.vertices, l.indices, shaderProgram(program), &r.worldMesh.opts)
+	opts := r.worldMesh.opts
+	opts.Images[3] = paint
+	r.resolveWorldLayer(dst, bounds, l.vertices, l.indices, shaderProgram(program), &opts, 1-fade)
 }
 
 func (r *Renderer) drawWorldLayer(dst *ebiten.Image) {
@@ -165,6 +181,10 @@ func (r *Renderer) drawOnWorldLayer(dst *ebiten.Image, verts []ebiten.Vertex, in
 // passWorldLayer draws a mesh in view pixels, bent already, on the
 // supersampled layer and resolves it onto the view. It moves the vertices.
 func (r *Renderer) passWorldLayer(dst *ebiten.Image, bounds image.Rectangle, verts []ebiten.Vertex, indices []uint32, shader *ebiten.Shader, op *ebiten.DrawTrianglesShaderOptions) {
+	r.resolveWorldLayer(dst, bounds, verts, indices, shader, op, 1)
+}
+
+func (r *Renderer) resolveWorldLayer(dst *ebiten.Image, bounds image.Rectangle, verts []ebiten.Vertex, indices []uint32, shader *ebiten.Shader, op *ebiten.DrawTrianglesShaderOptions, opacity float64) {
 	bounds = bounds.Intersect(dst.Bounds())
 	if bounds.Empty() {
 		return
@@ -175,5 +195,5 @@ func (r *Renderer) passWorldLayer(dst *ebiten.Image, bounds image.Rectangle, ver
 	*transform = [3]float32{float32(bounds.Min.X), float32(bounds.Min.Y), 1. / volumeSampleScale}
 	layer.DrawTrianglesShader32(verts, indices, shader, &opts)
 	*transform = [3]float32{}
-	r.compositeEquipment(dst, layer, bounds, 1)
+	r.compositeEquipment(dst, layer, bounds, opacity)
 }

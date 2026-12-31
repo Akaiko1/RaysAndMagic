@@ -3035,7 +3035,7 @@ func (r *Renderer) projectMonsterFrame(mon *monster.Monster3D, camX, camY float6
 		return UnifiedSpriteRenderData{}, false
 	}
 	r.game.measureMonsterBody(mon)
-	if mon.IsAlive() && (mon.Model != "" || r.game.config.Graphics.Standee.Enabled) {
+	if mon.IsAlive() && (r.game.usesMonsterModel(mon) || r.game.config.Graphics.Standee.Enabled) {
 		r.advanceStandeeYaw(mon, renderX, renderY)
 	}
 	bottomF, sizeF = visualAnchorFor(mon).frame(r.game, depthPerp, bottomF, sizeF, screenXf, 0)
@@ -4216,8 +4216,13 @@ func (r *Renderer) drawUnifiedEnvironmentSprite(screen *ebiten.Image, s UnifiedS
 // read the same yaw.
 func (r *Renderer) advanceStandeeYaw(m *monster.Monster3D, renderX, renderY float64) {
 	if m.Model != "" {
-		r.advanceModelYaw(m, renderX, renderY)
-		return
+		// Keep the heading current when switching between sheet and model.
+		m.ModelYaw = r.easedYaw(m, m.ModelYaw, r.modelHeading(m, renderX, renderY))
+		if r.game.usesMonsterModel(m) {
+			m.StandeeYaw = math.Atan2(renderY-r.game.camera.Y, renderX-r.game.camera.X) + math.Pi/2
+			m.StandeeYawTick = r.game.frameCount
+			return
+		}
 	}
 	target := m.Direction + math.Pi/2
 	// A monster fighting the PARTY squares up to the camera (plane across
@@ -4258,16 +4263,9 @@ func (r *Renderer) easedYaw(m *monster.Monster3D, yaw, target float64) float64 {
 	return approachAngle(yaw, target, turn*math.Pi/180*float64(dt)/float64(r.game.config.GetTPS()))
 }
 
-// advanceModelYaw turns a monster that stands as a model the way it aims. The
-// frame its status marks and damage numbers hang on squares to the camera.
-func (r *Renderer) advanceModelYaw(m *monster.Monster3D, renderX, renderY float64) {
-	m.ModelYaw = r.easedYaw(m, m.ModelYaw, r.modelHeading(m, renderX, renderY))
-	m.StandeeYaw = math.Atan2(renderY-r.game.camera.Y, renderX-r.game.camera.X) + math.Pi/2
-	m.StandeeYawTick = r.game.frameCount
-}
-
-// prepareMonsterPick computes the pose once, before hover selection and draw.
-// Input keeps the completed frame; hover uses this frame's camera and geometry.
+// prepareMonsterPick places a monster's token once, before hover selection and
+// draw. A model gets the pose queueMonsterModels paints it in. Input keeps the
+// completed frame; hover uses this frame's camera and geometry.
 func (r *Renderer) prepareMonsterPick(s UnifiedSpriteRenderData) (monsterPickHit, bool) {
 	if !r.tokenShowsPastWalls(s) || s.sprite == nil {
 		return monsterPickHit{}, false
@@ -4283,7 +4281,9 @@ func (r *Renderer) prepareMonsterPick(s UnifiedSpriteRenderData) (monsterPickHit
 	screenYF := s.bottomF - s.sizeF
 
 	// A model has no token: its frame faces the camera from any side.
-	if r.game.config.Graphics.Standee.Enabled && s.monster.Model == "" {
+	if r.game.usesMonsterModel(s.monster) {
+		renderX, renderY = r.shakenMonsterOrigin(&s)
+	} else if r.game.config.Graphics.Standee.Enabled {
 		m := s.monster
 
 		// World-deterministic art: one animation set, flipped so the figure
@@ -4299,15 +4299,7 @@ func (r *Renderer) prepareMonsterPick(s UnifiedSpriteRenderData) (monsterPickHit
 			m.StandeeMirror = mirror
 		}
 
-		// Hit shake, standee edition: rattle the token along its own axis in
-		// world space (same amplitude/phase as the billboard's screen shake).
-		entX, entY := renderX, renderY
-		if rattle := r.monsterHitRattle(m); rattle != 0 {
-			off := rattle * r.game.spriteFootprintWorld(monsterHitShakeSizePx(s.spriteSize), s.depthPerp)
-			entX += math.Cos(m.StandeeYaw) * off
-			entY += math.Sin(m.StandeeYaw) * off
-		}
-
+		entX, entY := r.shakenMonsterOrigin(&s)
 		return r.makeMonsterPick(s, entX, entY, m.StandeeYaw, drawLeftF, screenYF, true), true
 	}
 	return r.makeMonsterPick(s, renderX, renderY, 0, drawLeftF, screenYF, false), true
@@ -4333,7 +4325,7 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 	if ward != nil {
 		r.drawParticles(screen, s, ward.Effect, true)
 	}
-	if s.monster.Model == "" { // a model is among the world's faces (queueMonsterModels)
+	if h.model == 0 { // a model is among the world's faces (queueMonsterModels)
 		r.drawMob(screen, s, frame)
 	}
 	if ward != nil {
@@ -4341,7 +4333,7 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 	}
 	// The hover cue is a rim: the monster keeps its own colours. A model's
 	// follows its faces (hoveredPropRim).
-	if s.monster == r.hover.monster && s.monster.Model == "" {
+	if s.monster == r.hover.monster && h.model == 0 {
 		var flat *hoverHaloFlat
 		if !h.standee {
 			flat = &hoverHaloFlat{left: h.left, top: h.top, right: h.left + h.size, bottom: h.bottom, depth: s.depthPerp}

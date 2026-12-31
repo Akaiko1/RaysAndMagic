@@ -53,6 +53,9 @@ func TestScenarioCatalogFailsOnTypos(t *testing.T) {
 		"scenarios: {test: {school_mastery: legendary}}",
 		"scenarios: {test: {food: -1}}",
 		"scenarios: {test: {switches: [bridge_shield]}}",
+		"scenarios: {test: {boss_only: true}}",
+		"scenarios: {test: {map: tower, boss_only: true, safe_radius: 3}}",
+		"scenarios: {test: {map: tower, boss_only: true, clear_maps: [tower]}}",
 		"scenarios: {test: {watcher: {camp_chance: 2, kill_chance: 1, card_seconds: 6}}}",
 		"scenarios: {test: {camp_talk: {idle_chance: 1, event_wait_rests: 0, chain_gap_rests: 1}}}",
 	} {
@@ -61,6 +64,30 @@ func TestScenarioCatalogFailsOnTypos(t *testing.T) {
 		if _, err := LoadTestScenarios(path); err == nil {
 			t.Fatalf("accepted %s", body)
 		}
+	}
+}
+
+func TestOldTallyPlaytestScenario(t *testing.T) {
+	g, wm := storyGame(t)
+	loadBenchContent(t)
+	before := slices.Clone(wm.WorldByKey("clock_tower_3").Monsters)
+	if err := g.ApplyTestScenario("assets/test_scenarios.yaml", "old_tally"); err != nil {
+		t.Fatal(err)
+	}
+	if len(g.world.Monsters) != 1 {
+		t.Fatalf("expected Old Tally alone, got %d monsters", len(g.world.Monsters))
+	}
+	bell := g.world.Monsters[0]
+	if bell.Key != "old_tally" || !bell.IsAlive() {
+		t.Fatal("missing live Old Tally")
+	}
+	for _, m := range before {
+		if (g.collisionSystem.GetEntityByID(m.ID) != nil) != (m == bell) {
+			t.Fatalf("wrong collision registration for %s", m.ID)
+		}
+	}
+	if !g.combat.tollBlow(bell) || len(g.combat.tollChimes(bell)) != 1 {
+		t.Fatal("Old Tally could not summon his first chime")
 	}
 }
 

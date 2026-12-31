@@ -331,7 +331,7 @@ func TestMonsterAnimationAssets(t *testing.T) {
 				kinds = []string{"walking", "dying"}
 			}
 			fish := m.IsFish()
-			if fish || m.Model != "" {
+			if fish || MonsterUsesStaticSprite(m.Model) {
 				kinds = nil // A fish only leaps; a 3D model moves its own parts.
 			}
 			// Special kinds come from the definition, independently of the

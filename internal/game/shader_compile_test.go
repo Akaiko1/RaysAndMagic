@@ -94,7 +94,7 @@ func TestShaderConstantsMatchGo(t *testing.T) {
 		"gold_silver_swords.kage": {"material": {"meshMetal"}},
 		"weapon_ribbon.kage":      {"material": {"weaponMetal"}},
 		worldProgram:              {"mat": {"worldIron"}},
-		worldShipProgram:          {"mat": {"worldIron"}},
+		worldShipProgram:          {"mat": {"worldIron"}, "look": {"fitPaint"}},
 		"status_glyphs.kage":      {"kind": {"statusShapeDisc"}},
 		"impact_material.kage":    {"kind": {"impactCloudHot"}, "marker": {"impactCloudHot"}},
 		"actor_spell.kage":        {"style": {"actorSpellMindWeb"}},

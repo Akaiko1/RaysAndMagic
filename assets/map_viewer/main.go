@@ -1700,7 +1700,7 @@ func (v *viewer) monsterArt(key string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	if def.Model != "" {
+	if game.MonsterUsesStaticSprite(def.Model) {
 		return def.GetSpriteFromConfig(), false
 	}
 	sheet := game.MonsterPreviewSheet(v.gameSprites, def)

@@ -56,7 +56,7 @@ func monsterAnimationKinds(key string) []string {
 
 func monsterDefinitionAnimations(def monster.MonsterDefinition) []string {
 	switch {
-	case def.Model != "":
+	case MonsterUsesStaticSprite(def.Model):
 		return nil
 	case def.Disposition == monster.DispositionFish:
 		return []string{monsterLeapKind}

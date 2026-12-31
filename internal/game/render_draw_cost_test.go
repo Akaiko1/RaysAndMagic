@@ -162,7 +162,7 @@ func TestPropModelReachHoldsEveryPose(t *testing.T) {
 					}
 				}
 			}
-			pose.eachFace(check)
+			pose.eachPosedFace(check)
 			pose.eachFlameFace(check)
 		}
 	}
@@ -173,7 +173,10 @@ func TestPropModelReachHoldsEveryPose(t *testing.T) {
 // as the party walks up. The last part of each group of faces must stand where
 // the full build has the part of that number.
 func TestFarModelsNumberTheirPartsAsNear(t *testing.T) {
-	models := map[string]*propModel{"ship_turret": detailedModel(buildTurretModel)}
+	models := make(map[string]*propModel)
+	for name, model := range monsterModels {
+		models[name] = model.get()
+	}
 	for spec, key := range shippedPropModels(t) {
 		models[key] = cachedPropModel(spec)
 	}

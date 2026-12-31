@@ -1222,7 +1222,6 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 	validateFlaskFxStyles()
 	validateProjectileFxStyles()
 	validateTrapFxStyles()
-	validateMonsterModels()
 
 	if wm := world.GlobalWorldManager; wm != nil {
 		if err := validateCeilingPanoramas(wm.MapConfigs); err != nil {

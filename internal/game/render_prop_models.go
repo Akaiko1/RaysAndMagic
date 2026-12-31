@@ -14,9 +14,9 @@ type propPart struct {
 	// pose is the part's motion through the model's use. At scale zero the part
 	// has left the scene.
 	pose func(progress float64) propTransform
-	// aimed, when set, is a gun's part: its motion in the model's units, and
+	// aimed, when set, is a monster's part: its motion in the model's units, and
 	// whether it shows.
-	aimed func(gunAim) (propTransform, bool)
+	aimed func(modelMotion) (propTransform, bool)
 	gone  bool // it leaves the scene once the model is used
 }
 type propModel struct {
@@ -38,6 +38,9 @@ type propModel struct {
 	// plane through the origin parts any two, their pivots level and equally far
 	// from it, or they are a cloud of one stuff, where a slip does not show.
 	apart bool
+	// An enclosing part separates the otherwise independent moving parts
+	// from the eye (a bell over its legs). Merge them through its tree.
+	housing bool
 	// layered: the whole model draws on the supersampled layer (drawWorldLayer),
 	// painted as one body at its middle's depth. It is solid, so nothing but
 	// what floats over it ever stands among its faces.
@@ -66,7 +69,10 @@ const (
 // or a gun's at rest, kicked and wrecked.
 func (p *propPart) eachPose(visit func(propTransform)) {
 	if p.aimed != nil {
-		for _, aim := range [...]gunAim{{}, {kick: 1}, {wreck: 1}, {kick: 1, wreck: 1}} {
+		for _, aim := range [...]modelMotion{
+			{}, {kick: 1}, {kick: 1, wreck: 1}, {wreck: 1}, {wreck: .5},
+			{stride: .25}, {stride: .75}, {strike: .10}, {strike: tallyImpact},
+		} {
 			move, _ := p.aimed(aim)
 			visit(move)
 		}

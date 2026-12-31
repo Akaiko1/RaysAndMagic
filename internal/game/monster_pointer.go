@@ -19,6 +19,7 @@ type monsterPickHit struct {
 	centerX                        float64 // before hit shake
 	p0x, p0y, dx, dy               float64 // the token's line; without one, where the monster stands
 	standee                        bool
+	model                          int // one-based index into the displayed poses; zero for a sprite
 	// Drawn tile; scenery props there yield (sceneryPropUnderMonster).
 	tileX, tileY int
 }
@@ -29,6 +30,7 @@ type monsterPickFrame struct {
 	camX, camY    float64
 	basis         renderCameraBasis
 	hits          []monsterPickHit
+	models        []propPose
 }
 
 func (r *Renderer) beginMonsterPickFrame() {
@@ -40,6 +42,7 @@ func (r *Renderer) beginMonsterPickFrame() {
 	f.camX, f.camY = g.camera.X, g.camera.Y
 	f.basis = g.cameraBasis()
 	f.hits = f.hits[:0]
+	f.models = f.models[:0]
 }
 
 // worldHover is the one world object under the pointer this frame: the one a
@@ -91,6 +94,12 @@ func (r *Renderer) selectWorldHover() {
 func (r *Renderer) makeMonsterPick(s UnifiedSpriteRenderData, x, y, yaw, left, top float64, standee bool) monsterPickHit {
 	h := monsterPickHit{sprite: s.sprite, flipped: s.monsterFlip, monster: s.monster, centerX: s.screenXF, left: left, top: top, size: s.sizeF, depth: s.depthPerp, bottom: s.bottomF, standee: standee}
 	h.tileX, h.tileY = s.monsterTile(float64(r.game.config.GetTileSize()))
+	if r.game.usesMonsterModel(s.monster) {
+		pose := r.posedMonster(&s)
+		pose.model = r.game.shownBuild(pose.model, x, y)
+		r.monsterPick.models = append(r.monsterPick.models, pose)
+		h.model = len(r.monsterPick.models)
+	}
 	if standee {
 		h.flipped = s.monster.StandeeMirror
 		length := r.game.spriteFootprintWorld(s.sizeF, s.depthPerp)
@@ -259,12 +268,12 @@ func (g *MMGame) pickMonsterAtScreen(x, y int) (*monsterPickHit, float64) {
 // monsterHitDepth is how far the monster lies under a point of the world view:
 // where its model does, or an opaque pixel of its token.
 func (g *MMGame) monsterHitDepth(f *monsterPickFrame, h *monsterPickHit, x, y int) (float64, bool) {
-	if h.monster.Model != "" {
+	if h.model != 0 {
 		defer g.beginDrawnCameraSwap()()
 		ray := g.modelRayTo(h.p0x, h.p0y, x, y)
-		pose := g.gameLoop.renderer.posedMonster(h.monster)
-		if pose.model = g.shownBuild(pose.model, h.p0x, h.p0y); ray.passes(pose.model.reach * pose.scale) {
-			pose.eachFace(ray.meet)
+		pose := f.models[h.model-1]
+		if ray.passes(pose.model.reach * pose.scale) {
+			ray.meetPose(pose)
 		}
 		return g.modelRayDepth(ray)
 	}

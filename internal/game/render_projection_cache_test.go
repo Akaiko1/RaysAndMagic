@@ -456,7 +456,7 @@ func TestModelMonsterPickFollowsItsFaces(t *testing.T) {
 	// head, so a pointer that tries the near build goes astray.
 	model, stood := monsterModels["ship_turret"].get(), monsterModelPose("ship_turret", 1)
 	stood.aim.yaw = 2.4
-	tip := turnAbout([3]worldModelPoint{{1, 0, 0}, {0, -1, 0}, {0, 0, -1}}, worldModelPoint{0, 0, .5})
+	tip := turnAbout(propRoll(-1, 0), worldModelPoint{0, 0, .5})
 	far := &propModel{height: 1, layered: true, reach: model.reach, top: model.top}
 	stood.eachPosedFace(func(f worldModelTriangle) { far.base = append(far.base, tip.face(f)) })
 	defer func(was *propModel) { model.far = was }(model.far)
