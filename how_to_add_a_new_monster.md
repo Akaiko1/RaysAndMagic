@@ -36,6 +36,8 @@ monsters:
     letter: "v"            # lowercase, unique in its biome scope (see "Biome restriction")
     size_class: large       # small | medium | person | large | huge
     resistances: {}
+    challenge: {follow_through: lead}  # its moves on Hard and Impossible, see "Harder difficulties"
+    reflection_color: "#6F8FA8"        # the main colour of its art
 ```
 
 Key requirements:
@@ -170,6 +172,8 @@ monsters:
     letter: "v"
     size_class: large
     resistances: {}
+    challenge: {follow_through: lead, rend: support}
+    reflection_color: "#6F8FA8"
     abilities:
       stun: {chance: 0.15, seconds: 3}
       melt_armor: {chance: 0.25}
@@ -177,7 +181,7 @@ monsters:
 
 | Kind | Fields | Effect |
 |---|---|---|
-| `telegraph` | `name`, `kind`, `school`, `shape`, `range`, `cooldown_seconds`, `cooldown_rounds`, `warning_seconds`, `warning_rounds`, `damage_percent`, `riders` (required with damage; see party attacks); optional `duration_seconds` (required for shield, slow, root and sustained fields: how long the field, shield or landed status lasts), `sustain_percent` (the lingering field's damage per second, percent of the attack), `below_hp_percent` | A marked-tile attack the party sees coming and can step out of. `kind`: strike, charge, slow, root, shield, push, retreat. `shape`: lane, burst, cone, target. `school`: fire, water, earth, air. See the solstice monsters. |
+| `telegraph` | `name`, `kind`, `school`, `shape`, `range`, `cooldown_seconds`, `warning_seconds`, `damage_percent`, `riders` (required with damage; see party attacks); optional `duration_seconds` (required for shield, slow, root and sustained fields: how long the field, shield or landed status lasts), `sustain_percent` (the lingering field's damage per second, percent of the attack), `below_hp_percent` | A marked-tile attack the party sees coming and can step out of. `kind`: strike, charge, slow, root, shield, push, retreat. `shape`: lane, burst, cone, target. `school`: fire, water, earth, air. See the solstice monsters. |
 | `root_party` | `chance`, `seconds` | An attack roots the whole party. |
 | `rear_blink` | `chance`, `range_tiles` | A ranged attacker blinks behind the party and strikes. Needs a ranged attack; `range_tiles` runs from 2 up to `ranged_attack_range`. |
 | `pounce` | `range_tiles`, `cooldown_seconds` | Leaps to melee from range, e.g. the puma. |
@@ -201,8 +205,25 @@ page shows it). The loader is strict: an unknown kind or
 field anywhere in a monster entry fails the load, including a flat key from the
 old schema such as `poison_chance`.
 
-The editor's Mobs page lists a monster's abilities under ABILITIES, after its
-ATTACK lines, and can group the catalog by ability.
+The editor's Mobs page lists a monster's abilities on its Abilities tab, for
+Normal first and then what Hard and Impossible add, and can group the catalog
+by ability.
+
+### Harder difficulties (`challenge`, `reflection_color`)
+
+`challenge` names the moves a monster gains on Hard and Impossible. Every
+ordinary enemy authors it, also an empty `challenge: {}` for one those
+difficulties leave alone. A boss may leave it out; champions, wildlife, fish
+and caravans must. Each entry is a move and how it is used: `fixed` for a trait or an
+upgrade of an ability it already has, `lead` or `support` for an attack that
+joins the roll with that weight. The moves, and what a monster needs for each
+(`split_shot` a projectile weapon, `rend` a melee attack), are in
+[the bestiary](docs/campaign-bestiary.md). An unknown move, or one the monster
+cannot use, fails the load.
+
+`reflection_color` is the main colour of the monster's art, `#RRGGBB`. The
+promoted elite of that kind shines in it. It goes with a `challenge` that is not
+empty, on a monster that is no boss, `elite` or `emplacement`, and nowhere else.
 
 ### Party attacks (`abilities.party_attacks`)
 

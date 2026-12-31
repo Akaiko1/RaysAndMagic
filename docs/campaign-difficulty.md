@@ -1,30 +1,128 @@
 # Campaign difficulty
 
-Design proposal. [Universal monster rules](campaign-bestiary.md) owns
-the action tables, timing, rank selection and boss tuning. Encounters
-below are test cases. No changes to the current game.
+Choose a difficulty before assembling the party. Return from the roster
+to change the choice without losing the party. Once the campaign starts,
+its difficulty follows every save, load and quick restart. Earlier saves
+and scores belong to Normal. Switching between real time and turn-based
+play keeps the same difficulty.
+
+See [universal monster rules](campaign-bestiary.md) for attack weights,
+warnings, promotions and boss tuning, and the [roster](campaign-roster.md)
+for each enemy's assignment.
 
 ## Campaign rules
 
 | Rule | Normal | Hard | Impossible |
 | --- | --- | --- | --- |
-| Regular enemies | Current | Shared moves or native upgrades by enemy | Stronger variants, higher action limits |
-| Elites | Current | No promotions | Authored elites plus separate promotions. Only promoted enemies gain the reflection |
-| Bosses | Current | Extra HP, three candidates for a cast | More HP, repeats on the same three |
-| XP, gold, food, drops and respawn times | Current | Current | Current |
+| Enemies, elites included | Current | +20% HP, +10% attack damage | +35% HP, +25% attack damage |
+| Promotions | None | About 1 in 8 from monster level 5 | About 1 in 5 from level 1, plus the three authored elites |
+| Bosses | Current | +25% HP, three open with Ground Break after summoning | +50% HP, the same three can repeat Ground Break |
+| A hero at 0 HP | Unconscious, out of reach of any harm | Unconscious, but blows, fields, poison and fire still take HP. Dead below -120 HP | As on Hard |
+| XP, gold, food, ordinary drops and respawn times | Current | Current | Current |
 
-Choose difficulty when starting a campaign. Keep it in the save and use
-Normal for saves predating difficulty. Keep combat mode independent. Track
-scores by difficulty and, later, by NG+ cycle. Leave the shared campaign
-stash available. Include fresh parties and stash-equipped parties as separate
-playtest groups. The roguelike has its own collection.
+Give both bonuses to every mobile campaign enemy, elites included: the
+promoted ones on both difficulties and the authored three, which hold no rank
+on Hard. Scale both ends of the hostile attack band after adventure scaling,
+before skill multipliers, so an elite's casts grow with it. True damage and
+shields keep their own values. The strongest of regular, Swarm and rank HP
+bonuses wins: an elite's larger HP bonus replaces the regular one. Only
+promoted spawns receive the running reflection and spiralling lights.
+Their flashes follow one color. The faster gold and teal swarm is a
+ward that prevents damage.
 
-For the prototype, recognize a first clear with a difficulty record. Review
-one-time cosmetic rewards after the fights work. Five starting rations buy
-five field rests today. A cost of two or three would cut that to two or one.
-At the tavern a rest costs 25 gold and five rations cost 250. Increasing food
-costs would reward return trips and waiting for regeneration. Extra rolls on
-every kill would favor farming respawns and exporting gear through the stash.
+On Hard and Impossible a fallen hero stays a target like any other. HP
+runs below zero, and past the limit the hero is Dead: 0 HP and no other
+status. A single blow can carry a standing hero there. Preservation, the
+Lich Card and the Old Tally Card answer the fall, never a later blow. The
+fallen neither dodge nor absorb spells, and their losses below zero feed
+no reflection or leech. Rest and Awaken wake the unconscious only. The
+dead need a Revival Potion, Raise Dead or Resurrect, and both spells take
+the dead before the unconscious. The limit is `below_hp` of `dead` in
+[the status table](../assets/statuses.yaml).
+
+Arrows mark tiles to leave. The near crest rises as you approach a marked
+tile. The strip above the party panel shows the pattern only when you
+stand in danger and none of that warning's tiles is in view. A round sign under a caster or its allies
+marks an action you cannot dodge by leaving the tile. Interrupting a cast
+extinguishes the sign. A released strike hits the marked ground even
+when you have moved clear. Entangle strikes when it catches and again
+if you break the tether. Set each style and color in
+`campaign.warning_visuals` in `assets/balance.yaml`. The impact picture
+lasts `campaign.release_seconds` and does not delay damage.
+
+Each difficulty has a separate top ten. The stash remains shared.
+Difficulty affects which relics can drop. Existing equipment and card
+rules still apply when withdrawing gear from the collection.
+
+## Campaign rewards
+
+Normal keeps the original loot tables. Hard adds
+[five Relic drops](../assets/loots.yaml). Impossible keeps those at the same
+chances and adds five more. Each has its own amethyst frame and showcase place.
+A credited kill rolls its relic separately from ordinary loot. Theft,
+shop stock, summoned copies and chest rolls cannot generate these items.
+The [item catalog](../assets/items.yaml) defines their equipment effects.
+
+| From | Monster | Drop | Slot | Rarity | Chance |
+| --- | --- | --- | --- | --- | ---: |
+| Hard | Dire Wolf | [Winterpack Mantle](../assets/sprites/interface/items/icon_item_winterpack_mantle.png) | cloak | Relic | 3% |
+| Hard | Desert Dervish | [Noonstill Dial](../assets/sprites/interface/items/icon_item_noonstill_dial.png) | amulet | Relic | 3% |
+| Hard | Elf Archer | [Silent Queen's Cameo](../assets/sprites/interface/items/icon_item_silent_queen_cameo.png) | ring | Relic | 4% |
+| Hard | Flow Automaton | [Inertia Engine](../assets/sprites/interface/items/icon_item_inertia_engine.png) | belt | Relic | 6% |
+| Hard | Elder Red Dragon | [Red Elder's Claws](../assets/sprites/interface/items/icon_item_red_elder_claw.png) | gauntlets | Relic | 8% |
+| Impossible | Brood Mother | [Hoardheart Ruby](../assets/sprites/interface/items/icon_item_hoardheart_ruby.png) | ring | Relic | 30% |
+| Impossible | Bronze Gatekeeper | [Unblinking Eye](../assets/sprites/interface/items/icon_item_unblinking_eye.png) | offhand | Relic | 8% |
+| Impossible | Troll | [Underhill Buckle](../assets/sprites/interface/items/icon_item_underhill_buckle.png) | belt | Relic | 8% |
+| Impossible | Elder Black Dragon | [Starless Cloak](../assets/sprites/interface/items/icon_item_starless_scale.png) | cloak | Relic | 8% |
+| Impossible | Elder Gold Dragon | [Stormclock Scale](../assets/sprites/interface/items/icon_item_stormclock_scale.png) | amulet | Relic | 8% |
+
+### Playing the relics
+
+A campaign controls which items drop. An earned relic works on any
+difficulty through the shared stash. Its cooldown belongs to the party,
+so swapping wearers or equipping two rings cannot reset it. Durations
+and damage shares come from the item's `relic_power` in the catalog.
+Secondary hits face the victim's defenses and cannot trigger more powers.
+A fork, ricochet or glancing hit cannot spend a charge. The activated
+items briefly appear together on the wearer's portrait. The item's own
+tooltip shows the time left on its cooldown. The editor lists a relic
+under Hard+ or Impossible in the Drops of its monster. The FX tab shows powers
+with their own world or portrait effects. Tear Flame rakes the second
+foe when the fire spreads.
+
+Of the relics from Hard, use Winterpack Mantle to finish a target after an ally has spent
+their actions. Noonstill Dial rewards opening with a bolt or catching a
+warning. Silent Queen's Cameo saves its interrupt for non-boss shooters
+and enemies with a heal, a cast or a warned attack. If the weapon's
+immediate burst finishes its target, the interrupt stays ready.
+Inertia Engine lets a hero pay a deferred hit by striking back before it
+comes due. The debt seal separates the amount the belt can return from
+the total owed, including any debt from Old Tally.
+Red Elder's Claws ignite a foe. Hit it again while it burns to deal
+extra Fire damage and spread the flames to the nearest unlit foe in range.
+
+Of those only Impossible gives, Hoardheart Ruby stores excess weapon damage for another
+target. Hover over the ruby on the hero to read the amount. Unblinking
+Eye guides the party's shots through Perfect Dodge. Underhill Buckle
+lets a hero pay the lethal part of an ally's hit as long as both survive.
+Starless Cloak turns a stationary shade into an offensive choice. Fire
+through a clear line from the shade to spend it, or keep it to intercept
+an enemy shot. Stormclock Scale marks the ground for lightning. A
+storm badge marks the next victim while the lit edges stay on the tile. If a
+hit clears the tile, the power stays ready. If the last enemy leaves
+after the mark appears, the strike can miss.
+
+### Achievements
+
+[Achievements](../assets/achievements.yaml) add up across campaigns. Each
+difficulty has one victory and four other goals, and a harder campaign
+counts for the easier ones too: a win on Hard also earns the win on Normal.
+
+| Campaign | Other goals |
+| --- | --- |
+| Normal or higher | Five Fewer Monsters, Word Gets Around, Worn Soles, The First Page |
+| Hard or higher | Crowd Favorite, The Seal Was Safer, Night Shift, Hard to Come By |
+| Impossible | Pick of the Pack, Eight Signatures, Everyone Still Standing, Tipping the Scales |
 
 ## Collection benchmarks
 
@@ -34,7 +132,7 @@ Never inspect equipped items to scale an encounter. Strong equipment should
 still win fights faster. Test actual gear and cards together.
 
 The [shared stash](../internal/stash/stash.go) can hold four copies of
-each eligible legendary in its showcase and four of each card in its
+each eligible legendary or relic in its showcase and four of each card in its
 binder. These are storage capacities. Withdraw [collection items](../internal/game/stash_collection.go),
 meet equipment requirements and put cards in the party's [eight active slots](../internal/game/cards.go).
 Stored cards grant no passive bonus. The following are controlled loadouts
@@ -65,7 +163,8 @@ plus the same 80. True damage still respects its school.
 | Normal wolf | Dead |
 | Previous elite with 95 HP and half normal damage | 25 + 80 = 105. Dead |
 | Double base HP alone | 22 of 152 remain. The axe executes at or below 15% |
-| Proposed Impossible elite at first contact | 114 HP and 57 temporary HP. The wolf has 41 HP left, above execute range. A 180 critical kills it outright |
+| Hard and Impossible regular wolves | Dead at 91 and 103 HP respectively |
+| Impossible elite at first contact | 114 HP and 57 temporary HP. The wolf has 41 HP left, above execute range. A 180 critical kills it outright |
 
 This buys one hit, never a guaranteed turn. The second hero can finish
 the elite and cancel its warning. Measure how often focusing it costs
@@ -97,8 +196,7 @@ two attacks has already diverted a second hero even if its cast fails.
    in both combat modes. Include melee, ranged and caster parties, with
    and without healing. Start before storage access. Repeat after fitting
    partial and full loadouts. Compare equivalent parties and seeds.
-2. Compare Normal, Hard, Impossible without promotions and Impossible
-   with elites. Aim for 96 paired fights per encounter, mode and setting
+2. Compare Normal against Hard and Impossible with and without promotions. Aim for 96 paired fights per encounter, mode and setting
    before drawing balance conclusions. Separate HP-only and full boss
    trials. Manually check Classic and Fast, an attack followed by a step,
    canceled casts, reloads and mode switches.

@@ -36,7 +36,7 @@ Old saves can establish victory, promotions and freed captives when progress has
 | Regions explored | Unique occupied local tile coordinates divided by the full current region area (width times height), including non-walkable tiles. The percentage rank is independent of time. |
 | Monsters defeated | Credited enemy deaths. Allies and repeated cleanup of a corpse are excluded. Replaying combat after loading is new lifetime activity. |
 | Most dangerous | Actual party HP lost to direct monster attacks after mitigation and survival effects, including area attacks. Ongoing poison/burn and environmental damage lack persistent attacker attribution and are excluded. |
-| Heroes knocked out | Individual heroes reduced from positive HP to zero by those attacks. |
+| Heroes knocked out | Individual heroes reduced from positive HP to zero or below by those attacks. |
 | Loot found | Units in monster drops, opened treasure chests and opened crates. Purchases, transfers and collecting an already counted loot bag are excluded. |
 | Quest rewards claimed | Successful manual reward claims. |
 | Steps | Successful party moves across tile boundaries, in either combat mode; blocked moves and teleportation are excluded. |

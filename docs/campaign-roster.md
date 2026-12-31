@@ -1,10 +1,13 @@
 # Campaign roster by encounter
 
-Design only. Start with the Forest. Each row explains an assignment
+Start with the Forest. Each row explains an assignment
 against existing behavior. Use the [shared rules](campaign-bestiary.md)
 for move timing, chances, rank and pressure limits. Read Hard and
-Impossible independently. The Impossible column precedes any elite
-bonus. The three authored elites are labeled. A boss HP value is at
+Impossible independently. The columns describe moves before rank
+selection. Every enemy but bosses and the ship's guns receives +20% HP and
++10% attack damage on Hard, +35% HP and +25% attack damage on Impossible. The largest
+HP bonus wins. Hard promotes about one in eight eligible level 5+
+monsters and Impossible about one in five from level 1. The three authored elites are labeled. A boss HP value is at
 base level, before adventure scaling.
 
 The inventory covers all 111 definitions and 548 fixed placements

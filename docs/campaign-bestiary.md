@@ -1,6 +1,6 @@
 # Hard and Impossible monster rules
 
-Design draft. Normal stays unchanged. The [campaign roster](campaign-roster.md)
+Normal keeps its existing combat rules. The [campaign roster](campaign-roster.md)
 lists each enemy's moves, native constraints, placement and effect in both
 modes. This page defines each shared move once. Use the same assignment
 for every independent hostile appearance of that monster. Health, armor,
@@ -68,15 +68,16 @@ is the one chosen at birth, never a new draw among all eight spells.
 | Normal | 100% | 0% | 0% |
 | Hard | 60% | 40% | 0% |
 | Impossible | 40% | 60% | 0% |
+| Hard elite with a ready signature after its opener | 45% | 40% | 15% |
 | Impossible elite with a ready signature after its opener | 30% | 45% | 25% |
 
 Before the opener, during signature recovery and on approach decisions,
-an elite uses the regular Impossible profile. This keeps its ordinary
+an elite uses the regular profile of its difficulty. This keeps its ordinary
 moves as frequent as a regular's during recovery. A ready signature that fails
 a range, target, warning or team limit gives its share to basic. Never
 change profiles after drawing. With no shared moves, their entire budget
-stays basic. Thus an elite with native upgrades only has 75% basic and
-25% signature within an open branch when ready.
+stays basic. With native upgrades alone, the split between basic and
+signature is 85/15 on Hard and 75/25 on Impossible.
 
 A move's absolute probability is the product of the open share, the
 group share and its weight divided by the group's total weight.
@@ -86,7 +87,7 @@ first name in each pair uses the lead profile, the second the support
 profile. A sole move takes its entire group. Future assignments may
 specify any positive integer weight per profile.
 
-| Weight reference | Hard | Impossible | Elite ready |
+| Weight reference | Hard (including elite) | Impossible | Impossible elite ready |
 | --- | ---: | ---: | ---: |
 | Lead | 5 | 7 | 5 |
 | Support | 3 | 5 | 4 |
@@ -263,7 +264,7 @@ shipping the first two.
 ## Shared moves
 
 Counts include only independent combat definitions. Distances are tiles.
-The roster names the recipients. These values are proposed tuning.
+The roster names the recipients. The live values come from the campaign section of [balance.yaml](../assets/balance.yaml).
 
 | Move | Type | Hard | Impossible | Use and response | Types |
 | --- | --- | --- | --- | --- | ---: |
@@ -271,7 +272,7 @@ The roster names the recipients. These values are proposed tuning.
 | Hunting Cry | Quick | Mark for one 150% basic hit | Mark for two 150% basic hits | Requires another engaged hunter in contact. Within 3 tiles mark a hero for 2 rounds. Hunters focus that hero when legal. Break contact or shield that hero. | 4 |
 | Avenge | Reaction | Next basic hit at 140% | Next basic hit at 170% | An engaged ally dies within 3 tiles. Only the closest eligible survivor gets a charge for 2 rounds, once per round across the fight. Control it or finish the pack together. | 6 |
 | Swarm | Passive | 25% HP per partner, cap 25% | 25% HP per partner, cap 50% | Only a real calm band counts. Lock the largest pre-contact count through scatter and deaths. Engage before they gather. | 6 |
-| Volley | Quick | 100% + 25% per partner | 100% + 40% per partner | Within 3 tiles throw at one hero. Count at most two other engaged Volley users within 2 tiles. Thin the cluster. | 3 |
+| Volley | Quick | 100% + 25% per partner | 100% + 40% per partner | Within 3 tiles throw a knife (`campaign.volley_weapon`) at one hero. Count at most two other engaged Volley users within 2 tiles. Thin the cluster or step aside. | 3 |
 | Sacrifice | Reaction | One direct hit within 3 tiles | One direct hit within 4 tiles | Link once per life to a ranged ally for 2 rounds. See the cover rule. Use an area attack, control or a cheap hit. | 4 |
 | Shield Breaker | Quick | 120% then ignore 35% of AC | 135% then ignore 50% of AC | Melee. Retain native poison on this hit. On HP loss the next physical hit on that hero within 2 rounds uses reduced AC. | 7 |
 | Rend | Quick | 135% or 165% if wounded | 150% or 190% if wounded | Melee on the usual target. Wounded means below half HP. Heal out of range of the bonus. | 7 |
@@ -308,7 +309,18 @@ when range, sight, allegiance or ability to act is lost. A boss, summon,
 neutral, objective or party-controlled actor cannot join a link.
 Keep hero Sacrifice intact.
 
-## Pack movement and Swarm
+## Regular enemies and Swarm
+
+Mobile enemies gain 20% HP and 10% attack damage on Hard or 35% HP and
+25% attack damage on Impossible, promoted and authored elites included.
+Round each end of the current encounter's damage band to the nearest
+integer, halves up. Keep the original damage when fighting for the party.
+Shields, separate true damage, stationary guns and summons retain their
+own rules. Bosses use the separate HP curve below.
+
+Use the largest HP bonus once. Two calm 50 HP goblins on Impossible
+keep 68 HP each because Swarm offers only 25%. With three the 50%
+Swarm bonus wins and each has 75 HP.
 
 Count only actual [calm band](../internal/game/monster_banding.go)
 partners for Swarm. Use the highest size before first damage, contact
@@ -334,7 +346,7 @@ the first hit gets Ambush.
   opening warning is free to announce. Its release replaces the first
   eligible attack after the response window. Spend the opener on announcement,
   even if canceled. If blocked, keep fighting normally and defer the opener.
-  Until announced, an elite uses ordinary Impossible weights.
+  Until announced, an elite uses ordinary weights for its difficulty.
 - Give a full player turn after control returns or 3 seconds in real time
   to answer any new warning. Freeze the target or marked cells on announcement.
   Recheck life, hostility, range, sight and cast legality at release.
@@ -379,10 +391,10 @@ XP and loot. Show the rank and signature on inspection. No extra bodies.
 
 | Setting | Normal | Hard | Impossible |
 | --- | --- | --- | --- |
-| Authored elite | Current behavior | Regular Hard rule | Guaranteed elite, outside the promotion pool |
-| Difficulty elite | None | None | One promotion per five eligible ordinary spawns on average |
-| Combat package | None | None | +50% base HP, temporary reserve and one signature |
-| New reflection | None | None | Promoted individuals only |
+| Authored elite | Current behavior | Regular HP and attack bonus, native traits and shared moves, no rank | Guaranteed elite, outside the promotion pool |
+| Difficulty elite | None | One in eight from monster level 5 | One in five from level 1 |
+| Combat package | None | +25% base HP, +10% attack damage, 25% reserve and one signature | +50% base HP, +25% attack damage, 50% reserve and one signature |
+| Reflection and circling lights | None | Promoted individuals only | Promoted individuals only |
 
 **Selection.** Resolve rank at birth, before combat. A batch is the actual
 new population of a home region or dungeon, a real respawn, a phase pack
@@ -392,22 +404,24 @@ flag. A quest or encounter can supply such enemies. Exclude bosses,
 stationary weapons, objectives, noncombatants, champions, summons and
 scripted waves. Keep the original hostility gates.
 
-For each full five ordinary candidates, promote one. The remainder adds
-one promotion with probability equal to the remainder divided by five.
+For each full quota of ordinary candidates, promote one. The remainder
+adds one promotion with probability equal to the remainder divided by
+the quota. Use the current encounter level after adventure scaling.
 Authored elites neither consume a slot nor receive another roll. Use a
 stable campaign seed and spawn identities to select without replacement.
 Prefer placements farther from both authored elites and earlier selections.
 Never move a spawn to spread the ranks. Do not reroll on a pull, a merged
 fight or a reload. Keep the existing shared limit on dangerous warnings.
 
-A group with eight authored elites and 23 ordinary candidates gets four
-additional elites and a 60% chance of a fifth. See the
+On Hard the castle's 23 eligible regulars yield two promotions and an
+87.5% chance of a third. On Impossible the same group gets four promotions
+and a 60% chance of a fifth, in addition to eight authored elites. See the
 [first-placement counts](campaign-roster.md#impossible-elite-counts-on-first-placement)
 for all 28 maps.
 
 **Opening reserve.** Take the larger of Swarm and elite HP bonuses. Add
-temporary HP equal to half the resulting max HP, rounded half up, once
-at spawn. Show it before the first hit. Damage after existing defenses,
+temporary HP equal to the tier fraction of resulting max HP, rounded half up, once
+at spawn. The game calls it a shield and shows it before the first hit. Damage after existing defenses,
 including typed true damage, spends temporary HP first. Excess reaches
 red HP. This is extra health, with no new resistance, hit cap, immunity
 or reset. Only red HP loss counts for healing from damage and thresholds.
@@ -421,6 +435,10 @@ or refreshes the reserve.
 signature needs a line that cannot fit, keep the same signature and
 continue ordinary behavior until legal. Save the selection. A focused
 kill before release is a successful answer.
+
+The table gives Impossible power. On Hard use 85% of each damage value,
+rounding halves up. War Cry scales only the bonus above 100%. Control
+durations, healing reduction and armor penetration keep their own values.
 
 | Signature | Warning and release | Response |
 | --- | --- | --- |
@@ -439,7 +457,9 @@ kill before release is a successful answer.
 Bug. An elite retains its painted colors. Within its dominant color the
 midtones darken into a soft trough and rise into a narrow metallic crest
 tinted by the same pigment. Preserve the painted folds, darkest shadows
-and silhouette. No full-body tint, outline, aura or independent pulse.
+and silhouette. Feather the transition on the pigment side of every seam.
+Lights of one hue spiral up the body, flash at different times and
+vanish on death. A ward dims them and keeps its own sparks in front.
 
 - Use the [existing travel, strike and camera phase](../internal/game/render_gold_sprite.go)
   and the band, side light and crest from the [metal material](../internal/shaders/gold_reflection.kageinc).
@@ -448,12 +468,13 @@ and silhouette. No full-body tint, outline, aura or independent pulse.
 - Give each promotable appearance one reviewed color family covering
   its shadow, midtone and light paint. Keep it fixed across the animation.
   Choose it in the sprite's original colors, before scene lighting, hit
-  flashes and other statuses. Use a tight neutral range for gray or
-  near-black materials. Avoid choosing a different color on each frame.
+  flashes and other statuses. For torn fur or broken highlights, set
+  `reflection_reach` beside `reflection_color` to widen the range and
+  follow the surrounding paint. Compare moving frames at both distances.
 - Gate the entire reflection, including the dark band, by color match
   and sprite coverage. Outside the chosen paint return the original
-  pixel exactly. Where skin, bone or equipment shares the same palette,
-  restrict the match to the intended surface with an exclusion mask.
+  pixel exactly. List nearby skin, trim or equipment colors under
+  `graphics.elite_reflection.keep` in `config.yaml` to protect them.
   Keep alpha unchanged. Filter the selection with the frame at a distance
   so a bright edge cannot bleed onto other colors.
 - Apply the effect per spawned monster. The same artwork can appear
@@ -466,16 +487,16 @@ and silhouette. No full-body tint, outline, aura or independent pulse.
 | [Ashigaru Arquebusier](../assets/sprites/mobs/ashigaru_firelock_walking_r.png) | Graphite plates on chest, shoulders and shins, with a cool steel glint | Bone, red skirt, gold trim, rope, wood and muzzle flash |
 | [Miyabi Ningyo](../assets/sprites/mobs/ningyo_walking_r.png) | Warm ivory kimono panels, with a pale champagne glint | Skin, hair, red leaves, lining, belt and fan |
 
-**Acceptance when implemented.** Preview through the production renderer
-in the existing FX monster group. Make "Elite Reflection" and each
+**Visual checks.** Preview through the production renderer
+in the existing FX monster group. Make "Elite Glow" and each
 appearance searchable there. Compare ordinary and promoted copies,
 authored elites and the [Golden Thief Bug](../assets/sprites/mobs/golden_thief_bug_walking_l.png).
 Check walk, [firing](../assets/sprites/mobs/ashigaru_firelock_attacking_r.png),
 [fan movement](../assets/sprites/mobs/ningyo_attacking_r.png), camera turns,
 idle, status overlays, pause, replay, death and reload at near and far
-range. Compare the sprite and standee paths. With the same pose and
-lighting, every pixel outside the selection must match the ordinary
-copy, including face, pupils, hands, transparent holes and frame edges.
+range. Compare the sprite and standee paths. Before the lights are drawn,
+the reflection must leave every pixel outside the selected paint untouched,
+including face, pupils, hands, transparent holes and frame edges.
 
 ## Boss health
 
@@ -518,12 +539,15 @@ Suppress hostile abilities and links on allegiance change.
 Genuine replacements use the same population rule. Preserve all existing
 quest counts and respawn times.
 
-If implemented, let each monster reference shared moves in its definition.
-Require delivery and trigger compatibility at load time. Put tuning in
-one validated campaign difficulty section of
-[balance](../assets/balance.yaml). Use the same resolved results in combat,
-inspection, editor previews and save restoration. This draft and the
-catalog export are for review only.
+Each monster names its shared moves under `challenge` in
+[monsters](../assets/monsters.yaml): `fixed` for a trait or a native
+upgrade, `lead` or `support` for a move that joins the roll. Write
+`challenge: {}` for an enemy the difficulties leave alone. The loader
+refuses a missing entry, an unknown move and a move the monster cannot
+deliver. `reflection_color` is required exactly for the enemies that can
+be promoted. Tuning lives in the `campaign` section of
+[balance](../assets/balance.yaml). Combat, inspection, the editor and
+save restoration read the same resolved results.
 
 ## Review and playtest order
 
@@ -538,4 +562,5 @@ catalog export are for review only.
    joined fights. Save during a warning, then switch combat modes.
 4. Measure all boss HP changes alone. Add the three candidate openers
    separately, then test ranks. See the [earlier trials and protocol](campaign-difficulty.md#playtest-sequence).
-   These recommendations have not been playtested.
+   The numbers on this page come from staged fights, not from a full
+   playthrough.

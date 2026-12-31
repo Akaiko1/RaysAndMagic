@@ -74,21 +74,23 @@ icons. Generate item, weapon, spell, and trap artwork without a baked-in frame,
 on a uniform opaque black background, with the complete silhouette inside safe
 margins. The engine supplies the frame and its rarity or school tint. Register
 only unframed sources in [icon_frames.yaml](../assets/icon_frames.yaml).
-Use the `spell` style for spells and `trap` for traps. Each entry in
-`spell_corners.schools` or `trap_corners.traps` maps a school or trap key to
-`[x, y, side]` in source pixels. Give each key its own square containing a
-complete silver upper-left ornament on transparency. The engine reflects
-the ornament into the other corners and uses the spell school or trap
-element for its colour. For items, assign `basic`, `asian`, or `boss` by origin.
+Use the `spell` style for spells, `trap` for traps and `technique` for
+techniques and the Monster Lore pages. Each entry in `spell_corners.schools`,
+`trap_corners.traps` or `technique_corners.books` maps a school, a trap key or
+the class key of a technique book to `[x, y, side]` in source pixels. Give each
+key its own square containing a complete silver upper-left ornament on
+transparency. The engine reflects the ornament into the other corners and
+colours it by the spell school, the trap element or the `metal` of the book in
+[techniques.yaml](../assets/techniques.yaml). A new technique book needs both
+its ornament and its metal. For items, assign `basic`, `asian`, or `boss` by origin.
 In `item_corners.styles`, `region` is the source square and `size` is the
 ornament's side on a 128px tile. Unique rarity automatically selects the
 `unique` ornament and metal colour instead of the origin style. Keep source
 regions at least four times the displayed corner size for enlarged previews.
-An optional `slot_size` on an item style, `spell_corners` or `trap_corners`
-sets the ornament size in compact slots, in pixels at the authored scale.
+An optional `slot_size` on an item style, `spell_corners`, `trap_corners` or
+`technique_corners` sets the ornament size in compact slots, in pixels at the authored scale.
 When that ornament would touch the artwork, the icon keeps the preview
 ornament. The artwork always fills the same square.
-Use `technique` for techniques and the Monster Lore pages.
 Keep legacy icons with baked-in rims out of the frame catalog.
 Optimize PNG losslessly and verify decoded pixels are unchanged.
 

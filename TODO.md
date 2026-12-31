@@ -4,9 +4,17 @@ NPC: non-player character. FX: effects. FPS: frames per second, ms: a
 thousandth of a second. GPU: graphics processor, GC: garbage collection,
 FXC: the Windows shader compiler. UI: user interface. HP: hit points.
 
-- [ ] Campaign difficulties (first). Keep Normal and existing saves as they
-  play today. See [Hard and Impossible](docs/campaign-difficulty.md) for the
-  encounter proposal, measurements and playtest criteria.
+- [ ] Campaign difficulty playtesting. See [Hard and Impossible](docs/campaign-difficulty.md)
+  for the current rules, measurements and playtest criteria.
+  - [x] Add campaign selection, save and restart behavior, separate score
+    tables and Normal migration for legacy campaigns.
+  - [x] Add five [achievements](assets/achievements.yaml) per difficulty and
+    five [exclusive drops](docs/campaign-difficulty.md#campaign-rewards)
+    each on Hard and Impossible. Keep Normal loot and the shared stash.
+  - [x] Give all ten drops distinct combat powers. Check the last shot,
+    delayed damage, stored kills, party recharges and both time modes.
+  - [x] Apply the shared moves and boss HP profiles in both combat modes.
+    Save ranks, timers, target marks and outstanding warnings.
   - [x] Screen the proposed stat increases in staged real-time and turn-based
     battles with the starter party and 19 saved parties. Record the results.
   - [x] Replace individual kits and fixed elite placements with
@@ -20,21 +28,27 @@ FXC: the Windows shader compiler. UI: user interface. HP: hit points.
     separately from authored elites, including the castle and its night pack.
   - [x] Design [weighted monster actions](docs/campaign-bestiary.md#choosing-an-action)
     with separate native, basic, difficulty and signature shares.
-  - [ ] Verify a third and fourth move, unavailable outcomes, attached
+  - [x] Verify a third and fourth move, unavailable outcomes, attached
     effects, multi-hit costs, Normal random draws and mode switches.
-  - [ ] Implement the [color-matched reflection](docs/campaign-bestiary.md#difficulty-elite-reflection)
+  - [x] Implement the [color-matched reflection](docs/campaign-bestiary.md#difficulty-elite-reflection)
     with promotions. Verify selected colors in motion and include the same
     effect in the editor's existing monster FX group.
-  - [ ] Playtest after design approval. Start with Forest goblins and
+  - [x] Add Hard promotions, regular HP and attack bonuses on both tiers,
+    and preserve ranks and missing HP across save restoration.
+  - [x] Give all ten relics their own rarity, frames and showcase places.
+    Organize difficulty abilities and drops in the editor and explain
+    monster badges on hover.
+  - [x] Check each boss's maximum HP on all three difficulties. Verify
+    Ground Break after the first summon and its repeat on Impossible.
+  - [ ] Playtest the campaign. Start with Forest goblins and
     wolves. Compare fresh parties and [equipped parties](docs/campaign-difficulty.md#collection-benchmarks).
     Count kills before first action, casts resolved and deliberate interrupts.
   - [ ] Verify native attack odds, mixed pulls, tank cover, burst weapons,
     summon exclusions, elite density and reloads in both combat modes.
-  - [ ] Test shared HP on all bosses. Isolate the new cast on the three
-    bosses with a guaranteed first summon and damage enrage.
-    Record opening kills, weapon executes, skipped phases and extra waves.
-  - [ ] Decide rewards, shared stash rules and score separation. Verify
-    save/load, respawns, mode switches and Normal parity before rollout.
+  - [ ] Record opening kills, weapon executes, skipped phases and extra
+    waves in live boss fights with starting and collection gear.
+  - [ ] Compare long runs through respawns, transfers and mode switches
+    with the Normal baseline.
 
 - [ ] New Game +1 through +10 (later). After the victory screen, offer the
   next cycle or continued free play. Preserve the finished save. Plan party,
@@ -90,17 +104,9 @@ FXC: the Windows shader compiler. UI: user interface. HP: hit points.
   chasms and other terrain stay jumpable; the maps' `gate: jump` spots rely
   on it.
 
-- [ ] Map editor, FX page: put the list in order (`FxPreview.Items`,
-  `combatExhibits`, `statusVisualCatalog`).
-  - [ ] Remove the hero states nothing in the game applies: Diseased, Cursed,
-    Asleep, Fear, Paralyzed, Stone, Dead.
-  - [ ] "Card" now means both the hero's panel and a monster card, and hero
-    states are split between `[card]` and `[status]`. Group the list by hero
-    panel, monster cards, states and monsters.
-  - [ ] Add what is missing: the Gorilla Titan blow, the Aureth blast, the
-    Vaelith lightning, the element flash on a hero's portrait, burning and
-    stun stars over a monster, and the ground warnings of 17 monsters
-    (`[monster]` shows only the Bell Wraith).
+- [ ] Map editor, FX page: add the Gorilla Titan blow, the Aureth blast, the
+  Vaelith lightning and the element flash on a hero's portrait
+  (`FxPreview.Items`, `combatExhibits`).
 
 - [ ] Unify status RUNTIME the way monster abilities are (one row per kind,
   like `abilityRows`). Names, short names, side texts and mechanic numbers
