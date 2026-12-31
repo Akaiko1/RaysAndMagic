@@ -1,23 +1,27 @@
 # Class techniques. books holds each class's technique book, keyed by class
 # key: its title, panel art, the skill that grades every technique in it
-# (costs, ladders) and the key hint under the page. A technique's book names
-# the class that owns it.
+# (costs, ladders), the key hint under the page, and metal: the RGB colour of
+# its icons' frame. The frame's ornament stands in icon_frames.yaml
+# (technique_corners). A technique's book names the class that owns it.
 books:
   wayfarer:
     title: "Pilgrim Techniques"
     panel: pilgrim_technique_panel
     skill: translocation
     hint: "Drag icons to quick slots | Enter: use | V: Fold | Shift+V: Return"
+    metal: [70, 205, 200] # turquoise
   assassin:
     title: "Assassin's Techniques"
     panel: assassin_technique_panel
     skill: knife_work
     hint: "Drag icons to quick slots | Enter: use"
+    metal: [225, 55, 70] # crimson
   sage:
     title: "Field Grimoire"
     panel: sage_grimoire_panel
     skill: fieldcraft
     hint: "Drag icons to quick slots | Enter: use"
+    metal: [72, 190, 120] # forest green
 
 # Monster Lore is the book row that holds the pages (techniques with a page
 # block); it stands where the book's first page stands. A page is known from the start (starter) or recorded by studying

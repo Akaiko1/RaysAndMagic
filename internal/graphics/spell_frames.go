@@ -149,7 +149,6 @@ func (layout reliefLayout) frame(sheet *cornerSheet, region image.Rectangle, tin
 		return d
 	}
 	entry := iconFrameEntry{detail: detail(layout.corner)}
-	entry.mask = entry.detail.native
 	if slotSize != 0 && slotSize != layout.corner {
 		entry.slot = detail(slotSize)
 	}

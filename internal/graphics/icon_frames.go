@@ -65,9 +65,9 @@ func (sm *SpriteManager) prepareSpritePixels(name string, src image.Image) image
 	return sm.composeContentIcon(name, sm.applyColorKey(name, src))
 }
 
+// iconFrameEntry holds the frame of an icon's preview, and its own for a
+// compact slot where the ornament has another size there.
 type iconFrameEntry struct {
-	mask   *image.RGBA
-	tint   color.RGBA // Zero for a pre-coloured relief.
 	detail *reliefDetail
 	slot   *reliefDetail
 }
@@ -97,14 +97,6 @@ func loadIconFrameEntries() map[string]iconFrameEntry {
 	if cfg == nil || len(cfg.Icons) == 0 {
 		return nil
 	}
-	var technique *image.RGBA
-	if cfg.TechniqueFrame != "" {
-		img, err := DecodeImageFile(cfg.TechniqueFrame)
-		if err != nil {
-			panic(fmt.Sprintf("technique frame: %v", err))
-		}
-		technique = rgbaFromImage(img)
-	}
 	type itemFrameKey struct {
 		style string
 		tint  color.RGBA
@@ -119,6 +111,9 @@ func loadIconFrameEntries() map[string]iconFrameEntry {
 		}
 		return mustIconFrameColor(def.Icon)
 	})
+	techniques := loadReliefFrames(cfg.TechniqueCorners.Sheet, cfg.TechniqueCorners.Books, cfg.TechniqueCorners.SlotSize, func(book string) color.RGBA {
+		return config.OpaqueRGB(config.TechniqueBookOf(book).Metal)
+	})
 	entries := make(map[string]iconFrameEntry, len(cfg.Icons))
 	for name, style := range cfg.Icons {
 		switch style {
@@ -131,7 +126,8 @@ func loadIconFrameEntries() map[string]iconFrameEntry {
 			entries[name] = traps[key]
 			continue
 		case config.TechniqueFrameStyle:
-			entries[name] = iconFrameEntry{mask: technique, tint: mustIconFrameColor(name)}
+			book, _ := config.TechniqueIconBook(name)
+			entries[name] = techniques[book]
 			continue
 		}
 		ornament, tint, ok := config.ItemIconFrame(name, style)
@@ -200,7 +196,7 @@ func (sm *SpriteManager) contentIcon(name string, get func(string) *ebiten.Image
 	if art == nil {
 		return IconLayers{}
 	}
-	side := float64(entry.mask.Bounds().Dx())
+	side := float64(entry.detail.native.Bounds().Dx())
 	if slot && entry.slot != nil && !sm.tightIconCorners[name] {
 		d = entry.slot
 	}
@@ -239,16 +235,12 @@ func (sm *SpriteManager) composeContentIcon(name string, art image.Image) image.
 	if b.Dx() != contentIconSize || b.Dy() != contentIconSize {
 		panic(fmt.Sprintf("unframed icon %s must be %dx%d", name, contentIconSize, contentIconSize))
 	}
-	frame := entry.mask
+	frame := entry.detail.native
 	out := image.NewRGBA(frame.Bounds())
 	tile := out.Bounds().Inset((out.Bounds().Dx() - contentIconSize) / 2)
 	draw.Draw(out, tile, image.NewUniform(color.Black), image.Point{}, draw.Src)
 	draw.Draw(out, tile, art, b.Min, draw.Over)
-	if entry.tint.A == 0 {
-		draw.Draw(out, out.Bounds(), frame, frame.Bounds().Min, draw.Over)
-	} else {
-		draw.DrawMask(out, out.Bounds(), image.NewUniform(entry.tint), image.Point{}, frame, frame.Bounds().Min, draw.Over)
-	}
+	draw.Draw(out, out.Bounds(), frame, frame.Bounds().Min, draw.Over)
 	return out
 }
 

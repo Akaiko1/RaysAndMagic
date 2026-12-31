@@ -1,7 +1,6 @@
 # Only unframed, migrated artwork is listed. Frame style and colour are separate.
 # Boss provenance takes priority over Asian provenance. Colours come from the
 # shared rarity/school palette, never duplicated here or baked into the artwork.
-technique_frame: assets/sprites/interface/icon_frames/icon_frame_basic.png
 item_corners:
   sheet: assets/sprites/interface/icon_frames/item_corners.png
   # Source [x, y, side], preview size and compact slot fit on a 128px tile.
@@ -34,6 +33,15 @@ trap_corners:
     bear_trap:   [661, 41, 562]
     stasis_trap: [53, 664, 564]
     blast_trap:  [642, 631, 600]
+technique_corners:
+  sheet: assets/sprites/interface/icon_frames/technique_corners.png
+  slot_size: 42
+  # One upper-left silver relief per technique book (techniques.yaml books), in
+  # source pixels [x, y, side]. The book's metal colours it.
+  books:
+    wayfarer: [71, 67, 516]
+    assassin: [668, 58, 532]
+    sage:     [52, 647, 553]
 icons:
   icon_weapon_solstice_sun_crucible: boss
   icon_weapon_solstice_stone_script: boss

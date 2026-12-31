@@ -186,7 +186,7 @@ func TestReliefFramesUseOwnRegion(t *testing.T) {
 	}
 	white := func(string) color.RGBA { return color.RGBA{255, 255, 255, 255} }
 	frames := loadReliefFrames(path, config.CornerRegions{"a": {0, 0, side}, "b": {side, 0, side}}, 0, white)
-	opaque := func(key string, x, y int) bool { return frames[key].mask.RGBAAt(x, y).A > 128 }
+	opaque := func(key string, x, y int) bool { return frames[key].detail.native.RGBAAt(x, y).A > 128 }
 	if !opaque("a", 2, 22) || opaque("a", 22, 2) {
 		t.Fatal(`frame "a" does not show region "a"`)
 	}

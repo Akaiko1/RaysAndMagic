@@ -30,6 +30,11 @@ func RarityRGBA(rarity string) color.RGBA {
 	}
 }
 
+// OpaqueRGB is the colour of channels that IsRGB accepted.
+func OpaqueRGB(channels []int) color.RGBA {
+	return color.RGBA{uint8(channels[0]), uint8(channels[1]), uint8(channels[2]), 255}
+}
+
 // SchoolRGBA is a damage school's identity colour: icon frames, badge rims,
 // UI marks, damage numbers and log text (lifted by SchoolTextRGBA where too
 // dark), the monster Elemental Attack glyph and hazard fields. School-tinted

@@ -5,7 +5,9 @@ import (
 	"image"
 	"image/color"
 	_ "image/png"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"ugataima/internal/spritecatalog"
@@ -15,11 +17,11 @@ import (
 // IconFramesConfig separates reusable frame art from the migrated icon art.
 // Unlisted sources keep their legacy presentation until their art is replaced.
 type IconFramesConfig struct {
-	TechniqueFrame string             `yaml:"technique_frame"`
-	ItemCorners    ItemCornersConfig  `yaml:"item_corners"`
-	Icons          map[string]string  `yaml:"icons"`
-	SpellCorners   SpellCornersConfig `yaml:"spell_corners"`
-	TrapCorners    TrapCornersConfig  `yaml:"trap_corners"`
+	ItemCorners      ItemCornersConfig      `yaml:"item_corners"`
+	Icons            map[string]string      `yaml:"icons"`
+	SpellCorners     SpellCornersConfig     `yaml:"spell_corners"`
+	TrapCorners      TrapCornersConfig      `yaml:"trap_corners"`
+	TechniqueCorners TechniqueCornersConfig `yaml:"technique_corners"`
 }
 
 type ItemCornersConfig struct {
@@ -51,6 +53,12 @@ type TrapCornersConfig struct {
 	Sheet    string        `yaml:"sheet"`
 	SlotSize int           `yaml:"slot_size"`
 	Traps    CornerRegions `yaml:"traps"`
+}
+
+type TechniqueCornersConfig struct {
+	Sheet    string        `yaml:"sheet"`
+	SlotSize int           `yaml:"slot_size"`
+	Books    CornerRegions `yaml:"books"`
 }
 
 // CornerRegions locates complete top-left reliefs in the source sheet.
@@ -88,12 +96,58 @@ func (c CornerRegions) validate(sheet string, keys []string) error {
 	return nil
 }
 
+// validateReliefs checks one block of ornaments with a region for every key;
+// a block left out whole is not checked.
+func validateReliefs(kind, sheet string, slotSize int, regions CornerRegions, keys []string) error {
+	if sheet == "" && regions == nil && slotSize == 0 {
+		return nil
+	}
+	err := validateSlotSize(slotSize)
+	if err == nil {
+		err = regions.validate(sheet, keys)
+	}
+	if err != nil {
+		return fmt.Errorf("%s corners: %w", kind, err)
+	}
+	return nil
+}
+
 func (c SpellCornersConfig) validate() error {
 	var keys []string
 	for _, school := range nonPhysicalDamageSchools() {
 		keys = append(keys, school.String())
 	}
-	return c.Schools.validate(c.Sheet, keys)
+	return validateReliefs("spell", c.Sheet, c.SlotSize, c.Schools, keys)
+}
+
+func (c TrapCornersConfig) validate(icons map[string]string) error {
+	keys := TrapKeysOrdered()
+	if err := validateReliefs("trap", c.Sheet, c.SlotSize, c.Traps, keys); err != nil || c.Traps == nil {
+		return err
+	}
+	for _, key := range keys {
+		def, _ := GetTrapDefinition(key)
+		if icons[def.Icon] != TrapFrameStyle {
+			return fmt.Errorf("trap %q: missing trap frame for %q", key, def.Icon)
+		}
+	}
+	return nil
+}
+
+func (c TechniqueCornersConfig) validate(icons map[string]string) error {
+	if GlobalTechniques == nil {
+		return nil
+	}
+	keys := slices.Sorted(maps.Keys(GlobalTechniques.Books))
+	if err := validateReliefs("technique", c.Sheet, c.SlotSize, c.Books, keys); err != nil || c.Books == nil {
+		return err
+	}
+	for i := range GlobalTechniques.Techniques {
+		if d := &GlobalTechniques.Techniques[i]; icons[d.Icon] != TechniqueFrameStyle {
+			return fmt.Errorf("technique %q: missing technique frame for %q", d.Key, d.Icon)
+		}
+	}
+	return nil
 }
 
 // ContentIconSize is the authored size shared by migrated art and frame masks.
@@ -118,11 +172,6 @@ func LoadIconFrames(path string) error {
 	if err := strictyaml.Decode(data, &cfg); err != nil {
 		return err
 	}
-	if cfg.TechniqueFrame != "" {
-		if err := validateContentIconImage(cfg.TechniqueFrame); err != nil {
-			return fmt.Errorf("technique icon frame: %w", err)
-		}
-	}
 	if cfg.ItemCorners.Sheet != "" || cfg.ItemCorners.Styles != nil {
 		regions := make(CornerRegions, len(cfg.ItemCorners.Styles))
 		for style, corner := range cfg.ItemCorners.Styles {
@@ -141,7 +190,7 @@ func LoadIconFrames(path string) error {
 	for icon, style := range cfg.Icons {
 		school, spell := SpellIconSchool(icon)
 		key, trap := TrapIconKey(icon)
-		technique := techniqueIcon(icon)
+		book, technique := TechniqueIconBook(icon)
 		if spell != (style == SpellFrameStyle) || trap != (style == TrapFrameStyle) || technique != (style == TechniqueFrameStyle) {
 			return fmt.Errorf("icon %q has incompatible frame %q", icon, style)
 		}
@@ -154,8 +203,8 @@ func LoadIconFrames(path string) error {
 				return fmt.Errorf("missing trap corner for %q", icon)
 			}
 		} else if technique {
-			if cfg.TechniqueFrame == "" {
-				return fmt.Errorf("missing technique frame for %q", icon)
+			if _, ok := cfg.TechniqueCorners.Books[book]; !ok {
+				return fmt.Errorf("missing %q corner for %q", book, icon)
 			}
 		} else if _, ok := cfg.ItemCorners.Styles[style]; !ok || style == UniqueFrameStyle {
 			return fmt.Errorf("icon %q has unknown frame %q", icon, style)
@@ -164,28 +213,14 @@ func LoadIconFrames(path string) error {
 			return fmt.Errorf("icon frame references unknown content %q", icon)
 		}
 	}
-	if cfg.SpellCorners.Sheet != "" || cfg.SpellCorners.Schools != nil || cfg.SpellCorners.SlotSize != 0 {
-		if err := validateSlotSize(cfg.SpellCorners.SlotSize); err != nil {
-			return fmt.Errorf("spell corners: %w", err)
-		}
-		if err := cfg.SpellCorners.validate(); err != nil {
-			return fmt.Errorf("spell corners: %w", err)
-		}
+	if err := cfg.SpellCorners.validate(); err != nil {
+		return err
 	}
-	if cfg.TrapCorners.Sheet != "" || cfg.TrapCorners.Traps != nil || cfg.TrapCorners.SlotSize != 0 {
-		if err := validateSlotSize(cfg.TrapCorners.SlotSize); err != nil {
-			return fmt.Errorf("trap corners: %w", err)
-		}
-		keys := TrapKeysOrdered()
-		if err := cfg.TrapCorners.Traps.validate(cfg.TrapCorners.Sheet, keys); err != nil {
-			return fmt.Errorf("trap corners: %w", err)
-		}
-		for _, key := range keys {
-			def, _ := GetTrapDefinition(key)
-			if cfg.Icons[def.Icon] != TrapFrameStyle {
-				return fmt.Errorf("trap %q: missing trap frame for %q", key, def.Icon)
-			}
-		}
+	if err := cfg.TrapCorners.validate(cfg.Icons); err != nil {
+		return err
+	}
+	if err := cfg.TechniqueCorners.validate(cfg.Icons); err != nil {
+		return err
 	}
 	paths, _ := spritecatalog.BuildIndex()
 	for icon := range cfg.Icons {
@@ -263,8 +298,8 @@ func IconFrameColor(icon string) (color.RGBA, bool) {
 		}
 		return SchoolRGBA(d.Element), true
 	}
-	if techniqueIcon(icon) {
-		return SchoolRGBA("air"), true
+	if book, ok := TechniqueIconBook(icon); ok {
+		return OpaqueRGB(TechniqueBookOf(book).Metal), true
 	}
 	_, tint, ok := ItemIconFrame(icon, "")
 	return tint, ok
@@ -298,12 +333,18 @@ func ItemIconFrame(icon, origin string) (string, color.RGBA, bool) {
 	return origin, RarityRGBA(rarity), true
 }
 
-// techniqueIcon: icon is drawn for technique content - a technique's own
-// icon, or the Monster Lore row and its blank page.
-func techniqueIcon(icon string) bool {
-	if strings.HasPrefix(icon, "icon_technique_") && Technique(strings.TrimPrefix(icon, "icon_technique_")) != nil {
-		return true
+// TechniqueIconBook is the class book an icon belongs to: a technique's own
+// icon, or the Monster Lore row and its blank page in the book of the pages.
+func TechniqueIconBook(icon string) (string, bool) {
+	if GlobalTechniques == nil {
+		return "", false
 	}
-	l := Lore()
-	return l != nil && (icon == l.Icon || icon == l.BlankIcon)
+	l := GlobalTechniques.Lore
+	lore := l != nil && (icon == l.Icon || icon == l.BlankIcon)
+	for i := range GlobalTechniques.Techniques {
+		if d := &GlobalTechniques.Techniques[i]; d.Icon == icon || lore && d.IsPage() {
+			return d.Book, true
+		}
+	}
+	return "", false
 }
