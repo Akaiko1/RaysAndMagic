@@ -81,12 +81,12 @@ item_sets:
     bonus_endurance: 20
 
   tideclasp: {name: Tideclasp, pieces_required: 3, bonus_endurance: 4, heavy_hit_ward: 15}
-  windgate: {name: Windgate, pieces_required: 3, bonus_might: 4, fiery_riposte_pct: 20}
+  windgate: {name: Windgate, pieces_required: 3, bonus_might: 4, fiery_riposte_pct: 30}
   ossuary_watch:
     name: Ossuary Watch
     pieces_required: 3
     bonus_might: 3
-    ally_opener_ward: 6
+    ally_opener_ward: 20
     required_pieces: [heralds_targe, ossuary_treads, heralds_cuirass]
   sun_court: {name: Sun Court, pieces_required: 3, bonus_personality: 4, bonus_armor_class: 3}
   riverblind:
@@ -95,12 +95,12 @@ item_sets:
     bonus_speed: 4
     bonus_crit_chance: 4
     required_pieces: [riverblind, silent_pads, rosette_jerkin]
-  pells_survey_kit: {name: Pell's Survey Kit, pieces_required: 3, bonus_intellect: 4, bonus_luck: 4}
+  pells_survey_kit: {name: Pell's Survey Kit, pieces_required: 3, bonus_intellect: 4, bonus_speed: 4}
   four_chambers:
     name: Four Chambers
     pieces_required: 4
-    bonus_endurance: 5
-    bonus_armor_class: 4
+    bonus_endurance: 10
+    bonus_armor_class: 8
     required_pieces: [coalrunner_boots, sluice_mantle, anchor_belt, dive_braces]
 
 items:
@@ -3368,9 +3368,7 @@ items:
     type: armor
     armor_category: cloth
     equip_slot: helmet
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 10
     rarity: legendary
@@ -3385,9 +3383,7 @@ items:
     type: armor
     armor_category: cloth
     equip_slot: gauntlets
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 8
     rarity: legendary
@@ -3401,9 +3397,7 @@ items:
     type: armor
     armor_category: cloth
     equip_slot: boots
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 8
     rarity: legendary
@@ -3416,9 +3410,7 @@ items:
     name: Unbroken Sash
     type: accessory
     equip_slot: belt
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 8
     rarity: legendary
@@ -3431,9 +3423,7 @@ items:
     name: Unbroken Mantle
     type: accessory
     equip_slot: cloak
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 8
     rarity: legendary
@@ -3447,9 +3437,7 @@ items:
     name: Unbroken Robe
     type: armor
     equip_slot: armor
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 18
     rarity: legendary
@@ -3762,7 +3750,7 @@ items:
     armor_category: chain
     armor_class_base: 3
     endurance_scaling_divisor: 7
-    bonus_intellect: 5
+    bonus_personality: 5
     resistances: {water: 10}
 
   stormbell_veil:
@@ -3831,7 +3819,7 @@ items:
     equip_slot: offhand
     armor_category: shield
     armor_class_base: 5
-    bonus_accuracy: 3
+    bonus_might: 3
     resistances: {dark: 15}
 
   sounding_visor:
@@ -3887,7 +3875,7 @@ items:
     armor_category: plate
     armor_class_base: 5
     endurance_scaling_divisor: 5
-    bonus_might: 3
+    bonus_might: 5
     resistances: {air: 15}
 
   storm_shunt:
@@ -3978,7 +3966,7 @@ items:
     armor_category: chain
     armor_class_base: 2
     endurance_scaling_divisor: 7
-    bonus_accuracy: 4
+    bonus_might: 4
     resistances: {fire: 15}
 
   shed_vane:
@@ -4248,11 +4236,10 @@ items:
     value: 140
     set: sun_court
     equip_slot: boots
-    armor_category: leather
+    armor_category: cloth
     armor_class_base: 1
-    endurance_scaling_divisor: 10
     bonus_speed: 4
-    bonus_accuracy: 3
+    bonus_personality: 3
 
   offering_of_dates:
     name: Offering of Dates
@@ -4365,7 +4352,7 @@ items:
     armor_category: leather
     armor_class_base: 2
     endurance_scaling_divisor: 10
-    bonus_accuracy: 2
+    bonus_accuracy: 5
     resistances: {fire: 20}
 
   workshop_scouring_oil:
@@ -4430,8 +4417,8 @@ items:
     rarity: rare
     value: 610
     equip_slot: belt
-    bonus_speed: 7
-    bonus_luck: 4
+    bonus_speed: 10
+    bonus_luck: 8
 
   striker_spring:
     name: Striker Spring
@@ -4757,7 +4744,7 @@ items:
     value: 575
     set: pells_survey_kit
     equip_slot: offhand
-    bonus_accuracy: 7
+    bonus_intellect: 7
     bonus_personality: 6
     resistances: {water: 20}
 
@@ -5129,8 +5116,8 @@ items:
     armor_category: leather
     armor_class_base: 1
     endurance_scaling_divisor: 10
-    bonus_accuracy: 2
-    bonus_speed: 2
+    bonus_accuracy: 4
+    bonus_speed: 3
 
   kite_talon:
     name: Kite Talon
@@ -5158,8 +5145,8 @@ items:
     equip_slot: helmet
     armor_category: cloth
     armor_class_base: 2
-    bonus_accuracy: 6
-    bonus_speed: 3
+    bonus_accuracy: 8
+    bonus_speed: 5
 
   pressure_shawl:
     name: Pressure Shawl

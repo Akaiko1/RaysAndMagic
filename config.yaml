@@ -268,7 +268,7 @@ characters:
       auto_stats: {speed: 16, endurance: 22, primary: personality, gear: [lanista_scepter, archmage_robe, wizard_robe, kitsune_shrine_bell, isis_feather]}
       auto_builds:
         - {key: healer, name: Healer, speed: 16, endurance: 22, primary: personality, secondary: intellect, gear: [lanista_scepter, archmage_robe, lich_king_crown, wizard_robe, serpent_diadem]}
-        - {key: war_priest, name: War Priest, speed: 16, endurance: 28, primary: personality, secondary: might, gear: [solstice_anchor_hammer, scalebreaker_maul, bone_warclub, idol_breakers_maul, unbroken_handwraps, warlords_signet]}
+        - {key: war_priest, name: War Priest, speed: 16, endurance: 28, primary: personality, secondary: might, gear: [solstice_anchor_hammer, scalebreaker_maul, bone_warclub, idol_breakers_maul, chainwork_gauntlets, warlords_signet]}
       might: 10
       intellect: 12
       personality: 15

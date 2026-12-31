@@ -100,7 +100,7 @@ func TestAuthoredGroupInstancesAndLeash(t *testing.T) {
 }
 
 func TestRestrictedEquipmentAllEntryPoints(t *testing.T) {
-	for _, class := range []character.CharacterClass{character.ClassMonk, character.ClassCleric, character.ClassKnight} {
+	for _, class := range []character.CharacterClass{character.ClassMonk, character.ClassKnight} {
 		for _, key := range []string{"unbroken_robe", "unbroken_headband", "unbroken_sash", "unbroken_mantle"} {
 			t.Run(fmt.Sprint(class, "/", key), func(t *testing.T) {
 				cfg := loadTestConfig(t)

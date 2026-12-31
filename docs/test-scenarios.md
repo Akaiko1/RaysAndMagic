@@ -198,10 +198,10 @@ does not train mastery. Earned level-up choices remain available through the por
    three authored routes; the route and the collected tokens survive save/load.
    Flowers have no map markers; opposite-phase flowers show closed buds. Claim mantle and robe.
 
-All six pieces are restricted to Monk and Cleric. Their base armor totals 60;
+Only a Monk can wear the six pieces. Their base armor totals 60;
 the complete set adds 35 armor and 8 Personality. Grandmaster Iron Body adds
-40, bringing a Monk to the useful 135 AC cap. A Cleric gets 95 before other gear
-or buffs. The chain grants exactly two items per chapter and no random gear.
+40, bringing a Monk to the useful 135 AC cap. The chain grants exactly two
+items per chapter and no random gear.
 
 ## Quest activity authoring
 

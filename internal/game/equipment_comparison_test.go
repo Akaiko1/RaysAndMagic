@@ -53,6 +53,7 @@ func TestEquipmentComparisonCatalog(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%s/restored=%v", candidate.Name, old.Name, restored), func(t *testing.T) {
 					ch := cs.game.party.Members[0]
 					comparisonTestHero(ch)
+					ch.Class = character.ClassMonk // some gear is a monk's alone
 					ch.BuffBonuses = stats.Uniform(7)
 					ch.BonusMaxHP = 10
 					ch.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML("iron_sword")
@@ -198,6 +199,7 @@ func TestEquipmentComparisonCompletedSets(t *testing.T) {
 				cs := newTestCombatSystemWithConfig(t)
 				ch := cs.game.party.Members[0]
 				comparisonTestHero(ch)
+				ch.Class = character.ClassMonk // some sets are a monk's alone
 				// Disable off-hand overflow so the weapon completes its actual main-hand set.
 				delete(ch.Skills, character.SkillDualWielding)
 				for itemKey, d := range config.GlobalItems.Items {
