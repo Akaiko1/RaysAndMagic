@@ -121,7 +121,7 @@ The signature is outside this group. The example grants no new spell.
    or missed release never opens another roll.
 2. At a real decision, distinguish a normal approach from a strike.
    A voluntary approach within a move's reach can substitute Pounce,
-   Hunting Cry, Volley, Entangle, Shockwave or Crushing Blow if assigned.
+   Hunting Cry, Volley, Entangle or Shockwave if assigned.
    No roll on patrol, pathfinding ticks, forced movement or a walk
    outside every assigned approach range. Restrict repeat signatures
    to attack choices. An unavailable approach option becomes normal
@@ -277,7 +277,7 @@ The roster names the recipients. These values are proposed tuning.
 | Rend | Quick | 135% or 165% if wounded | 150% or 190% if wounded | Melee on the usual target. Wounded means below half HP. Heal out of range of the bonus. | 7 |
 | Shockwave | Quick | 40% per hero | 50% per hero | Physical burst within 2 tiles. Only a replaced melee swing can pass poison to its primary target. Use protection or distance. | 2 |
 | Entangle | Quick | 70% exit hit | 110% exit hit | From up to 3 tiles tether one hero for 1 round. Deal 70% physical now. Voluntarily stepping costs the exit hit, then breaks the tether. Stay or disable the source. No root. | 6 |
-| Crushing Blow | Cast | 220% physical | 260% physical | Mark the party tile within 3 tiles. Hit one announced hero there, from up to those same 3 tiles. Started on approach, the warning spends that approach. Move or interrupt. | 1 |
+| Crushing Blow | Cast | 220% physical | 260% physical | Melee. From contact, mark the party tile and announce one hero. The next attack lands on that hero if the party still stands there. Never starts on approach. Step off the tile or interrupt. | 1 |
 | Take Aim | Cast | 220% shot | 240% shot | Announce a hero and tile. One hit at normal firing range, in its native school. Step, interrupt or break sight. | 6 |
 | Split Shot | Quick | Two hits of 75% | Two hits of 85% | Requires two distinct heroes and legal ranged weapon delivery. No extra riders. Get into melee when possible. | 3 |
 | Arc | Quick | 115% primary, 45% secondary | 125% primary, 55% secondary | Two living heroes in legal projectile delivery. Keep native dispel on the primary only. Use school resistance or interrupt. | 11 |

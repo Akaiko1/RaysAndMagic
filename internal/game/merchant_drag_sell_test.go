@@ -1004,7 +1004,7 @@ func TestBagGridIsDrawnEvenAtANonCoinShop(t *testing.T) {
 
 // The drag-to-buy hint must live in the HEADER row, never in a line of its own
 // under it: a 16px line starting above gridTop would paint over the first row
-// of item icons (AGENTS.md forbids overlapping UI text).
+// of item icons (UI text never overlaps).
 func TestBagHeaderCarriesTheBuyHintWithoutOverlappingIcons(t *testing.T) {
 	coin := &character.NPC{Name: "Trader", SellAvailable: true}
 	points := &character.NPC{Name: "Quartermaster", Currency: character.CurrencyArenaPoints}

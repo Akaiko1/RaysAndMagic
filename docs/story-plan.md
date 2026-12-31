@@ -368,7 +368,7 @@ have the art, and the Tower raises only a hero who can be.
 
 ## Art brief
 
-The [story art prompt](story-art-prompts.md) lists the 25 source images and their filenames.
+The story uses 25 source images.
 
 - 12 story plates, 1536x1024: prologue, tower, raising, four seals, dais,
   crater, lamps, enforcer, captain, reckoning, tower attack, ending.
@@ -386,7 +386,6 @@ idle strips are in [the NPC sprite directory](../assets/sprites/characters/npcs/
 
 ## References
 
-- docs/story-art-prompts.md: the art package prompts.
 - docs/dialogue-style.md: the prose register and the MM reference excerpts.
 - docs/adding-quests.md, docs/content-authoring.md: quest and content rules.
 - docs/game-design-proposals.md: the level pacing audit.

@@ -318,7 +318,7 @@ func TestModalOpenedMidFrameIgnoresOlderQueuedClicks(t *testing.T) {
 // The other birthplace of a modal is the INVENTORY inside the character hub:
 // using the map item there opens the overlay mid-frame, from a pass that runs
 // after the HUD checkpoint. A press already buffered over the overlay's close
-// button must not become its input (AGENTS.md: inventory mutations respect the
+// button must not become its input (inventory mutations respect the
 // modal flow).
 func TestModalOpenedFromInventoryIgnoresOlderQueuedClicks(t *testing.T) {
 	cfg := loadTestConfig(t)
