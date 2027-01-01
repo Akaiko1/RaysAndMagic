@@ -36,7 +36,6 @@ monsters:
         shape: "lane"
         range: 5
         cooldown_seconds: 8
-        warning_seconds: 1.25
         damage_percent: 90
         riders: true
         duration_seconds: 6
@@ -74,7 +73,6 @@ monsters:
         shape: "lane"
         range: 3
         cooldown_seconds: 8
-        warning_seconds: 1.25
         damage_percent: 115
         riders: true
 
@@ -112,7 +110,6 @@ monsters:
         shape: "burst"
         range: 2
         cooldown_seconds: 10
-        warning_seconds: 1.25
         damage_percent: 110
         riders: true
 
@@ -180,7 +177,6 @@ monsters:
         shape: "cone"
         range: 5
         cooldown_seconds: 9
-        warning_seconds: 1.25
         damage_percent: 90
         riders: true
         duration_seconds: 9
@@ -217,7 +213,6 @@ monsters:
         shape: "burst"
         range: 2
         cooldown_seconds: 10
-        warning_seconds: 1.25
         damage_percent: 110
         riders: true
         duration_seconds: 9
@@ -256,7 +251,6 @@ monsters:
         shape: "target"
         range: 3
         cooldown_seconds: 12
-        warning_seconds: 1.25
         damage_percent: 0
         duration_seconds: 6
 
@@ -272,7 +266,6 @@ monsters:
         shape: "lane"
         range: 7
         cooldown_seconds: 9
-        warning_seconds: 1.25
         damage_percent: 100
         riders: true
         duration_seconds: 9
@@ -334,7 +327,6 @@ monsters:
         shape: "target"
         range: 5
         cooldown_seconds: 10
-        warning_seconds: 1.25
         damage_percent: 75
         riders: true
         duration_seconds: 6
@@ -370,7 +362,6 @@ monsters:
         shape: "cone"
         range: 3
         cooldown_seconds: 9
-        warning_seconds: 1.25
         damage_percent: 110
         riders: true
 
@@ -408,7 +399,6 @@ monsters:
         shape: "burst"
         range: 2
         cooldown_seconds: 12
-        warning_seconds: 1.25
         damage_percent: 110
         riders: true
 
@@ -454,7 +444,6 @@ monsters:
         shape: "lane"
         range: 5
         cooldown_seconds: 10
-        warning_seconds: 1.25
         damage_percent: 80
         riders: true
     name: "Gale Elemental"
@@ -494,7 +483,6 @@ monsters:
         shape: "lane"
         range: 3
         cooldown_seconds: 10
-        warning_seconds: 1.25
         damage_percent: 110
         riders: true
     name: "Storm Kite"
@@ -530,7 +518,6 @@ monsters:
         shape: "target"
         range: 5
         cooldown_seconds: 10
-        warning_seconds: 1.25
         damage_percent: 120
         riders: true
     name: "Transfer Automaton"
@@ -608,7 +595,6 @@ monsters:
         shape: "burst"
         range: 2
         cooldown_seconds: 10
-        warning_seconds: 1.25
         damage_percent: 100
         riders: true
 
@@ -640,7 +626,6 @@ monsters:
         shape: "target"
         range: 4
         cooldown_seconds: 9
-        warning_seconds: 1.25
         damage_percent: 90
         riders: true
         duration_seconds: 9
@@ -673,7 +658,6 @@ monsters:
         shape: "target"
         range: 3
         cooldown_seconds: 12
-        warning_seconds: 1.25
         damage_percent: 70
         riders: true
         duration_seconds: 6
@@ -691,7 +675,6 @@ monsters:
         shape: "target"
         range: 4
         cooldown_seconds: 8
-        warning_seconds: 1.25
         damage_percent: 100
         riders: true
     name: "Dusk Moth"
@@ -1676,7 +1659,6 @@ monsters:
         range: 5
         shared_cooldown: true
         cooldown_seconds: 12
-        warning_seconds: 1.25
         damage_percent: 80
         riders: false
         duration_seconds: 6

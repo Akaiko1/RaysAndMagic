@@ -439,7 +439,7 @@ func TestSolsticeTelegraphSchedulers(t *testing.T) {
 				} else {
 					g.combat.HandleMonsterInteractions()
 				}
-				if m.Telegraph.Warning != monsterTelegraph(m).WarningClock(g.config.GetTPS()) || len(m.Telegraph.Tiles) == 0 {
+				if m.Telegraph.Warning != monster.WarningClock(g.config.GetTPS()) || len(m.Telegraph.Tiles) == 0 {
 					t.Fatalf("scheduler did not announce: %+v", m.Telegraph)
 				}
 				// Only a cast at the party tells it to leave; a shield names its ally.
@@ -469,7 +469,7 @@ func TestSolsticeTelegraphSchedulers(t *testing.T) {
 				if tb {
 					runTBMonsterTurns(g, gl, 1)
 				} else {
-					for range int(math.Ceil(a.WarningSeconds*float64(g.config.GetTPS()))) + 1 {
+					for range monster.WarningClock(g.config.GetTPS()).Frames + 1 {
 						g.tickMonsterTelegraphs(false)
 						// One resolution frame is enough: the following frame belongs to normal AI.
 						if m.Telegraph.Released || outcome == "interrupted" {
@@ -730,7 +730,7 @@ func TestTelegraphLegacySave(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"warning":0.5,"cooldown":0.5,"remaining":0.5}`), &s); err != nil {
 		t.Fatal(err)
 	}
-	a := &monster.TelegraphedAttack{WarningSeconds: 1.25, CooldownSeconds: 4.5, DurationSeconds: 6}
+	a := &monster.TelegraphedAttack{CooldownSeconds: 4.5, DurationSeconds: 6}
 	s.MigrateLegacy(a, 60)
 	if s.Warning.Frames != 38 || s.Warning.Turns != 1 || s.Cooldown.Frames != 135 || s.Cooldown.Turns != 1 ||
 		s.Remaining.Frames != 180 || s.Remaining.Turns != 1 || s.LegacyWarning != 0 || s.LegacyCooldown != 0 || s.LegacyRemaining != 0 {

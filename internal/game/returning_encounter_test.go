@@ -161,7 +161,7 @@ func TestSharedTelegraphSave(t *testing.T) {
 	reenterChurch(t, g)
 	m := churchGroup(g, "bell_wraith")[0]
 	a := monsterTelegraph(m)
-	m.Telegraph = monster.TelegraphState{Warning: a.WarningClock(g.config.GetTPS()), Tiles: [][2]int{{15, 20}}, Origin: [2]int{15, 18}}
+	m.Telegraph = monster.TelegraphState{Warning: monster.WarningClock(g.config.GetTPS()), Tiles: [][2]int{{15, 20}}, Origin: [2]int{15, 18}}
 	g.claimSharedTelegraph(m)
 	reload(t, g, wm, nil)
 	m = g.monsterByID(m.ID)

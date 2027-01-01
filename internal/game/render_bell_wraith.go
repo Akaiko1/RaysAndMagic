@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 
+	"ugataima/internal/config"
 	"ugataima/internal/monster"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -40,20 +41,12 @@ func (g *MMGame) bellFX(m *monster.Monster3D) (look int, age float64) {
 		return 0, 0
 	}
 	if m.Telegraph.Announced() {
-		return bellFXKnell, g.warningAge(&m.Telegraph, bellWarningSeconds(m))
+		return bellFXKnell, g.warningAge(&m.Telegraph, config.TelegraphSeconds())
 	}
 	if age = float64(g.frameCount-m.FXCueFrame) / float64(g.tickRate()); age < 0 || age >= bellFXSeconds[m.FXCue] {
 		return 0, 0
 	}
 	return m.FXCue, age
-}
-
-// bellWarningSeconds is the length of m's knell warning.
-func bellWarningSeconds(m *monster.Monster3D) float64 {
-	if a := monsterTelegraph(m); a != nil {
-		return a.WarningSeconds
-	}
-	return 1 // no knell to show
 }
 
 // bellAnchor is the bell's place on the painted frame.
@@ -122,7 +115,7 @@ func (r *Renderer) drawBellFX(screen *ebiten.Image, s UnifiedSpriteRenderData, h
 	if right <= left || lower <= upper {
 		return
 	}
-	r.drawBellShader(screen, s.monster, left, upper, right-left, lower-upper, map[string]any{
+	r.drawBellShader(screen, left, upper, right-left, lower-upper, map[string]any{
 		"Anchor":     []float32{float32(x), float32(y)},
 		"WaveOffset": []float32{float32(wave[0]), float32(wave[1])},
 		"Radius":     float32(texel),
@@ -138,8 +131,8 @@ func (g *MMGame) knellFading(m *monster.Monster3D, x, y int) (age float64, ok bo
 	return age, look == bellFXKnell && age >= 0 && age < warningRimFade && slices.Contains(m.Telegraph.Tiles, [2]int{x, y})
 }
 
-func (r *Renderer) drawBellShader(screen *ebiten.Image, m *monster.Monster3D, x, y, w, h int, uniforms map[string]any) {
-	uniforms["Span"] = float32(bellWarningSeconds(m))
+func (r *Renderer) drawBellShader(screen *ebiten.Image, x, y, w, h int, uniforms map[string]any) {
+	uniforms["Span"] = float32(config.TelegraphSeconds())
 	opts := &ebiten.DrawRectShaderOptions{Blend: ebiten.BlendLighter, Uniforms: uniforms}
 	opts.GeoM.Translate(float64(x), float64(y))
 	screen.DrawRectShader(w, h, shaderProgram("bell_wraith.kage"), opts)

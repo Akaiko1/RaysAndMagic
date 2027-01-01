@@ -26,7 +26,6 @@ type TelegraphedAttack struct {
 	// Timer exception: cooldown and warning may be non-whole-round spans, their
 	// TB rounds round up; the warning is a reaction window.
 	CooldownSeconds float64 `yaml:"cooldown_seconds"`
-	WarningSeconds  float64 `yaml:"warning_seconds"`
 	DurationSeconds int     `yaml:"duration_seconds,omitempty"` // whole rounds, both modes: no exception
 	DamagePercent   int     `yaml:"damage_percent"`
 	SustainPercent  int     `yaml:"sustain_percent,omitempty"` // a lingering field's damage per second, percent of the attack
@@ -101,10 +100,8 @@ func (a *TelegraphedAttack) validate() error {
 	if a.Name == "" || a.Range < 1 || a.Range > MaxTelegraphRange || a.DamagePercent < 0 || a.DamagePercent > MaxAttackPercent || a.BelowHPPercent < 0 || a.BelowHPPercent > 100 || a.SustainPercent < 0 || a.SustainPercent > MaxAttackPercent {
 		return fmt.Errorf("invalid telegraphed attack bounds")
 	}
-	for _, v := range []float64{a.CooldownSeconds, a.WarningSeconds} {
-		if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
-			return fmt.Errorf("telegraphed timing must be finite and positive")
-		}
+	if v := a.CooldownSeconds; math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
+		return fmt.Errorf("telegraphed cooldown_seconds must be finite and positive")
 	}
 	if a.DurationSeconds < 0 {
 		return fmt.Errorf("invalid telegraphed duration")
@@ -185,9 +182,9 @@ func (a *TelegraphedAttack) CooldownClock(tps int) status.DualClock {
 	return status.FromSeconds(a.CooldownSeconds, tps)
 }
 
-// WarningClock arms the authored warning.
-func (a *TelegraphedAttack) WarningClock(tps int) status.DualClock {
-	return status.FromSeconds(a.WarningSeconds, tps)
+// WarningClock arms the warning before a strike.
+func WarningClock(tps int) status.DualClock {
+	return status.FromSeconds(config.TelegraphSeconds(), tps)
 }
 
 // MigrateLegacy reads an old save's spans left into the clocks.
@@ -197,7 +194,7 @@ func (s *TelegraphState) MigrateLegacy(a *TelegraphedAttack, tps int) {
 			s.Cooldown = status.FromSeconds(s.LegacyCooldown*a.CooldownSeconds, tps)
 		}
 		if s.LegacyWarning > 0 {
-			s.Warning = status.FromSeconds(s.LegacyWarning*a.WarningSeconds, tps)
+			s.Warning = status.FromSeconds(s.LegacyWarning*config.TelegraphSeconds(), tps)
 		}
 		if s.LegacyRemaining > 0 {
 			s.Remaining = status.FromSeconds(s.LegacyRemaining*float64(a.DurationSeconds), tps)
@@ -214,7 +211,7 @@ func (a *TelegraphedAttack) lines(d MonsterDefinition) []EffectLine {
 	add := func(text string) { out = append(out, effectLine(school, text)) }
 	add(uitext.Text("monster.telegraph", a.Name, a.Kind, a.Shape, a.Range))
 	add(uitext.Text("monster.telegraph_timing",
-		config.DurationText(a.WarningSeconds), config.DurationText(a.CooldownSeconds)))
+		config.DurationText(config.TelegraphSeconds()), config.DurationText(a.CooldownSeconds)))
 	if a.Kind == TelegraphShield {
 		add(uitext.Text("monster.telegraph_shield", TelegraphShieldAbsorption(d.DamageMin, d.DamageMax)))
 	} else if a.DamagePercent > 0 {

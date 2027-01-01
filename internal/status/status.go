@@ -159,6 +159,11 @@ func (c *DualClock) Arm(seconds, tps int) {
 func (c *DualClock) Fit(seconds, tps int) {
 	var full DualClock
 	full.Arm(seconds, tps)
+	c.FitTo(full)
+}
+
+// FitTo is Fit for a length that is already a clock.
+func (c *DualClock) FitTo(full DualClock) {
 	if !full.Active() {
 		*c = DualClock{}
 	} else if c.Frames > full.Frames {

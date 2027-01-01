@@ -141,7 +141,9 @@ func (t *TempoBalance) AttackCooldownSpeedSlope() float64 {
 
 type CombatBalance struct {
 	CritDamageMultiplier int `yaml:"crit_damage_multiplier"`
-	Armor                struct {
+	// TelegraphSeconds: see the function.
+	TelegraphSeconds float64 `yaml:"telegraph_seconds"`
+	Armor            struct {
 		MitigationK     int `yaml:"mitigation_k"`
 		PhysicalCapPct  int `yaml:"physical_cap_pct"`
 		ElementalCapPct int `yaml:"elemental_cap_pct"`
@@ -240,6 +242,9 @@ var balance = newRuleFile(BalancePath, assets.BalanceYAML, checkBalance)
 // Balance is the loaded balance file; before LoadBalance, the copy built into
 // the binary. Never nil. Read only.
 func Balance() *BalanceConfig { return balance.value.Load() }
+
+// TelegraphSeconds is how long a foe announces any strike before it lands.
+func TelegraphSeconds() float64 { return Balance().Combat.TelegraphSeconds }
 
 // TuneBalance installs a copy of the loaded balance changed by tune and
 // returns the call that restores the previous one. Lists stay shared: tune

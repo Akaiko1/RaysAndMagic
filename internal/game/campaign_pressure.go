@@ -97,7 +97,7 @@ func (g *MMGame) tickCampaign(turn bool) {
 	g.watchCampaign()
 	if w := &p.Warning; w.Caster != "" {
 		w.Field.Warning.Tick(turn)
-		if w.Move == "entangle" && !w.Field.Warning.Active() {
+		if tethers(w.Move) && !w.Field.Warning.Active() {
 			g.closeChallenge(false)
 		}
 	}
@@ -277,7 +277,7 @@ func (cs *CombatSystem) announceChallenge(m *monster.Monster3D, id string) bool 
 	g := cs.game
 	b := &config.Balance().Campaign
 	w := challengeWarning{Caster: m.ID, Move: id}
-	w.Field.Warning = g.campaignClock(b.ResponseRounds)
+	w.Field.Warning = status.FromSeconds(campaignWarningSeconds(id), g.config.GetTPS())
 	w.Field.Origin = g.campaignTile()
 	w.Field.Tiles = g.challengeTiles(m, id)
 	var names []string
@@ -360,11 +360,24 @@ func (g *MMGame) campaignOpeners() {
 	}
 }
 
+// tethers: the move strikes as it is announced, and its sign is the bind it
+// leaves, not the warning of a blow to come.
+func tethers(move string) bool { return move == "entangle" }
+
+// campaignWarningSeconds is how long a move's sign stands: until the strike, or
+// as long as a tether binds.
+func campaignWarningSeconds(move string) float64 {
+	if tethers(move) {
+		return float64(config.Balance().Campaign.TetherRounds * config.CombatRoundSeconds)
+	}
+	return config.TelegraphSeconds()
+}
+
 // castHolds: m has announced a campaign move, which takes its blows and its
 // steps until it lands. A tether has bitten already: its caster fights on.
 func (g *MMGame) castHolds(m *monster.Monster3D) bool {
 	w := &g.pressure.Warning
-	return w.Caster != "" && w.Caster == m.ID && w.Move != "entangle"
+	return w.Caster != "" && w.Caster == m.ID && !tethers(w.Move)
 }
 
 // runChallengeCast runs behind native scripted actions in both schedulers.
@@ -384,7 +397,8 @@ func (cs *CombatSystem) runChallengeCast(m *monster.Monster3D, turn bool) bool {
 	if g.dropLostWarning() {
 		return true
 	}
-	if w.Field.Warning.Active() || !turn && m.AttackCDFrames > 0 {
+	// The strike waits for nothing but the warning and a jam.
+	if w.Field.Warning.Active() || !turn && m.Jammed && m.AttackCDFrames > 0 {
 		return true
 	}
 	valid := g.telegraphLOS(m, g.camera.X, g.camera.Y)
@@ -425,7 +439,7 @@ func (cs *CombatSystem) payChallengeCast(m *monster.Monster3D, turn bool) {
 
 func (g *MMGame) breakTether() {
 	w := g.pressure.Warning
-	if w.Move != "entangle" {
+	if !tethers(w.Move) {
 		return
 	}
 	m := g.monsterByID(w.Caster)
@@ -434,7 +448,7 @@ func (g *MMGame) breakTether() {
 	if valid {
 		if h := g.campaignHero(w.Heroes[0]); h != nil {
 			g.combat.monsterActionScope(m, nil, func() bool {
-				g.combat.challengeHit(m, h, "entangle", g.Difficulty.Tier().Exit, config.Balance().Campaign.School(w.Move), false, false, "")
+				g.combat.challengeHit(m, h, w.Move, g.Difficulty.Tier().Exit, config.Balance().Campaign.School(w.Move), false, false, "")
 				return true
 			})
 		}

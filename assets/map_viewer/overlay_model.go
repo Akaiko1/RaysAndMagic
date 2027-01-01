@@ -140,13 +140,13 @@ func (d *overlayDocument) uniqueID(prefix string) string {
 	}
 }
 
-// What a zone starts with, drawn anew or turned into another behavior.
+// What a zone starts with, drawn anew or turned into another behavior. Its
+// warning starts as long as a foe's (config.TelegraphSeconds).
 const (
-	newZoneDamage  = 25
-	newZoneSchool  = "earth"
-	newTrapRearm   = 6.
-	newLaneWarning = 1.25
-	newLaneLinger  = 6
+	newZoneDamage = 25
+	newZoneSchool = "earth"
+	newTrapRearm  = 6.
+	newLaneLinger = 6
 )
 
 // leastBossCooldown, in seconds, is also what a new boss starts with.
@@ -158,7 +158,7 @@ func (d *overlayDocument) startZone(e *config.EnvironmentEffect) {
 	case config.EffectTrap:
 		e.RearmSeconds = newTrapRearm
 	case config.EffectLane:
-		e.WarningSeconds, e.DurationSeconds = newLaneWarning, newLaneLinger
+		e.WarningSeconds, e.DurationSeconds = config.TelegraphSeconds(), newLaneLinger
 	case config.EffectTransfer:
 		e.Damage, e.SustainDamage, e.DamagePercent, e.SustainPercent = 0, 0, 0, 0
 		e.School, e.SecondarySchool = "", ""

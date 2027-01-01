@@ -403,7 +403,7 @@ func (p *FxPreview) stageWarning() {
 func (p *FxPreview) advanceWarning() bool {
 	g, m := p.g, p.g.world.Monsters[0]
 	a, s := monsterTelegraph(m), &m.Telegraph
-	span := a.WarningClock(g.tickRate()).Frames
+	span := monster.WarningClock(g.tickRate()).Frames
 	if s.Warning.Active() && a.Kind != monster.TelegraphShield {
 		p.retreatFromWarning(float64(s.Warning.Frames) / float64(span))
 	}
@@ -442,7 +442,7 @@ func (p *FxPreview) stageCampaignCast() {
 	if len(g.challengeTiles(m, id)) != 0 {
 		p.retreatFromWarning(1)
 	}
-	if id == "entangle" {
+	if tethers(id) {
 		g.combat.tryChallengeMove(m, id, true)
 		return
 	}
@@ -452,7 +452,7 @@ func (p *FxPreview) stageCampaignCast() {
 func (p *FxPreview) advanceCampaignCast() bool {
 	g := p.g
 	w := &g.pressure.Warning
-	span := g.framesForSeconds(campaignWarningSeconds())
+	span := g.framesForSeconds(campaignWarningSeconds(p.sel.Key))
 	if w.Caster != "" {
 		left := float64(w.Field.Warning.Frames) / float64(span)
 		if len(w.Field.Tiles) > 0 {
@@ -461,10 +461,9 @@ func (p *FxPreview) advanceCampaignCast() bool {
 		if w.Move == "reprisal" {
 			w.Strikes = int((1 - left) * float64(config.Balance().Campaign.Elite.ReprisalLimit+1))
 		}
-		if w.Move == "entangle" && w.Field.Warning.Frames == 1 {
+		if tethers(w.Move) && w.Field.Warning.Frames == 1 {
 			g.breakTether()
 		}
-		g.tickCampaign(false)
 		if w.Caster != "" && !w.Field.Warning.Active() {
 			m, cast := g.monsterByID(w.Caster), *w
 			g.closeChallenge(false)

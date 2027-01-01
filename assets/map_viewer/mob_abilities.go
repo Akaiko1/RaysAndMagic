@@ -163,7 +163,7 @@ func appendCampaignAbilities(out []infoLine, d monster.MonsterDefinition, called
 		out = append(out,
 			abilityLegend(uitext.Text("challenge.pool", n), uitext.Text("challenge.pool_chance", config.NumberText(100.0/float64(n))), ""),
 			abilityRow(uitext.Text("challenge.pool_open"), uitext.Text("challenge.pool_assigned")),
-			abilityRow(uitext.Text("challenge.pool_warning"), config.RoundsText(b.ResponseRounds)),
+			abilityRow(uitext.Text("challenge.pool_warning"), config.DurationText(config.TelegraphSeconds())),
 			abilityRow(uitext.Text("challenge.recovery_label"), config.RoundsText(b.Elite.Recovery)),
 			abilityRow(uitext.Text("challenge.pool_repeat"), uitext.Text("challenge.pool_roll", t.Rank.SignaturePct, config.RoundsText(1))))
 		for _, id := range monster.Signatures {

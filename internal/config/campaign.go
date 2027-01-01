@@ -51,7 +51,7 @@ type CampaignBalance struct {
 	QuickRounds    int                        `yaml:"quick_rounds"`
 	CastRounds     int                        `yaml:"cast_rounds"`
 	MarkRounds     int                        `yaml:"mark_rounds"`
-	ResponseRounds int                        `yaml:"response_rounds"`
+	TetherRounds   int                        `yaml:"tether_rounds"`
 	RecoveryRounds int                        `yaml:"recovery_rounds"`
 	PackRadius     int                        `yaml:"pack_radius"`
 	VolleyRadius   int                        `yaml:"volley_radius"`

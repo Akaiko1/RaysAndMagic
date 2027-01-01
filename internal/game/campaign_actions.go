@@ -211,11 +211,11 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 	default:
 		return false
 	}
-	if id != "entangle" {
+	if !tethers(id) { // announceChallenge has booked and told of a tether
 		g.bookChallenge(m, id)
-	}
-	if id != "hunting_cry" && id != "entangle" {
-		g.AddCombatMessage(uitext.Text("combat.party_attack.cast", m.Name, humanizeKey(id)))
+		if id != "hunting_cry" {
+			g.AddCombatMessage(uitext.Text("combat.party_attack.cast", m.Name, humanizeKey(id)))
+		}
 	}
 	if approach { // an attack in reach has shown its swing
 		g.armMonsterAttackAnimation(m)
@@ -353,7 +353,7 @@ func (cs *CombatSystem) challengeHit(m *monster.Monster3D, h *character.MMCharac
 	if id == "follow_through" && contact {
 		cs.game.castBlow(m, swingCurtain)
 	}
-	if id == "entangle" {
+	if tethers(id) {
 		// The tether strikes when it catches and again if broken, never on timeout.
 		cs.game.castAtParty(m, id, false, 0)
 	}

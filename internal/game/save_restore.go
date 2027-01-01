@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"time"
+	"ugataima/internal/status"
 	"ugataima/internal/world"
 )
 
@@ -36,6 +37,7 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.profileKilled = nil
 	g.Difficulty = save.Difficulty.Normalized()
 	g.pressure = save.Pressure.mapped(save.MapKey, wm.ProjectTile)
+	g.pressure.Warning.Field.Warning.FitTo(status.FromSeconds(campaignWarningSeconds(g.pressure.Warning.Move), g.config.GetTPS()))
 	g.discardFish()
 	wm.RandomizeEnvironmentSprites()
 	g.adventure = cloneAdventureState(save.Adventure)

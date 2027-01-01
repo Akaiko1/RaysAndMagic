@@ -278,7 +278,7 @@ func TestCampaignCastleAndReload(t *testing.T) {
 	m.Challenge.Reserve -= 9
 	m.HitPoints -= 8
 	m.Challenge.Arm("arc", 2, g.config.GetTPS())
-	g.pressure.Warning = challengeWarning{Caster: m.ID, Move: "rupture", Field: monster.TelegraphState{Warning: g.campaignClock(1), Tiles: [][2]int{{3, 4}}, Origin: [2]int{3, 4}}}
+	g.pressure.Warning = challengeWarning{Caster: m.ID, Move: "rupture", Field: monster.TelegraphState{Warning: monster.WarningClock(g.config.GetTPS()), Tiles: [][2]int{{3, 4}}, Origin: [2]int{3, 4}}}
 	want := g.pressure.Warning
 	raw, err := json.Marshal(g.buildSave(wm))
 	if err != nil {
@@ -1071,8 +1071,9 @@ func TestCampaignSignatureRelease(t *testing.T) {
 	}
 }
 
-// In real time too whoever has announced a move stands until it lands, then walks
-// on. A tether has bitten already, and its caster comes closer with it.
+// In real time too whoever has announced a move stands until it lands, a second
+// and a quarter later however fresh its last attack, then walks on. A tether has
+// bitten already, and its caster comes closer with it.
 func TestCampaignCasterStands(t *testing.T) {
 	for _, tc := range []struct {
 		move   string
@@ -1102,7 +1103,15 @@ func TestCampaignCasterStands(t *testing.T) {
 			}
 			second := g.config.GetTPS()
 			up := func() bool { return g.pressure.Warning.Caster == m.ID }
-			if moved := walked(10*second, up); moved == tc.stands || up() {
+			wait := 10 * second
+			if tc.stands {
+				m.AttackCDFrames = 2 * second
+				if moved := walked(second+second/4-1, up); moved || !up() || s.taken() != 0 {
+					t.Fatalf("before its time: moved %v, still up %v, the party lost %d HP", moved, up(), s.taken())
+				}
+				wait = 2
+			}
+			if moved := walked(wait, up); moved == tc.stands || up() {
 				t.Fatalf("moved %v with the warning up, still up %v", moved, up())
 			}
 			if tc.stands && (s.taken() == 0 || !walked(second, func() bool { return true })) {

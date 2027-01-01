@@ -140,7 +140,7 @@ func (r *Renderer) prepareTelegraphs(ts, limit float64) {
 		w := warningDraw{state: s, warningPaint: warningInk(nil)}
 		seconds := 0.
 		if a != nil {
-			seconds = a.WarningSeconds
+			seconds = config.TelegraphSeconds()
 			if styled {
 				w.warningPaint = warningInk(a.WarningVisual)
 			}
@@ -196,7 +196,7 @@ func (r *Renderer) prepareTelegraphs(ts, limit float64) {
 	}
 	// A campaign warning stays marked until its caster acts.
 	if c := &r.game.pressure.Warning; c.Caster != "" {
-		span := campaignWarningSeconds()
+		span := campaignWarningSeconds(c.Move)
 		w := warningDraw{state: &c.Field, warningPaint: campaignInk(c.Move)}
 		w.motion[2] = float32(1 + r.game.warningAge(&c.Field, span)/span)
 		w.motion[3] = float32(c.storedBlows())
@@ -226,7 +226,7 @@ func (r *Renderer) prepareTelegraphs(ts, limit float64) {
 		native(&m.Telegraph, a, m.Telegraph.Announced(), threat)
 		if threat && a != nil {
 			if age, ok := r.game.knellFading(m, px, py); ok {
-				fx.rims = append(fx.rims, warningRim{tiles: m.Telegraph.Tiles, age: age, span: bellWarningSeconds(m), warningPaint: warningInk(a.WarningVisual)})
+				fx.rims = append(fx.rims, warningRim{tiles: m.Telegraph.Tiles, age: age, span: config.TelegraphSeconds(), warningPaint: warningInk(a.WarningVisual)})
 			}
 		}
 	}

@@ -596,10 +596,12 @@ func TestFailedMapKeepsOnlyVisibleRecoveryControls(t *testing.T) {
 }
 
 func TestMobAbilityInspectorIncludesTelegraphAndEncounter(t *testing.T) {
-	old := mobsPage
-	t.Cleanup(func() { mobsPage = old })
-	d := monster.MonsterDefinition{Name: "Sentinel", Abilities: monster.Abilities{Telegraph: &monster.TelegraphedAttack{Name: "Ground slam", Kind: "strike", School: "earth", Shape: "burst", Range: 3, WarningSeconds: 2, CooldownSeconds: 6, DamagePercent: 150, DurationSeconds: 6, SustainPercent: 7, BelowHPPercent: 60}}}
+	old, loaded := mobsPage, monster.MonsterConfig
+	t.Cleanup(func() { mobsPage, monster.MonsterConfig = old, loaded })
+	d := monster.MonsterDefinition{Name: "Sentinel", Abilities: monster.Abilities{Telegraph: &monster.TelegraphedAttack{Name: "Ground slam", Kind: "strike", School: "earth", Shape: "burst", Range: 3, CooldownSeconds: 6, DamagePercent: 150, Riders: monster.CarryRiders(false), DurationSeconds: 6, SustainPercent: 7, BelowHPPercent: 60,
+		WarningVisual: &config.TelegraphVisual{Style: "flame_strip", Color: [3]int{255, 88, 25}}}}}
 	v := &viewer{monsterCfg: &monster.MonsterYAMLConfig{Monsters: map[string]monster.MonsterDefinition{"sentinel": d}}, maps: []mapInfo{{Key: "test_arena", Config: &config.MapConfig{Adventure: &config.AdventureConfig{Boss: &config.AdventureBoss{Monster: "sentinel", CooldownSeconds: 9, Lanes: []string{"north"}}}}}}}
+	monster.MonsterConfig = v.monsterCfg
 	mobsPage.keys = []string{"sentinel"}
 	mobsPage.selIdx = 0
 	mobsPage.info = buildMobInfoRuntime("sentinel", d, nil, nil, 64)
@@ -609,7 +611,7 @@ func TestMobAbilityInspectorIncludesTelegraphAndEncounter(t *testing.T) {
 		rows = append(rows, r.infoLine)
 	}
 	text := mobRowsText(rows)
-	for _, want := range []string{"Ground slam: range 3 tiles", "Warning: 2s / 1 TB turn", "Cooldown: 6s / 2 TB turns", "Damage: 150% of attack", "Sustained damage 7% of attack per second, 21% per TB turn", "60% HP", "ENCOUNTER: test_arena", "north"} {
+	for _, want := range []string{"Ground slam: range 3 tiles", "Warning: 1.25s / 1 TB turn", "Cooldown: 6s / 2 TB turns", "Damage: 150% of attack", "Sustained damage 7% of attack per second, 21% per TB turn", "60% HP", "ENCOUNTER: test_arena", "north"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing ability/encounter information %q in %s", want, text)
 		}

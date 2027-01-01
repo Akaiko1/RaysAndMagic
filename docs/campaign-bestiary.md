@@ -352,8 +352,10 @@ the first hit gets Ambush.
   eligible attack after the response window. Spend the opener on announcement,
   even if canceled. If blocked, keep fighting normally and defer the opener.
   Until announced, an elite uses ordinary weights for its difficulty.
-- Give a full player turn after control returns or 3 seconds in real time
-  to answer any new warning. Freeze the target or marked cells on announcement.
+- Give a full player turn after control returns, or `combat.telegraph_seconds`
+  of `assets/balance.yaml` in real time, to answer any new warning. Every
+  native marked strike uses the same length. Freeze the target or marked cells
+  on announcement.
   The caster neither walks nor strikes until the release; a tether binds only
   its hero.
   Recheck life, hostility, range, sight and cast legality at release.

@@ -96,7 +96,7 @@ func traitEffect(d monster.MonsterDefinition, level config.Difficulty, id string
 	case "reinforce":
 		return uitext.Text("challenge.reinforce_detail", t.Reinforce)
 	case "ground_break":
-		effect := uitext.Text("challenge.break_detail", config.RoundsText(b.ResponseRounds), b.BreakPct)
+		effect := uitext.Text("challenge.break_detail", config.DurationText(campaignWarningSeconds(id)), b.BreakPct)
 		if level.BreakRepeats() {
 			effect += " " + uitext.Text("challenge.again", config.RoundsText(challengeRest(id)))
 		}
@@ -228,8 +228,8 @@ func CampaignMove(id string, t *config.ChallengeTier) CampaignAbility {
 	}
 	b := &config.Balance().Campaign
 	move := CampaignSignature(id, t)
-	if _, cast := b.WarningVisuals[id]; cast && id != "entangle" { // the tether bites at once
-		move.Effect += " " + uitext.Text("challenge.lands", config.RoundsText(b.ResponseRounds))
+	if _, cast := b.WarningVisuals[id]; cast && !tethers(id) {
+		move.Effect += " " + uitext.Text("challenge.lands", config.DurationText(campaignWarningSeconds(id)))
 	}
 	if id != "pounce" { // once for good
 		move.Effect += " " + uitext.Text("challenge.again", config.RoundsText(challengeRest(id)))
@@ -265,7 +265,7 @@ func challengeEffect(id string, t *config.ChallengeTier) string {
 	case "shockwave":
 		return uitext.Text("challenge.shockwave", t.Wave, t.WaveRange)
 	case "entangle":
-		return uitext.Text("challenge.entangle", b.TetherPct, config.RoundsText(b.ResponseRounds), t.Exit)
+		return uitext.Text("challenge.entangle", b.TetherPct, config.DurationText(campaignWarningSeconds(id)), t.Exit)
 	case "crushing_blow":
 		return uitext.Text("challenge.aim", t.Crush)
 	case "take_aim":

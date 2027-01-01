@@ -137,6 +137,10 @@ tempo:
 combat:
   # Final damage multiplier of a critical hit: weapons and spells alike.
   crit_damage_multiplier: 2
+  # How long a foe announces a strike before it lands, standing still: every
+  # marked strike in monsters.yaml and every campaign warning. Turn-based play
+  # rounds it up to whole turns.
+  telegraph_seconds: 1.25
   # Armor: physical % = min(physical_cap_pct, 100 x AC / (AC + mitigation_k));
   # elemental % is the same curve scaled to elemental_cap_pct.
   armor: {mitigation_k: 45, physical_cap_pct: 75, elemental_cap_pct: 33}
@@ -210,7 +214,7 @@ campaign:
   quick_rounds: 2
   cast_rounds: 3
   mark_rounds: 2
-  response_rounds: 1
+  tether_rounds: 1 # how long Entangle binds its hero
   recovery_rounds: 1
   pack_radius: 3
   volley_radius: 2

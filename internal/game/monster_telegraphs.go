@@ -219,7 +219,7 @@ func (cs *CombatSystem) beginTelegraph(m *monster.Monster3D, a *monster.Telegrap
 		return false
 	}
 	tps := g.config.GetTPS()
-	*s = monster.TelegraphState{Warning: a.WarningClock(tps), Tiles: tiles, Origin: [2]int{TileIndex(m.X, ts), TileIndex(m.Y, ts)}, TargetID: targetID}
+	*s = monster.TelegraphState{Warning: monster.WarningClock(tps), Tiles: tiles, Origin: [2]int{TileIndex(m.X, ts), TileIndex(m.Y, ts)}, TargetID: targetID}
 	if actor == nil {
 		g.countNative(m)
 	}

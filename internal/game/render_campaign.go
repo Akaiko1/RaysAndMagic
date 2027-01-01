@@ -8,10 +8,6 @@ import (
 	"ugataima/internal/monster"
 )
 
-func campaignWarningSeconds() float64 {
-	return float64(config.Balance().Campaign.ResponseRounds * config.CombatRoundSeconds)
-}
-
 func campaignInk(id string) warningPaint {
 	v := config.Balance().Campaign.WarningVisuals[id]
 	return warningInk(&v)

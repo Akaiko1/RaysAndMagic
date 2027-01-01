@@ -181,7 +181,7 @@ monsters:
 
 | Kind | Fields | Effect |
 |---|---|---|
-| `telegraph` | `name`, `kind`, `school`, `shape`, `range`, `cooldown_seconds`, `warning_seconds`, `damage_percent`, `riders` (required with damage; see party attacks); optional `duration_seconds` (required for shield, slow, root and sustained fields: how long the field, shield or landed status lasts), `sustain_percent` (the lingering field's damage per second, percent of the attack), `below_hp_percent` | A marked-tile attack the party sees coming and can step out of. `kind`: strike, charge, slow, root, shield, push, retreat. `shape`: lane, burst, cone, target. `school`: fire, water, earth, air. See the solstice monsters. |
+| `telegraph` | `name`, `kind`, `school`, `shape`, `range`, `cooldown_seconds`, `damage_percent`, `riders` (required with damage; see party attacks); optional `duration_seconds` (required for shield, slow, root and sustained fields: how long the field, shield or landed status lasts), `sustain_percent` (the lingering field's damage per second, percent of the attack), `below_hp_percent` | A marked-tile attack the party sees coming and can step out of. Every one warns for `combat.telegraph_seconds` (`assets/balance.yaml`), one turn in turn-based play. `kind`: strike, charge, slow, root, shield, push, retreat. `shape`: lane, burst, cone, target. `school`: fire, water, earth, air. See the solstice monsters. |
 | `root_party` | `chance`, `seconds` | An attack roots the whole party. |
 | `rear_blink` | `chance`, `range_tiles` | A ranged attacker blinks behind the party and strikes. Needs a ranged attack; `range_tiles` runs from 2 up to `ranged_attack_range`. |
 | `pounce` | `range_tiles`, `cooldown_seconds` | Leaps to melee from range, e.g. the puma. |

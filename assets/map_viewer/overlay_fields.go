@@ -231,7 +231,7 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 				return err
 			}
 			if e.BossBelowPercent > 0 && e.WarningSeconds <= 0 {
-				e.WarningSeconds = newLaneWarning // a zero warning would never count down
+				e.WarningSeconds = config.TelegraphSeconds() // a zero warning would never count down
 			}
 			return nil
 		}
