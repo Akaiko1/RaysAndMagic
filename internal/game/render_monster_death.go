@@ -17,7 +17,7 @@ func monsterFlyingBottom(horizon, groundBottom, size float64) float64 {
 func (g *MMGame) corpseFrame(c *monsterCorpse, depth, groundBottom, size, screenX float64) (float64, float64) {
 	age := float64(g.frameCount-c.started) / float64(g.config.GetTPS())
 	t := math.Max(0, math.Min(1, age/g.config.Graphics.Monster.Death.FallSeconds))
-	a := monsterVisualAnchor{spriteName: c.spriteName, key: c.key, model: c.model, sizeTiles: c.sizeTiles, heightTiles: c.arborealHeight, flying: c.flying, yaw: c.yaw, hasYaw: true}
+	a := monsterVisualAnchor{spriteName: c.spriteName, key: c.key, model: c.model, sizeTiles: c.sizeTiles, heightTiles: c.arborealHeight, flying: c.flying, yaw: c.yaw, hasYaw: true, lift: c.lift, dip: c.dip}
 	return a.frame(g, depth, groundBottom, size, screenX, t)
 }
 

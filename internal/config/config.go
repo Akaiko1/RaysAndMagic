@@ -1973,7 +1973,51 @@ func (c MonsterDeathRenderConfig) Validate() error {
 	return nil
 }
 
+type MonsterDodgeConfig struct {
+	Seconds     float64 `yaml:"seconds"`
+	PushSeconds float64 `yaml:"push_seconds"`
+	HoldSeconds float64 `yaml:"hold_seconds"`
+	WakeSeconds float64 `yaml:"wake_seconds"`
+	StepTiles   float64 `yaml:"step_tiles"`
+	Dip         float64 `yaml:"dip"`
+	Lift        float64 `yaml:"lift"`
+	Ribbons     int     `yaml:"ribbons"`
+	Grains      int     `yaml:"grains"`
+	AirColor    []int   `yaml:"air_color"`
+	DustColor   []int   `yaml:"dust_color"`
+}
+
+func (d MonsterDodgeConfig) Validate() error {
+	const path = "config.yaml: graphics.monster.dodge."
+	switch {
+	case !(d.Seconds > 0 && d.Seconds <= 2):
+		return fmt.Errorf(path + "seconds must be in (0, 2]")
+	case !(d.PushSeconds > 0 && d.PushSeconds < d.Seconds):
+		return fmt.Errorf(path + "push_seconds must be positive and shorter than seconds")
+	case !(d.HoldSeconds > 0 && d.PushSeconds+d.HoldSeconds < d.Seconds):
+		return fmt.Errorf(path + "hold_seconds must be positive and leave time for the return")
+	case !(d.WakeSeconds > 0 && d.WakeSeconds <= d.Seconds):
+		return fmt.Errorf(path + "wake_seconds must be positive and no longer than seconds")
+	case !(d.StepTiles > 0 && d.StepTiles < .5):
+		return fmt.Errorf(path + "step_tiles must be in (0, 0.5)")
+	case !(d.Dip > 0 && d.Dip <= .25):
+		return fmt.Errorf(path + "dip must be in (0, 0.25]")
+	case !(d.Lift > 0 && d.Lift <= .35):
+		return fmt.Errorf(path + "lift must be in (0, 0.35]")
+	case d.Ribbons < 3 || d.Ribbons > 16:
+		return fmt.Errorf(path + "ribbons must be in [3, 16]")
+	case d.Grains < 4 || d.Grains > 32:
+		return fmt.Errorf(path + "grains must be in [4, 32]")
+	case !IsRGB(d.AirColor):
+		return fmt.Errorf(path + "air_color needs three RGB channels in [0, 255]")
+	case !IsRGB(d.DustColor):
+		return fmt.Errorf(path + "dust_color needs three RGB channels in [0, 255]")
+	}
+	return nil
+}
+
 type MonsterRenderConfig struct {
+	Dodge              MonsterDodgeConfig       `yaml:"dodge"`
 	DamageNumbers      DamageNumberConfig       `yaml:"damage_numbers"`
 	WalkFrameSeconds   float64                  `yaml:"walk_frame_seconds"`
 	TBIdlePauseSeconds [2]float64               `yaml:"tb_idle_pause_seconds"`
@@ -3182,6 +3226,9 @@ func parseConfig(data []byte, dir string) (*Config, error) {
 		return nil, fmt.Errorf("graphics.monster.damage_numbers.%w", err)
 	}
 	if err := config.Graphics.Monster.Death.Validate(); err != nil {
+		return nil, err
+	}
+	if err := config.Graphics.Monster.Dodge.Validate(); err != nil {
 		return nil, err
 	}
 	if err := config.Graphics.Monster.HoverHalo.Validate("graphics.monster.hover_halo"); err != nil {

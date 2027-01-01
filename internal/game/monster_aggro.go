@@ -40,6 +40,7 @@ func endWorldPursuit(w *world.World3D) {
 		}
 		m.BossBlowRolls = 0 // a blow left unanswered stays with the departure
 		m.Challenge.LoseAim()
+		m.Dodge.Stop()
 		if m.IsPartyControlled() || m.IsAmbient() {
 			continue
 		}

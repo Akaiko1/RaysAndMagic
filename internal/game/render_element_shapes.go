@@ -306,7 +306,7 @@ func (r *Renderer) drawDeviceShaderWarm(dst *ebiten.Image) {
 	// These have no unseen setting, so their triangles have no area.
 	var none [3]ebiten.Vertex
 	names := []string{"crystal_shimmer.kage", "garden_dew.kage", "sakura_watch.kage", silkProgram, "gate_face.kage", "impact_floor.kage", "borrowed_shadow.kage",
-		"storm_dial.kage", "storm_strike.kage", "true_eye.kage", "ember_claws.kage", "warning_rim.kage",
+		"storm_dial.kage", "storm_strike.kage", "true_eye.kage", "ember_claws.kage", "monster_dodge.kage", "warning_rim.kage",
 		"campaign_rim.kage", "campaign_floor.kage", "campaign_edge.kage"}
 	for _, look := range crossingLooks {
 		names = append(names, look.program)
@@ -314,7 +314,7 @@ func (r *Renderer) drawDeviceShaderWarm(dst *ebiten.Image) {
 	for _, name := range names {
 		op := ebiten.DrawTrianglesShaderOptions{}
 		switch name {
-		case "ember_claws.kage", "true_eye.kage":
+		case "ember_claws.kage", "true_eye.kage", "monster_dodge.kage":
 			op.Images[0] = r.ensureFireNoise()
 		case "crystal_shimmer.kage":
 			op.Blend = additiveGlowBlend

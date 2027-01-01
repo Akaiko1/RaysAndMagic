@@ -93,7 +93,7 @@ func (r *Renderer) selectWorldHover() {
 }
 
 func (r *Renderer) makeMonsterPick(s UnifiedSpriteRenderData, x, y, yaw, left, top float64, standee bool) monsterPickHit {
-	h := monsterPickHit{sprite: s.sprite, flipped: s.monsterFlip, monster: s.monster, centerX: s.screenXF, left: left, top: top, size: s.sizeF, depth: s.depthPerp, bottom: s.bottomF, standee: standee}
+	h := r.monsterSurface(s, x, y, yaw, left, top, standee)
 	h.tileX, h.tileY = s.monsterTile(float64(r.game.config.GetTileSize()))
 	if r.game.usesMonsterModel(s.monster) {
 		pose := r.posedMonster(&s)
@@ -101,6 +101,12 @@ func (r *Renderer) makeMonsterPick(s UnifiedSpriteRenderData, x, y, yaw, left, t
 		r.monsterPick.models = append(r.monsterPick.models, pose)
 		h.model = len(r.monsterPick.models)
 	}
+	return h
+}
+
+// monsterSurface is the face of the token, before any picking is registered.
+func (r *Renderer) monsterSurface(s UnifiedSpriteRenderData, x, y, yaw, left, top float64, standee bool) monsterPickHit {
+	h := monsterPickHit{sprite: s.sprite, flipped: s.monsterFlip, monster: s.monster, centerX: s.screenXF, left: left, top: top, size: s.sizeF, depth: s.depthPerp, bottom: s.bottomF, standee: standee}
 	if standee {
 		h.flipped = s.monster.StandeeMirror
 		length := r.game.spriteFootprintWorld(s.sizeF, s.depthPerp)

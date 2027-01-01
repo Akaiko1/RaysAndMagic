@@ -311,6 +311,25 @@ func generateUniqueMonsterID() string {
 	return monsterIDGen()
 }
 
+// DodgePose shifts a drawn frame in world XY and lifts or compresses it
+// by a fraction of its height. It never moves the actor.
+type DodgePose struct {
+	X, Y, Lift, Dip float64
+}
+
+type DodgeMotion struct {
+	DodgePose
+	From             DodgePose
+	OriginX, OriginY float64
+	StepX, StepY     float64
+	Started          int64
+	Wake             float64 // progress of the imprint left at the push-off
+	Frames, Side     int
+	Air              bool
+}
+
+func (d *DodgeMotion) Stop() { *d = DodgeMotion{Side: d.Side} }
+
 type Monster3D struct {
 	NativeChoices []PartyAttack
 	Challenge     ChallengeState
@@ -399,16 +418,17 @@ type Monster3D struct {
 	WasAttacked      bool              // Persistent provocation memory, not an active fight.
 	AggroContext     PartyAggroContext // Live world/region ownership, bound at registration.
 	Retaliation      RetaliationState
-	BandHitPending   bool    // Fresh damage event, consumed by social scatter.
-	ReturningHome    bool    // Disengaged actor walks home without healing or teleporting.
-	HitTintFrames    int     // Frames remaining for red hit tint
-	AttackAnimFrames int     // Frames remaining for attack animation (TB mode)
-	BodyCenterFrac   float64 // Render-only: visible body centre as a share of frame height, authored (impact_center_y) or measured (0 = not yet)
-	StandeeYaw       float64 // Render-only: displayed token yaw (eases toward heading)
-	ModelYaw         float64 // Render-only: where a monster drawn as a model points
-	StandeeYawTick   int64   // Render-only: frame the token yaw was last advanced
-	StandeeMirror    bool    // Render-only: art flip so the walk faces the heading (held while heading is camera-aligned)
-	FaceAccX         float64 // Render-only: accumulated per-tick WALK displacement since the last facing commit (band snaps / teleports excluded)
+	BandHitPending   bool        // Fresh damage event, consumed by social scatter.
+	ReturningHome    bool        // Disengaged actor walks home without healing or teleporting.
+	HitTintFrames    int         // Frames remaining for red hit tint
+	Dodge            DodgeMotion `json:"-" yaml:"-"`
+	AttackAnimFrames int         // Frames remaining for attack animation (TB mode)
+	BodyCenterFrac   float64     // Render-only: visible body centre as a share of frame height, authored (impact_center_y) or measured (0 = not yet)
+	StandeeYaw       float64     // Render-only: displayed token yaw (eases toward heading)
+	ModelYaw         float64     // Render-only: where a monster drawn as a model points
+	StandeeYawTick   int64       // Render-only: frame the token yaw was last advanced
+	StandeeMirror    bool        // Render-only: art flip so the walk faces the heading (held while heading is camera-aligned)
+	FaceAccX         float64     // Render-only: accumulated per-tick WALK displacement since the last facing commit (band snaps / teleports excluded)
 	FaceAccY         float64
 	GleamTravel      float64          // Render-only: distance the drawn body has walked (gold_reflection gleam)
 	GleamStruck      float64          // Render-only: strikes the drawn body has made, in passes (gold_reflection gleam)

@@ -190,12 +190,17 @@ func armorAfterPierce(armorClass, piercePct int) int {
 	return armorClass * (100 - piercePct) / 100
 }
 
-func (cs *CombatSystem) monsterPerfectDodges(target *monsterPkg.Monster3D) bool {
+// A guided shot overrules the roll before the body can move.
+func (cs *CombatSystem) monsterPerfectDodges(target *monsterPkg.Monster3D, shot *partyMonsterAttack) bool {
 	if target == nil {
 		return false
 	}
 	chance := cs.game.monsterPerfectDodgeChance(target)
-	return chance > 0 && rand.Intn(100) < chance
+	if chance <= 0 || rand.Intn(100) >= chance || shot != nil && cs.game.eyeGuidesShot(target, *shot) {
+		return false
+	}
+	cs.startMonsterDodge(target)
+	return true
 }
 
 // monsterPerfectDodgeChance is the monster's live Perfect Dodge percent: its

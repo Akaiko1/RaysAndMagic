@@ -60,10 +60,22 @@ func (g *MMGame) combatExhibits() []FxItem {
 		}
 	}
 	seen := make(map[cardImpact]bool)
-	// One real caster per look. Prefer the shortest name, then the first
-	// key, so duplicate schools keep the same example across reloads.
-	attacks := make(map[string]FxItem)
+	// One actor per look. Prefer the shortest name, then the first key.
+	examples := make(map[string]FxItem)
+	exhibit := func(look string, it FxItem) {
+		old, ok := examples[look]
+		if !ok || len(it.Label) < len(old.Label) || len(it.Label) == len(old.Label) && it.actor < old.actor {
+			examples[look] = it
+		}
+	}
 	for key, d := range monster.MonsterConfig.Monsters {
+		if d.PerfectDodge > 0 {
+			look := "dodge_" + d.SizeClass
+			if d.Flying {
+				look += "_air"
+			}
+			exhibit(look, FxItem{Kind: FxMonster, Group: fxGroupStates, Key: key + "_dodge", Label: "Perfect Dodge (" + d.Name + ")", actor: key, dodge: true})
+		}
 		for _, a := range d.Abilities.PartyAttacks {
 			hit := g.cardImpactFor(a.Key, a.School)
 			if hit.style == "" || seen[hit] {
@@ -96,10 +108,7 @@ func (g *MMGame) combatExhibits() []FxItem {
 				look += "_" + shotSchool(d.ProjectileSpell, d.ProjectileWeapon)
 			}
 			label := humanizeKey(move) + " (" + d.Name + ")"
-			old, ok := attacks[look]
-			if !ok || len(label) < len(old.Label) || len(label) == len(old.Label) && key < old.actor {
-				attacks[look] = FxItem{Kind: FxMonster, Group: fxGroupAttacks, Key: key + "_" + move, Label: label, actor: key, move: move}
-			}
+			exhibit(look, FxItem{Kind: FxMonster, Group: fxGroupAttacks, Key: key + "_" + move, Label: label, actor: key, move: move})
 		}
 		b := d.Abilities.BellActions
 		if !b.Authored() {
@@ -112,8 +121,8 @@ func (g *MMGame) combatExhibits() []FxItem {
 		add(bellFXWhisper, b.BoltName)
 		add(bellFXDrain, b.Drain.Name)
 	}
-	for _, attack := range attacks {
-		out = append(out, attack)
+	for _, it := range examples {
+		out = append(out, it)
 	}
 	// Two species may share a name.
 	sort.Slice(out, func(i, j int) bool {
@@ -198,6 +207,20 @@ func (p *FxPreview) stageCombatExhibit(hero *character.MMCharacter) {
 			p.stageWarning()
 		}
 	case FxMonster:
+		if it.dodge {
+			weapon, distance, side := "hunting_bow", 3., -1
+			if it.alternate {
+				weapon, distance, side = "iron_sword", 1, 1
+			}
+			p.stageTargets(it.actor, [][2]float64{{distance, 0}})
+			if len(g.world.Monsters) > 0 {
+				m := g.world.Monsters[0]
+				m.PerfectDodge, m.Dodge.Side = 100, side
+				defer g.combat.beginPartyTargetAim(m)()
+				p.stageWeapon(hero, weapon)
+			}
+			return
+		}
 		def, _ := monster.MonsterConfig.GetMonsterByKey(it.actor)
 		if it.reflection {
 			p.stageReflection(def)
@@ -271,7 +294,7 @@ func (p *FxPreview) stageMove(def *monster.MonsterDefinition) {
 			luck := h.Luck
 			h.Luck -= h.GetEffectiveLuck()
 			defer func() { h.Luck = luck }()
-			if it.wounded {
+			if it.alternate {
 				h.HitPoints = max(1, (h.MaxHitPoints-1)/2)
 			}
 		}
@@ -339,6 +362,9 @@ func (p *FxPreview) advanceCombatExhibit() bool {
 			return p.advanceReflection()
 		}
 		g.UpdateMonsterHitTintTimers()
+		if p.sel.dodge {
+			return p.attackVisualsActive() || p.tick < g.framesForSeconds(fxRespawnSeconds) || len(g.world.Monsters) > 0 && g.world.Monsters[0].Dodge.Frames > 0
+		}
 		if p.sel.move != "" {
 			return len(g.crossings) > 0 || len(g.castImpacts) > 0 || p.attackVisualsActive() || p.tick < g.framesForSeconds(fxRespawnSeconds)
 		}

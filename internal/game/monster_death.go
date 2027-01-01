@@ -19,6 +19,7 @@ type monsterCorpse struct {
 	mirror                     bool
 	flying                     bool
 	arborealHeight             float64
+	lift, dip                  float64
 	started                    int64
 	frameCount                 int
 	promoted                   bool    // a campaign elite fell: its corpse keeps the reflection
@@ -102,7 +103,8 @@ func (g *MMGame) beginMonsterDeath(m *monster.Monster3D) {
 		x: x, y: y, sizeTiles: m.GetSizeGameMultiplier(), yaw: yaw,
 		mirror: mirror, flying: m.Flying,
 		arborealHeight: m.VisualHeightTiles(),
-		started:        g.frameCount, frameCount: frames,
+		lift:           m.Dodge.Lift, dip: m.Dodge.Dip,
+		started: g.frameCount, frameCount: frames,
 		promoted: m.Challenge.Promoted, gleam: m.GleamPhase,
 	})
 }

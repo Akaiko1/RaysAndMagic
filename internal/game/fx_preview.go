@@ -76,13 +76,14 @@ type FxItem struct {
 	beacon  beaconAction
 	abyss   *config.Abyss
 	// greeting is what a painted speaker reads out.
-	greeting string
-	source   *config.ItemDefinitionConfig
-	actor    string
-	bell     int
-	move     string // campaign attack without a warning
-	wounded  bool   // the second play of a blow that preys on wounds
-	campaign bool   // a cast of Hard and Impossible, staged on any actor
+	greeting  string
+	source    *config.ItemDefinitionConfig
+	actor     string
+	bell      int
+	move      string // campaign attack without a warning
+	alternate bool   // wound the victim, or switch from a shot to a swing
+	dodge     bool
+	campaign  bool // a cast of Hard and Impossible, staged on any actor
 	// reflection stages the actor for its shining paint, an elite beside an
 	// ordinary copy.
 	reflection bool
@@ -625,17 +626,7 @@ func (p *FxPreview) spawn() {
 			}
 		}
 	case FxWeapon:
-		if def, ok := config.GetWeaponDefinition(p.sel.Key); ok && def != nil {
-			// Straight into the slot: sandbox hero wields anything, class gates
-			// don't apply to a preview.
-			m.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML(p.sel.Key)
-			if p.sel.charged && def.Signature != nil {
-				it := m.Equipment[items.SlotMainHand]
-				it.Signature.Charges = def.Signature.ChargeLimit
-				m.Equipment[items.SlotMainHand] = it
-			}
-			g.combat.EquipmentMeleeAttack()
-		}
+		p.stageWeapon(m, p.sel.Key)
 	case FxFlask:
 		m.Skills[character.SkillBombThrowing] = &character.Skill{Mastery: character.MasteryGrandMaster}
 		m.Skills[character.SkillAlchemy] = &character.Skill{Mastery: character.MasteryGrandMaster}
@@ -666,6 +657,18 @@ func (p *FxPreview) spawn() {
 				c.start(g, m)
 			}
 		}
+	}
+}
+
+// The sandbox hero wields the exhibit regardless of class.
+func (p *FxPreview) stageWeapon(hero *character.MMCharacter, key string) {
+	if def, ok := config.GetWeaponDefinition(key); ok && def != nil {
+		it := items.CreateWeaponFromYAML(key)
+		if p.sel.charged && def.Signature != nil {
+			it.Signature.Charges = def.Signature.ChargeLimit
+		}
+		hero.Equipment[items.SlotMainHand] = it
+		p.g.combat.EquipmentMeleeAttack()
 	}
 }
 
@@ -866,8 +869,8 @@ func (p *FxPreview) Step() {
 	p.tick++
 	if p.sel.combatExhibit() {
 		if !p.advanceCombatExhibit() {
-			if picturedMoves[p.sel.move].woundedHero {
-				p.sel.wounded = !p.sel.wounded
+			if p.sel.dodge || picturedMoves[p.sel.move].woundedHero {
+				p.sel.alternate = !p.sel.alternate
 			}
 			p.Select(p.sel)
 		}

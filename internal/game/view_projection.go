@@ -43,6 +43,7 @@ type monsterVisualAnchor struct {
 	spriteName, key        string             // key is the monster's key in monsters.yaml
 	model                  string             // a corpse keeps the mode it fell in
 	sizeTiles, heightTiles float64
+	lift, dip              float64 // dodge pose at contact, in frame heights
 	flying                 bool
 	bodyCenter             float64 // visible body centre as a share of frame height; 0 = frame centre
 	// yaw is the token's in-plane direction (Monster3D.StandeeYaw); without
@@ -72,7 +73,8 @@ func visualAnchorFor(mon *monster.Monster3D) monsterVisualAnchor {
 		return monsterVisualAnchor{}
 	}
 	return monsterVisualAnchor{actor: mon, spriteName: mon.GetSpriteType(), key: mon.Key, sizeTiles: mon.GetSizeGameMultiplier(), heightTiles: mon.VisualHeightTiles(),
-		flying: mon.Flying, bodyCenter: mon.BodyCenterFrac, yaw: mon.StandeeYaw, hasYaw: mon.StandeeYawTick != 0}
+		flying: mon.Flying, bodyCenter: mon.BodyCenterFrac, yaw: mon.StandeeYaw, hasYaw: mon.StandeeYawTick != 0,
+		lift: mon.Dodge.Lift, dip: mon.Dodge.Dip}
 }
 
 // Resolve a stable aim point on first projection. Never measure the map
@@ -127,6 +129,11 @@ func (g *MMGame) monsterFrameScale(p paniniProjection, a monsterVisualAnchor, ha
 // painter, pointer and effects. Lift and fit share a single distance fade:
 // while crossing the camera the actor must be free to grow past the screen.
 func (a monsterVisualAnchor) frame(g *MMGame, depth, ground, size, screenX, fall float64) (float64, float64) {
+	bottom, fitted := a.fittedFrame(g, depth, ground, size, screenX, fall)
+	return bottom - fitted*a.lift*(1-fall), fitted * (1 - a.dip*(1-fall))
+}
+
+func (a monsterVisualAnchor) fittedFrame(g *MMGame, depth, ground, size, screenX, fall float64) (float64, float64) {
 	if depth <= 0 {
 		return ground, size
 	}

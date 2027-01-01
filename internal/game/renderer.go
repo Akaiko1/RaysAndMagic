@@ -318,6 +318,7 @@ type Renderer struct {
 	// Unified sprite buffer for sorted rendering of all sprite types
 	damageDigits   damageDigitAtlas
 	monsterPick    monsterPickFrame
+	dodgeFrames    sceneMemory[string, dodgeFrame]
 	headHover      headBadgeHover
 	hover          worldHover // the one object rimmed this frame (selectWorldHover)
 	unifiedSprites []UnifiedSpriteRenderData
@@ -2864,6 +2865,14 @@ func standeeMirrorFor(basis renderCameraBasis, standeeYaw, direction float64, ar
 	return ((sDot > 0) != (dDot > 0)) != artFacesLeft, true
 }
 
+// Keep the last facing while the actor heads straight at or away from us.
+func heldStandeeMirror(basis renderCameraBasis, m *monster.Monster3D, artFacesLeft bool) bool {
+	if flip, ok := standeeMirrorFor(basis, m.StandeeYaw, m.Direction, artFacesLeft); ok {
+		return flip
+	}
+	return m.StandeeMirror
+}
+
 func (r *Renderer) monsterScreenDir(mon *monster.Monster3D) (int, bool) {
 	moveX := math.Cos(mon.Direction)
 	moveY := math.Sin(mon.Direction)
@@ -2937,6 +2946,7 @@ const (
 	SpriteTypeStorm
 	SpriteTypeCardBreath
 	SpriteTypeImpactSpray
+	SpriteTypeDodge
 )
 
 // UnifiedSpriteRenderData holds data for rendering any sprite type in a unified sorted pass
@@ -3029,7 +3039,10 @@ const (
 // projectMonsterFrame fits the drawn body, including impacts that outlive it.
 func (r *Renderer) projectMonsterFrame(mon *monster.Monster3D, camX, camY float64, basis renderCameraBasis, viewDistSq float64) (UnifiedSpriteRenderData, bool) {
 	renderX, renderY := r.monsterVisualPosition(mon)
+	return r.projectMonsterAt(mon, renderX, renderY, camX, camY, basis, viewDistSq, nil)
+}
 
+func (r *Renderer) projectMonsterAt(mon *monster.Monster3D, renderX, renderY, camX, camY float64, basis renderCameraBasis, viewDistSq float64, imprint *monsterVisualAnchor) (UnifiedSpriteRenderData, bool) {
 	distance, depthPerp, ok := cullAndProject(renderX, renderY, camX, camY, basis, 0, viewDistSq)
 	if !ok {
 		return UnifiedSpriteRenderData{}, false
@@ -3040,11 +3053,17 @@ func (r *Renderer) projectMonsterFrame(mon *monster.Monster3D, camX, camY float6
 	if !visible {
 		return UnifiedSpriteRenderData{}, false
 	}
-	r.game.measureMonsterBody(mon)
-	if mon.IsAlive() && (r.game.usesMonsterModel(mon) || r.game.config.Graphics.Standee.Enabled) {
-		r.advanceStandeeYaw(mon, renderX, renderY)
+	var anchor monsterVisualAnchor
+	if imprint != nil {
+		anchor = *imprint
+	} else {
+		r.game.measureMonsterBody(mon)
+		if mon.IsAlive() && (r.game.usesMonsterModel(mon) || r.game.config.Graphics.Standee.Enabled) {
+			r.advanceStandeeYaw(mon, renderX, renderY)
+		}
+		anchor = visualAnchorFor(mon)
 	}
-	bottomF, sizeF = visualAnchorFor(mon).frame(r.game, depthPerp, bottomF, sizeF, screenXf, 0)
+	bottomF, sizeF = anchor.frame(r.game, depthPerp, bottomF, sizeF, screenXf, 0)
 
 	screenX, screenY, spriteSize := wholeSpritePixels(screenXf, bottomF, sizeF)
 	return UnifiedSpriteRenderData{
@@ -3062,11 +3081,8 @@ func (r *Renderer) projectMonsterFrame(mon *monster.Monster3D, camX, camY float6
 	}, true
 }
 
-// monsterVisualPosition is where a monster is DRAWN: usually its true spot, but a
-// turn-based front-diagonal melee neighbour is "pulled" to read as in-front-of-you
-// rather than sliding to the screen edge. The pull geometry lives in ONE place -
-// CombatSystem.pulledFrontSlot - shared with the combat resolver so the sprite and
-// the hit can't drift apart. Only a genuinely PULLED slot moves the sprite.
+// monsterVisualPosition follows the same pulled slot, fan, slide and sidestep
+// as a contact on the actor. A preview may have no combat system.
 func (r *Renderer) monsterVisualPosition(mon *monster.Monster3D) (float64, float64) {
 	if mon == nil {
 		return 0, 0
@@ -3279,6 +3295,15 @@ func (s *UnifiedSpriteRenderData) paintKey(index int) spritePaintKey {
 // paintDepth is the painter sort key; see paintAhead.
 func (s *UnifiedSpriteRenderData) paintDepth() float64 {
 	return s.depthPerp - s.paintAhead
+}
+
+// paintAt sets the painter depth of an actor or of the print its dodge left.
+// At equal depth the solid body covers the print on either side.
+func (s *UnifiedSpriteRenderData) paintAt(depth float64) {
+	s.paintAhead = s.depthPerp - depth
+	if s.spriteType == SpriteTypeDodge {
+		s.paintAhead -= 2 * paintDepthTie
+	}
 }
 
 // paintDepthTie is how far apart, in world pixels, two painter depths may lie
@@ -3540,7 +3565,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 		}
 
 		body, ok := r.projectMonsterFrame(mon, camX, camY, basis, viewDistSq)
-		if !ok {
+		imprint := mon.Dodge.Frames > 0 && mon.Dodge.Wake < 1
+		if !ok && !imprint {
 			continue
 		}
 		var sprite *ebiten.Image
@@ -3551,6 +3577,12 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 			sprite, flip = r.getMonsterSprite(mon)
 		}
 
+		if imprint && sprite != nil {
+			sprites = r.collectDodge(sprites, mon, sprite, flip, artFacesLeft, camX, camY, basis, viewDistSq)
+		}
+		if !ok {
+			continue
+		}
 		body.sprite, body.monsterFlip, body.monsterArtFacesLeft = sprite, flip, artFacesLeft
 		sprites = append(sprites, body)
 	}
@@ -3866,6 +3898,8 @@ func (r *Renderer) drawAllSpritesSorted(screen *ebiten.Image) {
 				r.flushCrossSheet()
 				r.drawTreeSprite(screen, s.screenX, s.depthPerp, s.tileType, s.spriteName)
 			}
+		case SpriteTypeDodge:
+			r.drawDodge(screen, s)
 		case SpriteTypeMonster:
 			r.drawUnifiedMonsterSprite(screen, s)
 		case SpriteTypeNPC:
@@ -4295,18 +4329,7 @@ func (r *Renderer) prepareMonsterPick(s UnifiedSpriteRenderData) (monsterPickHit
 	} else if r.game.config.Graphics.Standee.Enabled {
 		m := s.monster
 
-		// World-deterministic art: one animation set, flipped so the figure
-		// faces its heading as it slides across the screen. The flip compares
-		// the token's on-screen U direction with the heading's on-screen
-		// direction; held while the heading points at/away from the camera
-		// (|dDot| small) so it can't flicker mid-charge.
-		sprite, artFacesLeft := s.sprite, s.monsterArtFacesLeft
-		if sprite == nil {
-			return monsterPickHit{}, false
-		}
-		if mirror, decisive := standeeMirrorFor(r.cameraBasis(), m.StandeeYaw, m.Direction, artFacesLeft); decisive {
-			m.StandeeMirror = mirror
-		}
+		m.StandeeMirror = heldStandeeMirror(r.cameraBasis(), m, s.monsterArtFacesLeft)
 
 		entX, entY := r.shakenMonsterOrigin(&s)
 		return r.makeMonsterPick(s, entX, entY, m.StandeeYaw, drawLeftF, screenYF, true), true

@@ -1,0 +1,148 @@
+//kage:unit pixels
+package main
+
+//include weapon_noise.kageinc
+//include glow_band.kageinc
+
+// The blow opens a diagonal slit. Each ribbon keeps its bit of the
+// departing pose, then unravels into fine, swept-back threads.
+func imprint(uv, px vec2, t, dir, rows, seed float, dye vec3) vec4 {
+	x := .5+(uv.x-.5)*dir
+	y := uv.y
+	push := smoothstep(.0,.37,t)
+	flow := smoothstep(.09,.81,t)
+	bow := (x-.5)*(.093+.14*push)+.075*(x-.52)*(x-.52)
+	v := (y+bow)*rows+.42
+	k := floor(v)
+	r := fxHash(vec2(k,seed))
+	f := fract(v)
+	aa := min(.22,rows*(px.y+.22*px.x))
+	thread := .5+.5*sin(7.3*k+seed)
+	// A bright upper lip rolls over a dark underside as the strips tip.
+	spin := smoothstep(.13+.19*r,.63+.16*r,t)
+	w := .5*(1.0-spin)-.051*push
+	line := f-.5+.054*push*(r-.5)+.035*flow*sin(11.0*x+seed+k)
+	edge := w-abs(line)
+	if edge < -aa || w < .0 { return vec4(.0) }
+	shear := push*(.013+.073*r)+flow*(.17+.31*thread)
+	// Compress the tips against the leading edge instead of clipping them.
+	u := x-shear*(1.0-smoothstep(.72,1.0,x))
+	p := vec2(.5+dir*(u-.5),y+(line*(.08+.85*spin)+.12*push*(r-.5))/rows)
+	sliver := x-.51+.38*(y-.48)+(.5-r)*push*.095
+	cleft := abs(sliver)-push*(.022+.056*(1.0-r)+.24*flow)
+	if cleft < -px.x { return vec4(.0) }
+	origin := imageSrc0Origin()
+	size := imageSrc0Size()
+	at := origin+size*p
+	art := imageSrc0At(at)
+	if art.a < .015 { return vec4(.0) }
+	delta := max(vec2(1.0),px*size*1.16)
+	a := imageSrc0At(at-vec2(dir*delta.x,delta.y))
+	b := imageSrc0At(at+vec2(dir*delta.x,delta.y))
+	luma := vec3(.25,.61,.14)
+	relief := dot(art.rgb,luma)
+	rake := clamp(art.a-a.a+.86*dot(art.rgb-a.rgb,luma),.0,1.0)
+	shadow := clamp(art.a-b.a,.0,1.0)
+	hem := band(edge,.63*aa+.016)*push
+	lip := hem*(1.0-smoothstep(-.06,.06,line))
+	split := band(cleft,1.12*px.x+.002)*push
+	glint := 1.0-smoothstep(.01,.19,abs(x+.29*r-1.61*t))
+	strand := band(line+.55*w,.008+.48*aa)*spin*glint
+	// The cloth, fur or metal also colours the sky caught in the print.
+	stain := clamp(dye+.64*(art.rgb-relief),vec3(.12),vec3(1.0))
+	ink := mix(stain*.4,stain*1.15,.31+.69*relief)
+	ink = mix(ink,vec3(.76,.86,.96)*(.67+.46*relief),.32)
+	ink *= 1.0-.65*max(shadow,hem-lip)
+	light := clamp(.97*rake+lip*(.6+.54*glint)+split+strand,.0,1.0)
+	ink = mix(ink,mix(dye,vec3(1.0),.68),light)
+	opacity := .24+.22*relief+.58*max(light,max(shadow,hem))
+	mask := smoothstep(-aa,aa,edge)*smoothstep(-px.x,px.x,cleft)
+	mask *= 1.0-smoothstep(.944,1.0,x)*push
+	mask *= life(t,.0,.094,.33+.13*r,.69+.13*r)
+	return vec4(ink,1.0)*(mask*min(art.a,art.a*opacity))
+}
+
+// A downbeat leaves several lengths of moving air. Each stroke has two tips.
+func wisp(p vec2, reach, slope, bow, px float) float {
+	u := p.x/reach
+	taper := max(.0,1.0-u*u)
+	y := p.y-p.x*slope-bow*taper
+	width := min(.0026,.0008+.47*px)*taper
+	aa := .66*px
+	return taper*(1.0-smoothstep(width-aa,width+aa,abs(y)))
+}
+
+func slipstream(p, px vec2, t float, dye vec3) vec4 {
+	beat := smoothstep(.0,.39,t)
+	drift := smoothstep(.06,.79,t)
+	p -= vec2(.021*beat+.083*drift,.036*beat+.032*drift)
+	p.x /= .61+.39*beat
+	if p.x < -.11 || p.x > .207 || p.y < -.09 || p.y > .129 { return vec4(.0) }
+	w := px.y+.32*px.x
+	// A pair of cuts at the wing, then shorter skips in the downwash.
+	a := .64*wisp(p-vec2(.021,.002),.077,.43,.008,w)
+	a = max(a,.46*wisp(p-vec2(.14,.042),.032,.17,.002,w))
+	a = max(a,.37*wisp(p-vec2(.064,-.022-.012*drift),.052,.28,.003,w))
+	a = max(a,.40*wisp(p-vec2(-.012,.035+.014*drift),.070,.54,.007,w))
+	a = max(a,.29*wisp(p-vec2(.105,.084),.034,.25,.003,w))
+	a = max(a,.24*wisp(p-vec2(.167,.01),.021,.07,.001,w))
+	return vec4(dye,1.0)*a
+}
+
+// A tuft leans in the direction the foot sent it. The base stays low.
+func tuft(p, radii vec2, lean float) float {
+	q := vec2(p.x+lean*p.y,p.y)/radii
+	return dot(q,q)
+}
+
+func scuff(p, px vec2, t, seed, squash float, clay vec3) vec4 {
+	open := smoothstep(.0,.53,t)
+	lift := life(t,.0,.26,.29,.74)
+	run := .38+.62*open
+	height := .009+.029*squash+.065*lift
+	if p.x < -.065 || p.x > .276*run || p.y < -1.43*height || p.y > .043*squash+.013 { return vec4(.0) }
+	// Unequal bursts along one short skid. The low one travels furthest.
+	q := vec2(p.x/run,p.y/height)
+	d := tuft(q-vec2(.003,-.19+.09*open),vec2(.049,.38),.025)
+	d = min(d,tuft(q-vec2(.074,-.57),vec2(.045,.59),.041))
+	d = min(d,tuft(q-vec2(.126,-.24),vec2(.036,.35),.045))
+	d = min(d,tuft(q-vec2(.177+.016*open,-.18-.18*open),vec2(.041,.31),.068))
+	if d > 1.64 { return vec4(.0) }
+	fleck := fxNoise(vec2(q.x*37.0+seed,q.y*4.1+open))
+	detail := 1.0-smoothstep(.51,1.65,max(px.x*229.0/run,px.y*17.0/height))
+	grit := mix(.5,fxHash(floor(vec2(q.x*229.0,q.y*17.0)+seed)),detail)
+	aa := min(.52,px.x*21.0+px.y/height)
+	skin := d+.96*(.5-fleck)+.36*(.5-grit)
+	edge := 1.0-smoothstep(.49-aa,1.01+aa,skin)
+	base := 1.0-smoothstep(.013*squash,.041*squash+.009,p.y)
+	lit := clamp(.55*fleck+.28*grit-.37*q.y,.0,1.0)
+	tone := clay*(.49+.74*lit)
+	return vec4(tone,1.0)*(base*edge*(.26+.44*grit)*(.79+.21*lift))
+}
+
+// Uneven crumbs with a single sunward facet.
+func crumb(p, px vec2, seed float, clay vec3) vec4 {
+	k := fract(seed*17.3)
+	margin := 1.0-smoothstep(.74,1.0,max(abs(p.x),abs(p.y)))
+	p.x += (.55*k-.24)*p.y
+	d := max(dot(p,p),max(.86*p.x+.51*p.y+.24*k,-.41*p.x-.78*p.y+.13*seed))
+	aa := min(.56,.63*max(px.x,px.y))
+	a := 1.0-smoothstep(.55-aa,.68+aa,d)
+	facet := 1.0-smoothstep(-.44-aa,-.32+aa,p.y+(.41-seed)*p.x)
+	return vec4(clay*(.59+.4*k+.37*facet*seed),1.0)*(margin*a)
+}
+
+func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
+	uv := (src-imageSrc0Origin())/imageSrc0Size()/custom.x
+	px := max(fwidth(uv),vec2(.0003))
+	t := color.a*.8
+	if custom.z > .0 {
+		return imprint(uv,px,t,custom.y,custom.z,custom.w,color.rgb)
+	}
+	if custom.z < -1.5 {
+		return crumb(uv,px,custom.w,color.rgb)*custom.y
+	}
+	fade := life(t,.0,.086,.32,.8)
+	if custom.z == .0 { return slipstream(uv,px,t,color.rgb)*fade }
+	return scuff(uv,px,t,custom.w,custom.y,color.rgb)*fade
+}

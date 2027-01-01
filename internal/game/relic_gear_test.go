@@ -3,6 +3,8 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -26,6 +28,33 @@ func relicFight(t *testing.T, tb bool, keys ...string) (*CombatSystem, *characte
 	h.MaxHitPoints, h.HitPoints = 500, 500
 	ally.MaxHitPoints, ally.HitPoints = 500, 500
 	return cs, h, ally, m
+}
+
+// Only the dodge roll itself may advance the combat stream.
+func TestMonsterDodgeClock(t *testing.T) {
+	cs, h, _, m := relicFight(t, false)
+	if n := strike(cs, h, m, nil); n != 30 || m.Dodge.Frames != 0 {
+		t.Fatalf("ordinary hit: damage %d, dodge frames %d", n, m.Dodge.Frames)
+	}
+	m.PerfectDodge = 100
+	t.Setenv("GODEBUG", os.Getenv("GODEBUG")+",randseednop=0")
+	const seed = 429
+	defer rand.Seed(rand.Int63())
+	want := rand.New(rand.NewSource(seed))
+	want.Intn(100)
+	rand.Seed(seed)
+	if !cs.monsterPerfectDodges(m, nil) || m.Dodge.Frames == 0 {
+		t.Fatal("no dodge on a successful roll")
+	}
+	for range m.Dodge.Frames {
+		cs.game.UpdateMonsterHitTintTimers()
+	}
+	if m.Dodge.Frames != 0 {
+		t.Fatal("the sidestep did not expire on the hit clock")
+	}
+	if rand.Int63() != want.Int63() {
+		t.Fatal("the sidestep consumed another combat roll")
+	}
 }
 
 func TestRelicPowerCombat(t *testing.T) {
@@ -163,10 +192,16 @@ func TestRelicPowerCombat(t *testing.T) {
 				if n := strike(cs, ally, m, nil); n != 30 {
 					t.Fatalf("party arrow: %d", n)
 				}
+				if m.Dodge.Frames != 0 {
+					t.Fatal("a guided arrow started a dodge")
+				}
 				h.Equipment = map[items.EquipSlot]items.Item{}
 				wear(ally, "unblinking_eye")
 				if n := strike(cs, h, m, nil); n != 0 {
 					t.Fatalf("swap reset cooldown: %d", n)
+				}
+				if m.Dodge.Frames == 0 {
+					t.Fatal("a dodged arrow left the target standing still")
 				}
 				passRounds(cs.game, 1)
 				castBolt(t, cs, h, m)

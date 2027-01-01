@@ -435,7 +435,7 @@ func (cs *CombatSystem) arrowAttack(ar *Arrow, school string, weaponDef *config.
 // through lands (landed) and may hurt (struck), else the dodge is announced. dodged
 // is false when the victim did not dodge and the hit goes on.
 func (cs *CombatSystem) dodgePartyShot(m *monsterPkg.Monster3D, attack partyMonsterAttack, attackerName, school, weaponName string, weaponDef *config.WeaponDefinitionConfig) (dodged, landed, struck bool) {
-	if attack.Undodgeable || !cs.monsterPerfectDodges(m) || cs.game.eyeGuidesShot(m, attack) {
+	if attack.Undodgeable || !cs.monsterPerfectDodges(m, &attack) {
 		return false, false, false
 	}
 	struck, landed = cs.applyDamageThroughDodge(m, attack, attack.Attacker, attackerName, weaponDef)

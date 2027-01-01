@@ -1539,12 +1539,8 @@ func (cs *CombatSystem) monsterFrontSlotGeometry(mon *monsterPkg.Monster3D) (sid
 	return 0, 0, 0, false, false
 }
 
-// monsterVisualPos is the single source of truth for where a monster is DRAWN:
-// its true spot, shifted by the turn-based front-diagonal pulled slot and by
-// the banded-stack fan offset (a band snaps its members onto one tile, then the
-// renderer fans them out to read as several). Every impact/splash FX anchors
-// here so it lands where the player SEES the monster, not at its real tile -
-// the renderer's monsterVisualPosition delegates to this so the two can't drift.
+// monsterVisualPos places the renderer and impact anchors at the same spot,
+// including the pulled slot, stack fan, moving step and sidestep.
 // A dead monster stays where it was drawn as it died.
 func (cs *CombatSystem) monsterVisualPos(mon *monsterPkg.Monster3D) (float64, float64) {
 	if mon == nil {
@@ -1553,6 +1549,12 @@ func (cs *CombatSystem) monsterVisualPos(mon *monsterPkg.Monster3D) (float64, fl
 	if mon.DeathDrawn && !mon.IsAlive() {
 		return mon.DeathDrawX, mon.DeathDrawY
 	}
+	x, y := cs.monsterStepPos(mon)
+	return x + mon.Dodge.X, y + mon.Dodge.Y
+}
+
+// monsterStepPos follows the actor's movement underneath a dodge.
+func (cs *CombatSystem) monsterStepPos(mon *monsterPkg.Monster3D) (float64, float64) {
 	x, y := cs.monsterRestPos(mon)
 	if cs.game == nil {
 		return x, y
@@ -1669,7 +1671,7 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 
 	// Check monster perfect dodge: the normal hit is avoided, but weapon-mastery
 	// TRUE damage still lands and a Grandmaster's hit grazes through.
-	if !attack.Undodgeable && cs.monsterPerfectDodges(monster) {
+	if !attack.Undodgeable && cs.monsterPerfectDodges(monster, nil) {
 		_, through := cs.applyDamageThroughDodge(monster, attack, attacker, attackerName, weaponDef)
 		if !through {
 			cs.game.logCombatLine(logToneNone, uitext.Text("combat.dodges_s_attack", logSlot, logSlot), logMonsterName(monster), logHeroText(attackerName))
@@ -3688,8 +3690,12 @@ func (cs *CombatSystem) finishMonsterKill(m *monsterPkg.Monster3D) int {
 	}
 	cs.game.campaignDeath(m)
 	cs.game.deadMonsterIDs = append(cs.game.deadMonsterIDs, m.ID)
-	// At rest, not mid-slide: the body lies on its tile.
-	m.DeathDrawX, m.DeathDrawY = cs.monsterRestPos(m)
+	// A lethal graze catches the actor in its sidestep.
+	if m.Dodge.Frames > 0 {
+		m.DeathDrawX, m.DeathDrawY = cs.monsterVisualPos(m)
+	} else {
+		m.DeathDrawX, m.DeathDrawY = cs.monsterRestPos(m)
+	}
 	m.DeathDrawn = true
 	cs.game.recordAdventureBoss(m)
 	if m.Abilities.Toll.MaxChimes > 0 {
@@ -3700,6 +3706,7 @@ func (cs *CombatSystem) finishMonsterKill(m *monsterPkg.Monster3D) int {
 		cs.game.recordCaravanLoss(m.ID)
 	}
 	cs.game.beginMonsterDeath(m)
+	m.Dodge.Stop()
 	if !isPurePartySummon(m) {
 		cs.game.playMonsterSound(soundEnemyDeath, m)
 	}
@@ -4504,7 +4511,7 @@ func (cs *CombatSystem) landMonsterOnMonster(attacker, target *monsterPkg.Monste
 	if hit.source != "" {
 		source = logMonsterAs(attacker, hit.source)
 	}
-	if hit.canDodge && cs.monsterPerfectDodges(target) {
+	if hit.canDodge && cs.monsterPerfectDodges(target, nil) {
 		through := hit.packet.throughDodge(hit.grazesDodge)
 		// The dodge line names no crit, so neither does the damage number.
 		opts := hit.opts

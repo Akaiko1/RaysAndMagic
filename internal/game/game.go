@@ -2565,9 +2565,12 @@ func (g *MMGame) TriggerPartyHeal(characterIndex int) {
 	g.triggerCardFx(fxHeal, characterIndex, g.framesForSeconds(HealEffectSeconds))
 }
 
-// UpdateMonsterHitTintTimers decrements hit tint timers for monsters each frame
+// UpdateMonsterHitTintTimers advances hit, swing and dodge poses in both modes.
 func (g *MMGame) UpdateMonsterHitTintTimers() {
 	for _, m := range g.world.Monsters {
+		if m.Dodge.Frames > 0 {
+			g.tickMonsterDodge(m)
+		}
 		if m.HitTintFrames > 0 {
 			m.HitTintFrames--
 		}
