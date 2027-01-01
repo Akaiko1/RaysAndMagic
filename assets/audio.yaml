@@ -339,6 +339,24 @@ sounds:
     volume: 0.56
     cooldown_ms: 120
     max_instances: 2
+  flask_throw:
+    files:
+      - audio/combat/flask_throw_01.ogg
+      - audio/combat/flask_throw_02.ogg
+      - audio/combat/flask_throw_03.ogg
+    bus: sfx
+    volume: 0.66
+    cooldown_ms: 55
+    max_instances: 3
+  flask_burst:
+    files:
+      - audio/combat/flask_burst_01.ogg
+      - audio/combat/flask_burst_02.ogg
+      - audio/combat/flask_burst_03.ogg
+    bus: sfx
+    volume: 0.80
+    cooldown_ms: 55
+    max_instances: 4
   quest_complete:
     files: [audio/progression/quest_complete_01.ogg]
     bus: ui

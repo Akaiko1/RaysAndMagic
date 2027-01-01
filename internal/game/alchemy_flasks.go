@@ -154,6 +154,7 @@ func (g *MMGame) throwFlask(idx int, key string, announce bool) bool {
 	g.beforeHeroAction(idx, 0)
 	g.flasks = append(g.flasks, p)
 	g.portraitAttack(c)
+	g.playSound(soundFlaskThrow)
 	g.collisionSystem.RegisterEntity(collision.NewEntity(p.ID, p.X, p.Y, 10, 10, collision.CollisionTypeProjectile, false))
 	g.commitHeroAction(idx, g.combat.FlaskCooldownFrames(c, key))
 	g.actionInputStagger = g.rtActionStaggerFrames()

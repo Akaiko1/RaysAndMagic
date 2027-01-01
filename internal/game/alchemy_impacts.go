@@ -23,6 +23,7 @@ func (g *MMGame) createFlaskImpact(p *FlaskProjectile, d *config.ItemDefinitionC
 	}
 	g.spawnGroundImpact(x, y, groundImpact{kind: kind, x: lx / ts, y: ly / ts, z: eyeHeightTiles - p.Launch.eyeDrop(g, x, y)/ts, radius: p.Radius / ts, tint: fxRGB(d.BrewColor)})
 	g.splashFlash(lx, ly, p.Radius)
+	g.playWorldSound(soundFlaskBurst, x, y)
 }
 
 // The Wildfire card has its own short spray of hot flecks.

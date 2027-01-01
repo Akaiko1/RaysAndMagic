@@ -21,6 +21,8 @@ const (
 	soundDoorLocked
 	soundChestOpen
 	soundCoins
+	soundFlaskThrow
+	soundFlaskBurst
 	soundQuestComplete
 	soundLevelUp
 	gameplaySoundCount
@@ -36,6 +38,8 @@ var gameplaySoundCatalogKeys = [gameplaySoundCount]string{
 	"door_locked",
 	"chest_open",
 	"coins",
+	"flask_throw",
+	"flask_burst",
 	"quest_complete",
 	"level_up",
 }
@@ -88,10 +92,12 @@ func (g *MMGame) playSoundKey(key string) bool {
 }
 
 func (g *MMGame) playMonsterSound(key gameplaySound, target *monsterPkg.Monster3D) bool {
-	if target == nil || g == nil || g.soundManager == nil {
-		return false
-	}
-	return g.soundManager.PlayWithGain(key.catalogKey(), g.worldSoundGain(target.X, target.Y))
+	return target != nil && g.playWorldSound(key, target.X, target.Y)
+}
+
+// playWorldSound plays key from a place in the world, quieter farther away.
+func (g *MMGame) playWorldSound(key gameplaySound, x, y float64) bool {
+	return g != nil && g.soundManager != nil && g.soundManager.PlayWithGain(key.catalogKey(), g.worldSoundGain(x, y))
 }
 
 func (g *MMGame) worldSoundGain(x, y float64) float64 {
