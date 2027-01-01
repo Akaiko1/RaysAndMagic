@@ -46,6 +46,25 @@ func (s *ChallengeState) Arm(key string, rounds, tps int) {
 }
 func (s *ChallengeState) Active(key string) bool { return s.Cooldowns[key].Active() }
 
+// LoseAim ends Lock On: the party has left the tile, the sight or the world.
+func (s *ChallengeState) LoseAim() {
+	s.Tracking = false
+	delete(s.Cooldowns, "tracking")
+}
+
+// EndReserve takes an elite's opening shield away with its first deed: a blow, a
+// miss, a heal, a mark.
+func (s *ChallengeState) EndReserve() { s.Reserve = 0 }
+
+// ReadySignature is an elite's cast once it joins the draw of its attacks: after
+// the opening one, whenever it has recovered. "" until then.
+func (s *ChallengeState) ReadySignature() string {
+	if !s.Opener || s.Active(s.Signature) {
+		return ""
+	}
+	return s.Signature
+}
+
 var Signatures = config.EliteSignatures[:]
 
 // CampaignScaled enemies, elites and fixed guns among them, get the tier's HP

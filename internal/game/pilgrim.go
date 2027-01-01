@@ -286,7 +286,7 @@ func (g *MMGame) commitHeroAction(idx, cooldown int) {
 func (g *MMGame) finishHeroAction(idx int) {
 	if g.partyAllExhausted() {
 		g.turnOpener = 0
-		if !g.relicBeforeHandoff() {
+		if !g.relicShotsPending(true) {
 			g.endPartyTurn()
 		}
 		return

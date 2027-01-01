@@ -194,10 +194,11 @@ critical rolls, random elemental conversion or chained attacks.
 Keep native payloads on native upgrades. A move's legality follows the
 current [delivery rules](../internal/monster/monster_ai.go). An
 adjacent knife thrower uses melee. A point-blank ship guard can shoot.
-A silenced actor makes no special move at all. Round new amounts to nearest,
-halves up. When two new bonuses compete on a hit, use the larger and
-consume the applicable charges. Duplicate marks, links and tethers
-never stack. A reaction may arm once per actor per round.
+A silenced actor makes none of these moves and loses its warning. Silence
+leaves a native leap, root or blink behind the party alone, as on Normal.
+Round new amounts to nearest, halves up. When two new bonuses compete on a
+hit, use the larger and consume the applicable charges. Duplicate marks,
+links and tethers never stack. A reaction may arm once per actor per round.
 
 A replacement defaults to no inherited effects. Permit a named on-hit
 effect on the original primary target only when replacing a legal hit
@@ -431,8 +432,8 @@ including typed true damage, spends temporary HP first. Excess reaches
 red HP. This is extra health, with no new resistance, hit cap, immunity
 or reset. Only red HP loss counts for healing from damage and thresholds.
 No change to direct kills, the eligibility of Disintegrate, execute or
-Burning. Remove any remainder after the first actual attack, quick skill
-or spell release. A step, warning, interruption or retreat never consumes
+Burning. The first actual attack, on the party or on a creature, the first
+quick skill or spell release removes any remainder. A step, warning, interruption or retreat never consumes
 or refreshes the reserve.
 
 **One signature per elite.** Draw once at spawn with equal probability

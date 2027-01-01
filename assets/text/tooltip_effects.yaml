@@ -42,7 +42,7 @@ item.set_pendulum: "pendulum: in a fight, a round after you heal, a random offen
 item.set_locked_gears: "locked gears: %d%% less damage taken while the party has not moved this round"
 item.power.pack_call: "When your weapon kills a foe, the ally with the longest wait can act at once (TB: +1 action to an ally with none left)."
 item.power.held_noon: "When your single-target spell bolt hits a foe that is at full HP or preparing a special attack, the foe takes another %d%% of that damage as %s."
-item.power.sworn_silence: "Your weapon hit silences a foe that shoots, casts, heals or has a special attack. For %s it can do none of these, and the attack it was preparing is lost. Bosses are immune."
+item.power.sworn_silence: "Your weapon hit silences a foe that shoots, casts, heals or prepares special attacks. For %s it can do none of these, and the attack it was preparing is lost. Bosses are immune."
 item.power.return_blow: "Your weapon hit passes the oldest Debt from this belt to the foe as %s damage. You no longer owe it."
 item.power.tear_flame: "A foe that survives your weapon hit burns for %s. If it was already burning, it takes %d%% of the HP lost to the hit as extra %s damage and sets fire to the nearest foe it can see within %d tiles that is not burning."
 item.power.hoard_blow: "When your weapon kills a foe, the damage left over is stored, up to %d%% of that hit. Your next weapon hit that does not kill adds it as %s. Only the largest store is kept, until the fight ends."

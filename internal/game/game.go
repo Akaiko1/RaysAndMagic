@@ -3367,6 +3367,7 @@ func (g *MMGame) endPartyTurn() {
 	g.tickPartyRoot(true)
 	g.tickHeroDebts(true)
 	g.tickShade(true)
+	g.endRescueTurn()
 	inCombat := g.partyInCombat()
 	for _, member := range g.party.Members {
 		member.TickRegen(character.PartyClock{TurnBased: true, InCombat: inCombat, Heal: g.giveHP})
@@ -3397,7 +3398,7 @@ func (g *MMGame) skipTurnBasedPartyTurnWithoutActor() bool {
 	if g.classicUnresolved() {
 		return false
 	}
-	if !g.turnBasedMode || g.currentTurn != 0 || !g.partyAllExhausted() || g.relicBeforeHandoff() {
+	if !g.turnBasedMode || g.currentTurn != 0 || !g.partyAllExhausted() || g.relicShotsPending(true) {
 		return false
 	}
 	for _, member := range g.party.Members {

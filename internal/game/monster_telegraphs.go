@@ -303,6 +303,13 @@ func telegraphOnParty(m *monster.Monster3D) bool {
 	return m.Telegraph.TargetID == "" && m.TargetsParty()
 }
 
+// telegraphThreatensParty: the ground m has marked will strike or burn the party.
+// The field of a shared warning burns it whoever m has turned to since.
+func telegraphThreatensParty(m *monster.Monster3D) bool {
+	a := monsterTelegraph(m)
+	return a != nil && a.SharedCooldown || telegraphOnParty(m)
+}
+
 // tickRemoteTelegraphs is the telegraph step of a world the party is not on:
 // warnings release and sustained fields pulse and run out. The party's own
 // adventure effects (tickEnvironment) never run there.
@@ -324,7 +331,7 @@ func (g *MMGame) telegraphFoe(m *monster.Monster3D) *monster.Monster3D {
 
 func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.TelegraphedAttack) {
 	s := &m.Telegraph
-	m.Challenge.Reserve = 0
+	m.Challenge.EndReserve()
 	if a.Kind == monster.TelegraphShield {
 		if ally := g.monsterByID(s.TargetID); ally != nil && g.telegraphShieldReaches(m, a, ally) {
 			frames, rounds := config.EffectClock(a.DurationSeconds, g.config.GetTPS())

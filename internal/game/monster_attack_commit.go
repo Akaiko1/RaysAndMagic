@@ -28,14 +28,15 @@ func (d monsterAttackDestination) point(g *MMGame) (float64, float64) {
 // Delivery records hostile actions even when they miss, are dodged, or deal
 // zero damage. Spending an action on healing or a buff is not an attack.
 type monsterActionObservation struct {
-	challengeOpen, wholeCast, ambush, companion, locked, hunt bool
-	actor                                                     *monster.Monster3D
-	foe                                                       *monster.Monster3D // the action's monster target; nil = the party
-	partyAttack                                               bool
-	actorAttack                                               bool
-	begun                                                     bool // partyCut and predicted are taken
-	partyCut                                                  int  // the cut on the action's damage to the party (partyActionCut)
-	predicted                                                 int  // a prediction's share of it
+	challengeOpen, wholeCast, ambush, companion, locked bool
+	hunt                                                int // the Hunting Cry it spends: percent of the next basic blow
+	actor                                               *monster.Monster3D
+	foe                                                 *monster.Monster3D // the action's monster target; nil = the party
+	partyAttack                                         bool
+	actorShot                                           bool // it loosed a shot at a creature
+	begun                                               bool // partyCut and predicted are taken
+	partyCut                                            int  // the cut on the action's damage to the party (partyActionCut)
+	predicted                                           int  // a prediction's share of it
 	// partyHPTaken is the HP the action has taken off heroes, shares passed on
 	// to a protector included (heroLosesHP).
 	partyHPTaken int
@@ -76,11 +77,8 @@ func (cs *CombatSystem) runMonsterAction(a *monsterActionObservation, run func()
 		defer a.actor.SetActionCut(0)
 	}
 	spent := run()
-	if spent && a.foe != nil && a.actorAttack {
+	if spent && a.foe != nil && a.actorShot { // a blow tells the caravan itself (landMonsterOnMonster)
 		cs.game.notifyCaravanAttack(a.foe)
-	}
-	if spent && (a.partyAttack || a.actorAttack) {
-		a.actor.Challenge.Reserve = 0
 	}
 	if spent && a.partyAttack && !a.answered {
 		a.answered = true
@@ -94,15 +92,23 @@ func (cs *CombatSystem) runMonsterAction(a *monsterActionObservation, run func()
 	return spent
 }
 
-func (cs *CombatSystem) recordMonsterActorAttack(m *monster.Monster3D) {
-	if action := cs.monsterAction; action != nil && action.actor == m {
-		action.actorAttack = true
+// recordMonsterLaunch marks the action in which m looses a shot or a spell, at the
+// party or at a creature by its owner. An elite's opening shield ends with it.
+func (cs *CombatSystem) recordMonsterLaunch(m *monster.Monster3D, owner ProjectileOwner) {
+	if owner == ProjectileOwnerMonster {
+		cs.recordMonsterPartyAttack(m)
+	} else if action := cs.monsterAction; action != nil && action.actor == m {
+		action.actorShot = true
+		m.Challenge.EndReserve()
 	}
 }
 
+// recordMonsterPartyAttack marks the action in which m attacks the party, a miss
+// too. An elite's opening shield ends with it.
 func (cs *CombatSystem) recordMonsterPartyAttack(m *monster.Monster3D) {
 	if action := cs.monsterAction; action != nil && action.actor == m {
 		action.partyAttack = true
+		m.Challenge.EndReserve()
 	}
 }
 

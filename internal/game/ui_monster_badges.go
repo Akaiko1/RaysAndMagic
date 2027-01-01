@@ -49,6 +49,15 @@ func (ui *UISystem) offerHeadBadgeTooltip() {
 
 func (g *MMGame) badgeDuration(c status.DualClock) string { return clockText(c, g.config.GetTPS()) }
 
+// remainingLine says what a running clock has left. "" once it has run out: a
+// warning can outlive its clock until the foe's own turn comes.
+func (g *MMGame) remainingLine(c status.DualClock) string {
+	if !c.Active() {
+		return ""
+	}
+	return uitext.Text("buff.remaining", g.badgeDuration(c))
+}
+
 // clockText is what a running clock has left, in seconds and turns.
 func clockText(c status.DualClock, tps int) string {
 	return config.DurationTextOf(strconv.Itoa(mathutil.CeilDiv(c.Frames, tps)), strconv.Itoa(c.Turns), c.Turns == 1)
@@ -64,11 +73,7 @@ func (g *MMGame) headBadgeLines(h headBadgeHover) []string {
 			lines = append(lines, text)
 		}
 	}
-	clock := func(c status.DualClock) {
-		if c.Active() {
-			add(uitext.Text("buff.remaining", g.badgeDuration(c)))
-		}
-	}
+	clock := func(c status.DualClock) { add(g.remainingLine(c)) }
 	hero := func(id uint64) string {
 		if c := g.party.SavedHero(id, ""); c != nil {
 			return c.Name
@@ -113,7 +118,7 @@ func (g *MMGame) headBadgeLines(h headBadgeHover) []string {
 		add(uitext.Text("head.storm", mark.Damage, uitext.Capitalize(mark.School)))
 		clock(mark.Delay)
 	case config.StackBadgeSilence:
-		add(uitext.Text("head.silence"))
+		add(config.Status("silence").MonsterText())
 		clock(m.Silence)
 	case config.StackBadgeOverwatch:
 		name = humanizeKey("designate_target")

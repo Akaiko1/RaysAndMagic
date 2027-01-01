@@ -118,13 +118,15 @@ func moveBuffs[T keyedBuff](from, to *[]T, pick func(T) bool) bool {
 }
 
 // meetLateGuards lets a shot of an earlier turn meet that turn: the late buffs
-// it was loosed under are back over the party for its hit, and a Chrono Cape
-// books what it costs to the round of its release. The returned func ends the
-// hit and takes the buffs off again, with the charges they have left.
+// it was loosed under are back over the party for its hit, the rescue of a worn
+// relic is as ready as it was, and a Chrono Cape books what it costs to the round
+// of its release. The returned func ends the hit and takes the buffs off again,
+// with the charges they have left.
 func (g *MMGame) meetLateGuards(hit monsterCharacterHit) func() {
 	if !hit.loosedBefore(g.partyTurns) {
 		return func() {}
 	}
+	endRescue := g.relicGear.meetLateRescue(hit)
 	hp := make([]int, len(g.party.Members))
 	for i, c := range g.party.Members {
 		if c != nil {
@@ -137,6 +139,7 @@ func (g *MMGame) meetLateGuards(hit monsterCharacterHit) func() {
 		g.recomputeStatBonuses()
 	}
 	return func() {
+		endRescue()
 		for i, c := range g.party.Members {
 			if c != nil {
 				bookLateHP(c, hit, hp[i]-c.HitPoints)

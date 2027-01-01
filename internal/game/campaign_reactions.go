@@ -107,7 +107,7 @@ func (cs *CombatSystem) huntTarget(m *monster.Monster3D) *character.MMCharacter 
 	if cs.monsterAction != nil && hasMove(m, "hunting_cry") && mark.Clock.Active() && mark.Charges > 0 {
 		if h := cs.game.campaignHero(mark.Target); h != nil {
 			mark.Charges--
-			cs.monsterAction.hunt = true
+			cs.monsterAction.hunt = mark.Percent
 			return h
 		}
 	}
@@ -127,9 +127,9 @@ func (cs *CombatSystem) campaignBasic(m *monster.Monster3D, damage int, shot boo
 		pct = max(pct, c.Buff)
 		delete(c.Cooldowns, "empowered")
 	}
-	if a != nil && a.hunt {
-		pct = max(pct, t.HuntPct)
-		a.hunt = false
+	if a != nil {
+		pct = max(pct, a.hunt)
+		a.hunt = 0
 	}
 	if a != nil && a.ambush {
 		pct = max(pct, t.Ambush)

@@ -293,7 +293,11 @@ func (b *stackBadge) lines(g *MMGame) []string {
 	var detail, count string
 	switch b.kind {
 	case badgeChallenge:
-		return []string{humanizeKey(b.name), b.pressure(), uitext.Text("buff.remaining", g.badgeDuration(status.DualClock{Frames: b.frames, Turns: b.turns}))}
+		lines := []string{humanizeKey(b.name), b.pressure()}
+		if left := g.remainingLine(status.DualClock{Frames: b.frames, Turns: b.turns}); left != "" {
+			lines = append(lines, left)
+		}
+		return lines
 	case badgeRelic:
 		return append([]string{b.name}, b.relic.Lines()...)
 	case badgeJudgment:

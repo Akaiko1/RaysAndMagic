@@ -116,6 +116,11 @@ func TestEncounterEquipment(t *testing.T) {
 			}
 			m.Telegraph.Warning, m.Telegraph.Cooldown = roundClock(), roundClock()
 			hit("load_wedge", 10, false)
+			if !m.Telegraph.Warning.Active() {
+				t.Error("spent on the attack a stun has already stopped")
+			}
+			m.Stun = framesClock(0)
+			hit("load_wedge", 10, false)
 			if m.Telegraph.Warning.Active() || !m.Telegraph.Cooldown.Active() {
 				t.Error("interruption changed cooldown or left warning")
 			}

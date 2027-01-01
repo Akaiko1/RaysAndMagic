@@ -9,6 +9,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	damagecalc "ugataima/internal/damage"
 	"ugataima/internal/items"
 	"ugataima/internal/monster"
 	"ugataima/internal/spells"
@@ -69,6 +70,15 @@ func TestRelicPowerCombat(t *testing.T) {
 				castBolt(t, cs, h, m)
 				if m.HitPoints != 950 {
 					t.Fatalf("warned attack: %d", m.HitPoints)
+				}
+				for range 4 {
+					passRounds(cs.game, 1)
+				}
+				m.Telegraph.Warning.Arm(9, cs.game.config.GetTPS())
+				m.Silence.Arm(9, cs.game.config.GetTPS()) // its warning still stands, its attack is lost
+				castBolt(t, cs, h, m)
+				if m.HitPoints != 940 || cs.game.relicGear.Rest[config.HeldNoon].Active() {
+					t.Fatalf("spent on a silenced foe: %d", m.HitPoints)
 				}
 			})
 			t.Run("silence", func(t *testing.T) {
@@ -180,6 +190,35 @@ func TestRelicPowerCombat(t *testing.T) {
 				}
 				if n := cs.resolveIncomingDamage(m, ally, 50, true, true); n != 50 {
 					t.Fatal("rescued twice")
+				}
+				if tb { // the saving shot lands before the party's turn in Classic, in it in Fast
+					g := cs.game
+					g.startPartyTurn()
+					before := g.relicGear.Rest[config.ShareLife].Turns
+					g.endPartyTurn()
+					if after := g.relicGear.Rest[config.ShareLife].Turns; before != 4 || after != 3 {
+						t.Fatalf("rests %d turns as the party's turn begins and %d after it, want 4 and 3", before, after)
+					}
+					// A shot that outlives the party's whole turn meets the buckle as
+					// that turn found it, a blow since meets it as it is now.
+					lethal := func(loosed int) (saved bool) {
+						h.HitPoints, ally.HitPoints, ally.Conditions = 100, 10, nil
+						cs.monsterHitCharacter(m, ally, "", monsterCharacterHit{Parts: damagecalc.Parts{True: 20}, DamageType: "physical", Loosed: loosed})
+						return h.HitPoints < 100
+					}
+					passTurn := func(rest int) {
+						g.relicGear.Rest[config.ShareLife] = g.campaignClock(rest)
+						g.startPartyTurn()
+						g.arrows = []Arrow{{ID: "late", Active: true, LifeTime: 60, Owner: ProjectileOwnerMonster, loosed: g.partyTurns}}
+						g.endPartyTurn()
+					}
+					if passTurn(1); lethal(g.partyTurns) || !lethal(0) || lethal(g.partyTurns) {
+						t.Fatal("a late shot found the buckle a turn early, or a blow after it did not find it ready")
+					}
+					passTurn(0)
+					if !lethal(g.partyTurns) || lethal(g.partyTurns) || g.relicGear.Rest[config.ShareLife].Turns != 3 {
+						t.Fatalf("a late rescue rests %d turns, want the 3 of an early one", g.relicGear.Rest[config.ShareLife].Turns)
+					}
 				}
 			})
 			t.Run("shade", func(t *testing.T) {

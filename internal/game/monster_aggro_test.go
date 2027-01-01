@@ -278,6 +278,8 @@ func TestPursuitRegionExitAndReentry(t *testing.T) {
 	}
 	// A separate physical world never inherits the temporary region exception.
 	g.combat.ApplyDamageToMonster(normal, 1, testWeapon("Test"), false)
+	normal.Challenge.Tracking = true
+	normal.Challenge.Arm("tracking", 1, cfg.GetTPS())
 	originalWorld := g.world
 	g.world = newTestWorldSized(cfg, 8, 8)
 	if normal.TargetsParty() {
@@ -287,6 +289,9 @@ func TestPursuitRegionExitAndReentry(t *testing.T) {
 	g.world = originalWorld
 	if normal.Retaliation.Frames != 0 {
 		t.Fatal("map departure kept temporary retaliation")
+	}
+	if normal.Challenge.Tracking || normal.Challenge.Active("tracking") {
+		t.Fatal("map departure kept an aim at the party")
 	}
 	g.camera.X, g.camera.Y = x+ts, y
 	// Revenge is scoped to the deceased boss's home, not the stitched world.

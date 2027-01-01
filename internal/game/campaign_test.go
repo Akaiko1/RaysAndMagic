@@ -333,13 +333,20 @@ func TestCampaignOpeningAndPressure(t *testing.T) {
 			t.Fatal("warning during recovery")
 		}
 		endCampaignPartyTurn(g)
+		m.Telegraph = monster.TelegraphState{Warning: g.campaignClock(1), Tiles: [][2]int{g.campaignTile()}}
+		g.campaignOpeners()
+		if other.Challenge.Opener {
+			t.Fatal("warning over another foe's zone under the party")
+		}
+		m.Telegraph.TargetID = "summon" // the same zone, aimed at a creature
 		g.campaignOpeners()
 		if !other.Challenge.Opener {
 			t.Fatal("second warning never opened")
 		}
+		m.Telegraph = monster.TelegraphState{}
 		other.Silence = g.campaignClock(1)
 		g.currentTurn = 0
-		g.tickCampaign(false)
+		g.watchCampaign() // the next frame, the party's turn still on
 		if g.pressure.Warning.Caster != "" || !other.Challenge.Opener || other.Challenge.Reserve == 0 {
 			t.Fatal("interruption lost the reserve or refunded the opener")
 		}
@@ -407,6 +414,12 @@ func TestCampaignSwarmGuardAndSummons(t *testing.T) {
 	g.prepareCampaignMonsters()
 	if lo, hi := own.AttackBand(); own.MaxHitPoints != 800 || lo != 44 || hi != 66 {
 		t.Fatalf("the party's own summon changed: %d HP, %d-%d", own.MaxHitPoints, lo, hi)
+	}
+	elite := pack[0]
+	own.X, own.Y = elite.X, elite.Y-64
+	elite.Challenge.Reserve, elite.AIFoe = 9, own
+	if !g.combat.commitMonsterAttack(elite, monsterAttackDestination{foe: own}, monsterAttackTurn) || elite.Challenge.Reserve != 0 {
+		t.Fatalf("a blow on a creature left the opening shield at %d", elite.Challenge.Reserve)
 	}
 }
 
@@ -590,6 +603,8 @@ func TestCampaignTrackingAndBlackout(t *testing.T) {
 		t.Fatal("not exactly one lock on")
 	}
 	placePlayerAtTile(g, 2, 3, 64)
+	g.watchCampaign() // a frame later the party is back, in the same turn
+	placePlayerAtTile(g, 2, 2, 64)
 	g.tickCampaign(true)
 	if m.Challenge.Tracking || shot() != 100 {
 		t.Fatal("track survived movement")

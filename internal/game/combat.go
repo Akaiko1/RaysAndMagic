@@ -3272,7 +3272,7 @@ func (cs *CombatSystem) tryMonsterAllyHeal(monster *monsterPkg.Monster3D) bool {
 	if target == nil || !cs.mendMonster(monster, target, amount) {
 		return false
 	}
-	monster.Challenge.Reserve = 0
+	monster.Challenge.EndReserve()
 	return true
 }
 
@@ -3399,11 +3399,7 @@ func (cs *CombatSystem) launchMonsterSpell(monster *monsterPkg.Monster3D, spellI
 	if cs.launchSpellProjectile(mp) != nil {
 		return
 	}
-	if owner == ProjectileOwnerMonster {
-		cs.recordMonsterPartyAttack(monster)
-	} else {
-		cs.recordMonsterActorAttack(monster)
-	}
+	cs.recordMonsterLaunch(monster, owner)
 	if spellDef, err := spells.GetSpellDefinitionByID(spellID); err == nil {
 		cs.game.playMonsterSpellSound(spellDef, monster)
 	}
@@ -3432,11 +3428,7 @@ func (cs *CombatSystem) launchMonsterWeapon(monster *monsterPkg.Monster3D, weapo
 		fmt.Printf("[WARN] projectile weapon '%s' is missing physics in weapons.yaml\n", weaponKey)
 		return
 	}
-	if owner == ProjectileOwnerMonster {
-		cs.recordMonsterPartyAttack(monster)
-	} else {
-		cs.recordMonsterActorAttack(monster)
-	}
+	cs.recordMonsterLaunch(monster, owner)
 
 	tileSize := cs.game.config.GetTileSize()
 	arrowSpeed := weaponDef.Physics.GetSpeedPixels(tileSize)
@@ -4467,6 +4459,7 @@ func (cs *CombatSystem) strikeMonsterFor(
 	weaponDef *config.WeaponDefinitionConfig,
 	isRanged bool,
 ) {
+	attacker.Challenge.EndReserve()
 	packet := singleMonsterDamagePacket(hit.Parts, hit.DamageType, 0)
 	if cs.strikeMonsterPacketFor(attacker, target, packet, weaponDef, isRanged, hit.GrazesDodge, true, hit.Critical) && hit.ElementalAttack {
 		cs.game.addMonsterElementalAttackFX(target, hit.DamageType)

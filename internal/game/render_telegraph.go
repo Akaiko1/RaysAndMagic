@@ -222,9 +222,9 @@ func (r *Renderer) prepareTelegraphs(ts, limit float64) {
 			continue
 		}
 		a := monsterTelegraph(m)
-		onParty := telegraphOnParty(m)
-		native(&m.Telegraph, a, m.Telegraph.Announced(), onParty)
-		if onParty && a != nil {
+		threat := telegraphThreatensParty(m)
+		native(&m.Telegraph, a, m.Telegraph.Announced(), threat)
+		if threat && a != nil {
 			if age, ok := r.game.knellFading(m, px, py); ok {
 				fx.rims = append(fx.rims, warningRim{tiles: m.Telegraph.Tiles, age: age, span: bellWarningSeconds(m), warningPaint: warningInk(a.WarningVisual)})
 			}

@@ -83,7 +83,7 @@ statuses:
 
   silence:
     name: "Silenced"
-    monsters: "Cannot shoot, cast, heal or use special attacks; afterwards briefly immune to silence."
+    monsters: "Cannot shoot, cast, heal or prepare special attacks."
 
   berserk:
     name: "Berserk"

@@ -164,7 +164,8 @@ func (gl *GameLoop) Update() error {
 // updateExploration handles the main exploration gameplay loop
 func (gl *GameLoop) updateExploration() {
 	gl.game.prepareCampaignMonsters() // arrivals of the last frame, before input can strike them
-	gl.game.refreshPassage()          // before the first move after any change
+	gl.game.watchCampaign()
+	gl.game.refreshPassage() // before the first move after any change
 	// In turn-based, snap selectedChar to a living member if the current one
 	// died from delayed sources (in-flight projectiles, poison ticks). Has
 	// to run before HandleInput so Space/F on a corpse advances selection

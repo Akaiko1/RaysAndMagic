@@ -93,12 +93,9 @@ func (g *MMGame) tickCampaign(turn bool) {
 		if c.Guard != "" && g.guardOf(m) == nil {
 			c.Guard = ""
 		}
-		if c.Tracking && (g.campaignTile() != c.LockTile || !g.telegraphLOS(m, g.camera.X, g.camera.Y) || g.partyRooted()) {
-			c.Tracking = false
-			delete(c.Cooldowns, "tracking")
-		}
 	}
-	if w := &p.Warning; !g.dropLostWarning() && w.Caster != "" {
+	g.watchCampaign()
+	if w := &p.Warning; w.Caster != "" {
 		w.Field.Warning.Tick(turn)
 		if w.Move == "entangle" && !w.Field.Warning.Active() {
 			g.closeChallenge(false)
@@ -107,6 +104,22 @@ func (g *MMGame) tickCampaign(turn bool) {
 	// After the warning: one that ends as the party's turn does pays for this
 	// tick in closeChallenge.
 	p.Recovery.Tick(turn)
+}
+
+// watchCampaign drops what the party or a status has just undone: a warning
+// whose caster can no longer carry it out, and the aim at a tile the party has
+// left or that is out of sight. Every frame, so neither a silence nor a step
+// away and back waits for the turn to end.
+func (g *MMGame) watchCampaign() {
+	if g.Difficulty.Tier() == nil || g.world == nil {
+		return
+	}
+	g.dropLostWarning()
+	for _, m := range g.world.Monsters {
+		if m != nil && m.Challenge.Tracking && (g.campaignTile() != m.Challenge.LockTile || !g.telegraphLOS(m, g.camera.X, g.camera.Y) || g.partyRooted()) {
+			m.Challenge.LoseAim()
+		}
+	}
 }
 
 // dropLostWarning cancels a warning its caster can no longer carry out.
@@ -182,16 +195,23 @@ func (g *MMGame) closeChallenge(cancel bool) {
 	}
 }
 
+// mayHoldCast: m can give a warning and keep it up. It is free to act on the
+// party, can be hurt and prepares no special of its own, and the party does not
+// stand in another foe's zone.
+func (g *MMGame) mayHoldCast(m *monster.Monster3D) bool {
+	return g.telegraphAllowed(m) && m.TargetsParty() && !m.IsDamageInvulnerable() && !m.Telegraph.Warning.Active() && !g.telegraphCovers(g.campaignTile())
+}
+
 func (g *MMGame) challengeWarningValid(m *monster.Monster3D) bool {
 	w := &g.pressure.Warning
-	if m == nil || !m.TargetsParty() || !g.telegraphAllowed(m) || m.IsDamageInvulnerable() || m.Telegraph.Warning.Active() || g.telegraphCovers(g.campaignTile()) {
+	if !g.mayHoldCast(m) {
 		return false
 	}
 	return len(w.Field.Tiles) == 0 || !slices.Contains(w.Field.Tiles, g.campaignTile()) || g.telegraphEscapeOpen(w.Field.Tiles)
 }
 
 func (g *MMGame) canAnnounce() bool {
-	return g.pressure.Warning.Caster == "" && !g.pressure.Recovery.Active() && !g.telegraphCovers(g.campaignTile())
+	return g.pressure.Warning.Caster == "" && !g.pressure.Recovery.Active()
 }
 
 // groundBreakDue: a boss's opening cast once its mandatory call has gone out,
@@ -237,7 +257,7 @@ func openerCast(m *monster.Monster3D, id string) bool {
 // mayAnnounce is the one legality of a new warning.
 func (cs *CombatSystem) mayAnnounce(m *monster.Monster3D, id string) bool {
 	g, special := cs.game, openerCast(m, id)
-	if !g.challengeBudget(id, special) || !g.canAnnounce() || !g.telegraphAllowed(m) || !m.TargetsParty() || m.IsDamageInvulnerable() || m.Telegraph.Warning.Active() || m.Telegraph.Released || !g.telegraphLOS(m, g.camera.X, g.camera.Y) {
+	if !g.challengeBudget(id, special) || !g.canAnnounce() || !g.mayHoldCast(m) || m.Telegraph.Released || !g.telegraphLOS(m, g.camera.X, g.camera.Y) {
 		return false
 	}
 	if special && !cs.partyWithinTiles(m, float64(config.Balance().Campaign.Elite.Reach)) {
@@ -383,7 +403,7 @@ func (cs *CombatSystem) runChallengeCast(m *monster.Monster3D, turn bool) bool {
 }
 
 func (cs *CombatSystem) landChallengeCast(m *monster.Monster3D, w challengeWarning) {
-	m.Challenge.Reserve = 0
+	m.Challenge.EndReserve()
 	cs.monsterActionScope(m, nil, func() bool { cs.releaseChallenge(m, w); return true })
 }
 

@@ -17,6 +17,14 @@ import (
 type relicGear struct {
 	Rest  map[config.PowerKind]status.DualClock `json:"rest,omitempty"`
 	Storm stormMark                             `json:"storm,omitzero"`
+	Late  lateRescue                            `json:"-"`
+}
+
+// lateRescue is the recharge of the rescue from an enemy's blow before the party
+// turn Turn counted, kept for the shots loosed before that turn.
+type lateRescue struct {
+	Turn int
+	Rest status.DualClock
 }
 
 type stormMark struct {
@@ -68,12 +76,20 @@ func (g *MMGame) spendOnAlly(from, to *character.MMCharacter, d *config.ItemDefi
 func (g *MMGame) rechargePower(ch *character.MMCharacter, d *config.ItemDefinitionConfig) {
 	g.signalPower(ch, d)
 	p := d.RelicPower
-	if g.relicGear.Rest == nil {
-		g.relicGear.Rest = make(map[config.PowerKind]status.DualClock)
-	}
 	var cd status.DualClock
 	cd.Arm(p.Cooldown, g.config.GetTPS())
-	g.relicGear.Rest[p.Kind] = cd
+	g.relicGear.setRest(p.Kind, cd)
+}
+
+func (r *relicGear) setRest(kind config.PowerKind, rest status.DualClock) {
+	if !rest.Active() {
+		delete(r.Rest, kind)
+		return
+	}
+	if r.Rest == nil {
+		r.Rest = make(map[config.PowerKind]status.DualClock)
+	}
+	r.Rest[kind] = rest
 }
 
 // gearRest is what is left of the party cooldown behind a worn item: a relic's
@@ -101,9 +117,46 @@ func (g *MMGame) stormVictim(tile [2]int) *monster.Monster3D {
 	return nil
 }
 
+// endRescueTurn counts the party's turn towards the rescue from an enemy's blow as
+// that turn ends, like the shade's: a shot strikes before the party's turn in
+// Classic and may strike after it began, or ended, in Fast.
+func (g *MMGame) endRescueTurn() {
+	r := &g.relicGear
+	rest := r.Rest[config.ShareLife]
+	r.Late = lateRescue{}
+	if g.enemyShotsBefore(g.partyTurns) {
+		r.Late = lateRescue{Turn: g.partyTurns, Rest: rest}
+	}
+	rest.Tick(true)
+	r.setRest(config.ShareLife, rest)
+}
+
+// meetLateRescue puts the rescue back to the turn hit was loosed before, unless it
+// has been spent since. The returned func ends the hit: a rescue spent on it has
+// that turn behind it.
+func (r *relicGear) meetLateRescue(hit monsterCharacterHit) func() {
+	now, late := r.Rest[config.ShareLife], &r.Late
+	if !hit.loosedBefore(late.Turn) || now.Frames > late.Rest.Frames {
+		return func() {}
+	}
+	r.setRest(config.ShareLife, late.Rest)
+	return func() {
+		if met := r.Rest[config.ShareLife]; met != late.Rest {
+			late.Rest, now = met, met
+			now.Tick(true)
+		}
+		r.setRest(config.ShareLife, now)
+	}
+}
+
+// The rescue's recharge counts a turn as it ends (endRescueTurn).
 func (g *MMGame) tickRelicGear(turn bool) {
 	r := &g.relicGear
+	rescue := r.Rest[config.ShareLife]
 	status.TickMap(r.Rest, turn, status.Self)
+	if turn {
+		r.setRest(config.ShareLife, rescue)
+	}
 	if !r.Storm.Delay.Tick(turn) {
 		return
 	}
@@ -294,8 +347,10 @@ func (g *MMGame) callPack(ch *character.MMCharacter, d *config.ItemDefinitionCon
 	g.AddCombatMessage(uitext.Text("combat.power.ready", d.Name, best.Name))
 }
 
+// windingUp: m prepares an attack it can still carry out. A warning that silence
+// or a stun has undone may stand until the clocks next tick.
 func (g *MMGame) windingUp(m *monster.Monster3D) bool {
-	return m.Telegraph.Warning.Active() || m.ID != "" && g.pressure.Warning.Caster == m.ID
+	return (m.Telegraph.Warning.Active() || m.ID != "" && g.pressure.Warning.Caster == m.ID) && g.telegraphAllowed(m)
 }
 
 // breakCast takes away the attack m is preparing: a marked strike, an elite's
@@ -337,8 +392,8 @@ func (g *MMGame) swornSilence(ch *character.MMCharacter, m *monster.Monster3D, d
 		return
 	}
 	p := d.RelicPower
-	m.Silence.Arm(p.Duration, g.config.GetTPS())
 	g.breakCast(m)
+	m.Silence.Arm(p.Duration, g.config.GetTPS())
 	g.rechargePower(ch, d)
 	g.AddCombatMessage(uitext.Text("combat.power.silence", d.Name, m.Name))
 }
@@ -392,18 +447,19 @@ func (cs *CombatSystem) tearFlame(ch *character.MMCharacter, m *monster.Monster3
 	}
 }
 
-// The last arrow must get its chance to grant an action or pay a debt
-// before endPartyTurn expires them. A shade can likewise expire there.
-func (g *MMGame) relicBeforeHandoff() bool {
+// relicShotsPending: a shot in the air may still set off a worn power. Before the
+// handoff only the powers that endPartyTurn would expire count: the last arrow
+// must get its chance to grant an action or pay a debt, and a shade ends there.
+func (g *MMGame) relicShotsPending(beforeHandoff bool) bool {
 	for i := range g.arrows {
 		a := &g.arrows[i]
-		if a.ownBlow() && a.SkipMonster == nil && g.relicShotPending(a.Attacker, a.claim, false, true) {
+		if a.ownBlow() && a.SkipMonster == nil && g.relicShotPending(a.Attacker, a.claim, false, beforeHandoff) {
 			return true
 		}
 	}
 	for i := range g.magicProjectiles {
 		p := &g.magicProjectiles[i]
-		if p.strikes() && p.oneTarget() && g.relicShotPending(p.Attacker, p.claim, true, true) {
+		if p.strikes() && p.oneTarget() && g.relicShotPending(p.Attacker, p.claim, true, beforeHandoff) {
 			return true
 		}
 	}

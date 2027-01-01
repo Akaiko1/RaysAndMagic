@@ -165,12 +165,12 @@ func CampaignMonsterLines(d monster.MonsterDefinition, level config.Difficulty, 
 		if c.Reserve > 0 {
 			add(uitext.Text("challenge.reserve", c.Reserve))
 		}
-		if !c.Opener {
+		sig = c.ReadySignature()
+		switch {
+		case !c.Opener:
 			add(uitext.Text("challenge.opener", name))
-		} else if cd := c.Cooldowns[c.Signature]; cd.Active() {
-			add(uitext.Text("challenge.lock", name, clockText(cd, config.GetTargetTPS())))
-		} else {
-			sig = c.Signature
+		case sig == "":
+			add(uitext.Text("challenge.lock", name, clockText(c.Cooldowns[c.Signature], config.GetTargetTPS())))
 		}
 	}
 	if c.Tracking {

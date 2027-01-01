@@ -52,16 +52,16 @@ func (g *MMGame) challengeAllies(m *monster.Monster3D, radius int, required stri
 
 // Both decisions use a single interval. A blocked interval resolves to the
 // unmodified movement or strike, even if another move could have worked. An
-// approach has looked for the party before it decides. A silenced monster has no
-// move, as it has no other special attack.
+// approach has looked for the party before it decides. Silence stops the moves
+// as it stops every attack a monster prepares.
 func (cs *CombatSystem) rollChallenge(m *monster.Monster3D, approach bool) bool {
 	g := cs.game
 	if !challengeEngaged(m) || m.IsSilenced() || m.IsBoss() || m.AIFoe != nil || !approach && !g.telegraphLOS(m, g.camera.X, g.camera.Y) {
 		return false
 	}
 	sig := ""
-	if !approach && m.Challenge.Opener && !m.Challenge.Active(m.Challenge.Signature) {
-		sig = m.Challenge.Signature
+	if !approach {
+		sig = m.Challenge.ReadySignature()
 	}
 	shares := challengeDefinition(m).ActionShares(g.Difficulty, sig)
 	if len(shares) == 1 {
@@ -132,6 +132,7 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 	pct, extra := 0, 0
 	school, rider := b.School(id), ""
 	spell, contact := false, false
+	var pack []*monster.Monster3D
 	switch id {
 	case "pounce":
 		if !approach || !close || m.Challenge.Pounced || !cs.executePounce(m, g.camera.X, g.camera.Y) {
@@ -148,20 +149,12 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 		if !close || g.pressure.Hunt.Clock.Active() {
 			return false
 		}
-		pack := g.challengeAllies(m, b.PackRadius, id)
+		pack = g.challengeAllies(m, b.PackRadius, id)
 		if !slices.ContainsFunc(pack, func(a *monster.Monster3D) bool {
 			return cs.monsterMeleeAdjacentToParty(a) && !monsterInAttackTransit(a)
 		}) {
 			return false
 		}
-		h := cs.randomLivingMember()
-		if h == nil {
-			return false
-		}
-		g.pressure.Hunt = campaignMark{Clock: g.campaignClock(b.MarkRounds), Target: relicActorID(h), Charges: t.HuntHits, Percent: t.HuntPct}
-		g.castBlow(m, huntCurtain).pack = pack
-		g.startCrossing(huntCrossing, h, h, huntInk)
-		g.AddCombatMessage(uitext.Text("combat.telegraph.prepare_on", m.Name, humanizeKey(id), h.Name))
 	case "shield_breaker", "rend":
 		if !melee {
 			return false
@@ -224,11 +217,10 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 	if id != "hunting_cry" && id != "entangle" {
 		g.AddCombatMessage(uitext.Text("combat.party_attack.cast", m.Name, humanizeKey(id)))
 	}
-	m.Challenge.Reserve = 0
 	if approach { // an attack in reach has shown its swing
 		g.armMonsterAttackAnimation(m)
 	}
-	if pct == 0 || approach && !g.classicBeatKeeps(m) {
+	if approach && !g.classicBeatKeeps(m) {
 		return true
 	}
 	if challengeFlies(id, contact) {
@@ -243,6 +235,14 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 		primary = cs.randomLivingMember()
 	}
 	if primary == nil {
+		return true
+	}
+	if id == "hunting_cry" {
+		m.Challenge.EndReserve()
+		g.pressure.Hunt = campaignMark{Clock: g.campaignClock(b.MarkRounds), Target: relicActorID(primary), Charges: t.HuntHits, Percent: t.HuntPct}
+		g.castBlow(m, huntCurtain).pack = pack
+		g.startCrossing(huntCrossing, primary, primary, huntInk)
+		g.AddCombatMessage(uitext.Text("combat.telegraph.prepare_on", m.Name, humanizeKey(id), primary.Name))
 		return true
 	}
 	if id == "shockwave" {

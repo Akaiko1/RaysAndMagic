@@ -121,21 +121,21 @@ func (g *MMGame) scatterMonsterToFreeTile(m *monster.Monster3D, ctx, cty int, ti
 // (breath, the bell, or a relic) before the enemies answer. A kill may even
 // give a spent hero another action.
 func (g *MMGame) partyTurnUnsettled() bool {
-	if g.breathInFlight() {
+	if g.breathInFlight() || g.relicShotsPending(false) {
 		return true
 	}
 	toll, breath := g.wraithGear.Toll, g.hasBreathCard()
 	for i := range g.arrows {
 		a := &g.arrows[i]
 		if a.ownBlow() &&
-			(a.SkipMonster == nil && g.relicShotPending(a.Attacker, a.claim, false, false) || breath && a.claim.canBreathe() || toll.Life.Active() && toll.answeredBy(a.Attacker, a)) {
+			(breath && a.claim.canBreathe() || toll.Life.Active() && toll.answeredBy(a.Attacker, a)) {
 			return true
 		}
 	}
 	for i := range g.magicProjectiles {
 		p := &g.magicProjectiles[i]
 		if p.strikes() &&
-			(breath && p.claim.canBreathe() || p.oneTarget() && (g.heldToll(p.Attacker, p.claim) != nil || g.relicShotPending(p.Attacker, p.claim, true, false))) {
+			(breath && p.claim.canBreathe() || p.oneTarget() && g.heldToll(p.Attacker, p.claim) != nil) {
 			return true
 		}
 	}
