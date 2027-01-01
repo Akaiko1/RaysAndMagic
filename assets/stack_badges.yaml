@@ -16,22 +16,39 @@
 #     Dodge), banked_ember (Fire a weapon stored from melee blows, its amount
 #     on hover), debt (damage put off to come due later), quick_draw (a set's
 #     first attack of a fight without recovery), pendulum (a set's free spell
-#     a round after a heal);
+#     a round after a heal), hoarded_blow (damage a relic stored for the next
+#     hit, its amount on hover), shade_echo (a shade a shot can spend), hunted
+#     (foes hunt this hero, by hits left), armor_breach (hits left that pierce
+#     armor), blackout (healing cut);
 #   - a monster stack: tinder (Tinder Dust a card lays on a monster),
 #     bell_stun (hits of a weapon that stuns by count), hour_strike (hits of
-#     a weapon that strikes the hour), toll_echo (hits still to ring again);
+#     a weapon that strikes the hour), toll_echo (hits still to ring again),
+#     elite_reserve (an elite's opening shield, by the damage it still takes);
 #   - a monster mark, shown without a count: opening (a foe in the fight
 #     still open to the party's Assassin), study (a Sage's Field Study),
 #     prediction (a Sage's Prediction), bind (bound undead), expose_guard
 #     (open to another hero's weapon hit), jam (its next attack comes late,
 #     and more hits add nothing), second_toll and second_toll_charged (before
-#     and after the bell charges).
+#     and after the bell charges), silence (cannot cast or shoot),
+#     storm_return (lightning strikes this tile again), bodyguard (an ally
+#     takes the next hit), empowered (a stronger next attack), lock_on (its
+#     next shot follows the party's tile);
+#   - a warning: cast_<move> for each move of campaign.warning_visuals in
+#     balance.yaml. It stands over the foe that prepares the move, over the
+#     allies the move strengthens and beside the heroes it is aimed at.
 # Every such stack needs a row; a row for anything else fails the boot.
+#
+# One picture has one meaning: a new stack takes a new badge_<key>.png. The
+# number beside a seal counts charges or stacks, and what is left of a foe's
+# shield. Time left and the size of a hero's pool are told on hover, and a
+# plain recharge has no badge.
 #
 # sprite: PNG basename under assets/sprites, 128x128 with alpha, no frame.
 # rim_school: a damage school; the rim takes its colour (marks must name the
 #   school of their kind). rim: [r, g, b] instead, for a stack without one.
 # Notes and ward use their technique's target_cursor, so author only the rim.
+# A warning takes its rim from the colour of its move in balance.yaml, so author
+# only the sprite.
 # Personal spell seals take the spell's own target cursor and school.
 
 stack_badges:
@@ -48,6 +65,11 @@ stack_badges:
   notes: {rim: [156, 128, 84]}
   ward: {rim_school: water}
   ghost_form: {sprite: badge_ghost_form, rim_school: spirit}
+  hoarded_blow: {sprite: badge_hoarded_blow, rim_school: fire}
+  shade_echo: {sprite: badge_shade_echo, rim_school: dark}
+  hunted: {sprite: badge_hunted, rim: [186, 74, 58]}
+  armor_breach: {sprite: badge_armor_breach, rim: [150, 166, 190]}
+  blackout: {sprite: badge_blackout, rim: [118, 100, 134]}
   banked_ember: {sprite: badge_banked_ember, rim_school: fire}
   debt: {sprite: badge_debt, rim: [178, 48, 44]}
   quick_draw: {sprite: badge_quick_draw, rim: [186, 134, 78]}
@@ -69,3 +91,22 @@ stack_badges:
   expose_guard: {sprite: badge_expose_guard, rim: [122, 176, 92]}
   second_toll: {sprite: badge_second_toll, rim: [158, 226, 214]}
   second_toll_charged: {sprite: badge_second_toll_charged, rim: [255, 186, 55]}
+  silence: {sprite: badge_silence, rim: [96, 122, 214]}
+  storm_return: {sprite: badge_storm_return, rim_school: air}
+  elite_reserve: {sprite: badge_elite_reserve, rim: [110, 140, 196]}
+  bodyguard: {sprite: badge_bodyguard, rim: [176, 182, 190]}
+  empowered: {sprite: badge_empowered, rim: [214, 72, 48]}
+  lock_on: {sprite: badge_lock_on, rim: [206, 160, 92]}
+
+  cast_rupture: {sprite: badge_cast_rupture}
+  cast_blood_tithe: {sprite: badge_cast_blood_tithe}
+  cast_crossfire: {sprite: badge_cast_crossfire}
+  cast_sunder: {sprite: badge_cast_sunder}
+  cast_reprisal: {sprite: badge_cast_reprisal}
+  cast_blackout: {sprite: badge_cast_blackout}
+  cast_soul_chain: {sprite: badge_cast_soul_chain}
+  cast_war_cry: {sprite: badge_cast_war_cry}
+  cast_crushing_blow: {sprite: badge_cast_crushing_blow}
+  cast_take_aim: {sprite: badge_cast_take_aim}
+  cast_ground_break: {sprite: badge_cast_ground_break}
+  cast_entangle: {sprite: badge_cast_entangle}

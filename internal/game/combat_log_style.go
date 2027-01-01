@@ -129,6 +129,9 @@ func monsterIsPartyAlly(m *monsterPkg.Monster3D) bool {
 	return m != nil && (m.Bound || isPurePartySummon(m))
 }
 
+// onPartySide: m is no enemy now. It is the party's ally or held by its charm.
+func onPartySide(m *monsterPkg.Monster3D) bool { return monsterIsPartyAlly(m) || m.IsPartyControlled() }
+
 func logMonsterSide(m *monsterPkg.Monster3D) color.RGBA {
 	switch {
 	case monsterIsPartyAlly(m):
@@ -187,9 +190,12 @@ func logDoTColor(status monsterPkg.DoT) color.Color {
 func logHealed(n int) logPart { return logStyled{strconv.Itoa(n), keywordColors["heal"]} }
 
 // logHP is the "(HP: cur/max)" readout; the current value warns as it falls.
-func logHP(cur, maxHP int) logPart { return logHPReadout{cur, maxHP} }
+func logHP(cur, maxHP int) logPart { return logHPReadout{cur: cur, max: maxHP} }
 
-type logHPReadout struct{ cur, max int }
+type logHPReadout struct {
+	cur, max, guard int
+	guarded         bool // the guard is worth naming, also when nothing is left of it
+}
 
 func (p logHPReadout) logSegments() []coloredTextSegment {
 	col := color.Color(logPlain)
@@ -199,7 +205,11 @@ func (p logHPReadout) logSegments() []coloredTextSegment {
 	case p.max > 0 && 2*p.cur <= p.max:
 		col = logLowHP
 	}
-	return []coloredTextSegment{{"(HP: ", logMuted}, {strconv.Itoa(p.cur), col}, {"/" + strconv.Itoa(p.max) + ")", logMuted}}
+	rest := "/" + strconv.Itoa(p.max)
+	if p.guarded {
+		rest += uitext.Text("combat.guard_left", p.guard)
+	}
+	return []coloredTextSegment{{"(HP: ", logMuted}, {strconv.Itoa(p.cur), col}, {rest + ")", logMuted}}
 }
 
 // logKeyword is a word in a tooltip keyword color (stunned, rooted, blessed).
@@ -274,10 +284,8 @@ func logCrit(crit bool) logPart {
 func (g *MMGame) logStatusLength(turns, frames int) logPart {
 	text := ""
 	switch {
-	case g.turnBasedMode && turns == 1:
-		text = " (1 turn)"
-	case g.turnBasedMode && turns > 1:
-		text = fmt.Sprintf(" (%d turns)", turns)
+	case g.turnBasedMode && turns > 0:
+		text = " (" + uitext.Count(turns, "turn", "turns") + ")"
 	case !g.turnBasedMode && frames > 0:
 		text = fmt.Sprintf(" (%ds)", int(math.Ceil(float64(frames)/float64(g.config.GetTPS()))))
 	}

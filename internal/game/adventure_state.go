@@ -102,13 +102,13 @@ func (v *AdventureVisit) migrateLegacy(a *config.AdventureConfig, tps int) {
 			continue
 		}
 		if s.LegacyWarning > 0 {
-			s.Warning = status.PairClock(e.WarningSeconds, e.WarningRounds, tps, s.LegacyWarning)
+			s.Warning = status.FromSeconds(s.LegacyWarning*e.WarningSeconds, tps)
 		}
 		if s.LegacyRemaining > 0 {
-			s.Remaining = status.PairClock(float64(e.DurationSeconds), config.CombatRounds(e.DurationSeconds), tps, s.LegacyRemaining)
+			s.Remaining = status.FromSeconds(s.LegacyRemaining*float64(e.DurationSeconds), tps)
 		}
 		if s.LegacyRearm > 0 {
-			s.Rearm = status.PairClock(e.RearmSeconds, e.RearmRounds, tps, s.LegacyRearm)
+			s.Rearm = status.FromSeconds(s.LegacyRearm*e.RearmSeconds, tps)
 		}
 		s.LegacyWarning, s.LegacyRemaining, s.LegacyRearm = 0, 0, 0
 	}
@@ -404,6 +404,9 @@ func scaleAdventureMonster(s config.AdventureScalingConfig, m *monster.Monster3D
 }
 func (g *MMGame) restoreAdventureMonster(m *monster.Monster3D, level int) {
 	scaleAdventureMonster(g.config.AdventureScaling, m, level)
+	if m != nil && level > 0 && m.Challenge.Initialized {
+		applyChallengeHP(m, m.Challenge.Bonus)
+	}
 	if m != nil {
 		if v := g.adventure.Visits[m.HomeMap]; v != nil {
 			g.applyAdventureBossArmor(m, g.adventureConfig(m.HomeMap), v)

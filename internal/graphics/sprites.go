@@ -8,6 +8,7 @@ import (
 	_ "image/png"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -867,13 +868,17 @@ func IsSpriteSheet(width, height int) bool {
 // animationFrameRects splits a monster animation sheet: any count of square
 // frames side by side, or a 2x2 grid.
 func animationFrameRects(bounds image.Rectangle) []image.Rectangle {
+	return appendFrameRects(nil, bounds)
+}
+
+func appendFrameRects(frames []image.Rectangle, bounds image.Rectangle) []image.Rectangle {
 	frameWidth, frameHeight := bounds.Dx(), bounds.Dy()
 	if frameHeight <= 0 || frameWidth <= 0 {
 		return nil
 	}
 	if frameWidth%frameHeight == 0 {
 		if frameCount := frameWidth / frameHeight; frameCount > 1 {
-			frames := make([]image.Rectangle, 0, frameCount)
+			frames = slices.Grow(frames, frameCount)
 			for i := 0; i < frameCount; i++ {
 				frames = append(frames, image.Rect(
 					bounds.Min.X+i*frameHeight, bounds.Min.Y,
@@ -885,7 +890,7 @@ func animationFrameRects(bounds image.Rectangle) []image.Rectangle {
 	}
 	if frameWidth == frameHeight && frameWidth%2 == 0 {
 		frameSize := frameWidth / 2
-		frames := make([]image.Rectangle, 0, 4)
+		frames = slices.Grow(frames, 4)
 		for row := 0; row < 2; row++ {
 			for col := 0; col < 2; col++ {
 				frames = append(frames, image.Rect(
@@ -1020,35 +1025,57 @@ func (sm *SpriteManager) SpriteOpaqueAt(name string, x, y int) (opaque, known bo
 	return mask.alpha[y*mask.width+x] != 0, true
 }
 
-// ImageOpaqueAt resolves a published sprite or animation frame against its
-// existing CPU alpha mask, without a GPU readback or a second frame registry.
-func (sm *SpriteManager) ImageOpaqueAt(img *ebiten.Image, x, y int) (opaque, known bool) {
+// FrameMask borrows a single cell of a published CPU alpha mask.
+type FrameMask struct {
+	mask *spriteAlphaMask
+	cell image.Rectangle
+}
+
+func (f FrameMask) alphaAt(x, y int) uint8 {
+	if f.mask == nil || x < 0 || y < 0 || x >= f.cell.Dx() || y >= f.cell.Dy() {
+		return 0
+	}
+	return f.mask.alpha[(f.cell.Min.Y+y)*f.mask.width+f.cell.Min.X+x]
+}
+
+// Painted reports coverage at the same threshold as ImageVisibleBounds.
+func (f FrameMask) Painted(x, y int) bool { return f.alphaAt(x, y) >= visibleAlphaThreshold }
+
+// ImageMask never loads art. A frame without a resident mask is empty.
+func (sm *SpriteManager) ImageMask(img *ebiten.Image) FrameMask {
 	request, ok := sm.ResourceForImage(img)
 	if !ok {
-		return false, false
+		return FrameMask{}
 	}
-	name := request.Name
 	if request.AnimationType == "" {
-		return sm.SpriteOpaqueAt(name, x, y)
+		if mask := sm.alphaMasks[request.Name]; mask != nil {
+			return FrameMask{mask, image.Rect(0, 0, mask.width, mask.height)}
+		}
+		return FrameMask{}
 	}
-	name += "_" + request.AnimationType
-	mask := sm.alphaMasks[name]
-	if mask == nil {
-		return false, false
+	mask := sm.alphaMasks[request.Name+"_"+request.AnimationType]
+	anim := sm.animations[animationKey(request.Name, request.AnimationType)]
+	if mask == nil || anim == nil {
+		return FrameMask{}
 	}
-	anim := sm.GetAnimation(request.Name, request.AnimationType)
-	if anim == nil {
-		return false, false
-	}
-	rects := animationFrameRects(image.Rect(0, 0, mask.width, mask.height))
+	var cells [SpriteSheetFrameCount]image.Rectangle
+	rects := appendFrameRects(cells[:0], image.Rect(0, 0, mask.width, mask.height))
 	for i, frame := range anim.Frames {
 		if frame == img && i < len(rects) {
-			r := rects[i]
-			if x < 0 || y < 0 || x >= r.Dx() || y >= r.Dy() {
-				return false, true
-			}
-			return mask.alpha[(r.Min.Y+y)*mask.width+r.Min.X+x] != 0, true
+			return FrameMask{mask, rects[i]}
 		}
+	}
+	return FrameMask{}
+}
+
+// ImageOpaqueAt also resolves static sprites whose mask is loaded on demand.
+func (sm *SpriteManager) ImageOpaqueAt(img *ebiten.Image, x, y int) (opaque, known bool) {
+	f := sm.ImageMask(img)
+	if f.mask != nil {
+		return f.alphaAt(x, y) != 0, true
+	}
+	if request, ok := sm.ResourceForImage(img); ok && request.AnimationType == "" {
+		return sm.SpriteOpaqueAt(request.Name, x, y)
 	}
 	return false, false
 }
@@ -1057,7 +1084,7 @@ func (sm *SpriteManager) ImageOpaqueAt(img *ebiten.Image, x, y int) (opaque, kno
 // animation frame. A horizontal 4-frame sheet is folded into one union bound,
 // keeping its scale stable while frames animate. The data comes from the same
 // CPU-side, color-keyed source. The compact cache deliberately does not retain
-// the per-pixel alpha bytes needed only by SpriteOpaqueAt.
+// the per-pixel alpha bytes used for picking and painted contacts.
 func (sm *SpriteManager) SpriteVisibleFrameBounds(name string) (bounds image.Rectangle, frameWidth, frameHeight int, known bool) {
 	if sm == nil || name == "" {
 		return image.Rectangle{}, 0, 0, false
@@ -1135,8 +1162,9 @@ func spriteVisibleFrameBoundsFromAlpha(alpha []uint8, width, height int, animate
 	}, cells
 }
 
+const visibleAlphaThreshold = uint8(24)
+
 func visibleCellBounds(alpha []uint8, stride int, cell image.Rectangle) image.Rectangle {
-	const visibleAlphaThreshold = uint8(24)
 	minX, minY := cell.Dx(), cell.Dy()
 	maxX, maxY := -1, -1
 	for y := 0; y < cell.Dy(); y++ {

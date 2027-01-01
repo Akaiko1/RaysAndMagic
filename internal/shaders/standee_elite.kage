@@ -1,0 +1,85 @@
+//include standee_sampling.kageinc
+//include standee_ground.kageinc
+//include standee_strip.kageinc
+//include elite_metal.kageinc
+
+// The near sticker of a campaign elite; standee_trilinear.kage draws the rest
+// of the slab. Images 0 to 2 are the art as there. Image 3 is the shining
+// paint cut out of it (elite_paint.kage), all its levels on one sheet.
+
+// ElitePigment is the monster's reflection_color, a display colour.
+var ElitePigment vec3
+
+// PaintLevels are the places on image 3 of the levels images 1 and 2 hold:
+// origin (xy) and size (zw). The full size lies at the origin.
+var PaintLevels [2]vec4
+
+// paintLevelAt samples one level of the paint as sharpTexelAt does the art: p
+// is in full-size texels from the art's corner, sharp the scale of an axis to
+// keep its texels hard on, 1 for a linear sample.
+func paintLevelAt(p vec2, level vec4, sharp vec2) vec4 {
+	q := clamp(p*(level.zw/imageSrc0Size()), vec2(0.5), level.zw-vec2(0.5)) - 0.5
+	base := floor(q)
+	rate := sharpTexelWeights(q-base, sharp)
+	p0 := base + 0.5
+	p1 := min(p0+1.0, level.zw-0.5)
+	at := level.xy + imageSrc0Origin()
+	c0 := imageSrc3UnsafeAt(at + p0)
+	c1 := imageSrc3UnsafeAt(at + vec2(p1.x, p0.y))
+	c2 := imageSrc3UnsafeAt(at + vec2(p0.x, p1.y))
+	c3 := imageSrc3UnsafeAt(at + p1)
+	return mix(mix(c0, c1, rate.x), mix(c2, c3, rate.x), rate.y)
+}
+
+// paintTapAt is nearTapAt for the paint.
+func paintTapAt(p vec2, mipBlend float, texelsPerPixel vec2) vec4 {
+	sharp := vec2(1)
+	if PaintLevels[0].z == imageSrc0Size().x && PaintLevels[0].w == imageSrc0Size().y {
+		sharp = texelsPerPixel
+	}
+	lo := paintLevelAt(p, PaintLevels[0], sharp)
+	if mipBlend <= 0.0 {
+		return lo
+	}
+	return mix(lo, paintLevelAt(p, PaintLevels[1], vec2(1)), mipBlend)
+}
+
+// nearPaintAt is nearStickerAt for the paint: the same taps with the same
+// weights, so it covers the share of the pixel its art does.
+func nearPaintAt(p vec2, filtered bool, mipBlend float, footprint vec2, texelsPerPixel vec2, spins bool) vec4 {
+	if !filtered {
+		return paintLevelAt(p, vec4(vec2(0), imageSrc0Size()), texelsPerPixel)
+	}
+	span, taps := standeeTaps(footprint, standeeTexel(imageSrc0Size(), imageSrc1Size(), imageSrc2Size(), mipBlend), spins)
+	if span.x <= 0.0 && span.y <= 0.0 {
+		return paintTapAt(p, mipBlend, texelsPerPixel)
+	}
+	sum := vec4(0)
+	for i := 0; i < standeeTapsMost; i++ {
+		if float(i) >= taps {
+			break
+		}
+		sum += paintTapAt(p+standeeTapAt(span, i, taps), mipBlend, texelsPerPixel)
+	}
+	return sum / taps
+}
+
+func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
+	dstPos := vec4(paniniSourcePoint(rawDstPos.xy-imageDstOrigin())+imageDstOrigin(),rawDstPos.zw)
+	p, data, rowsPerPixel, share := standeeSurfaceAt(dstPos.xy-imageDstOrigin(), srcPos, custom)
+	color *= share
+	scale := vec2(data.w, rowsPerPixel)
+	footprint := standeeMajorAxis(scale.x, scale.y)
+	filtered, spins := data.z > 0.0, custom.w >= 0.0
+	art := nearStickerAt(p, filtered, data.x, footprint, scale, spins)
+	paint := nearPaintAt(p-imageSrc0Origin(), filtered, data.x, footprint, scale, spins)
+	if paint.a <= 0.0 {
+		return art * color
+	}
+	// Only the paint's own share of the pixel turns to metal.
+	rgb := paint.rgb / paint.a
+	metal := eliteMetal(rgb, ElitePigment, goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y)
+	return vec4(art.rgb+(metal-rgb)*paint.a, art.a) * color
+}
+
+//include panini.kageinc

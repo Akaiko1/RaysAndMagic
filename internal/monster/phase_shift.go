@@ -2,8 +2,6 @@ package monster
 
 import (
 	"math"
-
-	"ugataima/internal/config"
 )
 
 // Phase Shift (abilities.phase_shift), monster side: the plan the serial
@@ -66,8 +64,7 @@ func (m *Monster3D) ArmPhaseShiftCooldown() {
 	if m == nil {
 		return
 	}
-	seconds := m.Abilities.PhaseShift.CooldownSeconds // validated: whole rounds, positive
-	m.armSlowedCooldown(&m.PhaseShiftCD, float64(seconds), config.CombatRounds(seconds))
+	m.armSlowedCooldown(&m.PhaseShiftCD, float64(m.Abilities.PhaseShift.CooldownSeconds))
 }
 
 // followPhaseShiftPlan walks an active plan's launch tile and holds on its

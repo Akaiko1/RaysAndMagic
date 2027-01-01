@@ -1,9 +1,11 @@
 package game
 
 import (
-	"math"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
+
+	"ugataima/internal/config"
 )
 
 const (
@@ -12,7 +14,7 @@ const (
 	shadeHeight       = .92 // of a tile
 	shadeFootroom     = .12
 
-	// How far the paint reaches past the cloak, in its heights: a shade that
+	// How far the paint reaches past the figure, in its heights: a shade that
 	// only stands, and one that guards or breaks.
 	shadeSpread, shadeHeadroom             = .66, .12
 	shadeActionSpread, shadeActionHeadroom = 1.16, .42
@@ -44,7 +46,7 @@ func (r *Renderer) drawBorrowedShadow(dst *ebiten.Image, s UnifiedSpriteRenderDa
 	}
 	x, horizon, viewH := s.screenXF, g.viewHorizon(), float64(worldViewportBottom(g))
 	foot := g.renderHelper.calculateFloorScreenYF(s.depthPerp)
-	// A shade one step away outgrows the view: keep its hood and hem in sight.
+	// A shade one step away outgrows the view: keep its head and foot in sight.
 	height := min((foot-horizon)/eyeHeightTiles*shadeHeight, viewH*.79)
 	bottom := min(foot, viewH*.966)
 	top := bottom - height
@@ -66,28 +68,34 @@ func (r *Renderer) drawBorrowedShadow(dst *ebiten.Image, s UnifiedSpriteRenderDa
 	if guard >= 0 || v.burst > 0 {
 		spread, headroom = shadeActionSpread, shadeActionHeadroom
 	}
-	y0, y1 := -headroom, 1+shadeFootroom
+	r.drawUprightShader(dst, "borrowed_shadow.kage", s, top, height, [4]float64{-spread, -headroom, spread, 1 + shadeFootroom}, fade, map[string]any{
+		"Height": float32(height), "Clock": float32(g.frameCount-v.born) / float32(g.tickRate()), "Burst": float32(since(v.burst)),
+		"Guard": float32(guard), "Contact": contact, "Look": float32(slices.Index(config.ShadeLooks, v.look)),
+	})
+}
+
+// drawUprightShader stands a shader's quad up at the depth of s, behind the
+// walls before it. Its source coordinates are area, in units of unit
+// pixels, with the zero on the middle column at height y.
+func (r *Renderer) drawUprightShader(dst *ebiten.Image, program string, s UnifiedSpriteRenderData, y, unit float64, area [4]float64, fade float32, uniforms map[string]any) {
+	g, x := r.game, s.screenXF
 	var vertices []ebiten.Vertex
 	var indices []uint16
-	lo, hi := max(0, int(math.Floor(x-spread*height))), min(g.worldWidth(), int(math.Ceil(x+spread*height)))
-	visibleColumnRuns(lo, hi, func(col int) bool {
-		return col >= len(g.depthBuffer) || s.depthPerp < g.depthBuffer[col]
-	}, func(left, right int) {
+	top, bottom := y+area[1]*unit, y+area[3]*unit
+	g.uprightRuns(x+area[0]*unit, x+area[2]*unit, top, bottom, func(col int) float64 {
+		return g.wallLimit(col, s.depthPerp, 0)
+	}, func(left, right int, foot float64) {
 		base := uint16(len(vertices))
-		for _, p := range [4][2]float64{{float64(left), y0}, {float64(right), y0}, {float64(left), y1}, {float64(right), y1}} {
+		for _, p := range [4][2]float64{{float64(left), top}, {float64(right), top}, {float64(left), foot}, {float64(right), foot}} {
 			vertices = append(vertices, ebiten.Vertex{
-				DstX: float32(p[0]), DstY: float32(top + p[1]*height),
-				SrcX: float32((p[0] - x) / height), SrcY: float32(p[1]),
+				DstX: float32(p[0]), DstY: float32(p[1]),
+				SrcX: float32((p[0] - x) / unit), SrcY: float32((p[1] - y) / unit),
 				ColorR: fade, ColorG: fade, ColorB: fade, ColorA: fade,
 			})
 		}
 		indices = appendQuadIndices(indices, base)
 	})
-	if len(indices) == 0 {
-		return
+	if len(indices) > 0 {
+		worldDrawTrianglesShader(dst, vertices, indices, shaderProgram(program), &ebiten.DrawTrianglesShaderOptions{Uniforms: uniforms})
 	}
-	worldDrawTrianglesShader(dst, vertices, indices, shaderProgram("borrowed_shadow.kage"), &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{
-		"Height": float32(height), "Clock": float32(since(v.born)), "Burst": float32(since(v.burst)),
-		"Guard": float32(guard), "Contact": contact,
-	}})
 }

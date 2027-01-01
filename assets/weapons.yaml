@@ -116,7 +116,7 @@ weapons:
     rarity: uncommon
     value: 340
     category: sword
-    damage: 9
+    damage: 11
     range: 1
     bonus_stat: Might
     damage_type: fire
@@ -209,7 +209,7 @@ weapons:
     rarity: rare
     value: 640
     category: staff
-    damage: 17
+    damage: 22
     range: 6
     bonus_stat: Intellect
     damage_type: fire
@@ -272,7 +272,7 @@ weapons:
     range: 8
     bonus_stat: Accuracy
     damage_type: physical
-    crit_chance: 16
+    crit_chance: 24
     physics: {speed_tiles: 12, range_tiles: 8, hitbox: standard}
     graphics:
       projectile_fx: riverblind
@@ -328,7 +328,7 @@ weapons:
     rarity: rare
     value: 650
     category: dagger
-    damage: 11
+    damage: 14
     range: 1
     bonus_stat: Accuracy
     damage_type: fire
@@ -367,7 +367,7 @@ weapons:
     rarity: uncommon
     value: 350
     category: sword
-    damage: 13
+    damage: 16
     range: 1
     bonus_stat: Might
     damage_type: physical
@@ -402,7 +402,7 @@ weapons:
     rarity: rare
     value: 675
     category: bow
-    damage: 15
+    damage: 18
     range: 9
     bonus_stat: Accuracy
     damage_type: air
@@ -423,7 +423,7 @@ weapons:
     rarity: uncommon
     value: 395
     category: blaster
-    damage: 10
+    damage: 14
     range: 6
     bonus_stat: Personality
     damage_type: air
@@ -688,9 +688,10 @@ weapons:
       hitbox: standard
 
     graphics:
-      max_size: 20
-      min_size: 2
-      base_size: 8
+      projectile_fx: throwing_knife
+      max_size: 61
+      min_size: 9
+      base_size: 42
       color: [160, 160, 160]  # Gray knives
 
   holy_mace:

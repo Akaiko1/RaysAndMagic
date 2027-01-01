@@ -265,7 +265,7 @@ func TestWeakenScalesWholeOutgoingPacketOnce(t *testing.T) {
 		{name: "projectile", pct: 25, normal: 80, trueDmg: 20, carriesTrue: true, snapshot: true,
 			fire: func(t *testing.T, cs *CombatSystem, m *monsterPkg.Monster3D, normal int) func() damagecalc.Parts {
 				m.DamageMin, m.DamageMax = normal, normal
-				cs.spawnMonsterSpellProjectile(m, "firebolt", cs.game.camera.X, cs.game.camera.Y, ProjectileOwnerMonster)
+				cs.spawnMonsterSpellProjectile(m, "firebolt", monsterAttackDestination{}, ProjectileOwnerMonster)
 				if len(cs.game.magicProjectiles) != 1 {
 					t.Fatalf("spawned projectiles = %d, want 1", len(cs.game.magicProjectiles))
 				}
@@ -462,7 +462,7 @@ func TestNewMechanicsAppearInSharedFormatters(t *testing.T) {
 	}
 
 	mon := monsterPkg.MonsterDefinition{
-		Abilities: monsterPkg.Abilities{TrapVolley: monsterPkg.TrapVolleyAbility{Count: 20, RadiusTiles: 15, IntervalSeconds: 10, IntervalTurns: 3, DamagePercent: 48}},
+		Abilities: monsterPkg.Abilities{TrapVolley: monsterPkg.TrapVolleyAbility{Count: 20, RadiusTiles: 15, IntervalSeconds: 9, DamagePercent: 48}},
 	}
 	var lines []string
 	for _, l := range mon.CombatEffectLines() {
@@ -974,8 +974,8 @@ func TestBossTrapCooldownCarriesAcrossCombatModes(t *testing.T) {
 	if len(g.bossFireTraps) == 0 {
 		t.Fatal("first trap volley did not sow a field")
 	}
-	if boss.TrapVolleyCD.Frames <= 0 || boss.TrapVolleyCD.Turns != boss.Abilities.TrapVolley.IntervalTurns ||
-		boss.TrapVolleyCD.Rate <= 0 {
+	full := boss.TrapVolleyCD.Turns
+	if boss.TrapVolleyCD.Frames <= 0 || full != 3 || boss.TrapVolleyCD.Rate <= 0 {
 		t.Fatalf("initial cooldown = %d frames/%d turns at rate %d",
 			boss.TrapVolleyCD.Frames, boss.TrapVolleyCD.Turns, boss.TrapVolleyCD.Rate)
 	}
@@ -984,9 +984,8 @@ func TestBossTrapCooldownCarriesAcrossCombatModes(t *testing.T) {
 		boss.TickAbilityClocks(false)
 		g.combat.tryBossTrapVolley(boss)
 	}
-	if boss.TrapVolleyCD.Turns != boss.Abilities.TrapVolley.IntervalTurns-1 {
-		t.Fatalf("RT elapsed time left %d TB turns, want %d",
-			boss.TrapVolleyCD.Turns, boss.Abilities.TrapVolley.IntervalTurns-1)
+	if boss.TrapVolleyCD.Turns != full-1 {
+		t.Fatalf("RT elapsed time left %d TB turns, want %d", boss.TrapVolleyCD.Turns, full-1)
 	}
 
 	boss.TickAbilityClocks(true)
@@ -996,9 +995,8 @@ func TestBossTrapCooldownCarriesAcrossCombatModes(t *testing.T) {
 	}
 	boss.TickAbilityClocks(true)
 	g.combat.tryBossTrapVolley(boss)
-	if boss.TrapVolleyCD.Turns != boss.Abilities.TrapVolley.IntervalTurns {
-		t.Fatalf("due TB pass did not re-arm cooldown: got %d, want %d",
-			boss.TrapVolleyCD.Turns, boss.Abilities.TrapVolley.IntervalTurns)
+	if boss.TrapVolleyCD.Turns != full {
+		t.Fatalf("due TB pass did not re-arm cooldown: got %d, want %d", boss.TrapVolleyCD.Turns, full)
 	}
 }
 
@@ -1008,7 +1006,7 @@ func TestSaveLoadRestoresBossTrapStateWithoutQuestManager(t *testing.T) {
 	ts := float64(cfg.GetTileSize())
 	boss := monsterPkg.NewMonster3DFromConfig(20*ts, 20*ts, "dragon_brood_mother", cfg)
 	boss.ID = "saved_brood_mother"
-	boss.ArmTrapVolleyCooldown()
+	boss.TrapVolleyCD.Arm(boss.Abilities.TrapVolley.IntervalSeconds, cfg.GetTPS())
 	saveWorld.Monsters = []*monsterPkg.Monster3D{boss}
 
 	saveGame := newTestGame(cfg, saveWorld)

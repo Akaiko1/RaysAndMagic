@@ -89,7 +89,7 @@ func (cs *CombatSystem) ringToll(t pendingToll) {
 	if a := t.Attack.Attacker; a != nil {
 		name = a.Name + "'s toll"
 	}
-	cs.game.reportDamage(logToneGood, damageLog{Source: logHeroText(name), Target: monsterLogTarget(m), Amount: hit.Total(), School: t.School, Shares: dealtShares(hit.DealtDamage)})
+	cs.game.reportDamage(logToneGood, damageLog{Source: logHeroText(name), Target: monsterLogTarget(m, hit.DealtDamage), Amount: hit.Total(), School: t.School, Shares: dealtShares(hit.DealtDamage)})
 	if !m.IsAlive() {
 		cs.finishWeaponKill(m, nil, t.Attack.Attacker)
 	}
@@ -210,12 +210,15 @@ func (g *MMGame) tickRewind(ch *character.MMCharacter, turn bool, tps int, inFig
 // counts it as had.
 func (g *MMGame) payRewind(ch *character.MMCharacter) {
 	st, cooldown := &ch.Clockwork, ch.RewindCooldownSeconds()
-	restored := min(st.RewindOwed, ch.MaxHitPoints-ch.HitPoints)
+	owed := st.RewindOwed
 	st.RewindLate, st.RewindOwed = 0, 0
-	if restored <= 0 || cooldown == 0 || !ch.CanAct() {
+	if owed <= 0 || cooldown == 0 || !ch.CanAct() {
 		return
 	}
-	ch.HitPoints += restored
+	_, restored := g.giveHP(ch, owed)
+	if restored <= 0 {
+		return
+	}
 	st.RewindHP += restored
 	st.RewindCD.Arm(cooldown, g.config.GetTPS())
 	g.logCombatLine(logToneGood, uitext.Text("combat.s_cape_rewinds_a_round_hp", logSlot, logSlot), logHeroText(ch.Name), logHealed(restored))

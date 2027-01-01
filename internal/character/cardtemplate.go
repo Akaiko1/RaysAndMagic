@@ -384,7 +384,7 @@ func CardSeconds(seconds float64) float64 {
 // Resistance; ranged physical shots can pierce armor. Universal/educational
 // RULES -> DETAIL tier (full view only); the map editor renders full.
 // Each school among the hit's normal shares that carry damage gets its line,
-// damageType's when none do; the true damage line keeps damageType.
+// damageType's when none do.
 func ArmorInteractionLines(sec *CardSection, damageType string, shares []DamageShare, isRanged, hasTrueDmg bool) {
 	shares = MergeDamageShares(shares...)
 	dt := strings.ToLower(strings.TrimSpace(damageType))
@@ -407,11 +407,7 @@ func ArmorInteractionLines(sec *CardSection, damageType string, shares []DamageS
 		sec.AddDetail("%s", uitext.Text("armor.elemental_reduction", config.Balance().Combat.Armor.ElementalCapPct, config.TitleWords(name)))
 	}
 	if hasTrueDmg {
-		school := config.TitleWords(dt)
-		if dt == "" {
-			school = "Physical"
-		}
-		sec.AddDetail("%s", uitext.Text("armor.true_resistance", school))
+		sec.AddDetail("%s", uitext.Text("armor.true_damage"))
 	}
 }
 

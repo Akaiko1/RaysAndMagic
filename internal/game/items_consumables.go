@@ -75,7 +75,7 @@ func (g *MMGame) HealablePartyIndices() []int {
 
 // applyFlatHeal adds a heal_base(+Endurance/div) amount to the member at
 // charIdx, clamped to MaxHitPoints, firing the rising "+" VFX if it actually
-// raised HP. Refuses on a member who is not living (0 HP, Dead, Eradicated):
+// raised HP. Refuses on a member who is not living (HP <= 0, Dead, Eradicated):
 // heals never revive. Shared by applyHealTo and any
 // consumable that carries a secondary heal (e.g. antivenom's minor heal) so
 // there is exactly one clamp/VFX/revive-guard implementation, not per-caller
@@ -89,14 +89,10 @@ func (g *MMGame) applyFlatHeal(charIdx int, base, div int) {
 		return
 	}
 	heal := character.ConsumableRestore(ch, base, div, false, g.party.PotionSupport(ch, base, div, false))
-	before := ch.HitPoints
-	ch.HitPoints += heal
-	if ch.HitPoints > ch.MaxHitPoints {
-		ch.HitPoints = ch.MaxHitPoints
-	}
-	g.potionOverflow(ch, heal-(ch.HitPoints-before))
+	given, gained := g.giveHP(ch, heal)
+	g.potionOverflow(ch, given-gained)
 	ch.RemoveCondition(character.ConditionUnconscious) // as healMember: a living member wakes
-	if ch.HitPoints > before {
+	if gained > 0 {
 		g.TriggerPartyHeal(charIdx) // rising green "+" overlay
 	}
 }

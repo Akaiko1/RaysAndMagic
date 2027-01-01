@@ -54,8 +54,9 @@ func (s *WakeUpState) Renew() {
 // HeroDebt is one share of a hero's damage that comes due when its clock
 // runs out.
 type HeroDebt struct {
-	Amount int              `json:"amount"`
-	Clock  status.DualClock `json:"clock"`
+	Returnable bool             `json:"returnable,omitempty"`
+	Amount     int              `json:"amount"`
+	Clock      status.DualClock `json:"clock"`
 	// AfterTurn: booked during the party's own turn-based turn, whose end
 	// does not count; real time spent meanwhile (a Tab out and back resumes
 	// the same turn) does. A new party turn ends the exemption
@@ -82,7 +83,7 @@ func (s *ClockworkGearState) BookDebt(d HeroDebt, rounds, tps int) {
 	d.Clock = status.DualClock{}
 	d.Clock.Arm(rounds*config.CombatRoundSeconds, tps)
 	for i := range s.Debts {
-		if o := &s.Debts[i]; o.Clock == d.Clock && o.AfterTurn == d.AfterTurn && o.Attacker == d.Attacker {
+		if o := &s.Debts[i]; o.Clock == d.Clock && o.AfterTurn == d.AfterTurn && o.Returnable == d.Returnable && o.Attacker == d.Attacker {
 			o.Amount += d.Amount
 			return
 		}

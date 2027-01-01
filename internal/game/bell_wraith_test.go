@@ -83,6 +83,11 @@ func TestDeathKnellOutlivesItsCaster(t *testing.T) {
 			if !beginKnell(g, a) || beginKnell(g, b) {
 				t.Fatal("exactly one wraith may hold the knell")
 			}
+			a.AIFoe = b // turned away: its blow misses the party, its field will not
+			if a.TargetsParty() || !g.telegraphCovers(g.campaignTile()) {
+				t.Fatal("the party's tile reads as safe under an announced knell")
+			}
+			a.AIFoe = nil
 			before := partyHPSum(g)
 			expireTelegraphWarning(g, a, tb)
 			struck := partyHPSum(g)

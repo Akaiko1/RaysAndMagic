@@ -150,12 +150,8 @@ func TestEditorMonsterAttackText(t *testing.T) {
 			tc.def.MaxHitPoints = 321
 			tc.def.DamageMin, tc.def.DamageMax = 11, 19
 			ctx := monster.CombatEffectContext{ElementalAttack: config.ElementalAttackConfig{Chance: .37, DamageMultiplier: 3}}
-			var sheet []string
-			for _, row := range buildMobInfoRuntime("fixture", tc.def, nil, nil, 64, ctx) {
-				sheet = append(sheet, row.text)
-			}
-			text := strings.Join(sheet, "\n")
-			if strings.Contains(text, "TB attacks/round:") != tc.attacks || strings.Contains(text, "Does not attack") == tc.attacks {
+			text := mobRowsText(buildMobInfoRuntime("fixture", tc.def, nil, nil, 64, ctx))
+			if strings.Contains(text, "Attacks: ") != tc.attacks || strings.Contains(text, "Does not attack") == tc.attacks {
 				t.Errorf("wrong combat role in stat sheet:\n%s", text)
 			}
 			if strings.Contains(text, "Elemental Attack:") != tc.elemental {
@@ -241,20 +237,16 @@ func TestEditorBossTextMatchesRules(t *testing.T) {
 		def          monster.MonsterDefinition
 		want, absent []string
 	}{
-		{"uncapped summons", monster.MonsterDefinition{Abilities: monster.Abilities{Summon: monster.SummonAbility{Monsters: []string{"goblin"}, Chance: .25}}}, []string{"Summons 1x {goblin}: 25% (no live summon cap)"}, []string{"max 0"}},
-		{"cadence summons", monster.MonsterDefinition{Abilities: monster.Abilities{Summon: monster.SummonAbility{Monsters: []string{"goblin"}, CooldownSeconds: 12, Max: 1}}}, []string{"Summons 1x {goblin}: every 12s / 4 TB turns (max 1 alive)"}, []string{"first guaranteed", "{goblin}: 0%"}},
-		{"capped guaranteed summons", monster.MonsterDefinition{Abilities: monster.Abilities{Summon: monster.SummonAbility{Monsters: []string{"goblin"}, Count: 2, Max: 3, FirstGuaranteed: true}}}, []string{"first guaranteed, then 0% (max 3 alive)"}, nil},
-		{"rage damage only", monster.MonsterDefinition{Abilities: monster.Abilities{Enrage: monster.EnrageAbility{AtHP: 50, DamageMult: 1.5}}}, []string{"at/below 50 HP: dmg x1.5, cd x1.0"}, []string{"x0.0"}},
-		{"rage cooldown only", monster.MonsterDefinition{Abilities: monster.Abilities{Enrage: monster.EnrageAbility{AtHP: 50, CooldownMult: .5}}}, []string{"at/below 50 HP: dmg x1.0, cd x0.5"}, []string{"x0.0"}},
-		{"blink threshold", monster.MonsterDefinition{Abilities: monster.Abilities{Teleport: monster.TeleportAbility{AtHP: 50, Chance: .5}}}, []string{"Blinks at/below 50 HP (50%)"}, nil},
+		{"uncapped summons", monster.MonsterDefinition{Abilities: monster.Abilities{Summon: monster.SummonAbility{Monsters: []string{"fixture_add"}, Chance: .25}}}, []string{"Summons: 25% 1x fixture_add (no live summon cap)"}, []string{"max 0"}},
+		{"cadence summons", monster.MonsterDefinition{Abilities: monster.Abilities{Summon: monster.SummonAbility{Monsters: []string{"fixture_add"}, CooldownSeconds: 12, Max: 1}}}, []string{"Summons: every 12s / 4 TB turns 1x fixture_add (max 1 alive)"}, []string{"first guaranteed", "Summons: 0%"}},
+		{"capped guaranteed summons", monster.MonsterDefinition{Abilities: monster.Abilities{Summon: monster.SummonAbility{Monsters: []string{"fixture_add"}, Count: 2, Max: 3, FirstGuaranteed: true}}}, []string{"Summons: first guaranteed, then 0% 2x fixture_add (max 3 alive)"}, nil},
+		{"rage damage only", monster.MonsterDefinition{Abilities: monster.Abilities{Enrage: monster.EnrageAbility{AtHP: 50, DamageMult: 1.5}}}, []string{"Enrages: at/below 50 HP Dmg x1.5, cd x1.0"}, []string{"x0.0"}},
+		{"rage cooldown only", monster.MonsterDefinition{Abilities: monster.Abilities{Enrage: monster.EnrageAbility{AtHP: 50, CooldownMult: .5}}}, []string{"Enrages: at/below 50 HP Dmg x1.0, cd x0.5"}, []string{"x0.0"}},
+		{"blink threshold", monster.MonsterDefinition{Abilities: monster.Abilities{Teleport: monster.TeleportAbility{AtHP: 50, Chance: .5}}}, []string{"Blinks: 50% At/below 50 HP"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.def.Boss = true
-			var lines []string
-			for _, row := range buildMobInfoRuntime("fixture", tc.def, nil, nil, 64) {
-				lines = append(lines, row.text)
-			}
-			text := strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
+			text := mobRowsText(buildMobInfoRuntime("fixture", tc.def, nil, nil, 64))
 			for _, want := range tc.want {
 				if !strings.Contains(text, want) {
 					t.Errorf("missing %q in %s", want, text)
@@ -289,20 +281,16 @@ func TestEditorTelegraphDurationAndShieldText(t *testing.T) {
 		runtime      *monster.Monster3D
 		want, absent string
 	}{
-		{"shield", "shield", 0, nil, "Ally shield: absorbs 15 damage per hit", "sustained damage"},
-		{"staged shield", "shield", 0, &monster.Monster3D{DamageMin: 60, DamageMax: 80}, "Ally shield: absorbs 35 damage per hit", "sustained damage"},
-		{"timed field", "root", 7, nil, "sustained damage: 7% of attack", "Ally shield"},
-		{"timed control", "root", 0, nil, "Duration: 6s / 2 TB turns", "sustained damage"},
+		{"shield", "shield", 0, nil, "Ally shield: absorbs 15 damage per hit", "Sustained damage"},
+		{"staged shield", "shield", 0, &monster.Monster3D{DamageMin: 60, DamageMax: 80}, "Ally shield: absorbs 35 damage per hit", "Sustained damage"},
+		{"timed field", "root", 7, nil, "Sustained damage: 7% of attack", "Ally shield"},
+		{"timed control", "root", 0, nil, "Duration: 6s / 2 TB turns", "Sustained damage"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := monster.MonsterDefinition{DamageMin: 20, DamageMax: 40, Abilities: monster.Abilities{Telegraph: &monster.TelegraphedAttack{Kind: tc.kind, Name: "Fixture", DurationSeconds: 6, SustainPercent: tc.sustain}}}
-			var b strings.Builder
-			for _, row := range buildMobInfoRuntime("fixture", d, tc.runtime, nil, 64) {
-				b.WriteString(row.text)
-				b.WriteByte('\n')
-			}
-			if !strings.Contains(b.String(), tc.want) || strings.Contains(b.String(), tc.absent) {
-				t.Fatalf("incorrect telegraph text: %s", b.String())
+			text := mobRowsText(buildMobInfoRuntime("fixture", d, tc.runtime, nil, 64))
+			if !strings.Contains(text, tc.want) || strings.Contains(text, tc.absent) {
+				t.Fatalf("incorrect telegraph text: %s", text)
 			}
 		})
 	}

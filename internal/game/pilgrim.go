@@ -286,7 +286,9 @@ func (g *MMGame) commitHeroAction(idx, cooldown int) {
 func (g *MMGame) finishHeroAction(idx int) {
 	if g.partyAllExhausted() {
 		g.turnOpener = 0
-		g.endPartyTurn()
+		if !g.relicShotsPending(true) {
+			g.endPartyTurn()
+		}
 		return
 	}
 	if idx == g.selectedChar && g.party.Members[idx].ActionsRemaining == 0 {
@@ -345,6 +347,7 @@ func (g *MMGame) tickPartyClocks(turn bool) {
 	g.tickRelicMarks(turn)
 	g.tickClockworkGear(turn)
 	g.tickWraithGear(turn)
+	g.tickRelicGear(turn)
 	g.spatialReuse.Tick(turn)
 	g.tickCardSummonCooldowns(turn)
 	g.breathRecharge.Tick(turn)
@@ -526,7 +529,7 @@ func (g *MMGame) performSpatialStep(c *character.MMCharacter, d *config.Techniqu
 	g.spatialReuse = status.DualClock{}
 	g.spatialReuse.Arm(d.ReuseSeconds, g.config.GetTPS())
 	if g.gameLoop != nil && g.gameLoop.inputHandler != nil {
-		g.gameLoop.inputHandler.applyLandingTileEffects(g.leftTile(fromX, fromY))
+		g.gameLoop.inputHandler.applyLandingTileEffects(g.leaveTile(fromX, fromY))
 	}
 	return true
 }

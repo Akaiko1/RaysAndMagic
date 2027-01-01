@@ -318,11 +318,11 @@ func (p *Party) AddMember(character *MMCharacter) {
 	}
 }
 
-// UpdateWithMode updates the party on its clock. Optional absorbers are
-// shared by every member's periodic damage.
-func (p *Party) UpdateWithMode(clock PartyClock, absorbDoT ...func(int) int) {
+// UpdateWithMode updates the party on its clock; every member's periodic
+// damage shares the game's rule.
+func (p *Party) UpdateWithMode(clock PartyClock, dot ...DoTRule) {
 	for _, member := range p.Members {
-		member.UpdateWithMode(clock, absorbDoT...)
+		member.UpdateWithMode(clock, dot...)
 	}
 }
 
@@ -529,8 +529,7 @@ func (p *Party) equipFromInventory(itemIndex, characterIndex int, equip func(*MM
 	item := bag.Items()[itemIndex]
 	character := p.Members[characterIndex]
 
-	// Disallow equipping if character is unconscious
-	if character.HasCondition(ConditionUnconscious) {
+	if character.IsDown() {
 		return false
 	}
 

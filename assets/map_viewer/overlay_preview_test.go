@@ -246,12 +246,11 @@ func TestOverlaySolsticeDraftPreview(t *testing.T) {
 			gust.ID, gust.Name, gust.BossBelowPercent, gust.DurationSeconds = "test_gust", "Test Gust", 50, 3
 			for _, warning := range []struct {
 				seconds float64
-				rounds  int
 				armed   bool
-			}{{2, 1, true}, {6, 2, false}} {
+			}{{2, true}, {6, false}} {
 				lift := *a.Effect("transfer_jet")
 				lift.ID, lift.Name, lift.RequiresControl, lift.TriggerLane, lift.BossBelowPercent = "test_lift", "Test Lift", "", "test_gust", 50
-				lift.WarningSeconds, lift.WarningRounds = warning.seconds, warning.rounds
+				lift.WarningSeconds = warning.seconds
 				for _, order := range [][]config.EnvironmentEffect{{lift, gust}, {gust, lift}} {
 					a.Effects = append(a.Effects[:authored:authored], order...)
 					valid()
@@ -270,7 +269,7 @@ func TestOverlaySolsticeDraftPreview(t *testing.T) {
 			// lane is live.
 			jet := *a.Effect("transfer_jet")
 			jet.ID, jet.Name, jet.RequiresControl, jet.TriggerLane, jet.BossBelowPercent = "test_jet", "Test Jet", "", "narrow_lane_0", 25
-			jet.WarningSeconds, jet.WarningRounds = 1.2, 1
+			jet.WarningSeconds = 1.2
 			a.Effects = append(a.Effects, jet)
 			valid()
 			v.startOverlayPreview(d)

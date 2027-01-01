@@ -17,6 +17,12 @@ import (
 
 // MonsterDefinition holds the configuration for a monster type from YAML
 type MonsterDefinition struct {
+	// NativeReserve opts attack-trigger skills into one draw. Fixed chances
+	// and the weighted reserve are fractions of the complete attack.
+	NativeReserve   *float64          `yaml:"native_reserve,omitempty"`
+	Challenge       map[string]string `yaml:"challenge,omitempty"`
+	ReflectionColor string            `yaml:"reflection_color,omitempty"`
+	ReflectionReach *float64          `yaml:"reflection_reach,omitempty"`
 	// Abilities are the monster's authored combat abilities (abilities.go).
 	Abilities Abilities       `yaml:"abilities,omitempty"`
 	Arboreal  *ArborealConfig `yaml:"arboreal,omitempty"`
@@ -88,8 +94,9 @@ type MonsterDefinition struct {
 	// Boss is the explicit content classification. It drives boss AI, rewards,
 	// and exclusions from ambient systems; boss-only mechanics below require it.
 	Boss bool `yaml:"boss,omitempty"`
-	// Elite classifies a strong ordinary monster (no rule reads it: an
-	// instakill still erases it). A boss is not also elite.
+	// Elite marks a strong ordinary monster. Where the difficulty says so
+	// (rank.authored in balance.yaml) each one gets the full elite rank. An
+	// instakill still erases it. A boss or a fixed gun is not also elite.
 	Elite bool `yaml:"elite,omitempty"`
 	// Boss behaviour (data-driven; see the Golden Thief Bug). All optional.
 	PassiveUntilQuest string  `yaml:"passive_until_quest,omitempty"`   // while this quest is incomplete the boss does not attack: it evades (if evade_radius_tiles set) or just holds dormant; turns aggressive once complete
@@ -296,6 +303,9 @@ func validateMonsterConfiguration(config *MonsterYAMLConfig) error {
 		if monster.DeprecatedMeleeDamageType != "" {
 			conflicts = append(conflicts, fmt.Sprintf("Monster '%s' uses removed melee_damage_type - ordinary melee is physical; elemental attacks come from biome rules", key))
 		}
+		if err := monster.checkChallenge(); err != nil {
+			conflicts = append(conflicts, fmt.Sprintf("monster %s: %v", key, err))
+		}
 		if monster.Elite && monster.Boss {
 			conflicts = append(conflicts, fmt.Sprintf("Monster '%s' is both boss and elite", key))
 		}
@@ -409,6 +419,8 @@ func (m MonsterDefinition) emplacementProblem() string {
 		return "point_blank needs a projectile_spell or projectile_weapon"
 	case m.Emplacement && (!ranged || m.Speed != 0 || m.Flying):
 		return "emplacement needs a projectile_spell or projectile_weapon, speed: 0 and no flying"
+	case m.Emplacement && m.Elite:
+		return "is both emplacement and elite: a fixed gun never takes a rank, remove elite"
 	}
 	return ""
 }
@@ -440,6 +452,17 @@ func (c *MonsterYAMLConfig) SummonableKeys() []string {
 	return keys
 }
 
+// CalledByBoss reports a monster some boss brings into its own fight. Such a
+// copy gets the HP and attack of Hard and Impossible, never a move or a rank.
+func (c *MonsterYAMLConfig) CalledByBoss(key string) bool {
+	for _, def := range c.Monsters {
+		if def.Boss && slices.Contains(def.Abilities.SpawnedMonsters(), key) {
+			return true
+		}
+	}
+	return false
+}
+
 // waveCycle is the chain of waves that calls the monster of key again as an add,
 // nil when none does. Each of them waits for its adds to fall.
 func (c *MonsterYAMLConfig) waveCycle(key string) []string {
@@ -463,6 +486,19 @@ func (c *MonsterYAMLConfig) waveCycle(key string) []string {
 	return walk(key)
 }
 
+// checkShotWeapon refuses a weapon that cannot fly; owner and field name the
+// place that asks for it.
+func checkShotWeapon(owner, field, key string) error {
+	weapon, ok := config.GetWeaponDefinition(key)
+	if !ok || weapon == nil {
+		return fmt.Errorf("%s references unknown %s %q", owner, field, key)
+	}
+	if weapon.Physics == nil {
+		return fmt.Errorf("%s %s %q has no projectile physics", owner, field, key)
+	}
+	return nil
+}
+
 // ValidateCatalogReferences checks monster links that can only resolve after
 // the spell, weapon and item catalogs have loaded.
 func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.Config) error {
@@ -470,6 +506,11 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 		return fmt.Errorf("monster catalog is nil")
 	}
 	if gameConfig != nil {
+		for key := range gameConfig.Graphics.EliteReflection.Keep {
+			if monsters.Monsters[key].ReflectionColor == "" {
+				return fmt.Errorf("graphics.elite_reflection.keep: %q has no reflection_color", key)
+			}
+		}
 		for key, fx := range gameConfig.Graphics.PartyCardFX {
 			found := false
 			if spell, ok := config.GetSpellDefinition(key); ok && spell.Nova() && !spell.SparesParty {
@@ -589,12 +630,13 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 			}
 		}
 		if def.ProjectileWeapon != "" {
-			weapon, ok := config.GetWeaponDefinition(def.ProjectileWeapon)
-			if !ok || weapon == nil {
-				return fmt.Errorf("monster %q references unknown projectile_weapon %q", key, def.ProjectileWeapon)
+			if err := checkShotWeapon(fmt.Sprintf("monster %q", key), "projectile_weapon", def.ProjectileWeapon); err != nil {
+				return err
 			}
-			if weapon.Physics == nil {
-				return fmt.Errorf("monster %q projectile_weapon %q has no projectile physics", key, def.ProjectileWeapon)
+		}
+		if def.Challenge["volley"] != "" {
+			if err := checkShotWeapon("assets/balance.yaml: campaign", "volley_weapon", config.Balance().Campaign.VolleyWeapon); err != nil {
+				return err
 			}
 		}
 		for i, summonKey := range def.Abilities.Summon.Monsters {
@@ -623,6 +665,9 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 			if d, ok := monsters.Monsters[chime]; !ok || !d.Inert {
 				return fmt.Errorf("monster %q abilities.toll.chime %q must name an inert monster", key, chime)
 			}
+		}
+		if def.Challenge == nil && !def.Boss && !def.campaignUntouched() {
+			return fmt.Errorf("assets/monsters.yaml: monster %q: author challenge: its moves on Hard and Impossible, or {} for an enemy that gets none", key)
 		}
 	}
 	return nil
@@ -804,6 +849,7 @@ func (m *Monster3D) SetupMonsterFromConfig(def *MonsterDefinition) {
 	// The monster owns its copy: a champion stamps its striking weapon's riders
 	// onto it before each hit, auto-level scales its damage.
 	m.Abilities = def.Abilities.Clone()
+	m.NativeChoices = def.NativeChoices()
 	m.Boss = def.Boss
 	m.PassiveUntilQuest = def.PassiveUntilQuest
 	m.EvadeRadiusTiles = def.EvadeRadiusTiles

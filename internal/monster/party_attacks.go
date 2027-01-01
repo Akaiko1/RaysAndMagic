@@ -2,6 +2,7 @@ package monster
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,6 +20,7 @@ import (
 // and the log call it (authored, like a telegraph's name). Its damage is a
 // percent of the monster's attack, so auto-level moves it with the attack.
 type PartyAttack struct {
+	Weight        int                 `yaml:"weight,omitempty"`
 	Key           string              `yaml:"key"`
 	Name          string              `yaml:"name"`
 	Trigger       PartyAttackTrigger  `yaml:"trigger"`
@@ -125,7 +127,9 @@ func (a PartyAttack) problems(boss bool) []string {
 		"a %s attack must be delivered as a %s: only an attack-trigger entry has the attack's line to shoot along", a.Trigger, PartyAttackSpell)
 	_, err := damagecalc.ParseType(a.School.String())
 	add(err == nil, "needs a known school, got %q", a.School)
-	if a.FiredByAbility() {
+	if a.Weight != 0 {
+		add(a.Weight > 0 && a.Weight <= 1000000 && a.Trigger == PartyAttackOnAttack && a.Chance == 0, "weight requires an attack without a separate chance")
+	} else if a.FiredByAbility() {
 		add(a.Chance == 0, "a %s attack lands when its ability fires it; it takes no chance", a.Trigger)
 	} else {
 		add(a.Chance > 0 && config.IsProbability(a.Chance), "needs a chance in (0,1]")
@@ -172,8 +176,69 @@ func (a PartyAttack) line() EffectLine {
 	if a.RangeTiles > 0 {
 		extras += uitext.Text("monster.party_attack.reach", a.RangeTiles)
 	}
-	return EffectLine{
-		Text:   uitext.Text("monster.ability.party_attack", a.Name, a.Chance*100, damage, targets, extras+a.armorText()),
-		School: school,
+	extras += a.armorText()
+	if a.Trigger == PartyAttackNova {
+		extras += uitext.Text("monster.party_attack.between", config.DurationText(config.Balance().Boss.NovaRangedRollSeconds))
 	}
+	return effectLine(school, uitext.Text("monster.ability.party_attack", a.Name, a.Chance*100, damage, targets, extras))
+}
+
+// NativeChoices leaves the original ordered Bernoulli checks untouched until
+// a definition explicitly funds a reserve. Only the remainder is open for
+// basic attacks and difficulty replacements.
+func (d MonsterDefinition) NativeChoices() []PartyAttack {
+	if d.NativeReserve == nil {
+		return nil
+	}
+	var pool []PartyAttack
+	total := 0
+	for _, a := range d.Abilities.PartyAttacks {
+		if a.Trigger == PartyAttackOnAttack {
+			pool = append(pool, a)
+			total += a.Weight
+		}
+	}
+	for i := range pool {
+		if pool[i].Weight > 0 && total > 0 {
+			pool[i].Chance = *d.NativeReserve * float64(pool[i].Weight) / float64(total)
+		}
+	}
+	slices.SortFunc(pool, func(a, b PartyAttack) int { return strings.Compare(a.Key, b.Key) })
+	return pool
+}
+
+func (d MonsterDefinition) checkNativeReserve() error {
+	count, total, weighted := 0, 0., false
+	for _, a := range d.Abilities.PartyAttacks {
+		if a.Trigger != PartyAttackOnAttack {
+			continue
+		}
+		count++
+		total += a.Chance
+		weighted = weighted || a.Weight > 0
+	}
+	if d.NativeReserve == nil {
+		if weighted {
+			return fmt.Errorf("weighted attacks require native_reserve")
+		}
+		return nil
+	}
+	r := *d.NativeReserve
+	if count == 0 || !config.IsProbability(r) || weighted != (r > 0) || total+r >= 1 {
+		return fmt.Errorf("native_reserve needs funded attacks and an open basic share")
+	}
+	if d.Abilities.AllyHeal.Chance != 0 || d.Abilities.BellActions.Authored() || d.Challenge["surge"] != "" || d.Challenge["sharpshooter"] != "" {
+		return fmt.Errorf("native_reserve conflicts with another attack owner")
+	}
+	return nil
+}
+
+func (m *Monster3D) NativeChoice(roll float64) *PartyAttack {
+	for i := range m.NativeChoices {
+		roll -= m.NativeChoices[i].Chance
+		if roll < 0 {
+			return &m.NativeChoices[i]
+		}
+	}
+	return nil
 }

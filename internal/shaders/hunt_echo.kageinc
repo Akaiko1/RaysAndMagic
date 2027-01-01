@@ -1,0 +1,37 @@
+// Each note breaks into two long horns and a scattering of shorter
+// overtones. The same amber ridges close on the marked portrait.
+func cryFront(p vec2, r, radius, px, age, phase float, ink vec3) vec4 {
+	if age <= .0 || age >= 1. || abs(r-radius) > .107+3.*px { return vec4(.0) }
+	a := atan2(p.y,p.x+.00001)
+	spin := phase+age*.94
+	sound := cos(2.*a+spin)+.31*cos(5.*a-spin)
+	tip := smoothstep(-.69,.48,sound)
+	width := (.0017+min(.007,1.31*px))*tip
+	d := r-radius+.011*sin(3.*a+spin)*radius
+	z := d+.029*tip
+	arc := strip(d,width,px)
+	lip := strip(z,width*.66,px)*smoothstep(.15,.74,tip)
+	echo := strip(d+.048*tip,.45*width,px)*tip
+	flash := soft((sound-.51)/.175)
+	seam := strip(d+.017*tip,.016*tip,px)
+	// Bright short hatches fan out from the heel of each long arc.
+	ray := a/tau*46.+.66*phase
+	j := cellHash(vec2(mod(floor(ray),46.),phase))
+	hair := strip((fract(ray)-.5)*r*.137,.002,px)
+	tongue := hair*strip(d+.015+.031*j,.038*j,px)*step(.37,j)
+	light := arc*(.71+.49*flash)+lip*.87+.76*echo+.78*tongue
+	coal := vec3(.291,.053,.009)*seam
+	c := coal+ink*(light+.74*seam)+vec3(.76,.69,.41)*arc*(.66+flash)
+	c += vec3(.98,.72,.29)*lip*flash
+	haze := .41*soft(d/(.016+2.*px))
+	alpha := min(1.,light+.55*seam+haze)
+	return vec4(c+ink*haze,1.)*(alpha*tip*life(age,.0,.088,.54,1.))
+}
+
+// Keep the same breaks in the three notes at both ends of the call.
+func cryChord(p vec2, r, px float, age, radius, ink vec3) vec4 {
+	lead := cryFront(p,r,radius.x,px,age.x,-.83,ink)
+	mid := cryFront(p,r,radius.y,px,age.y,.53,ink)
+	last := cryFront(p,r,radius.z,px,age.z,-.11,ink)
+	return overPremul(last,overPremul(mid,lead))
+}

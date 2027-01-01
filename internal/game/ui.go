@@ -192,7 +192,7 @@ func NewUISystem(game *MMGame) *UISystem {
 
 // initRadarDots creates cached circle images for wizard eye radar dots
 func (ui *UISystem) initRadarDots() {
-	dotSize := 6
+	const dotSize = compassMapTilePixels
 	// Create close enemy dot (red)
 	ui.radarDotClose = ebiten.NewImage(dotSize, dotSize)
 	drawCircleToImage(ui.radarDotClose, dotSize, color.RGBA{255, 50, 50, 255})
@@ -250,7 +250,8 @@ func (ui *UISystem) Draw(screen *ebiten.Image) {
 	ui.clearQueuedTooltips()
 
 	defer func() { ui.renderedModalSnapshot = ui.topModalSnapshot() }()
-	// Draw base game UI elements
+	// Let HUD controls and higher overlays own their usual tooltips.
+	ui.offerHeadBadgeTooltip()
 	ui.drawGameplayUI(screen)
 	ui.drawDebugInfo(screen)
 	// A short window has no room beside the debug panel: the story card stays whole.

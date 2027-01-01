@@ -134,21 +134,13 @@ func (cs *CombatSystem) tryCastPartyNova(def spells.SpellDefinition, caster *cha
 	return true
 }
 
-// tryCastRaiseDead handles Raise Dead: revives the first fallen ally that is
-// Unconscious or Dead (NOT eradicated - that's Resurrect's domain) to
-// ReviveHpPct% of max HP, clearing both conditions. No eligible target returns
-// castNoEffect. Gated on ReviveHpPct > 0 so it never collides with Resurrect.
+// tryCastRaiseDead restores a share of max HP, dead before unconscious.
+// Only Resurrect can bring back the eradicated.
 func (cs *CombatSystem) tryCastRaiseDead(def spells.SpellDefinition, caster *character.MMCharacter) spellCastOutcome {
 	if def.ReviveHpPct <= 0 {
 		return castNotHandled
 	}
-	var target *character.MMCharacter
-	for _, m := range cs.game.party.Members {
-		if m.IsFallen() {
-			target = m
-			break
-		}
-	}
+	target := cs.fallenAlly(character.ConditionDead)
 	if target == nil {
 		cs.game.AddCombatMessage(uitext.Text("combat.there_is_no_fallen_ally_to_2"))
 		return castNoEffect
@@ -181,27 +173,32 @@ func (cs *CombatSystem) tryCastAwaken(def spells.SpellDefinition, caster *charac
 	return castCommitted
 }
 
+// fallenAlly is whom a revival spell raises: the first party member in one of
+// first, the states that less can cure, in their order; then the first fallen.
+func (cs *CombatSystem) fallenAlly(first ...character.Condition) *character.MMCharacter {
+	for _, state := range first {
+		for _, m := range cs.game.party.Members {
+			if m != nil && m.HasCondition(state) {
+				return m
+			}
+		}
+	}
+	for _, m := range cs.game.party.Members {
+		if m.IsFallen() {
+			return m
+		}
+	}
+	return nil
+}
+
 // tryCastResurrect handles the Resurrect spell: restores a fallen party member
-// (unconscious, dead, or even eradicated) - to full HP if FullHeal. The
-// eradicated go first in slot order, since nothing else can bring them back.
+// (unconscious, dead, or even eradicated) - to full HP if FullHeal.
 // Shared by both cast paths; returns castNoEffect when nobody needs revival.
 func (cs *CombatSystem) tryCastResurrect(def spells.SpellDefinition, caster *character.MMCharacter) spellCastOutcome {
 	if !def.Revive {
 		return castNotHandled
 	}
-	var target *character.MMCharacter
-	for _, m := range cs.game.party.Members {
-		if m == nil {
-			continue
-		}
-		if m.HasCondition(character.ConditionEradicated) {
-			target = m
-			break
-		}
-		if target == nil && m.IsFallen() {
-			target = m
-		}
-	}
+	target := cs.fallenAlly(character.ConditionEradicated, character.ConditionDead)
 	if target == nil {
 		cs.game.AddCombatMessage(uitext.Text("combat.there_is_no_fallen_ally_to"))
 		return castNoEffect

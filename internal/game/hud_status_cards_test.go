@@ -82,7 +82,7 @@ func TestBuffStatusCardStatesLiveEffectThroughTheHover(t *testing.T) {
 				}
 				tps, round := g.config.GetTPS(), g.combatRoundFrames()
 				remaining := fmt.Sprintf("Remaining: %ds / %s", (status.Duration+tps-1)/tps,
-					PluralizeCount((status.Duration+round-1)/round, "TB turn", "TB turns"))
+					uitext.Count((status.Duration+round-1)/round, "TB turn", "TB turns"))
 				if !slices.Contains(card, remaining) || !slices.Contains(card, uitext.Text("buff.double_click_dispel")) {
 					t.Fatalf("card lacks %q or the dispel hint:\n%s", remaining, text)
 				}

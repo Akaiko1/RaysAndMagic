@@ -148,6 +148,15 @@ func (v *viewer) itemControls() []catalogControl {
 	return out
 }
 
+// lootPool names the pool chests and racks draw a thing from, or why none has it.
+func lootPool(key string) string {
+	group := config.CatalogGroup(key)
+	if slices.Contains(config.CatalogGroups(), group) {
+		return "loot pool: " + group
+	}
+	return group
+}
+
 func (v *viewer) resetSourceList() {
 	v.resetPane(&v.itemPage.catalogPane, v.sourceRows, itemSourceGroup)
 }
@@ -181,7 +190,7 @@ func (v *viewer) sourceRows() []catalogEntryRow {
 		groups := map[string][]catalogEntryRow{}
 		for i, c := range v.pageCards[pageItems] {
 			if b.filter.includes(c, b.index[c.key]) {
-				groups[c.section] = append(groups[c.section], catalogEntryRow{label: c.name, index: i})
+				groups[c.section] = append(groups[c.section], catalogEntryRow{label: c.name, index: i, ink: cardAccentColor(&c)})
 			}
 		}
 		return v.catalogGroupRows(itemSourceGroup, "", groups, func(a, b catalogEntryRow) bool { return a.label < b.label })
@@ -260,7 +269,9 @@ func (v *viewer) drawItemSources(screen *ebiten.Image) {
 	}
 	x, y := icon.x+78, icon.y
 	v.heading.Draw(screen, c.name, x, y, right.w-108, 24, cardAccentColor(c))
-	game.DrawEditorText(screen, clipText(c.section+"  /  "+c.rarity+"  /  "+config.CatalogGroup(c.key)+"  /  "+c.key, right.w-106), x, y+32, overlayMuted)
+	// A relic's rarity is also why no pool has it: said once.
+	about := slices.Compact([]string{c.section, c.rarity, lootPool(c.key), c.key})
+	game.DrawEditorText(screen, clipText(strings.Join(about, "  /  "), right.w-106), x, y+32, overlayMuted)
 	t := v.sourceTable(r.w)
 	drawHeaderBandRect(screen, r.x, r.y-28, r.w, 28)
 	game.DrawEditorText(screen, fmt.Sprintf("Sources (%d of %d)", len(t.rows), len(b.index[c.key])), r.x+14, r.y-22, viewerHeaderTextColor)

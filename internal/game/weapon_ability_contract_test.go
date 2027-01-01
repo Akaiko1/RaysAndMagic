@@ -299,47 +299,6 @@ func TestWeaponAndCardBonusTargetContract(t *testing.T) {
 	}
 }
 
-// The bow's AUTHORED bonus_vs reaches every authored dragon-family monster
-// through the real projectile path (the contract test above uses a synthetic
-// bonus map).
-func TestElvenBowAllAuthoredDragonFamilies(t *testing.T) {
-	cs := newTestCombatSystemWithConfig(t)
-	monsterPkg.MustLoadMonsterConfig("../../assets/monsters.yaml")
-	keys := catalogMonsterKeys()
-	dragons := 0
-	for _, key := range keys {
-		if monsterPkg.NewMonster3DFromConfig(0, 0, key, cs.game.config).MonsterType != monsterPkg.TypeDragon {
-			continue
-		}
-		dragons++
-		t.Run(key, func(t *testing.T) {
-			m := monsterPkg.NewMonster3DFromConfig(128, 0, key, cs.game.config)
-			m.MaxHitPoints, m.HitPoints = 100000, 100000
-			m.PerfectDodge = 0
-			m.ArmorClass = 0 // Isolate family matching from randomized ranged armor bypass.
-			cs.game.world.Monsters = []*monsterPkg.Monster3D{m}
-			def, _ := config.GetWeaponDefinition("elven_bow")
-			original := def.BonusVs
-			defer func() { def.BonusVs = original }()
-			hit := func() int {
-				m.HitPoints = m.MaxHitPoints
-				ar := Arrow{ID: "dragon-bonus", Active: true, LifeTime: 100, Damage: 10000, Owner: ProjectileOwnerPlayer, BowKey: "elven_bow", DamageType: "physical"}
-				cs.applyProjectileDamage(&ar, m, ar.ID)
-				return m.MaxHitPoints - m.HitPoints
-			}
-			withBonus := hit()
-			def.BonusVs = nil
-			withoutBonus := hit()
-			if withBonus <= withoutBonus {
-				t.Fatalf("bonus damage=%d baseline=%d", withBonus, withoutBonus)
-			}
-		})
-	}
-	if dragons == 0 {
-		t.Fatal("no dragon-family monsters authored")
-	}
-}
-
 // Caster staff perks work from either hand: an off-hand staff cuts spell
 // cooldown exactly as in the main hand, a bagged one does nothing, and two
 // staves never stack - the stronger counts. Cards carry no hand note.
@@ -504,30 +463,39 @@ func TestProjectileDoesNotAcquireTargetsDuringFlight(t *testing.T) {
 	}
 }
 
-// The Maw devours any target left at or under its threshold - a boss too; a
-// target left above it survives the hit.
-func TestMawExecuteDevoursEveryClass(t *testing.T) {
-	for _, c := range []struct {
-		class string
-		above bool
-	}{{"ordinary", false}, {"boss", false}, {"boss", true}} {
-		t.Run(fmt.Sprintf("%s/above=%v", c.class, c.above), func(t *testing.T) {
-			cs := newTestCombatSystemWithConfig(t)
-			def, ok := config.GetWeaponDefinition("wyrmcleaver")
-			if !ok || def.ExecuteBelowPct <= 0 {
-				t.Fatal("fixture: wyrmcleaver must author execute_below_pct")
-			}
-			m := mkTestMonster("Maw target", 10000)
-			m.HitPoints = 10000*def.ExecuteBelowPct/100 - 100
-			if c.above {
-				m.HitPoints = 10000*def.ExecuteBelowPct/100 + 100
-			}
-			m.Boss = c.class == "boss"
-			cs.game.world.Monsters = []*monsterPkg.Monster3D{m}
-			cs.ApplyDamageToMonster(m, 1, testWeapon(def.Name), false)
-			if devoured := countCombatLog(cs.game, "devours") > 0; devoured == c.above || m.IsAlive() != c.above {
-				t.Fatalf("devoured=%v alive=%v", devoured, m.IsAlive())
-			}
-		})
+// An executing weapon devours any target left at or under its threshold, a boss
+// too, and the log tells of it once; a target left above it survives the hit.
+func TestExecutingWeaponsDevourEveryClass(t *testing.T) {
+	cs := newTestCombatSystemWithConfig(t)
+	executioners := 0
+	for key, def := range config.GlobalWeapons.Weapons {
+		if def.ExecuteBelowPct <= 0 {
+			continue
+		}
+		executioners++
+		for _, c := range []struct {
+			class string
+			above bool
+		}{{"ordinary", false}, {"boss", false}, {"boss", true}} {
+			t.Run(fmt.Sprintf("%s/%s/above=%v", key, c.class, c.above), func(t *testing.T) {
+				m := mkTestMonster("Maw target", 10000)
+				lines := 1
+				m.HitPoints = 10000*def.ExecuteBelowPct/100 - 100
+				if c.above {
+					lines = 0
+					m.HitPoints = 10000*def.ExecuteBelowPct/100 + 100
+				}
+				m.Boss = c.class == "boss"
+				cs.game.world.Monsters = []*monsterPkg.Monster3D{m}
+				before := countCombatLog(cs.game, "devours")
+				landBlow(cs, m, key, 1)
+				if told := countCombatLog(cs.game, "devours") - before; m.IsAlive() != c.above || told != lines {
+					t.Fatalf("alive=%v with %d HP, the log tells of it %d times, want %d", m.IsAlive(), m.HitPoints, told, lines)
+				}
+			})
+		}
+	}
+	if executioners == 0 {
+		t.Fatal("no weapon has execute_below_pct")
 	}
 }

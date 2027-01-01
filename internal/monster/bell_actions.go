@@ -93,5 +93,5 @@ func (b BellActionsAbility) lines(d MonsterDefinition) []EffectLine {
 	low := uitext.Text("monster.ability.bell_actions_low", b.LowHPPercent, shares(b.LowHPTelegraphPercent, b.LowHPDrainPercent))
 	lo, hi := b.Drain.Band(d.DamageMin, d.DamageMax)
 	drain := uitext.Text("monster.ability.bell_drain", b.Drain.Name, lo, hi, b.Drain.HealPercent, config.DurationText(b.Drain.CooldownSeconds))
-	return []EffectLine{{Text: first}, {Text: low}, {Text: drain, School: b.Drain.School.String()}}
+	return []EffectLine{effectLine("", first), effectLine("", low), effectLine(b.Drain.School.String(), drain)}
 }

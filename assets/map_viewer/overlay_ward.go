@@ -116,7 +116,7 @@ func (v *viewer) overlayWardFields(d *overlayDocument) []overlayField {
 	}
 	fields := []overlayField{
 		overlayNavigate("Break ward on", source, "Change the object. Cancelling or failing to learn keeps the ward intact.", func() { v.overlayPickWard(d, i) }),
-		overlayList(fmt.Sprintf("Guardians on this map (%d spawns)", count), &w.Guardians, "Every monster of these kinds whose home is this map, except summoned ones, keeps its usual patrol. Using the object ends their neutrality and invulnerability. They then detect the party normally.", keys),
+		overlayList("Guardians on this map ("+uitext.Count(count, "spawn", "spawns")+")", &w.Guardians, "Every monster of these kinds whose home is this map, except summoned ones, keeps its usual patrol. Using the object ends their neutrality and invulnerability. They then detect the party normally.", keys),
 		overlayString("Particle effect", &w.Effect, "Preview the same effect on both the object and its guardians.", config.WardEffects...),
 		{kind: "ward-preview", help: "Live game shader. Gold marks the source, mint marks its guardians."},
 		overlayString("Status name", &w.Name, "Appears on the object and the monster report."),

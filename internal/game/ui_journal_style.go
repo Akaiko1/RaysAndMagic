@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"strings"
@@ -224,11 +223,7 @@ func journalRewardText(rewards quests.QuestRewards) string {
 		parts = append(parts, questPurseSummary(rewards))
 	}
 	if n := len(rewards.Items); n > 0 {
-		noun := "items"
-		if n == 1 {
-			noun = "item"
-		}
-		parts = append(parts, fmt.Sprintf("%d %s", n, noun))
+		parts = append(parts, uitext.Count(n, "item", "items"))
 	}
 	if len(rewards.ItemPool) > 0 {
 		parts = append(parts, "one random item")

@@ -905,7 +905,7 @@ func (g *MMGame) applyQuickSlot(charIdx, slotIdx int) {
 	case itemUseEquip:
 		var prev items.Item
 		var had bool
-		ok := g.applyEquipmentMutation(charIdx, func() bool {
+		ok := !ch.IsDown() && g.applyEquipmentMutation(charIdx, func() bool {
 			var success bool
 			prev, had, success = ch.EquipItem(*item)
 			return success

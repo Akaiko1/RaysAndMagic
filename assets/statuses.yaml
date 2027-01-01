@@ -3,7 +3,9 @@
 #
 # - name: the card, sheet and editor name.
 # - party / monsters: what the status does to each side; leave one out when the
-#   status never reaches that side. rule: a mechanic both sides share.
+#   status never reaches that side. party_unused: true instead of a party text
+#   means that nothing in the game puts it on a hero yet.
+# - rule: a mechanic both sides share.
 # - {field} in a text is replaced by this row's number of that name, or by a
 #   derived value (percent_per_round, repeat_reset_rounds, recovery_percent,
 #   action_percent, armor_cap_percent, duration), so a text cannot drift from
@@ -76,12 +78,12 @@ statuses:
 
   fear:
     name: "Fear"
-    party: "Nothing applies it to heroes yet."
+    party_unused: true
     monsters: "Flees from the party instead of fighting."
 
   silence:
     name: "Silenced"
-    monsters: "Cannot cast spells, fire ranged bolts or use non-physical specials; afterwards briefly immune to silence."
+    monsters: "Cannot shoot, cast, heal or prepare special attacks."
 
   berserk:
     name: "Berserk"
@@ -93,31 +95,32 @@ statuses:
 
   diseased:
     name: "Diseased"
-    party: "Nothing applies it yet."
+    party_unused: true
 
   cursed:
     name: "Cursed"
-    party: "Nothing applies it yet."
+    party_unused: true
 
   asleep:
     name: "Asleep"
-    party: "Nothing applies it yet."
+    party_unused: true
 
   paralyzed:
     name: "Paralyzed"
-    party: "Nothing applies it yet."
+    party_unused: true
 
   stone:
     name: "Stone"
-    party: "Nothing applies it yet."
+    party_unused: true
 
   unconscious:
     name: "Unconscious"
-    party: "At 0 HP the hero falls and cannot act until healed above 0 HP."
+    party: "At 0 HP the hero falls and cannot act until awakened, revived or rested. On Hard and Impossible foes, poison and fire can still take HP below 0."
 
   dead:
     name: "Dead"
-    party: "Nothing applies it yet; a fallen hero is Unconscious or Eradicated."
+    below_hp: -120
+    party: "On Hard and Impossible a hero whose HP drops below {below_hp} dies. Rest and Awaken do not help: only a Revival Potion, Raise Dead or Resurrect."
 
   eradicated:
     name: "Eradicated"

@@ -45,12 +45,14 @@ type uiDisplayIdentity struct {
 type uiScreenIdentity struct {
 	app           AppScreen
 	entry         EntryMenuMode
+	choosing      bool // party creation is on its difficulty page
 	width, height int
 }
 
 func (ui *UISystem) inputScreenIdentity() uiScreenIdentity {
 	g := ui.game
-	return uiScreenIdentity{g.appScreen, g.entryMenuMode, g.config.GetScreenWidth(), g.config.GetScreenHeight()}
+	choosing := g.partyCreate != nil && g.partyCreate.choosing
+	return uiScreenIdentity{g.appScreen, g.entryMenuMode, choosing, g.config.GetScreenWidth(), g.config.GetScreenHeight()}
 }
 
 type uiDisplayedInput struct {
@@ -129,6 +131,7 @@ func (ui *UISystem) displayIdentity() uiDisplayIdentity {
 	mix(uint64(boolInt(g.fontListOpen)))
 	mix(uint64(boolInt(g.brewAnimation != nil)))
 	mix(uint64(g.settingsTab))
+	mix(uint64(g.highScoreDifficulty.Order())) // the tab rebinds every run's row
 	// A page switch rebinds every control below the tabs.
 	mix(uint64(g.settingsPage()))
 	mix(uint64(g.buildsSettingsClass))

@@ -3,9 +3,11 @@ package highscore
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/storage"
 )
@@ -66,6 +68,53 @@ func TestEntryPartsAddUpToTheStoredScore(t *testing.T) {
 				t.Fatalf("parts %+v (total %d), want the score %d with a %d speed bonus", p, p.Total(), score, tc.speed)
 			}
 		})
+	}
+}
+
+// Each difficulty keeps its own best runs. A record without a difficulty is a
+// Normal run, and a full list neither blocks another difficulty nor loses a run
+// to it, through the file too.
+func TestEachDifficultyKeepsItsOwnRuns(t *testing.T) {
+	storage.SetDataRootForTesting(t.TempDir())
+	t.Cleanup(func() { storage.SetDataRootForTesting("") })
+	b := &Board{}
+	for i := range MaxKeep {
+		b.Entries = append(b.Entries, Entry{PlayerName: "Old Guard", Score: 1000 + i})
+	}
+	for _, run := range []struct {
+		difficulty  config.Difficulty
+		score, rank int
+	}{
+		{config.Hard, 10, 0},
+		{config.Hard, 20, 0},
+		{config.Hard, 15, 1},
+		{config.Impossible, 5, 0},
+		{config.Normal, 5000, 0}, // pushes the weakest old record out
+		{config.Normal, 1, -1},
+	} {
+		if rank := Add(b, Entry{Difficulty: run.difficulty, Score: run.score}); rank != run.rank {
+			t.Errorf("a %s run of %d ranks %d, want %d", run.difficulty, run.score, rank, run.rank)
+		}
+	}
+	if err := Save(b); err != nil {
+		t.Fatal(err)
+	}
+	b, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for d, want := range map[config.Difficulty][]int{config.Hard: {20, 15, 10}, config.Impossible: {5}} {
+		var got []int
+		for _, e := range b.Runs(d) {
+			got = append(got, e.Score)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s runs %v, want %v", d, got, want)
+		}
+	}
+	normal := b.Runs(config.Normal)
+	if len(normal) != MaxKeep || normal[0].Score != 5000 || normal[1].PlayerName != "Old Guard" || normal[len(normal)-1].Score != 1001 {
+		t.Errorf("Normal runs %+v, want the new best above the old records, the weakest gone", normal)
 	}
 }
 

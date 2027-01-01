@@ -40,11 +40,44 @@ for Show Desktop; click the tab there):
 4. **Characters** (F4) - every shipped starting hero, captive and tavern recruit:
    stats, skills, magic schools + known spells, starting equipment.
 5. **Skills** (F5) - all skills with detailed descriptions of what they do.
-6. **FX** (F6) - live previews of combat and environment effects, the looks of
-   `assets/abysses.yaml` among them under `[abyss]`.
+6. **FX** (F6) - live previews of combat and environment effects, on shelves:
+   Abysses (the looks of `assets/abysses.yaml`), Flasks, Gear, Hero cards,
+   Monster cards, Monsters, Spells by school, Talking portraits, Techniques by
+   class, Telegraphs, Tile marks, Traps and Weapons by kind. The category
+   button shows one shelf or one part of it; the search reads names, keys and
+   shelves.
+   - Telegraphs holds every announced attack, the warning and the strike:
+     `Monster abilities` are the attacks of `assets/monsters.yaml` with their
+     owner, `Hard and Impossible` the casts of `assets/balance.yaml` with
+     the seal each one puts over its caster (`cast_<move>` in
+     `assets/stack_badges.yaml`).
+   - Hero cards are what the party strip shows on a hero, Monster cards the
+     powers of collected cards. `Not in the game yet` are hero states that
+     nothing applies (`party_unused` in `assets/statuses.yaml`).
+   - Monsters - Attacks shows the bell, Arc in each caster school, Life Tap,
+     Shockwave, Rend, Shield Breaker, Follow Through and Hunting Cry. Rend
+     alternates between a healthy and a wounded target. Two companions
+     answer the call. Watch the portraits for the mark, wounds and Arc's leap.
+   - Monsters - Glow stages every monster that can become an elite. An ordinary
+     copy stands on the left. On the right, a reflection runs across the
+     promoted copy and lights spiral around it until it dies;
+     `graphics.elite_reflection` in `config.yaml` holds their number, size and
+     opacity. The Golden Thief Bug shows its gold.
 7. **Mobs** (F7) - effective runtime stats, abilities, drops, and a live
    animation/AI preview. Champion values are mirrored from their real build.
-   Wheel over the right panel to scroll long monster stat sheets.
+   Identity shows the elite paint (`reflection_color`) and any range
+   multiplier (`reflection_reach`) authored in `assets/monsters.yaml`.
+   Wheel over the right panel to scroll long monster stat sheets. Abilities
+   has one section per difficulty, laid out alike. Normal is the monster as
+   authored: its attack and its own abilities, each with its chance or size on
+   the right. Behavior holds on every difficulty. Hard and Impossible list what
+   they add: traits that always apply, then one table of rolls. There `Base`
+   covers ordinary attacks and elites in recovery, `Elite ready` includes the
+   assigned cast, and a second table shows the shares across all attacks when
+   the monster's own skills can take the attack first. An elite draws one cast
+   from the shared pool at spawn and keeps it, so that draw stands apart from
+   the repeat chance and recovery. Search finds a monster by its name, map,
+   ability or move.
 8. **Save Stashes** (F8) - inspect save slots, party inventories, and stashes.
 9. **Open World** (F9) - edit the unified-world map layout. S saves
    open_world.yaml only when Validate's boot checks pass on the new layout and

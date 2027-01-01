@@ -32,6 +32,13 @@ const (
 	classicCurtain fieldProgram = iota
 	warningCurtain
 	materialCurtain
+	campaignCurtain
+	campaignImpact
+	campaignCurrent
+	lifeCurtain
+	waveCurtain
+	swingCurtain
+	huntCurtain
 )
 
 func (r *Renderer) fieldClock() float32 {
@@ -52,7 +59,7 @@ func (r *Renderer) prepareGroundFields() {
 	fx.fields = fx.fields[:0]
 	fx.prepared = true
 	clear(r.telegraphFX.warnings)
-	r.telegraphFX.warnings, r.telegraphFX.knell = r.telegraphFX.warnings[:0], nil
+	r.telegraphFX.warnings, r.telegraphFX.rims = r.telegraphFX.warnings[:0], r.telegraphFX.rims[:0]
 	if g.world == nil {
 		return
 	}

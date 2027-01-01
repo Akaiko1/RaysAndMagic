@@ -154,11 +154,15 @@ func (g *MMGame) telegraphEscapeOpen(tiles [][2]int) bool {
 	})
 }
 
+// telegraphCovers: a warning or a field on the tile would strike the party.
+// One aimed at a creature passes the party by.
 func (g *MMGame) telegraphCovers(tile [2]int) bool {
 	covered := func(s *monster.TelegraphState) bool {
 		return (s.Warning.Active() || s.Remaining.Active()) && slices.Contains(s.Tiles, tile)
 	}
-	if slices.ContainsFunc(g.world.Monsters, func(m *monster.Monster3D) bool { return m != nil && m.IsAlive() && covered(&m.Telegraph) }) {
+	if slices.ContainsFunc(g.world.Monsters, func(m *monster.Monster3D) bool {
+		return m != nil && m.IsAlive() && covered(&m.Telegraph) && telegraphThreatensParty(m)
+	}) {
 		return true
 	}
 	found := false

@@ -140,8 +140,8 @@ func TestSlowRealtimeCadence(t *testing.T) {
 	if want := int(math.Round(float64(base.pounceCD) * factor)); slowed.pounceCD != want {
 		t.Errorf("RT pounce cooldown %d, want %d (unslowed %d)", slowed.pounceCD, want, base.pounceCD)
 	}
-	if base.pounceTurns != config.Balance().Boss.TurnBasedPounceCooldownTurns || slowed.pounceTurns != base.pounceTurns {
-		t.Errorf("TB pounce cooldown turns %d/%d, want %d both", base.pounceTurns, slowed.pounceTurns, config.Balance().Boss.TurnBasedPounceCooldownTurns)
+	if base.pounceTurns != 2 || slowed.pounceTurns != 2 { // the puma's 4 s
+		t.Errorf("TB pounce cooldown turns %d/%d, want 2 both", base.pounceTurns, slowed.pounceTurns)
 	}
 	if slowed.ambientMoves != base.ambientMoves {
 		t.Errorf("TB ambient credit %q under slow, want the unslowed %q", slowed.ambientMoves, base.ambientMoves)

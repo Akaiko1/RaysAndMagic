@@ -57,7 +57,7 @@ func TestIconFrameSemanticColours(t *testing.T) {
 }
 
 const testItemStyles = "basic: {region: [0,0,32], size: 24}, asian: {region: [32,0,32], size: 24}, boss: {region: [64,0,32], size: 24}, unique: {region: [96,0,32], size: 24}"
-const testFrameDoc = "technique_frame: mask.png\nitem_corners: {sheet: mask.png, styles: {" + testItemStyles + "}}\nicons: {icon_item_test: basic}\n"
+const testFrameDoc = "item_corners: {sheet: mask.png, styles: {" + testItemStyles + "}}\nicons: {icon_item_test: basic}\n"
 
 func TestIconFrameCatalogValidation(t *testing.T) {
 	oldItems, oldFrames := GlobalItems, GlobalIconFrames
@@ -120,8 +120,12 @@ func TestIconFrameSourceValidationAtLoad(t *testing.T) {
 	oldItems, oldFrames := GlobalItems, GlobalIconFrames
 	t.Cleanup(func() { GlobalItems, GlobalIconFrames = oldItems, oldFrames })
 	GlobalItems = &ItemSystemConfig{Items: map[string]*ItemDefinitionConfig{"test": {}}}
-	for _, role := range []string{"frame", "icon"} {
-		for _, state := range []string{"valid", "narrow", "short", "large", "missing", "corrupt"} {
+	// The ornament sheet may have any size that holds its regions.
+	for role, states := range map[string][]string{
+		"frame": {"valid", "narrow", "missing", "corrupt"},
+		"icon":  {"valid", "narrow", "short", "large", "missing", "corrupt"},
+	} {
+		for _, state := range states {
 			t.Run(role+"/"+state, func(t *testing.T) {
 				t.Chdir(t.TempDir())
 				frame, art := "mask.png", "assets/sprites/interface/nested/icon_item_test.png"
@@ -161,7 +165,7 @@ func TestIconFrameSourceValidationAtLoad(t *testing.T) {
 					}
 					label := "icon_item_test"
 					if role == "frame" {
-						label = "icon frame"
+						label = "item corners"
 					}
 					if !strings.Contains(err.Error(), label) {
 						t.Fatalf("error lacks source identity: %v", err)

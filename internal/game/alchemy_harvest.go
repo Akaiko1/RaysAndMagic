@@ -424,7 +424,7 @@ func (g *MMGame) gatherAlchemyReagent(n *character.NPC) bool {
 	g.alchemy.Populations[n.HarvestOwner] = p
 	g.harvestRuntime.dirty = true
 	g.party.AddItem(item)
-	g.AddCombatMessage(uitext.Text("combat.gathered", item.CountedName()))
+	g.logLoot(uitext.Text("combat.gathered", item.CountedName()), []items.Item{item}, combatMessageWhite)
 	g.announceLegendaryDrops([]items.Item{item})
 	n.Visited = true
 	g.focusedNPC = nil

@@ -13,6 +13,7 @@ var (
 	RarityGold      = color.RGBA{255, 215, 0, 255}
 	RarityLegendary = color.RGBA{220, 80, 20, 255}
 	RarityUnique    = color.RGBA{70, 220, 130, 255}
+	RarityRelic     = color.RGBA{197, 139, 255, 255}
 )
 
 func RarityRGBA(rarity string) color.RGBA {
@@ -23,11 +24,18 @@ func RarityRGBA(rarity string) color.RGBA {
 		return RarityGold
 	case "legendary":
 		return RarityLegendary
+	case RelicRarity:
+		return RarityRelic
 	case "unique":
 		return RarityUnique
 	default:
 		return color.RGBA{255, 255, 255, 255}
 	}
+}
+
+// OpaqueRGB is the colour of channels that IsRGB accepted.
+func OpaqueRGB(channels []int) color.RGBA {
+	return color.RGBA{uint8(channels[0]), uint8(channels[1]), uint8(channels[2]), 255}
 }
 
 // SchoolRGBA is a damage school's identity colour: icon frames, badge rims,

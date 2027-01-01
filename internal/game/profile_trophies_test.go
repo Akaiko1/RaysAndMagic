@@ -115,7 +115,7 @@ func TestProfileBossTrophies(t *testing.T) {
 			{"boss", monster.Monster3D{Boss: true}, 1},
 			{"normal", monster.Monster3D{}, 0},
 			{"bound boss", monster.Monster3D{Boss: true, Bound: true}, 0},
-			{"charmed boss", monster.Monster3D{Boss: true, CharmedByParty: true}, 0},
+			{"charmed boss", monster.Monster3D{Boss: true, Pacified: true, CharmedByParty: true}, 0},
 		} {
 			t.Run(fmt.Sprintf("%s/TB=%v", tc.name, tb), func(t *testing.T) {
 				h := newDisplayedModalHarness(t, 1024, 768)

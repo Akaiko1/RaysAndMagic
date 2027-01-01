@@ -62,11 +62,19 @@ func TestLootMessageColor(t *testing.T) {
 			},
 			want: rarityColor("legendary"),
 		},
+		{
+			name: "unique item uses unique color",
+			items: []items.Item{
+				{Name: "Bow of Hellfire", Rarity: "legendary"},
+				{Name: "Archmage's Focus", Rarity: "unique"},
+			},
+			want: color.RGBA{70, 220, 130, 255},
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := lootMessageColor(tt.items); !sameColor(got, tt.want) {
+			if got := lootMessageColor(tt.items, combatMessageGold); !sameColor(got, tt.want) {
 				t.Fatalf("lootMessageColor() = %v, want %v", got, tt.want)
 			}
 		})

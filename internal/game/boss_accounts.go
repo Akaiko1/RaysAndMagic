@@ -122,8 +122,8 @@ func (g *MMGame) monsterPresent(m *monsterPkg.Monster3D) bool {
 	return g.monsterOnWorld(m) && !g.monsterLeaving(m)
 }
 
-// heaviestHero is the living hero whose weight on the boss's scale is the
-// greatest past its feather; the first in party order wins a tie.
+// heaviestHero is the hero in reach of a blow whose weight on the boss's scale
+// is the greatest past its feather; the first in party order wins a tie.
 func (cs *CombatSystem) heaviestHero(m *monsterPkg.Monster3D) *character.MMCharacter {
 	if m.Abilities.Judgment.Attack == "" || cs.game.party == nil {
 		return nil
@@ -132,7 +132,7 @@ func (cs *CombatSystem) heaviestHero(m *monsterPkg.Monster3D) *character.MMChara
 	var heaviest *character.MMCharacter
 	most := 0
 	for _, c := range cs.game.party.Members {
-		if c == nil || c.HitPoints <= 0 {
+		if !cs.game.canBeHit(c) {
 			continue
 		}
 		if w := m.Judgment.Weights[c.ActorID]; w >= feather && w > most {

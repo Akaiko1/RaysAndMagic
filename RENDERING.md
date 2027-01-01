@@ -357,8 +357,55 @@ another level and chains that do not pack keep `standee_trilinear.kage` with
 four image slots, several of them the same level outside a crossover. Both
 paths sample at texel centres and agree within two levels in 255.
 
+A promoted campaign elite takes neither the compositor nor the sheet: its shells
+draw through `standee_trilinear.kage` and its near face through
+`standee_elite.kage`, with the paint that shines cut out of the frame once
+(`render_elite_reflection.go`). Two rings of alpha-weighted pigment
+samples soften the transition into bare paint before mip reduction. With
+`reflection_reach` the surrounding surface can carry the match across a
+fold. The outer samples suppress stray flecks. Nearby paints in `keep`
+compete by lightness as well as hue. The gleam runs by the world clock
+(`seconds_per_pass`), with the same broad shoulder on every surface.
+
+The lights use the glimmer spiral and buffers in `render_ward.go`. Each
+living promoted enemy sets its own phase. Each light has a bright head,
+a forked tail and a bead shed from the longer fork. The glow adds light
+over a translucent core so the pigment shows on snow. A ward dims the
+elite lights and paints its own sparks last on either side of the body.
+The lights stay out of hover masks, corpses and portraits.
+
 Measured on the forest start, 1920x1080, Wide: 824 commands per frame before,
 229 after; the rest is the painter interleave with world-model faces.
+
+Tile warnings share the mask and arrow pass in `warning_floor.kageinc`.
+The strip along the lower edge of the view is lit only while the party
+stands in a warning and sees none of its tiles (`marksShow`). It samples
+the same material as the floor, including the direction of a marked line.
+The two families use separate programs and
+share each pattern between its floor and strip. Round signs follow the
+casting actors and skip both arrows and strip. Both families share the
+foot, near lip and sparks in `warning_edge.kageinc`. A campaign crest
+rises near the party so the field remains visible above the panel.
+At release the same mask or circle and its crest burn out in place.
+The arrows withdraw. The paving and faults split under the spray at
+the mouths in `sprayBeds`. The curtain painter clips and sorts the spray
+and travelling currents at the same scene depths as ordinary edges.
+Take Aim keeps the shooter's launch point. Its tracer and forward spray
+use the depth-sorted impact pass, including a shot seen end on.
+The world clock advances these effects. Only the warning survives a save.
+
+Arc carries a second charge in the bolt batch. With two heroes standing
+on arrival, a second blow links the two recipients through the same
+crossing pass as Pack Call and Share Life. Life Tap bows a cord between
+the bolt and its caster in the curtain pass. Only actual healing sends
+light back along it. The caster's silhouette briefly uses the hover
+pass, with an actual hover taking priority.
+
+Shockwave travels in sections stopped by attack lines from the caster.
+It shares the curtain pass and the release clock with Follow Through
+and Hunting Cry. The pack answers along each companion's silhouette.
+A crossing with both ends on one hero draws on that portrait below the
+frame and seals. Rend, Shield Breaker and the cry use this path.
 
 Panini projects geometry on the CPU. A column-material quad (vertical sides,
 attributes constant along each) is cut once per X knot it crosses, two shared

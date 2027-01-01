@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"ugataima/internal/character"
@@ -665,10 +666,18 @@ func catalogScalarValue(n *yaml.Node) (string, bool) {
 	return "[" + strings.Join(values, ", ") + "]", true
 }
 
+// nestedCatalogSource is authored data below a heading of a sheet. Its spans
+// read in both modes; the Source tab keeps the file's own form.
 func nestedCatalogSource(value any) []infoLine {
 	rows := catalogSourceLines(value)
 	for i := range rows {
 		rows[i].depth++
+		key, number, _ := strings.Cut(rows[i].text, ": ")
+		if name, span := strings.CutSuffix(key, "_seconds"); span {
+			if seconds, err := strconv.ParseFloat(number, 64); err == nil {
+				rows[i].text = name + ": " + config.DurationText(seconds)
+			}
+		}
 	}
 	return rows
 }

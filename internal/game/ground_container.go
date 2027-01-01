@@ -96,7 +96,11 @@ func (c *GroundContainer) effectiveSprite() string {
 		return c.Sprite
 	}
 	if c.Kind == ContainerKindLootBag && len(c.Items) > 0 {
-		return "bag_" + containerHighestRarity(c)
+		rarity := containerHighestRarity(c)
+		if rarity == config.RelicRarity {
+			return "bag_legendary"
+		}
+		return "bag_" + rarity
 	}
 	return groundContainerDefaults[c.Kind].sprite
 }
@@ -425,6 +429,8 @@ func createLootItem(typ, key string) (items.Item, error) {
 			return items.Item{}, err
 		}
 		return items.TryCreateItemFromYAML(key)
+	case config.RelicLoot:
+		return items.TryCreateItemFromYAML(key)
 	case "weapon", "item":
 		if err := config.ValidateOrdinaryItemGrant(key); err != nil {
 			return items.Item{}, err
@@ -634,8 +640,7 @@ func (g *MMGame) pickupGroundContainerAt(index int) {
 	if c.Kind == ContainerKindTreasureChest {
 		g.playSound(soundChestOpen)
 	}
-	// A chest names its legendaries as the lid comes up; a bag that fell out of
-	// sight names them now that the party has walked to it.
+	// A chest names its legendaries as the lid comes up; a bag did when it fell.
 	if c.Kind == ContainerKindTreasureChest {
 		g.announceLegendaryDrops(c.Items)
 		g.recordProfileLootSource(c.Items, true)
@@ -655,11 +660,11 @@ func (g *MMGame) pickupGroundContainerAt(index int) {
 	case c.Kind == ContainerKindLootBag && len(c.Items) == 0 && c.Gold > 0:
 		g.AddCombatMessage(uitext.Text("combat.picked_up_gold", c.Gold))
 	case c.Kind == ContainerKindLootBag && len(c.Items) == 1 && c.Gold <= 0:
-		g.AddColoredCombatMessage(uitext.Text("combat.picked_up", c.Items[0].CountedName()), lootMessageColor(c.Items))
+		g.logLoot(uitext.Text("combat.picked_up", c.Items[0].CountedName()), c.Items, combatMessageGold)
 	default:
 		message := fmt.Sprintf("%s: %s.", defaults.openMessage, lootListText(c.Items, c.Gold))
 		if len(c.Items) > 0 {
-			g.AddColoredCombatMessage(message, lootMessageColor(c.Items))
+			g.logLoot(message, c.Items, combatMessageGold)
 		} else {
 			g.AddCombatMessage(message)
 		}

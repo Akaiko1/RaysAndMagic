@@ -1,0 +1,83 @@
+//kage:unit pixels
+package main
+
+//include field_math.kageinc
+//include glow_band.kageinc
+//include arc_kink.kageinc
+//include premul_over.kageinc
+
+var Unit float
+var Half vec2
+var Seed float
+
+// Drops leave the lip in the direction of the rake. The heavier ones
+// turn down under their weight, with a pin of sky on the wet side.
+func spray(p vec2, t, px, salt float, ink vec3) vec4 {
+	if t < .064 || t > .65 { return vec4(.0) }
+	f := (t-.064)*1.78
+	p -= vec2(.36*f,.19*f*f)
+	row := floor(p.y*23.)
+	h := cellHash(vec2(row,salt))
+	k := fract(14.2*h)
+	z := vec2(p.x-.54*h+.21-.22*k*f,(fract(p.y*23.)-.26-.49*k)/23.)
+	z.x *= .48+.46*f
+	r := (.006+.012*k)*(.74+.26*h)*(1.-.56*f)
+	d := length(z)
+	if d > r+px { return vec4(.0) }
+	high := strip(length(z+vec2(.31,.39)*r),.28*r,.59*px)
+	c := ink*(.42+.54*smoothstep(-r,r,z.y))+vec3(1.,.79,.58)*high
+	return vec4(c,1.)*strip(d,r,px)*life(t,.064,.146,.39,.65)
+}
+
+func Fragment(dst vec4, src vec2, color vec4, q vec4) vec4 {
+	px := .79/max(1.,Unit)
+	p := vec2(src.x*.405/max(.01,Half.x),src.y)
+	t := q.x
+	deep := q.y
+	across := dot(p,vec2(.788,.616))
+	along := dot(p,vec2(-.616,.788))
+	if abs(across) > .313 { return vec4(.0) }
+	a := across+.084*along*along-.027
+	lane := clamp(floor(a/.113+.5),-1.,1.)
+	key := Seed+.719*lane
+	s := along+.029*lane
+	f := t-lane*.013
+	// The second pass catches the same lips and pulls them farther apart.
+	reopen := deep*smoothstep(.256,.455,f)
+	reach := .423+.092*deep+.062*reopen-.057*lane*lane
+	head := -reach+2.31*reach*smoothstep(-.082,.197,f)
+	second := -reach+2.23*reach*reopen
+	start := -reach+2.08*reach*smoothstep(.564,1.,f)
+	flash := soft((s-head)/.085)+deep*soft((s-second)/.066)*life(f,.23,.279,.421,.505)
+	lift := life(f,-.08,.059,.16,.31)+deep*life(f,.26,.347,.405,.585)
+	span := life(s,start,start+.156,reach-.186,reach)*(1.-smoothstep(head-.068,head,s))
+	base := vec4(.0)
+	if span > .0 {
+		rip := kink(s*37.,key)+.53*kink(s*108.,key+.18)
+		tooth := kink(s*54.,key+.47)
+		d := a-.113*lane+.009*rip+.013*s*lane
+		w := (.013+.011*deep+.012*lift+.013*tooth+.005*rip)*span
+		edge := abs(d)-w
+		dry := 1.-smoothstep(.38,.98,t)
+		rim := strip(edge,.005+.003*lift,px)
+		flesh := 1.-smoothstep(-px,px,edge)
+		shadow := 1.-smoothstep(.003,.026+px,edge)
+		high := strip(d+w+.003,.003+.002*lift,px)*(.52+.76*rip+.83*flash+.31*lift)
+		c := mix(vec3(.19,.006,.029),vec3(.048,.006,.024),flesh)
+		slick := .45+.38*lift+.51*step(d,.0)+.38*tooth
+		c += color.rgb*(rim*slick+.36*strip(d-.57*w,.19*w,px))
+		c += vec3(1.,.68,.44)*(high+.66*flash*rim+.17*lift*rim)
+		alpha := min(1.,.64*shadow+flesh+rim)*smoothstep(.0,.18,span)
+		base = vec4(c,1.)*alpha*(.63+.37*dry)
+	}
+	if flash > .001 {
+		trace := strip(a-lane*.113,.007,px)*flash*lift
+		base = overPremul(vec4(1.,.911,.67,1.)*min(1.,trace),base)
+	}
+	base = overPremul(spray(vec2(along,across),t,px,Seed,color.rgb),base)
+	if deep > .5 {
+		base = overPremul(spray(vec2(along,across),t-.27,px,Seed+1.31,color.rgb),base)
+	}
+	edge := min(Half.x-abs(src.x),Half.y-abs(src.y))
+	return base*smoothstep(.0,.042,edge)*(1.-smoothstep(.86,1.,t))*color.a
+}

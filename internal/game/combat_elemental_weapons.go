@@ -205,13 +205,24 @@ func (cs *CombatSystem) pushElementalTarget(m *monster.Monster3D, tiles float64)
 // damage (nil when no hero's, a card's answer).
 func (cs *CombatSystem) elementalWeaponBonus(target *monster.Monster3D, author *character.MMCharacter, amount int, school, label string) {
 	parts := cs.game.elementalDamageBuff(damagecalc.Parts{Normal: amount}, school)
-	dealt := cs.applyMonsterDamagePacket(target, singleMonsterDamagePacket(parts, school, 0), monsterDamageOptions{Author: author})
-	cs.markMonsterHit(target)
+	cs.secondaryImpact(target, monsterDamageOptions{Author: author}, parts, school, label)
 	x, y := cs.monsterVisualPos(target)
 	cs.game.createElementalAbilityImpact(x, y, school, target)
+}
+
+// A relic quotes the HP already lost or deferred. The attack that supplied
+// it already included offensive buffs, so never apply them a second time.
+func (cs *CombatSystem) relicImpact(target *monster.Monster3D, author *character.MMCharacter, amount int, school, label string) {
+	cs.secondaryImpact(target, monsterDamageOptions{Author: author, AlreadyScaled: true}, damagecalc.Parts{Normal: amount}, school, label)
+	cs.spawnMonsterHitBurst(target, school)
+}
+
+func (cs *CombatSystem) secondaryImpact(target *monster.Monster3D, options monsterDamageOptions, parts damagecalc.Parts, school, label string) {
+	dealt := cs.applyMonsterDamagePacket(target, singleMonsterDamagePacket(parts, school, 0), options)
+	cs.markMonsterHit(target)
 	cs.game.reportDamage(logToneGood, damageLog{
 		Source: logSchoolWord(school, label),
-		Target: monsterLogTarget(target),
+		Target: monsterLogTarget(target, dealt),
 		Amount: dealt.Total(),
 		School: school,
 		Shares: dealtShares(dealt),

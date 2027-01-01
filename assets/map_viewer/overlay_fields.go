@@ -15,6 +15,13 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+// wholeRounds and turnsHelp word how seconds and turns meet: wholeRounds for a
+// span made of rounds, turnsHelp at the end of the help of any other seconds.
+var (
+	wholeRounds = fmt.Sprintf("whole %d s rounds", config.CombatRoundSeconds)
+	turnsHelp   = fmt.Sprintf(" Turn-based play counts it in turns of %d s, rounded up.", config.CombatRoundSeconds)
+)
+
 type overlayField struct {
 	label, value, help string
 	kind               string
@@ -205,17 +212,17 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			fields = append(fields, overlayExclusiveInt("Damage", &e.Damage, &e.DamagePercent, "Per entry for traps, per strike for lanes, per second for occupation. Setting it clears the percent."), overlayExclusiveInt("Damage (% of boss attack)", &e.DamagePercent, &e.Damage, "Instead of Damage: a percent of the boss's attack at the visit's level, so it grows with the chamber."), overlayString("Damage school", &e.School, "Resistance used against the damage.", "physical", "fire", "water", "earth", "air"), overlayString("Second school", &e.SecondarySchool, "Optional: split the damage equally between two schools.", "", "physical", "fire", "water", "earth", "air"))
 		}
 		if e.Kind == config.EffectLane {
-			fields = append(fields, overlayExclusiveInt("Lingering damage per second", &e.SustainDamage, &e.SustainPercent, "Damage per second on the struck tiles afterwards. 0: only the strike hurts."), overlayExclusiveInt("Lingering damage (% of boss attack)", &e.SustainPercent, &e.SustainDamage, "Instead of the flat lingering damage: a percent of the boss's attack per second."), overlayInt("Lingering time (seconds)", &e.DurationSeconds, "Lifetime of the lingering field: whole 3 s rounds, the same span in turn-based play."))
+			fields = append(fields, overlayExclusiveInt("Lingering damage per second", &e.SustainDamage, &e.SustainPercent, "Damage per second on the struck tiles afterwards. 0: only the strike hurts."), overlayExclusiveInt("Lingering damage (% of boss attack)", &e.SustainPercent, &e.SustainDamage, "Instead of the flat lingering damage: a percent of the boss's attack per second."), overlayInt("Lingering time (seconds)", &e.DurationSeconds, "Lifetime of the lingering field: "+wholeRounds+", the same span in turn-based play."))
 		}
 		if e.Kind == config.EffectLane || e.BossBelowPercent > 0 {
 			help := "Time between the announcement and the strike, to leave the marked tiles."
 			if e.Kind != config.EffectLane {
 				help = "Charge time after the boss falls below the HP threshold, before the effect starts."
 			}
-			fields = append(fields, overlayFloat("Warning (seconds)", &e.WarningSeconds, help), overlayInt("Warning (rounds)", &e.WarningRounds, "Turn-based warning. "+help))
+			fields = append(fields, overlayFloat("Warning (seconds)", &e.WarningSeconds, help+turnsHelp))
 		}
 		if e.Kind == config.EffectTrap {
-			fields = append(fields, overlayFloat("Rearm (seconds)", &e.RearmSeconds, "Delay before it can hit again on re-entry."), overlayInt("Rearm (rounds)", &e.RearmRounds, "Turn-based rearm delay."))
+			fields = append(fields, overlayFloat("Rearm (seconds)", &e.RearmSeconds, "Delay before it can hit again on re-entry."+turnsHelp))
 		}
 		threshold := overlayInt("Starts at boss HP (%)", &e.BossBelowPercent, "0: always active. Otherwise it charges once the boss is at or below this HP, then starts after its warning.")
 		applyThreshold := threshold.apply
@@ -223,8 +230,8 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			if err := applyThreshold(s); err != nil {
 				return err
 			}
-			if e.BossBelowPercent > 0 && (e.WarningSeconds <= 0 || e.WarningRounds < 1) {
-				e.WarningSeconds, e.WarningRounds = 1.25, 1 // a zero warning would never count down
+			if e.BossBelowPercent > 0 && e.WarningSeconds <= 0 {
+				e.WarningSeconds = newLaneWarning // a zero warning would never count down
 			}
 			return nil
 		}

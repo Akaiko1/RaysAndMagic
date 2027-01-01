@@ -30,6 +30,7 @@ func (g *MMGame) clearTransientCombatState() {
 	g.starRains = nil
 	g.clearBreath()
 	g.pendingTolls = g.pendingTolls[:0]
+	g.relicGear.Storm, g.stormView = stormMark{}, nil
 	g.dropWraithMarks() // a load restores the saved ones after this cleaner
 	g.slashEffects = g.slashEffects[:0]
 	g.rangedHeld = nil
@@ -37,6 +38,8 @@ func (g *MMGame) clearTransientCombatState() {
 	g.elementalAttackEffects = nil
 	g.buffFxAnims = slices.DeleteFunc(g.buffFxAnims, func(a buffFxAnim) bool { return castOverlayStyles[a.overlay].wave.rings > 0 })
 	g.spellWorldVisuals = nil
+	g.castImpacts = nil
+	g.crossings = nil
 	g.hitEffectsMu.Lock()
 	g.spellHitEffects = g.spellHitEffects[:0]
 	g.impactLights = g.impactLights[:0]

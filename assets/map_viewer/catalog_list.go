@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"maps"
 	"slices"
 
@@ -17,6 +18,7 @@ import (
 type catalogEntryRow struct {
 	label, group string
 	index        int
+	ink          color.Color // of the label; nil takes the list's own
 }
 
 // Catalog content is immutable after boot; query/sort/fold changes rebuild only
@@ -57,7 +59,7 @@ func (v *viewer) catalogGroupRows(prefix, query string, groups map[string][]cata
 		if v.browser.closed[id] && query == "" {
 			mark = "+"
 		}
-		rows = append(rows, catalogEntryRow{fmt.Sprintf("%s %s (%d)", mark, group, len(entries)), id, -1})
+		rows = append(rows, catalogEntryRow{label: fmt.Sprintf("%s %s (%d)", mark, group, len(entries)), group: id, index: -1})
 		if mark == "-" {
 			for _, entry := range entries {
 				entry.group = id
@@ -86,12 +88,17 @@ func (v *viewer) catalogAllFolded(rows []catalogEntryRow) bool {
 // group is already folded.
 func (v *viewer) foldCatalogGroups(rows []catalogEntryRow) {
 	fold := !v.catalogAllFolded(rows)
+	v.setCatalogFolds(rows, func(string) bool { return fold })
+}
+
+// setCatalogFolds folds or opens each listed group as fold answers for it.
+func (v *viewer) setCatalogFolds(rows []catalogEntryRow, fold func(group string) bool) {
 	if v.browser.closed == nil {
 		v.browser.closed = map[string]bool{}
 	}
 	for _, row := range rows {
 		if row.index < 0 {
-			v.browser.closed[row.group] = fold
+			v.browser.closed[row.group] = fold(row.group)
 		}
 	}
 	v.browser.revision++
@@ -224,7 +231,7 @@ func (v *viewer) drawCatalogList(screen *ebiten.Image, r rect, rows []catalogEnt
 		row := rows[i]
 		line := rect{at.x + 1, at.y, at.w - 2, at.h}
 		hover := i == hovered
-		ink := overlayText
+		var ink color.Color = overlayText
 		if row.index < 0 {
 			drawHeaderBandRect(list, line.x, line.y, line.w, line.h)
 			ink = viewerHeaderTextColor
@@ -235,6 +242,9 @@ func (v *viewer) drawCatalogList(screen *ebiten.Image, r rect, rows []catalogEnt
 			rowState(list, line, i == selected, hover)
 			if i == selected {
 				ink = overlayAccent
+			}
+			if row.ink != nil {
+				ink = row.ink
 			}
 		}
 		game.DrawEditorText(list, clipText(row.label, r.w-24), r.x+12, line.y+(line.h-16)/2, ink)

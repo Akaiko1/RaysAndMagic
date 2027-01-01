@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"slices"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
 	"ugataima/internal/graphics"
@@ -381,7 +382,7 @@ func (v *viewer) wallReach(w int) []string {
 	case len(on) == 0 && len(frames) == 0:
 		add("No map has it yet.")
 	case len(on) > 0:
-		reach := "It stands in " + game.PluralizeCount(total, "place", "places")
+		reach := "It stands in " + uitext.Count(total, "place", "places")
 		if v.wallSets() {
 			reach += ", the change reaches them all"
 		}

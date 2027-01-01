@@ -4,32 +4,61 @@ import (
 	"math"
 
 	"ugataima/internal/config"
+	"ugataima/internal/monster"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-const wardMotes = 42
-
 // WardParticles is shared by the scene and the Overlay inspector. Only
 // visible motes enter the batch. Draw the two halves around the live token.
 type WardParticles struct {
-	vertices [4 * wardMotes]ebiten.Vertex
-	indices  [6 * wardMotes]uint16
+	vertices [4 * config.WardMotes]ebiten.Vertex
+	indices  [6 * config.WardMotes]uint16
 	opts     ebiten.DrawTrianglesShaderOptions
 }
 
-func (r *Renderer) drawParticles(dst *ebiten.Image, s UnifiedSpriteRenderData, effect string, back bool) {
-	if effect == "" {
-		return
+// A ward and the lights of a promoted monster can share the same body.
+// Only the ward means the body cannot be hurt.
+type bodyParticles struct {
+	effect       string
+	pigment      *elitePigment
+	clock, phase float64
+}
+
+func (p bodyParticles) active() bool { return p.pigment != nil || p.effect != "" }
+
+func (r *Renderer) particlesFor(m *monster.Monster3D, ward *config.ObjectWard) (p bodyParticles) {
+	if ward != nil {
+		p.effect = ward.Effect
 	}
-	r.wardParticles.draw(dst, effect, s.screenXF, s.bottomF, s.sizeF, r.monsterFXClock(s.monster), back, r, s.depthPerp)
+	if m != nil && m.Challenge.Promoted && m.IsAlive() && r.game.config.Graphics.EliteReflection.MoteOpacity > 0 {
+		p.pigment = r.monsterPigment(m.Key)
+		// Consecutive IDs can be just one tick apart on the ward clock.
+		p.phase = auraHash(73, 41, 197, monsterFXSalt(m.ID))
+	}
+	if p.active() {
+		p.clock = r.monsterFXClock(m)
+	}
+	return p
+}
+
+func (r *Renderer) drawParticles(dst *ebiten.Image, s *UnifiedSpriteRenderData, p bodyParticles, back bool) {
+	// Paint the ward last on both sides so its sparks keep their colours.
+	if p.pigment != nil {
+		r.wardParticles.draw(dst, p, s.screenXF, s.bottomF, s.sizeF, back, r, s.depthPerp)
+		p.pigment = nil
+	}
+	if p.effect != "" {
+		r.wardParticles.draw(dst, p, s.screenXF, s.bottomF, s.sizeF, back, r, s.depthPerp)
+	}
 }
 
 // Preview uses the same timing and projection-relative dimensions at one
 // fixed distance. The caller owns the sprite and the preview clock.
 func (p *WardParticles) Preview(dst, sprite *ebiten.Image, effect string, x, bottom, size, seconds float64) {
+	source := bodyParticles{effect: effect, clock: seconds}
 	if effect != "" {
-		p.draw(dst, effect, x, bottom, size, seconds, true, nil, 0)
+		p.draw(dst, source, x, bottom, size, true, nil, 0)
 	}
 	if sprite != nil {
 		b := sprite.Bounds()
@@ -41,7 +70,7 @@ func (p *WardParticles) Preview(dst, sprite *ebiten.Image, effect string, x, bot
 		dst.DrawImage(sprite, &op)
 	}
 	if effect != "" {
-		p.draw(dst, effect, x, bottom, size, seconds, false, nil, 0)
+		p.draw(dst, source, x, bottom, size, false, nil, 0)
 	}
 }
 
@@ -53,13 +82,23 @@ type wardMote struct {
 	coalPixel, heat       float32
 }
 
-// The double spiral changes layers as it orbits the sprite.
+// The double spiral changes layers as it orbits the sprite. Its signed
+// depth also gives the horizontal component of the turning motion.
+func risingMote(i int, life, turn, jitter float64, back bool) (float64, float64, float64, bool) {
+	theta := life*7.6 + turn + float64(i%2)*math.Pi + .36*(jitter-.5)
+	sin := math.Sin(theta)
+	if (sin < 0) != back {
+		return 0, 0, 0, false
+	}
+	return (.45 + .12*jitter) * math.Cos(theta), 1.18*life - .05 + .1*sin, sin, true
+}
+
 func glimmerMote(i int, size, t float64, back bool) wardMote {
 	seed := auraHash(197, i, 23, 0)
 	jitter := auraHash(73, i, 41, 0)
-	life := math.Mod((float64(i)+seed)/wardMotes+t*.29, 1)
-	theta := life*7.6 + t*.72 + float64(i%2)*math.Pi + .36*(jitter-.5)
-	if (math.Sin(theta) < 0) != back {
+	life := math.Mod((float64(i)+seed)/config.WardMotes+t*.29, 1)
+	dx, dy, _, visible := risingMote(i, life, t*.72, jitter, back)
+	if !visible {
 		return wardMote{}
 	}
 	tint := [3]int{255, 192, 48}
@@ -72,11 +111,44 @@ func glimmerMote(i int, size, t float64, back bool) wardMote {
 		radius *= 1.65
 	}
 	return wardMote{
-		dx:     (.45 + .12*jitter) * math.Cos(theta),
-		dy:     1.18*life - .05 + .1*math.Sin(theta),
+		dx: dx, dy: dy,
 		radius: radius, tint: tint,
 		alpha: math.Sin(math.Pi*life) * (.53 + .64*pulse) * min(1., size/34),
 		flare: float32(pulse * pulse * 1.6),
+	}
+}
+
+// A bright head and its forked tail on the ward's spiral, with the order
+// around it scattered by the monster's phase.
+func eliteMote(i, count int, radius, age, phase, opacity float64, tint [3]int, back bool) wardMote {
+	j := auraHash(97, i, 31, i*i)
+	seed := auraHash(i, 29, i*i, 53)
+	life := math.Mod((float64(i)+.25+.5*j)/float64(count)+age+phase, 1)
+	dx, dy, depth, visible := risingMote(i, life, 2.4*age+2*math.Pi*phase*math.Phi, j, back)
+	if !visible {
+		return wardMote{}
+	}
+	wander := 2*math.Pi*(seed+phase) + age*(7+6*j)
+	dx += .046 * math.Sin(wander)
+	dy += .033 * math.Cos(wander)
+	if !back {
+		// Dim before crossing an off-centre face as well as the nose.
+		clearance := math.Abs(dx) + .65*max(0., .48-dy)
+		opacity *= .035 + .965*spellStep(.125, .375, clearance)
+	}
+	// Each light flares in its own beat, the smaller ones faster.
+	turn, face := math.Sincos(2 * math.Pi * (phase + j + age*(2.8-1.37*seed)))
+	peak := face * face
+	peak *= peak
+	peak *= peak
+	// The head leads the turn. Swing the fork around behind it.
+	angle := math.Atan2(-depth, .32+.23*dx)
+	size := max(14., radius) * (.34 + .66*seed*seed)
+	return wardMote{
+		dx: dx, dy: dy, angle: angle, radius: size, tint: tint,
+		alpha: opacity * min(1., 1.65*math.Sin(math.Pi*life)) * (.68 + .32*peak),
+		flare: float32(turn), flakePixel: -float32(1 / size),
+		coalPixel: float32(peak),
 	}
 }
 
@@ -136,16 +208,27 @@ func driftingMote(i, count int, size, t float64, snow, back bool) wardMote {
 	return m
 }
 
-func (p *WardParticles) draw(dst *ebiten.Image, effect string, x, bottom, size, t float64, back bool, r *Renderer, depth float64) {
+func (p *WardParticles) draw(dst *ebiten.Image, source bodyParticles, x, bottom, size float64, back bool, r *Renderer, depth float64) {
 	if size < 5 {
 		return
 	}
+	effect, t := source.effect, source.clock
 	snow := effect == config.WardSnow
 	drift := snow || effect == config.WardEmbers
-	count := wardMotes
+	count := config.WardMotes
 	p.opts.Blend = ebiten.BlendLighter
 	charms := effect == config.WardAmulets
-	if charms {
+	var radius, opacity float64
+	if source.pigment != nil {
+		c := &r.game.config.Graphics.EliteReflection
+		count, radius, opacity = c.MoteCount, min(80., size*c.MoteRadius), c.MoteOpacity
+		if effect != "" {
+			// Leave the brightest beat to the ward when both are up.
+			opacity *= .63
+		}
+		t /= c.MoteSeconds
+		p.opts.Blend = ebiten.BlendSourceOver
+	} else if charms {
 		p.opts.Blend = ebiten.BlendSourceOver
 		count = 9
 	} else if drift {
@@ -159,7 +242,9 @@ func (p *WardParticles) draw(dst *ebiten.Image, effect string, x, bottom, size, 
 	n, indices := 0, p.indices[:0]
 	for i := 0; i < count; i++ {
 		var m wardMote
-		if charms {
+		if source.pigment != nil {
+			m = eliteMote(i, count, radius, t, source.phase, opacity, source.pigment.light, back)
+		} else if charms {
 			m = amuletMote(i, count, size, t, back)
 		} else if drift {
 			m = driftingMote(i, count, size, t, snow, back)

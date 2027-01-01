@@ -127,18 +127,31 @@ func saveRowTextRoom(r layoutRect, labelW int) int {
 type saveRowText struct {
 	title, when                           string
 	details, played                       string
+	difficulty                            string // after the details; empty on Normal
 	wholeTitle, wholeDetails, wholePlayed string // empty while the line shows it all
 }
 
+// detailSegments is the second line's left text, the difficulty in its tint.
+func (t saveRowText) detailSegments(d config.Difficulty) []coloredTextSegment {
+	line := []coloredTextSegment{{t.details, gameplayInk.muted}}
+	if t.difficulty == "" {
+		return line
+	}
+	if t.details != "" {
+		line = append(line, coloredTextSegment{" | ", gameplayInk.muted})
+	}
+	return append(line, coloredTextSegment{t.difficulty, difficultyTint(d)})
+}
+
 // saveRowTexts words a save for lines room px wide: its name (or its place)
-// with the time, then the place and the party's levels with the play time. A
-// name too long to share its line has it whole; the time then takes the end of
-// the second line, and what gives way to it stands in the hover. Only a file
-// from elsewhere brings a name, a place or a time too long for its line, which
-// cuts it.
+// with the time, then the place, the party's levels and a difficulty other than
+// Normal with the play time. A name too long to share its line has it whole;
+// the time then takes the end of the second line, and what gives way to it, the
+// levels before the difficulty, stands in the hover. Only a file from elsewhere
+// brings a name, a place or a time too long for its line, which cuts it.
 func saveRowTexts(row int, sum SaveSummary, saving bool, room int) saveRowText {
 	place, levels := mapDisplayName(sum.MapKey), saveLevelLabel(sum.Party)
-	t := saveRowText{title: sum.Name, when: saveTimeLabel(sum.SavedAt), details: levels, played: sum.PlayTime}
+	t := saveRowText{title: sum.Name, when: saveTimeLabel(sum.SavedAt), details: levels, played: sum.PlayTime, difficulty: difficultyMark(sum.Difficulty)}
 	if t.title == "" || saveRowIsLoadOnly(row) {
 		t.title = place
 	}
@@ -151,14 +164,17 @@ func saveRowTexts(row int, sum SaveSummary, saving bool, room int) saveRowText {
 			t.details += " | " + levels
 		}
 	}
-	beside := func(left, right string) bool {
-		return uiTextWidth(left)+saveRowTextGap+uiTextWidth(right) <= room
-	}
-	if !beside(t.title, t.when) {
+	if uiTextWidth(t.title)+saveRowTextGap+uiTextWidth(t.when) > room {
 		t.when, t.played = "", t.when
 	}
-	if t.title != place && !beside(t.details, t.played) {
+	detailsFit := func() bool {
+		return coloredTextWidth(t.detailSegments(sum.Difficulty))+saveRowTextGap+uiTextWidth(t.played) <= room
+	}
+	if t.title != place && !detailsFit() {
 		t.details = place
+	}
+	if !detailsFit() {
+		t.difficulty = ""
 	}
 	cut := func(text *string, room int) (whole string) {
 		short := clipUIText(*text, room)
@@ -217,7 +233,7 @@ func (ui *UISystem) drawSaveListRow(screen *ebiten.Image, r layoutRect, row, lab
 	style.draw(screen, text.title, nameX, line1, nameInk)
 	style.right(screen, text.when, right, line1, gameplayInk.text)
 	style.draw(screen, saveModeLabel(sum.TurnBased), x, line2, gameplayInk.muted)
-	style.draw(screen, text.details, nameX, line2, gameplayInk.muted)
+	style.segments(screen, nameX, line2, text.detailSegments(sum.Difficulty))
 	style.right(screen, text.played, right, line2, gameplayInk.muted)
 }
 
@@ -264,9 +280,10 @@ func saveLevelLabel(party []SavePartyBrief) string {
 	return uitext.Text("ui.save_level", config.SpanText(lo, hi))
 }
 
-// drawSaveRowHoverTooltip names the saved party under the cursor, its play
-// time, and whether the save belongs to this playthrough. What its row, drawn
-// with the same saving, had to cut leads, whole.
+// drawSaveRowHoverTooltip names the saved party under the cursor, the
+// campaign's difficulty, its play time, and whether the save belongs to this
+// playthrough. What its row, drawn with the same saving, had to cut leads,
+// whole.
 func (ui *UISystem) drawSaveRowHoverTooltip(screen *ebiten.Image, l saveListLayout, saving bool) {
 	mx, my := uiCursorPosition()
 	i := l.rowAt(mx, my)
@@ -288,15 +305,14 @@ func (ui *UISystem) drawSaveRowHoverTooltip(screen *ebiten.Image, l saveListLayo
 	for _, m := range sum.Party {
 		lines = append(lines, uitext.Text("ui.save_hover_member", m.Name, m.Level, character.CharacterClass(m.Class).String()))
 	}
+	lines = append(lines, uitext.Text("ui.save_difficulty", sum.Difficulty.Name()))
 	if sum.PlayTime != "" {
 		lines = append(lines, uitext.Text("ui.save_played", sum.PlayTime))
 	}
 	if sum.RunID != "" && sum.RunID == ui.game.playthroughID {
 		lines = append(lines, uitext.Text("ui.save_this_playthrough"))
 	}
-	if len(lines) > 0 {
-		ui.drawTooltipLines(screen, mx+16, my+16, lines)
-	}
+	ui.drawTooltipLines(screen, mx+16, my+16, lines)
 }
 
 // drawTooltipLines renders a small bordered tooltip box of text lines, clamped to

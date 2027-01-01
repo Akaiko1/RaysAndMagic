@@ -1,8 +1,10 @@
 package game
 
 import (
+	"image"
 	"image/color"
 	"math"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -55,28 +57,31 @@ func drawSummonerBadge(screen, portrait *ebiten.Image, cx, cy, radius float32) {
 	uiStrokeCircle(screen, cx, cy, radius-1, 1.6, color.RGBA{116, 224, 208, 255}, true)
 }
 
-// headBadgeCountTuck is how far a head badge's count tucks under its rim.
-const headBadgeCountTuck = 2
-
-// headBadgeCountReach is how far count n reaches past its badge's disc; 0
-// for none.
-func headBadgeCountReach(n int) float32 {
+// headTagRect is where count n sits on a badge whose disc shows at (x, y):
+// over its lower right rim, px scene pixels to each pixel of the digits. Empty
+// without a count.
+func headTagRect(x, y, radius float64, n, px int) image.Rectangle {
 	if n <= 0 {
-		return 0
+		return image.Rectangle{}
 	}
-	return float32(sealNumeral(n, false).Bounds().Dx() - headBadgeCountTuck)
+	size := stackTag(n).Bounds().Size().Mul(px)
+	left, bottom := int(math.Round(x+radius/4)), int(math.Round(y+radius))+px
+	return image.Rect(left, bottom-size.Y, left+size.X, bottom)
 }
 
-// drawWorldBadgeCount sets n beside a head badge, from left at the height of
-// its lower edge bottom, like a tally's subscript: at a far monster's badge
-// size a count inside the disc would bury the glyph. The digits are the seal
-// counts' at whole pixels; scaled with the cached badge they would blur.
-func drawWorldBadgeCount(dst *ebiten.Image, left, bottom float32, n int) {
-	label := sealNumeral(n, false)
+// headTagPixel makes a head count as large as the counts beside a portrait, in
+// whole pixels of the 3D view: any other size would bend the digits.
+func (g *MMGame) headTagPixel() int {
+	return max(1, int(math.Round(float64(g.worldWidth())/float64(g.config.GetScreenWidth()))))
+}
+
+// drawHeadTag sets the digits upright on the shown picture: the wide view
+// leans and stretches what goes through its projection.
+func drawHeadTag(dst *ebiten.Image, at image.Rectangle, n, px int) {
 	var op ebiten.DrawImageOptions
-	op.GeoM.Translate(math.Round(float64(left)), math.Round(float64(bottom))-float64(label.Bounds().Dy()))
-	op.Filter = ebiten.FilterNearest
-	worldDrawImage(dst, label, &op)
+	op.GeoM.Scale(float64(px), float64(px))
+	op.GeoM.Translate(float64(at.Min.X), float64(at.Min.Y))
+	dst.DrawImage(stackTag(n), &op)
 }
 
 // drawMonsterHeadBadges rides the small state markers in one row above the
@@ -97,7 +102,7 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 		radius float32
 		key    worldBadgeKey
 		draw   func(dst *ebiten.Image, x, y, radius float32)
-		count  int // set beside the badge when positive
+		count  int // set on the badge when positive
 	}
 	// Every stack and mark takes its picture and rim from
 	// assets/stack_badges.yaml.
@@ -107,9 +112,35 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 		}
 	}
 	var row []headBadge
+	mark := func(key string, count int) {
+		row = append(row, headBadge{radius, worldBadgeKey{kind: key}, stackSeal(key), count})
+	}
+	if storm := r.game.relicGear.Storm; storm.Delay.Active() && storm.Tile == r.game.relicTile(s.monster) && r.game.stormVictim(storm.Tile) == s.monster {
+		mark(config.StackBadgeStorm, 0)
+	}
+	if s.monster.IsSilenced() {
+		mark(config.StackBadgeSilence, 0)
+	}
+	if c := &s.monster.Challenge; c.Initialized {
+		if c.Reserve > 0 {
+			mark(config.StackBadgeReserve, c.Reserve)
+		}
+		if r.game.guardOf(s.monster) != nil {
+			mark(config.StackBadgeBodyguard, 0)
+		}
+		if c.Active("empowered") {
+			mark(config.StackBadgeEmpowered, 0)
+		}
+		if c.Tracking {
+			mark(config.StackBadgeLockOn, 0)
+		}
+		if w := &r.game.pressure.Warning; w.Move != "" && (w.Caster == s.monster.ID || slices.Contains(w.Allies, s.monster.ID)) {
+			mark(config.CastBadge(w.Move), 0)
+		}
+	}
 	if designated {
 		// One target for the Sniper and the chosen foe: the hero's Overwatch seal.
-		row = append(row, headBadge{radius, worldBadgeKey{kind: config.StackBadgeOverwatch}, stackSeal(config.StackBadgeOverwatch), 0})
+		mark(config.StackBadgeOverwatch, 0)
 	}
 	if summoner != nil {
 		// A face needs more pixels than a motif to read.
@@ -118,7 +149,7 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 	}
 	for _, e := range statusVisualCatalog {
 		if badges&e.flag != 0 {
-			row = append(row, headBadge{radius, worldBadgeKey{kind: e.key}, stackSeal(e.key), 0})
+			mark(e.key, 0)
 		}
 	}
 	if catalysis {
@@ -129,15 +160,15 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 		n   int
 	}{{config.StackBadgeTinder, s.monster.Relics.TinderStacks}, {config.StackBadgeBellStun, r.game.bellStrokes(s.monster)}, {config.StackBadgeHourStrike, s.monster.HourMarks}, {config.StackBadgeTollEcho, r.game.tollEchoes(s.monster)}} {
 		if stack.n > 0 {
-			row = append(row, headBadge{radius, worldBadgeKey{kind: stack.key}, stackSeal(stack.key), stack.n})
+			mark(stack.key, stack.n)
 		}
 	}
-	for _, mark := range []struct {
+	for _, m := range []struct {
 		key   string
 		shown bool
 	}{{config.StackBadgeOpening, r.game.openingShown(s.monster)}, {config.StackBadgeExposeGuard, r.game.guardExposedShown(s.monster)}, {config.StackBadgeJam, s.monster.Jammed}, {config.StackBadgeStudy, r.game.studiedShown(s.monster)}, {config.StackBadgePrediction, r.game.predictedShown(s.monster)}} {
-		if mark.shown {
-			row = append(row, headBadge{radius, worldBadgeKey{kind: mark.key}, stackSeal(mark.key), 0})
+		if m.shown {
+			mark(m.key, 0)
 		}
 	}
 	if shown, charged := r.game.tollShown(s.monster); shown {
@@ -156,30 +187,42 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 		return
 	}
 	const gap = 4
+	proj, px := worldProjectionOf(screen), r.game.headTagPixel()
+	// What a count takes past its disc, back in the columns the row is laid in.
+	zoom := proj.columnMagnification(body.centerX())
+	step := func(b headBadge) float32 {
+		shown := float64(b.radius) * zoom
+		return 2*b.radius + float32(max(0, float64(headTagRect(0, 0, shown, b.count, px).Max.X)-shown)/zoom) + gap
+	}
 	var width, tallest float32
 	for _, b := range row {
-		width += 2*b.radius + headBadgeCountReach(b.count) + gap
+		width += step(b)
 		tallest = max(tallest, b.radius)
-		if b.count > 0 {
-			tallest = max(tallest, float32(sealNumeral(b.count, false).Bounds().Dy())-b.radius)
-		}
 	}
 	width -= gap
-	x, y, shown := headBadgeRowPosition(worldProjectionOf(screen), body, width, tallest, r.game.worldWidth(), worldViewportBottom(r.game))
+	x, y, shown := headBadgeRowPosition(proj, body, width, tallest, r.game.worldWidth(), worldViewportBottom(r.game))
 	// Hide the row where terrain covers any of it, including a partly visible
 	// monster peeking from a doorway; above a low wall's top it shows. The
 	// normal sprite pass owns FOV.
 	if !shown || !r.cueSpanVisible(s.depthPerp, float64(x+width/2), float64(width), float64(y+tallest), false) {
 		return
 	}
+	mx, my := pointerPosition()
+	atX, atY, inside := r.game.uiToViewPoint(mx, my)
+	srcX, srcY := proj.sourcePoint(atX, atY)
 	for _, b := range row {
-		r.drawWorldHeadBadge(screen, b.key, x+b.radius, y, b.radius, b.draw)
-		x += 2 * b.radius
-		if b.count > 0 {
-			drawWorldBadgeCount(screen, x-headBadgeCountTuck, y+b.radius, b.count)
-			x += headBadgeCountReach(b.count)
+		column := float64(x + b.radius)
+		cx, cy := proj.presentedPoint(column, float64(y))
+		radius := float64(b.radius) * proj.columnMagnification(column)
+		tag := headTagRect(cx, cy, radius, b.count, px)
+		if inside && headBadgeContains(column, float64(y), float64(b.radius), tag, srcX, srcY, atX, atY) {
+			r.headHover = headBadgeHover{mob: s.monster, key: b.key, count: b.count, depth: s.depthPerp, x: mx, y: my}
 		}
-		x += gap
+		r.drawWorldHeadBadge(screen, b.key, x+b.radius, y, b.radius, b.draw)
+		if b.count > 0 {
+			drawHeadTag(screen, tag, b.count, px)
+		}
+		x += step(b)
 	}
 }
 

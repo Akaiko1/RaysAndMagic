@@ -15,6 +15,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	uitext "ugataima/assets/text"
+	"ugataima/internal/config"
 	"ugataima/internal/highscore"
 	"ugataima/internal/status"
 	"ugataima/internal/storage"
@@ -208,14 +209,15 @@ func (g *MMGame) loadQuicksave() {
 
 // SaveSummary is lightweight info used for menu display
 type SaveSummary struct {
-	Exists    bool
-	SavedAt   string
-	MapKey    string
-	TurnBased bool
-	Name      string
-	RunID     string           // playthrough id (GameSave.ArenaRunID) - names collide across runs (default roster), the run id doesn't
-	PlayTime  string           // formatted elapsed play time ("" if unknown)
-	Party     []SavePartyBrief // active roster for the hover tooltip
+	Difficulty config.Difficulty
+	Exists     bool
+	SavedAt    string
+	MapKey     string
+	TurnBased  bool
+	Name       string
+	RunID      string           // playthrough id (GameSave.ArenaRunID) - names collide across runs (default roster), the run id doesn't
+	PlayTime   string           // formatted elapsed play time ("" if unknown)
+	Party      []SavePartyBrief // active roster for the hover tooltip
 }
 
 // SavePartyBrief is the per-member info shown in the save hover tooltip.
@@ -282,7 +284,7 @@ func summaryFromPath(path string) SaveSummary {
 	if err := json.NewDecoder(f).Decode(&s); err != nil {
 		return SaveSummary{Exists: false}
 	}
-	sum := SaveSummary{Exists: true, SavedAt: s.SavedAt, MapKey: s.MapKey, TurnBased: s.TurnBased, Name: s.SaveName, RunID: s.ArenaRunID}
+	sum := SaveSummary{Difficulty: s.Difficulty.Normalized(), Exists: true, SavedAt: s.SavedAt, MapKey: s.MapKey, TurnBased: s.TurnBased, Name: s.SaveName, RunID: s.ArenaRunID}
 	if sum.RunID == "" { // pre-run-id save: derive the deterministic legacy id
 		names := make([]string, 0, len(s.Party.Members))
 		for _, m := range s.Party.Members {

@@ -100,7 +100,7 @@ func TestAuthoredGroupInstancesAndLeash(t *testing.T) {
 }
 
 func TestRestrictedEquipmentAllEntryPoints(t *testing.T) {
-	for _, class := range []character.CharacterClass{character.ClassMonk, character.ClassCleric, character.ClassKnight} {
+	for _, class := range []character.CharacterClass{character.ClassMonk, character.ClassKnight} {
 		for _, key := range []string{"unbroken_robe", "unbroken_headband", "unbroken_sash", "unbroken_mantle"} {
 			t.Run(fmt.Sprint(class, "/", key), func(t *testing.T) {
 				cfg := loadTestConfig(t)
@@ -311,7 +311,7 @@ func TestAuthoredProjectileStunPreserved(t *testing.T) {
 					config.GlobalSpells.Spells[m.ProjectileSpell] = &copy
 					t.Cleanup(func() { config.GlobalSpells.Spells[m.ProjectileSpell] = old })
 				}
-				cs.spawnMonsterSpellProjectile(m, spells.SpellID(m.ProjectileSpell), g.camera.X, g.camera.Y, ProjectileOwnerMonster)
+				cs.spawnMonsterSpellProjectile(m, spells.SpellID(m.ProjectileSpell), monsterAttackDestination{}, ProjectileOwnerMonster)
 				p := &g.magicProjectiles[0]
 				var frames, turns int
 				if route == "party" {
@@ -367,7 +367,7 @@ func TestChampionSpellSplashDoesNotInheritWeaponStun(t *testing.T) {
 			c := g.party.Members[0]
 			c.HitPoints, c.MaxHitPoints = 10000, 10000
 			c.Luck = 0 // no Perfect Dodge: the splash must land for its stun to show
-			cs.spawnMonsterSpellProjectile(source, spells.SpellID(spell), target.X, target.Y, ProjectileOwnerMonsterAtActor)
+			cs.spawnMonsterSpellProjectile(source, spells.SpellID(spell), monsterAttackDestination{foe: target}, ProjectileOwnerMonsterAtActor)
 			p := &g.magicProjectiles[0]
 			cs.resolveMonsterProjectileVsMonster(p, target, p.ID)
 			*p = MagicProjectile{} // the next shot takes the slot while the stars fall

@@ -1,0 +1,241 @@
+//kage:unit pixels
+package main
+
+//include curtain.kageinc
+//include field_math.kageinc
+//include glow_band.kageinc
+//include premul_over.kageinc
+//include weapon_noise.kageinc
+//include broken_run.kageinc
+
+// The longer lumps of sod tear along shorter ones. Interpolate around
+// the turn so the two ends of the moving bank meet.
+func torn(u, count, seed float) float {
+	return brokenRun(u*count,seed,count)
+}
+
+// The leading chips turn above the break. The lower shower of sharp grit
+// repeats more often, in the gaps between them.
+func thrown(u, y, du, px, close, t, count, size float, ink vec3) vec4 {
+	cell := u*count
+	key := mod(floor(cell),count)
+	k := fxHash(vec2(key,count))
+	h := fract(41.35*k)
+	f := fract(t*.96+k*.96)
+	lift := 4.*f*(1.-f)
+	centre := .048+lift*(.112+.245*h)
+	if abs(y-centre) > 1.7*size { return vec4(.0) }
+	// A foreshortened chip is short, and one just under the eye
+	// still has a chipped shoulder and a narrow lit face.
+	span := size*3.86
+	across := du*count*span
+	squeeze := mix(1.,max(1.,.36*across/px),close)
+	limit := mix(size,min(size,13.*px),close)
+	r := limit*(.43+.57*k)*smoothstep(.0,.23,lift)
+	x := (fract(cell)-.5+.27*(k-.5)*f)
+	wide := min(limit*.51,max(px*squeeze,across))
+	p := turn(f*(2.+5.8*k)+k*6.)*vec2(x*span,(y-centre)*squeeze)
+	top := p.y-.24*p.x
+	d := max(abs(p.x)-r,abs(top)-r*.68)
+	d = max(d,dot(p,vec2(.73,.76))-.73*r)
+	d = max(d,-p.x-.51*p.y-.94*r)
+	d = max(d,max(.67*p.x-.87*top,-.78*p.x+.57*top)-r*(1.42-close*(.68-.24*h)))
+	light := smoothstep(-wide,wide,top-.08*r)
+	shine := strip(top-.52*r,.084*r,wide)
+	stone := mix(vec3(.143,.079,.046),ink*.9,light)
+	stone *= .56+.44*step(.0,p.x+.46*top)
+	stone += vec3(.565,.471,.31)*shine
+	alpha := (1.-smoothstep(-wide,wide,d))*smoothstep(.0,.14,lift)
+	return vec4(stone,1.)*alpha*(1.-smoothstep(.32,.81,du*count))
+}
+
+// Lit shoulder, broken flank and a little shadow under each grain.
+// Keep the beds fixed in the turf as they come into focus.
+func gravel(p vec2, pixel float) float {
+	k := fxHash(mod(floor(p),vec2(128.)))
+	b := fract(p)-.5+.39*(fract(vec2(7.19,19.7)*k)-.5)
+	r := .112+.192*k
+	w := min(.16,.038+.47*pixel)
+	top := b.y-.47*b.x
+	d := max(dot(b,b)-r*r,(top-.91*r)*r)
+	stone := 1.-smoothstep(-r*w,r*w,d)
+	light := smoothstep(-w,w,top-.21*r)
+	return stone*(1.16*light+.37*k-.653)
+}
+
+// A slice through the lifted turf. Measure layers down from the turf
+// and the broken shadow under the grass in screen pixels.
+func turfFace(u, d, height, du, pixel, mass, grain, crumb, clod, dirt float) vec4 {
+	depth := -d/height
+	aa := max(.00001,pixel)/height
+	brow := depth+.125*clod+.041*crumb+.024*dirt
+	cut := brow-.184-.16*grain-.1*clod-.052*dirt
+	// Light clay breaks through the darker topsoil. The gravel catches
+	// a cooler light than the root fibres hanging over it.
+	bed := depth+.29*clod-.17*mass+.12*crumb+.063*dirt
+	plane := smoothstep(.33,.53,bed)-.77*smoothstep(.64,.88,bed)
+	tone := clamp(.32+.41*plane+.39*clod+.33*grain+.21*dirt,.0,1.)
+	soil := mix(vec3(.204,.143,.091),vec3(.542,.388,.231),tone)
+	soil += vec3(.098,.108,.121)*dirt
+	shadow := strip(cut-1.2*aa,1.14*aa,.8*aa)
+	soil *= 1.-.54*shadow*smoothstep(-.39,.09,crumb+.62*dirt+.26*mass)
+
+	// The grass and the strands at the break grow in small clumps.
+	green := clamp(.33+.57*grain+.52*mass+.61*clod+.28*dirt+1.38*(.164-brow),.0,1.)
+	sod := mix(vec3(.099,.201,.036),vec3(.342,.467,.078),green)
+	sod += vec3(.139,.115,.044)*strip(brow-.034,aa,aa)*smoothstep(-.33,.28,grain+crumb)
+	face := mix(sod,soil,smoothstep(-aa,aa,cut))
+	earth := smoothstep(-aa,aa,brow)
+	if depth > -.43 && depth < .93 && du < .0016 {
+		tufts := 384.
+		row := u*tufts+.47*grain
+		k := fxHash(vec2(mod(floor(row),tufts),8.3))
+		x := fract(row)-.5+.31*(k-.5)
+		dx := du*tufts
+		w := min(.21,.51*dx+.36*aa)
+		keep := 1.-smoothstep(.00056,.0016,du)
+		if cut > .0 {
+			lengthDown := .113+.49*fract(5.27*k)
+			curl := x+.34*clod+.13*crumb+.039*dirt+.48*cut*(k-.5)
+			r := min(.088,1.46*dx)*max(.0,1.-cut/lengthDown)
+			fork := strip(curl+(cut-.105)*.62,.49*r,w)*smoothstep(.1,.18,cut)
+			root := max(strip(curl,r,w),.74*fork)
+			root *= smoothstep(.0,.052,cut)*(1.-smoothstep(lengthDown-aa,lengthDown+aa,cut))
+			root *= keep*smoothstep(.28,.74,k+.61*grain-.45*mass)
+			face = mix(face,vec3(.653,.49,.29)*(.76+.25*k-.83*curl),root)
+		} else {
+			reach := .089+.222*k+.09*grain
+			s := clamp((.054-depth)/reach,.0,1.)
+			stem := x+s*(.43*mass+.43*(k-.5))*(.33+.67*s)
+			width := min(2.7*dx,.091+.116*fract(31.7*k))*(1.-s)
+			twin := strip(stem+.31*s-.015,width*.68,w)*(1.-smoothstep(.37,.72,s))
+			leaf := max(strip(stem,width,w),.89*twin)*(1.-smoothstep(.84,1.,s))*keep
+			leaf *= smoothstep(-.06,.04,depth+reach-.054)*(1.-smoothstep(.04,.164,depth))
+			face = mix(face,vec3(.297,.443,.073)*(.81+.49*s+.47*grain-1.5*stem),leaf)
+			earth = max(earth,leaf)
+		}
+	}
+	haze := .23*smoothstep(-.82,-.07,brow+.41*clod+.147*dirt)*smoothstep(-1.,-.56,depth)
+	alpha := mix(haze,.95,earth)
+	return vec4(mix(vec3(.534,.403,.26),face,earth),1.)*alpha
+}
+
+func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
+	u,y,du,dv,fade := curtainFrame(raw,src,q)
+	stepUV := vec2(fwidth(u),abs(dfdy(y)))
+	t := color.a-1.
+	if y > .462 || t >= 1. || fade <= .001 { return vec4(.0) }
+	run := life(t,-.064,.071,.776,1.)
+	// Height at the panel in this column. The vertical pixel step
+	// includes Panini's magnification, strongest in the middle.
+	panel := y+(raw.y-imageDstOrigin().y-q.z)*stepUV.y
+	hidden := clamp(panel,.0,.4)
+	close := smoothstep(.0,.12,panel)
+	// At grazing angles the lifted bank breaks down before the loose
+	// grit. Distance alone must not flatten the far side of the ring.
+	lift := smoothstep(.0,.16,hidden)
+	bank := mix(1.,smoothstep(.036,.85,fade),lift)
+	px := clamp(.76*mix(dv,stepUV.y,lift),.00012,.012)
+	// Clods turn back over a bright low lip. The earth falls apart
+	// before the lighter dust, which boils up in the lee.
+	mass := torn(u,31.,3.41)
+	grain := torn(u,129.,4.77)*(1.-smoothstep(.002,.006,du))
+	crumb := torn(u,427.,1.6)*(1.-smoothstep(.00062,.002,du))
+	// Keep a continuous low bank above the cut. Only the height of
+	// the exposed face varies with the clods, never the buried part.
+	height := clamp(.28*(.47-panel),.008,.117)
+	rise := .95+.33*mass+.28*grain+.13*crumb
+	crest := hidden+height*rise*bank
+	if close < 1. {
+		swell := .65+.38*run+.1*cos(57.*u*tau+9.*t)
+		tear := .138*mass+.084*grain+.029*crumb
+		lip := (swell*(.119+tear)+hidden*(.762+.179*mass))*(.22+.78*bank)
+		crest = mix(lip,crest,close)
+	}
+	d := y-crest
+	dust := vec4(.0)
+	sink := 1.-smoothstep(.378,.411,panel)
+	if bank > .0 && d < mix(.22,height,close) && sink > .0 {
+		// Carry the stones up with the ground, even as the visible
+		// part of the bank shortens under the eye.
+		scale := mix(1.,.067/height,close)
+		level := (y-hidden)*scale
+		lump := vec2(u*263.+3.7*level,level*27.+.72*grain-2.4*t)
+		clod := fxNoise(lump)-.5
+		fine := 1.-smoothstep(.0011,.003,du)
+		beds := vec2(1280.,203.)
+		bed := vec2(u,level)*beds+vec2(76.*level,-2.8*clod)
+		foot := vec2(stepUV.x,stepUV.y*scale)*beds
+		w := max(foot.x,foot.y)
+		near := 1.-smoothstep(.18,.5,min(foot.x,foot.y))
+		dirt := .0
+		if near < 1. && close < 1. {
+			dirt = (fxHash(floor(bed))-.5)*fine*(1.-near)*(1.-close)
+		}
+		pebble, cutoff := .3,.91
+		near *= 1.-smoothstep(.42,cutoff,w*mix(1.,pebble,close))
+		fibre := .0
+		puff := mix(max(.017,.103-.137*mass+.143*clod+.034*grain),height,close)
+		toe := y+.029*mass+.012*grain
+		if near > .0 && d < puff && toe+.036*clod > .0 {
+			// Break open the coarse lumps. Finer stones and trailing
+			// roots show only where the eye resolves the broken face.
+			gravelBed := bed+vec2(.48*grain+.57*clod,.36*crumb)
+			soil, relief := .0,.0
+			if w < cutoff {
+				keep := 1.-close*smoothstep(.3,cutoff,w)
+				soil = (fxNoise(bed*vec2(2.7,1.17)+vec2(.68*clod,.83*crumb))-.5)*keep
+				gravelBed += soil*.63
+				relief = gravel(gravelBed,w)*keep
+			}
+			if close > .0 {
+				relief += close*gravel(pebble*gravelBed,pebble*w)
+			} else if w < .26 {
+				bits := 3.*gravelBed+vec2(.63*clod,.74*grain)
+				relief += gravel(bits,3.*w)*(1.-smoothstep(.082,.26,w))
+			}
+			dirt += near*(relief*(1.-smoothstep(.0,.1,d))+.89*soil)*smoothstep(.0,.038,puff-d)
+			if close < 1. && d < -.013 && foot.x < .42 {
+				roots := .5*beds.x
+				stalk := u*roots+19.*y+1.84*clod+.79*grain+.11*soil
+				k := fxHash(vec2(mod(floor(stalk),roots),8.3))
+				root := abs(fract(stalk)-.5+.52*(k-.5)+.28*crumb)
+				fibre = strip(root,.017,min(.21,.024+.45*foot.x))*near*smoothstep(.013,.082,-d)
+				fibre *= smoothstep(.41,.71,grain+.37*mass+.44*crumb-.71*soil+k*.71)*(1.-smoothstep(.087,.42,foot.x))
+			}
+		}
+		if close < 1. {
+			fault := d-.054*clod-.014*dirt
+			aa := min(.018,px+.003*(1.-fine))
+			ridge := strip(fault,min(.005,1.26*px),aa)
+			undercut := strip(fault+.017,.012,aa)
+			toe -= .004*dirt
+			flash := strip(toe-.041,.002+min(.005,px),px)*(.81+.44*grain)
+			dry := 1.-smoothstep(.0,puff,d+.045*dirt)
+			veil := dry*(.52+.38*dirt)*smoothstep(-.091,.013,d)
+			turf := smoothstep(-.16,.29,grain+.68*mass-.39*clod)
+			sod := mix(vec3(.39,.209,.093),vec3(.362,.359,.115),turf)
+			sod *= (.94+.62*dirt+1.1*clod+.39*crumb)*(1.-.76*undercut)
+			sod += vec3(.41,.334,.119)*fibre
+			sod += color.rgb*.38*strip(fault+.041,.009,aa)
+			sod += vec3(.91,.768,.481)*ridge*smoothstep(-.36,.22,clod+.52*grain)
+			sod = mix(sod,vec3(.818,.641,.387)*(.95+.51*dirt+.36*clod),smoothstep(.0,.044,fault))
+			sod += vec3(.89,.792,.538)*flash*(.94+.69*mass+.62*clod)
+			earth := (.68+.28*smoothstep(-.28,.02,clod))*(1.-smoothstep(-aa,aa,fault))
+			base := smoothstep(.0,.032,toe+.036*clod)
+			alpha := max(veil,max(earth,.88*flash))*base*bank
+			dust = vec4(sod,1.)*alpha
+		}
+		if close > .0 {
+			turf := turfFace(u,d,height,stepUV.x,stepUV.y,mass,grain,crumb,clod,dirt)
+			dust = mix(dust,turf*bank*sink,close)
+		}
+	}
+	chipStep := mix(du,stepUV.x,lift)
+	chips := thrown(u,y,chipStep,px,lift,t,85.,.038,color.rgb)
+	grit := thrown(u+.31,y,chipStep,px,lift,t*.82,244.,.011,vec3(1.,.826,.59))
+	wave := overPremul(grit,overPremul(chips,dust))
+	if wave.a <= .0 { return vec4(.0) }
+	run *= 1.-smoothstep(.413,.46,y)
+	return vec4(wave.rgb/wave.a,wave.a*run*smoothstep(.0,.62,fade))
+}

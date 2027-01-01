@@ -13,16 +13,24 @@ import (
 type damageLogTarget struct {
 	name      logPart
 	hp, maxHP int
+	guard     int  // an elite's opening guard, spent before its HP
+	guarded   bool // the guard stands or took part of this hit
 }
 
-// monsterLogTarget captures a monster's name, side and post-hit HP.
-func monsterLogTarget(m *monster.Monster3D) damageLogTarget {
-	return damageLogTarget{logMonsterName(m), m.HitPoints, m.MaxHitPoints}
+// monsterLogTarget captures a monster's name, side and HP after what it was dealt.
+func monsterLogTarget(m *monster.Monster3D, dealt monster.DealtDamage) damageLogTarget {
+	guard := m.Challenge.Reserve
+	return damageLogTarget{logMonsterName(m), m.HitPoints, m.MaxHitPoints, guard, guard > 0 || dealt.Absorbed > 0}
 }
 
-// heroLogTarget captures a party member's name and post-hit HP.
-func heroLogTarget(c *character.MMCharacter) damageLogTarget {
-	return damageLogTarget{logHeroName(c), c.HitPoints, c.MaxHitPoints}
+// heroLogTarget captures a party member's name and post-hit HP: 0 after a
+// killing blow, as the hero's card will show.
+func (g *MMGame) heroLogTarget(c *character.MMCharacter) damageLogTarget {
+	hp := c.HitPoints
+	if hp <= g.Difficulty.HeroHPFloor() {
+		hp = 0
+	}
+	return damageLogTarget{name: logHeroName(c), hp: hp, maxHP: c.MaxHitPoints}
 }
 
 type damageLogKind string
@@ -196,7 +204,7 @@ func (g *MMGame) reportDamage(tone logTone, hit damageLog) {
 	}
 	format = styledFormat(format)
 	args = append([]any{logCrit(hit.Critical)}, args...)
-	args = append(args, logHP(hit.Target.hp, hit.Target.maxHP))
+	args = append(args, logHPReadout{hit.Target.hp, hit.Target.maxHP, hit.Target.guard, hit.Target.guarded})
 	g.logCombat(tone, "%s"+format+" %s", args...)
 }
 

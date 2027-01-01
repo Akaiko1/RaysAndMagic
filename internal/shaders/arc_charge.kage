@@ -1,0 +1,32 @@
+//kage:unit pixels
+package main
+
+//include field_math.kageinc
+//include arc_kink.kageinc
+
+var Time float
+
+// The second, smaller charge draws a glassy skin out of the main bolt.
+// Two leaders run down the neck and lick round opposite sides of it.
+func Fragment(dst vec4, p vec2, tint vec4, info vec4) vec4 {
+	x := p.x+.5
+	s := vec2((x-1.)*info.w,.55*p.y)
+	px := min(.063,max(.002,.66*length(fwidth(s))))
+	r := length(s)
+	if x < .07 || (r > .52 && (x > 1. || abs(p.y) > .73)) { return vec4(.0) }
+	run := floor(24.*Time)
+	gap := min(x,1.-x)
+	h := clamp(2.*gap,.0,1.)
+	w := s.y+.32*kink(5.*x,run)*h+.13*kink(17.*x,run+1.)*h
+	neck := smoothstep(.09,.36,x)*(1.-smoothstep(.72,1.,x))
+	bite := strip(w,.012,px)+.54*strip(w+.122*h+.11*kink(7.*x,run),.006,px)
+	skin := r-.237-.022*sin(24.*Time)
+	fold := skin+.042*sin(18.*s.y-17.*Time)+.019*sin(24.*s.x+29.*Time)
+	body := 1.-smoothstep(-px,px,skin)
+	core := strip(skin,.015,px)+.72*strip(fold,.01,px)+soft(r/.095)
+	lit := core+neck*bite
+	glow := .66*neck*soft(w/.063)+.93*soft(skin/.108)
+	rgb := tint.rgb*(.26*body+glow)+mix(tint.rgb,vec3(1.),.72)*lit
+	cover := 1.-smoothstep(.77,.995,max(abs(p.x),abs(p.y)))
+	return vec4(rgb,min(1.,body+glow*.64+lit))*cover*tint.a
+}

@@ -178,10 +178,7 @@ func (w *WeaponDefinitionConfig) StoresCharges() bool {
 
 // TileCountText prints a tile distance with its noun: "1 tile", "2 tiles".
 func TileCountText(tiles float64) string {
-	if tiles == 1 {
-		return "1 tile"
-	}
-	return NumberText(tiles) + " tiles"
+	return uitext.Count(NumberText(tiles), "tile", "tiles")
 }
 
 func positive(value float64) bool { return value > 0 && finite(value) }

@@ -98,8 +98,11 @@ func (d *ItemDefinitionConfig) ItemMechanicLines() []string {
 		lines = append(lines, uitext.Text("item.rewind", DurationText(d.RewindCooldownSeconds)))
 	}
 	lines = append(lines, d.wraithGearLines()...)
+	if d.RelicPower != nil {
+		lines = append(lines, d.RelicPower.line())
+	}
 	if d.DeferDamagePct > 0 {
-		lines = append(lines, uitext.Text("item.defer_damage", d.DeferDamagePct, DurationText(d.DeferDamageRounds*CombatRoundSeconds)))
+		lines = append(lines, uitext.Text("item.defer_damage", d.DeferDamagePct, RoundsText(d.DeferDamageRounds)))
 	}
 	if d.TravelRelic != nil {
 		lines = append(lines, d.TravelRelic.Lines()...)

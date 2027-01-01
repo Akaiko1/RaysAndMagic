@@ -15,12 +15,29 @@ import (
 // rolled it: one swing or shot for an attack entry, the boss's action for a
 // nova. A nova rolls only while the party is in its reach.
 func (cs *CombatSystem) tryMonsterPartyAttack(m *monsterPkg.Monster3D, trigger monsterPkg.PartyAttackTrigger) bool {
+	if trigger == monsterPkg.PartyAttackOnAttack && len(m.NativeChoices) > 0 {
+		if a := m.NativeChoice(rand.Float64()); a != nil {
+			if cs.castMonsterPartyAttack(m, a) {
+				cs.game.countNative(m)
+				return true
+			}
+			if cs.monsterAction != nil {
+				cs.monsterAction.locked = true
+			}
+		}
+		return false
+	}
 	for i := range m.Abilities.PartyAttacks {
 		a := &m.Abilities.PartyAttacks[i]
 		if a.Trigger != trigger || (a.RangeTiles > 0 && !cs.partyWithinTiles(m, a.RangeTiles)) {
 			continue
 		}
-		if rand.Float64() < a.Chance && cs.castMonsterPartyAttack(m, a) {
+		chance := a.Chance
+		if m.Challenge.Initialized && m.TargetsParty() {
+			chance = nativeChance(m, challengeDefinition(m), cs.game.Difficulty.Tier(), a)
+		}
+		if rand.Float64() < chance && cs.castMonsterPartyAttack(m, a) {
+			cs.game.countNative(m)
 			return true
 		}
 	}
@@ -58,7 +75,7 @@ func (cs *CombatSystem) castMonsterPartyAttack(m *monsterPkg.Monster3D, a *monst
 func (cs *CombatSystem) monsterPartyAction(m *monsterPkg.Monster3D, announce func() logPart, land func()) {
 	cs.monsterActionScope(m, nil, func() bool {
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.party_attack.cast", logSlot, logSlot), logMonsterName(m), announce())
-		if cs.game.classicBeat() && !cs.game.monsterPresent(m) {
+		if !cs.game.classicBeatKeeps(m) {
 			return false
 		}
 		land()
@@ -70,7 +87,7 @@ func (cs *CombatSystem) monsterPartyAction(m *monsterPkg.Monster3D, announce fun
 // livingPartyMembers lists the members a whole-party attack strikes.
 func (cs *CombatSystem) livingPartyMembers() []*character.MMCharacter {
 	var out []*character.MMCharacter
-	for _, idx := range alivePartyIndices(cs.game.party.Members) {
+	for _, idx := range cs.game.alivePartyIndices() {
 		out = append(out, cs.game.party.Members[idx])
 	}
 	return out

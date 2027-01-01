@@ -69,7 +69,7 @@ func (r *Renderer) paintFlashesOverActors(sprites []UnifiedSpriteRenderData) {
 	var actor *monster.Monster3D // front is this one's
 	for i := range sprites {
 		s := &sprites[i]
-		if s.monster == nil || s.spriteType != SpriteTypeZoneEffect && s.spriteType != SpriteTypeTechniqueHit {
+		if s.monster == nil || s.spriteType != SpriteTypeZoneEffect && s.spriteType != SpriteTypeTechniqueHit && s.spriteType != SpriteTypeStorm {
 			continue
 		}
 		if s.monster != actor {

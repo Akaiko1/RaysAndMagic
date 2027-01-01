@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"sort"
+	"strings"
 
 	"ugataima/internal/damage"
 	"ugataima/internal/spritecatalog"
@@ -25,6 +26,12 @@ type StackBadge struct {
 // RimColor is the colour of the seal's rim.
 func (b *StackBadge) RimColor() color.RGBA { return b.rim }
 
+const castBadgePrefix = "cast_"
+
+// CastBadge is the row that warns of a campaign move, over its caster and
+// beside the heroes it is aimed at.
+func CastBadge(move string) string { return castBadgePrefix + move }
+
 // The stacks with a badge row under their own name. A weapon's charges and
 // marks are keyed by its signature kind and its elemental ability kind.
 const (
@@ -35,6 +42,17 @@ const (
 	StackBadgeRepeatedHit       = "repeated_hit"
 	StackBadgeScales            = "scales"
 	StackBadgeHitShell          = "hit_shell"
+	StackBadgeHoard             = "hoarded_blow"
+	StackBadgeSilence           = "silence"
+	StackBadgeShadeEcho         = "shade_echo"
+	StackBadgeStorm             = "storm_return"
+	StackBadgeReserve           = "elite_reserve"
+	StackBadgeBodyguard         = "bodyguard"
+	StackBadgeEmpowered         = "empowered"
+	StackBadgeLockOn            = "lock_on"
+	StackBadgeHunted            = "hunted"
+	StackBadgeBreach            = "armor_breach"
+	StackBadgeBlackout          = "blackout"
 	StackBadgeBankedEmber       = "banked_ember"
 	StackBadgeDebt              = "debt"
 	StackBadgeQuickDraw         = "quick_draw"
@@ -65,6 +83,17 @@ var namedStackBadges = map[string]string{
 	StackBadgeScales:            "hero stack",
 	StackBadgeHitShell:          "hero stack",
 	StackBadgeGhostForm:         "hero stack",
+	StackBadgeHoard:             "hero stack",
+	StackBadgeSilence:           "monster mark",
+	StackBadgeShadeEcho:         "hero stack",
+	StackBadgeStorm:             "monster mark",
+	StackBadgeReserve:           "monster stack",
+	StackBadgeBodyguard:         "monster mark",
+	StackBadgeEmpowered:         "monster mark",
+	StackBadgeLockOn:            "monster mark",
+	StackBadgeHunted:            "hero stack",
+	StackBadgeBreach:            "hero stack",
+	StackBadgeBlackout:          "hero mark",
 	StackBadgeBankedEmber:       "hero stack",
 	StackBadgeDebt:              "hero stack",
 	StackBadgeQuickDraw:         "hero stack",
@@ -105,7 +134,8 @@ func MustLoadStackBadges(path string) {
 	}
 }
 
-// LoadStackBadges reads the badge table and resolves each rim. The table's
+// LoadStackBadges reads the badge table and resolves each rim, after the
+// balance: a warning takes the colour of the tiles its move marks. The table's
 // keys are checked against the catalogs by ValidateStackBadges.
 func LoadStackBadges(path string) error {
 	data, err := os.ReadFile(path)
@@ -132,6 +162,14 @@ func LoadStackBadges(path string) error {
 		} else if b.Sprite == "" {
 			return fmt.Errorf("%s: stack_badges.%s.sprite is required", path, key)
 		}
+		if cast, ok := strings.CutPrefix(key, castBadgePrefix); ok {
+			if b.RimSchool != "" || b.Rim != nil {
+				return fmt.Errorf("%s: stack_badges.%s takes its rim from campaign.warning_visuals.%s.color in %s", path, key, cast, BalancePath)
+			}
+			look := Balance().Campaign.WarningVisuals[cast] // no such move: ValidateStackBadges names the row
+			b.rim = OpaqueRGB(look.Color[:])
+			continue
+		}
 		switch {
 		case b.RimSchool != "" && b.Rim != nil:
 			return fmt.Errorf("%s: stack_badges.%s sets both rim_school and rim", path, key)
@@ -144,7 +182,7 @@ func LoadStackBadges(path string) error {
 			if !IsRGB(b.Rim) {
 				return fmt.Errorf("%s: stack_badges.%s.rim: %v is not 0..255", path, key, b.Rim)
 			}
-			b.rim = color.RGBA{uint8(b.Rim[0]), uint8(b.Rim[1]), uint8(b.Rim[2]), 255}
+			b.rim = OpaqueRGB(b.Rim)
 		default:
 			return fmt.Errorf("%s: stack_badges.%s needs rim_school or rim [r, g, b]", path, key)
 		}
@@ -154,15 +192,18 @@ func LoadStackBadges(path string) error {
 }
 
 // ValidateStackBadges checks the loaded table against what the game counts:
-// a row for every named stack, every weapon signature that stores charges
-// and every elemental mark, no row for anything else, a mark's rim in its
-// own school, and each sprite a 128x128 PNG under assets/sprites with
-// transparent corners.
+// a row for every named stack, every campaign move with a warning, every
+// weapon signature that stores charges and every elemental mark, no row for
+// anything else, a mark's rim in its own school, and each sprite a 128x128
+// PNG under assets/sprites with transparent corners.
 func ValidateStackBadges(weapons *WeaponSystemConfig) error {
 	if globalStackBadges == nil {
 		return fmt.Errorf("stack badges: assets/stack_badges.yaml is not loaded")
 	}
 	want := maps.Clone(namedStackBadges)
+	for _, move := range campaignCasts {
+		want[CastBadge(move)] = "warning of a campaign move"
+	}
 	for kind, rule := range techniqueKindRules {
 		if rule.heroTarget {
 			want[kind] = "hero technique"

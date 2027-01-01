@@ -101,6 +101,16 @@ func TestItemBrowserSources(t *testing.T) {
 			t.Errorf("missing %+v in %v", x, b.index[x.key])
 		}
 	}
+	tiers := map[config.Difficulty]string{config.Hard: "/ Hard+", config.Impossible: "/ Impossible"}
+	for tier, drops := range config.GlobalLoots.DifficultyLoot {
+		for _, drop := range drops {
+			if !slices.ContainsFunc(b.index[drop.Item], func(s itemSource) bool {
+				return s.kind == "Monster" && strings.HasSuffix(s.detail, tiers[tier]) && strings.Contains(s.detail, drop.Monster) && math.Abs(s.chance-drop.Chance) < 1e-12
+			}) {
+				t.Errorf("missing %s source %+v in %v", tier, drop, b.index[drop.Item])
+			}
+		}
+	}
 	for _, key := range []string{"tide_heart", "sky_heart", "minigun", "advanced_alien_blaster", "nightbriar", "sunbough"} {
 		rows := b.index[key]
 		if !slices.ContainsFunc(rows, func(r itemSource) bool { return r.kind == "Theft" }) {

@@ -25,7 +25,7 @@ func TestValidateMonsterConfiguration_BossFlagPairs(t *testing.T) {
 		{"poison fully configured", MonsterDefinition{Abilities: Abilities{Poison: DoTAbility{Chance: 0.2, DurationSeconds: 15}}}, false},
 		{"boss-only behavior needs boss flag", MonsterDefinition{Abilities: Abilities{Summon: SummonAbility{Chance: 0.2, Monsters: []string{"rat"}}}}, true},
 		{"bare boss is valid", MonsterDefinition{Boss: true}, false},
-		{"elite is valid", MonsterDefinition{Elite: true}, false},
+		{"elite is valid", MonsterDefinition{Elite: true, Challenge: map[string]string{"first_strike": "fixed"}}, false},
 		{"boss and elite at once", MonsterDefinition{Boss: true, Elite: true}, true},
 		{"dormant boss (passive, no evade) is valid", MonsterDefinition{Boss: true, PassiveUntilQuest: "q"}, false},
 		{"evasive without cooldown", MonsterDefinition{Boss: true, PassiveUntilQuest: "q", EvadeRadiusTiles: 3}, true},
@@ -286,5 +286,56 @@ func TestSetupMonsterFromConfig_CopiesPassiveAndCadence(t *testing.T) {
 	})
 	for key, def := range MonsterConfig.Monsters {
 		t.Run(key, func(t *testing.T) { check(t, NewMonster3DFromConfig(0, 0, key, nil), def) })
+	}
+}
+
+func TestCampaignOpeningReserve(t *testing.T) {
+	m := &Monster3D{HitPoints: 114, MaxHitPoints: 114, Challenge: ChallengeState{Initialized: true, Reserve: 57}}
+	strike := func(normal, extra int) DealtDamage {
+		return m.TakeDamagePacket([]DamageComponent{{DamageType: DamagePhysical, Parts: damagecalc.Parts{Normal: normal, True: extra}}})
+	}
+	if d := strike(10, 20); d.HPLost != 0 || m.Challenge.Reserve != 27 {
+		t.Fatal("guard failed to absorb true damage")
+	}
+	if hits := m.TakeDamageEvents(); len(hits) != 1 || hits[0].Amount != 30 {
+		t.Fatal("missing damage feedback on a fully absorbed strike", hits)
+	}
+	if d := strike(40, 60); d.HPLost != 73 || m.HitPoints != 41 || m.Challenge.Reserve != 0 {
+		t.Fatalf("overflow: %+v, HP %d", d, m.HitPoints)
+	}
+	m.Challenge.Reserve = 57
+	m.Slay(DamagePhysical)
+	if m.IsAlive() {
+		t.Fatal("guard prevented an outright kill")
+	}
+}
+
+func TestCampaignNativePool(t *testing.T) {
+	budget := .3
+	d := MonsterDefinition{NativeReserve: &budget}
+	d.Abilities.PartyAttacks = []PartyAttack{
+		{Key: "z", Trigger: PartyAttackOnAttack, Chance: .15},
+		{Key: "b", Trigger: PartyAttackOnAttack, Weight: 1},
+		{Key: "a", Trigger: PartyAttackOnAttack, Weight: 2},
+	}
+	if err := d.checkNativeReserve(); err != nil {
+		t.Fatal(err)
+	}
+	m := Monster3D{NativeChoices: d.NativeChoices()}
+	for _, c := range []struct {
+		r    float64
+		want string
+	}{{.19, "a"}, {.21, "b"}, {.31, "z"}, {.46, ""}} {
+		got := ""
+		if a := m.NativeChoice(c.r); a != nil {
+			got = a.Key
+		}
+		if got != c.want {
+			t.Fatalf("roll %.2f: got %s", c.r, got)
+		}
+	}
+	budget = .9
+	if d.checkNativeReserve() == nil {
+		t.Fatal("overdrawn reserve admitted")
 	}
 }

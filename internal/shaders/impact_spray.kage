@@ -6,6 +6,8 @@ package main
 //include magic_motes.kageinc
 
 //include impact_pigments.kageinc
+const sprayTracer = 16
+
 func jet(p vec2, t, seed, w float, k int) vec4 {
 	// Liquid under tension. A continuous foot narrows and opens into a split crest.
 	y := .5 - .5*p.y
@@ -123,6 +125,15 @@ func Fragment(dst vec4, uv vec2, tint vec4, info vec4) vec4 {
 	c := tint.rgb
 	w := clamp(.48*length(fwidth(p)), .007, .23)
 	k := int(info.w + .5)
+	if k == sprayTracer {
+		// One tensioned filament. Adjacent depth slices butt together.
+		gain := mix(t,seed,.5+.5*p.x)
+		core := stripe(p.y,.128)
+		foil := soft(4.7*p.y)
+		silk := soft(2.74*p.y)
+		rgb := c*c*(.49*silk+.98*foil)+milk()*core
+		return vec4(rgb,.17*silk+.77*foil)*gain*tint.a
+	}
 	alpha := tint.a * squareFade(p)
 	if k == 1 {
 		// Eroded slabs with a highlighted upper facet and an undercut base.

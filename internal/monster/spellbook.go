@@ -139,17 +139,15 @@ func (s SpellbookAbility) problems() []string {
 
 func (s SpellbookAbility) lines() []EffectLine {
 	tier, _ := config.MasteryTier(s.Mastery)
-	out := []EffectLine{{Text: uitext.Text("monster.ability.spellbook", config.MasteryName(tier), s.Intellect, s.Chance*100)}}
+	out := []EffectLine{effectLine("", uitext.Text("monster.ability.spellbook", config.MasteryName(tier), s.Intellect, s.Chance*100))}
 	for _, page := range s.Spells {
 		cast, err := s.Cast(page)
 		if err != nil { // an unfinished page in the editor
-			out = append(out, EffectLine{Text: page.Spell})
+			out = append(out, effectLine("", page.Spell))
 			continue
 		}
-		out = append(out, EffectLine{
-			Text:   uitext.Text("monster.ability.spellbook_spell", cast.Def.Name, cast.effects()),
-			School: normalizeEffectSchool(cast.Def.DamageType()),
-		})
+		out = append(out, effectLine(normalizeEffectSchool(cast.Def.DamageType()),
+			uitext.Text("monster.ability.spellbook_spell", cast.Def.Name, cast.effects())))
 	}
 	return out
 }

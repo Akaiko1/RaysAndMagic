@@ -56,7 +56,7 @@ func (cs *CombatSystem) slayOutright(m *monsterPkg.Monster3D, school string, by 
 	hp := m.HitPoints
 	cs.executeMonster(m, school)
 	cs.markMonsterHit(m)
-	cs.rollDragonBreath(m, by, hp)
+	cs.rollDragonBreath(m, by, hp > 0)
 }
 
 func (cs *CombatSystem) executeMonster(m *monsterPkg.Monster3D, school string) {

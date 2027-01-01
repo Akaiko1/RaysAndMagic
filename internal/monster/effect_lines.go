@@ -1,7 +1,7 @@
 package monster
 
 import (
-	"fmt"
+	"strings"
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
@@ -9,11 +9,47 @@ import (
 )
 
 // EffectLine is a character-independent monster mechanic line. School tints the
-// row in consumers that support damage-school colors.
+// row in consumers that support damage-school colors. Facts holds the words of
+// Text apart, for a reader that lays them out in columns.
 type EffectLine struct {
 	Text   string
 	School string
+	Facts  []EffectFact
 }
+
+// EffectFact is one named fact of an EffectLine: Poison, 25%, For 30s.
+type EffectFact struct{ Name, Value, Detail string }
+
+var effectMarks = strings.NewReplacer("<", "", ">", "", "[", "", "]", "")
+
+// effectLine builds a line from an authored text whose <name> and [value]
+// marks part it into facts.
+func effectLine(school, marked string) EffectLine {
+	line := EffectLine{Text: effectMarks.Replace(marked), School: school}
+	for i, part := range strings.Split(marked, "<") {
+		var fact EffectFact
+		if i > 0 {
+			fact.Name, part, _ = strings.Cut(part, ">")
+			fact.Name = uitext.Capitalize(fact.Name)
+		}
+		if before, rest, ok := strings.Cut(part, "["); ok {
+			value, after, _ := strings.Cut(rest, "]")
+			fact.Value = value
+			part = strings.TrimRight(before, effectGlue+"(") + " " + strings.TrimLeft(after, effectGlue+")")
+		}
+		fact.Detail = strings.Trim(part, effectGlue)
+		if d := fact.Detail; len(d) > 1 && (d[1] < '0' || d[1] > '9') { // x3 stays small
+			fact.Detail = uitext.Capitalize(d)
+		}
+		if fact != (EffectFact{}) {
+			line.Facts = append(line.Facts, fact)
+		}
+	}
+	return line
+}
+
+// effectGlue joins the facts of a line and is dropped between columns.
+const effectGlue = " :,;"
 
 // HasAttackStats distinguishes authored combatants from fish, travelers and
 // inert encounter props. Temporary control or boss phases do not change a
@@ -50,45 +86,45 @@ func (d MonsterDefinition) AttackLines(contexts ...CombatEffectContext) []Effect
 	}
 	var out []EffectLine
 	add := func(text string) {
-		out = append(out, EffectLine{Text: text})
+		out = append(out, effectLine("", text))
 	}
 	addSchool := func(school, text string) {
-		out = append(out, EffectLine{Text: text, School: normalizeEffectSchool(school)})
+		out = append(out, effectLine(normalizeEffectSchool(school), text))
 	}
 
 	if d.ProjectileSpell != "" {
 		if sp, ok := config.GetSpellDefinition(d.ProjectileSpell); ok && sp != nil {
 			school := normalizeEffectSchool(sp.School)
-			addSchool(school, fmt.Sprintf("Ranged spell: %s (%s)", sp.Name, school))
+			addSchool(school, uitext.Text("monster.attack.spell", sp.Name, school))
 			if sp.Starfall != nil {
 				addSchool(school, sp.Starfall.LandingText())
 				add(uitext.Text("spell.normal_dodge"))
 			} else if sp.AoeRadiusTiles > 0 {
-				addSchool(school, fmt.Sprintf("Projectile AoE: whole party on hit (spell radius %.1f)", sp.AoeRadiusTiles))
+				addSchool(school, uitext.Text("monster.attack.spell_area", sp.AoeRadiusTiles))
 			}
 			if rider := d.ProjectileStun(d.ProjectileSpell); rider.Chance > 0 {
-				add(fmt.Sprintf("Projectile stun: %.0f%% on hit, %s", rider.Chance*100, config.DurationText(rider.Seconds)))
+				add(uitext.Text("monster.attack.spell_stun", rider.Chance*100, config.DurationText(rider.Seconds)))
 			}
 			if sp.DisintegrateChance > 0 {
-				add(fmt.Sprintf("Disintegrate on hit: %.0f%%", sp.DisintegrateChance*100))
+				add(uitext.Text("monster.attack.disintegrate", sp.DisintegrateChance*100))
 			}
 		} else {
-			add(fmt.Sprintf("Ranged spell: %s", d.ProjectileSpell))
+			add(uitext.Text("monster.attack.spell_name", d.ProjectileSpell))
 		}
 	}
 	if d.ProjectileWeapon != "" {
 		if w, ok := config.GetWeaponDefinition(d.ProjectileWeapon); ok && w != nil {
 			school := normalizeEffectSchool(w.DamageType)
 			if d.Champion != "" {
-				add(fmt.Sprintf("Ranged weapon: %s", w.Name))
+				add(uitext.Text("monster.attack.weapon_name", w.Name))
 			} else {
-				addSchool(school, fmt.Sprintf("Ranged weapon: %s (%s)", w.Name, school))
+				addSchool(school, uitext.Text("monster.attack.weapon", w.Name, school))
 			}
 			if w.AoeRadiusTiles > 0 {
-				addSchool(school, fmt.Sprintf("Projectile AoE: whole party on hit (weapon radius %.1f)", w.AoeRadiusTiles))
+				addSchool(school, uitext.Text("monster.attack.weapon_area", w.AoeRadiusTiles))
 			}
 		} else {
-			add(fmt.Sprintf("Ranged weapon: %s", d.ProjectileWeapon))
+			add(uitext.Text("monster.attack.weapon_name", d.ProjectileWeapon))
 		}
 	}
 	switch {
@@ -99,13 +135,13 @@ func (d MonsterDefinition) AttackLines(contexts ...CombatEffectContext) []Effect
 	}
 	profile := d.MeleeProfile(ctx.ElementalAttack, ctx.ElementalSchool)
 	if profile.School != "" {
-		addSchool(profile.School, "Melee: Physical")
+		addSchool(profile.School, uitext.Text("monster.attack.melee"))
 		if profile.ElementalAttack.Chance > 0 && !d.IsAmbient() {
 			element := profile.ElementalSchool
 			if element == "" {
-				element = "biome-dependent"
+				element = uitext.Text("monster.attack.element_of_biome")
 			}
-			line := fmt.Sprintf("Elemental Attack: %g%%, x%g raw melee damage (%s)", profile.ElementalAttack.Chance*100, profile.ElementalAttack.DamageMultiplier, element)
+			line := uitext.Text("monster.attack.elemental", config.NumberText(profile.ElementalAttack.Chance*100), config.NumberText(profile.ElementalAttack.DamageMultiplier), element)
 			if profile.ElementalSchool == "" {
 				add(line)
 			} else {
@@ -130,23 +166,23 @@ func (d MonsterDefinition) BehaviorLines() []EffectLine {
 		return nil
 	}
 	var out []EffectLine
-	addf := func(format string, args ...any) { out = append(out, EffectLine{Text: fmt.Sprintf(format, args...)}) }
+	add := func(text string) { out = append(out, effectLine("", text)) }
 	if sealed := d.SealedUntilQuest(); sealed != "" {
-		addf("Sealed until quest: %s", sealed)
+		add(uitext.Text("monster.behavior.sealed", sealed))
 	} else if d.PassiveUntilQuest != "" {
-		addf("Only evades until quest: %s", d.PassiveUntilQuest)
+		add(uitext.Text("monster.behavior.passive", d.PassiveUntilQuest))
 	}
 	if d.EvadeRadiusTiles > 0 {
-		addf("Evades within %.1f tiles (cd %.0fs)", d.EvadeRadiusTiles, d.BossCooldownSecs)
+		add(uitext.Text("monster.behavior.evades", d.EvadeRadiusTiles, config.DurationText(d.BossCooldownSecs)))
 	}
 	if d.DeathRalliesType != "" {
-		addf("Death rallies: %s", d.DeathRalliesType)
+		add(uitext.Text("monster.behavior.death_rally", d.DeathRalliesType))
 	}
 	if d.RallyOnAggroTiles > 0 {
 		if d.RallyMaxTargets > 0 {
-			addf("Aggro rally: up to %d mobs within %.0f tiles", d.RallyMaxTargets, d.RallyOnAggroTiles)
+			add(uitext.Text("monster.behavior.aggro_rally", d.RallyMaxTargets, d.RallyOnAggroTiles))
 		} else {
-			addf("Aggro rally: every mob within %.0f tiles", d.RallyOnAggroTiles)
+			add(uitext.Text("monster.behavior.aggro_rally_all", d.RallyOnAggroTiles))
 		}
 	}
 

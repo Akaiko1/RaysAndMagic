@@ -37,7 +37,7 @@ func TestPilgrimageItemCategoriesAndSavedCopies(t *testing.T) {
 		{"unbroken_robe", items.ItemArmor, "cloth", items.SlotArmor},
 	}
 	active := character.CreateCharacter("Active Pilgrim", character.ClassMonk, cfg)
-	reserve := character.CreateCharacter("Reserve Pilgrim", character.ClassCleric, cfg)
+	reserve := character.CreateCharacter("Reserve Pilgrim", character.ClassMonk, cfg)
 	captive := character.CreateCharacter("Captive Pilgrim", character.ClassMonk, cfg)
 	g.party = &character.Party{Members: []*character.MMCharacter{active}, Reserve: []*character.MMCharacter{reserve}, Captive: []*character.MMCharacter{captive}}
 	chest := &stash.Stash{}

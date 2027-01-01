@@ -784,6 +784,101 @@ func (ui *UISystem) drawPartyPortrait(screen *ebiten.Image, slot int, basePortra
 		}
 		uiDrawImage(screen, card, portraitOpts)
 	}
+	ui.drawRelicFlashes(screen, slot, box)
+}
+
+// Leave the face and seal column clear. The brief glint uses the very
+// same framed art as the bag, even when several powers answer one hit.
+func (ui *UISystem) drawRelicFlashes(screen *ebiten.Image, slot int, box layoutRect) {
+	g := ui.game
+	left := g.cardFxActive(fxRelic, slot)
+	if left <= 0 {
+		return
+	}
+	keys := g.relicFlashes[slot]
+	if len(keys) == 0 {
+		return
+	}
+	t := float64(left) / float64(g.framesForSeconds(relicFlashSeconds))
+	size := min(box.w/3, (box.w-6)/len(keys))
+	at := layoutRect{box.x + (box.w-size*len(keys))/2, box.y + box.h - size - 3 - int(5*(1-t)), size, size}
+	glint, alpha := float32(1+.5*math.Pow(t, 6)), min(1, 3*t)
+	for _, key := range keys {
+		var op ebiten.DrawImageOptions
+		op.ColorScale.Scale(glint, glint, glint, 1)
+		op.ColorScale.ScaleAlpha(float32(alpha))
+		drawContentIcon(screen, ui.contentIcon(config.ItemIconPrefix+key), at, &op)
+		rail, weight := framePixels(at, uiScaleOf(screen), slotFrame, false)
+		drawRailPixels(screen, rail, weight, fadeVectorColor(config.RarityRelic, alpha))
+		at.x += size
+	}
+}
+
+// The room a crossing takes around the two portraits, in portrait heights.
+const crossingSide, crossingRise, crossingFoot = .9, 1.7, .62
+
+// A hit on one portrait lies under its frame and seals. The longer
+// crossings span completed cards and draw together at the end.
+func (ui *UISystem) drawPartyCrossings(screen *ebiten.Image, portrait *character.MMCharacter) {
+	g := ui.game
+	place := func(i int) (x, y float64, box layoutRect) {
+		left, top, w, _ := partyCardPanelAt(g, i)
+		box = partyPortraitRect(w)
+		return float64(left+box.x) + float64(box.w)*.5, float64(top+box.y) + float64(box.h)*.5, box
+	}
+	for _, c := range g.crossings {
+		single := c.from == c.to
+		if single != (portrait != nil) || single && c.from != portrait {
+			continue
+		}
+		age, ok := g.crossingAge(c)
+		if !ok {
+			continue
+		}
+		from := g.partyIndex(c.from)
+		if from < 0 {
+			continue
+		}
+		x, y, box := place(from)
+		to, ex := from, x
+		if !single {
+			to = g.partyIndex(c.to)
+			if to < 0 {
+				continue
+			}
+			ex, _, _ = place(to)
+		}
+		unit, scale := float64(box.h), uiScaleOf(screen)
+		_, _, _, strip := partyPortraitLayout(g)
+		end := (ex - x) / unit
+		half := float64(box.w) / unit * .5
+		x0, x1 := min(0, end)-crossingSide, max(0, end)+crossingSide
+		y0, y1 := -crossingRise, crossingFoot
+		if single {
+			x0, x1, y0, y1 = -half, half, -.5, .5
+		}
+		strong := float32(0)
+		if c.strong {
+			strong = 1
+		}
+		look := crossingLooks[c.look]
+		vertices := make([]ebiten.Vertex, 0, 4)
+		for _, p := range [4][2]float64{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}} {
+			vertices = append(vertices, ebiten.Vertex{
+				DstX: float32((x + p[0]*unit) * scale), DstY: float32((y + p[1]*unit) * scale),
+				SrcX: float32(p[0]), SrcY: float32(p[1]), Custom0: float32(age / look.seconds), Custom1: strong,
+				ColorR: float32(c.ink[0]) / 255, ColorG: float32(c.ink[1]) / 255, ColorB: float32(c.ink[2]) / 255, ColorA: 1,
+			})
+		}
+		screen.DrawTrianglesShader(vertices, quadIndices, shaderProgram(look.program), &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{
+			"Age":  float32(age),
+			"End":  []float32{float32(end), 0},
+			"Half": []float32{float32(half), .5},
+			"Top":  float32((float64(strip) - y) / unit),
+			"Unit": float32(unit * scale),
+			"Seed": float32(from*5 + to),
+		}})
+	}
 }
 
 func (ui *UISystem) syncPortraitScale() {
@@ -919,12 +1014,17 @@ func newPartyMeter(label string, current, maximum int) partyMeter {
 
 // text is what the meter prints in room px. The narrowest cards have no room
 // for the label beside four digits: the numbers stand alone, named by the
-// meter's colour and place, at every value of the pool.
+// meter's colour and place, at every value of the pool. Below 0 a fallen
+// hero's reading can be longer than the pool's own and drops the label by
+// itself, so the card keeps its shape.
 func (m partyMeter) text(room int) string {
-	if m.textW > room {
-		return fmt.Sprintf("%d/%d", m.current, m.maximum)
+	if m.textW <= room {
+		text := meterText(m.label, m.current, m.maximum)
+		if m.current >= 0 || uiTextWidth(text) <= room {
+			return text
+		}
 	}
-	return meterText(m.label, m.current, m.maximum)
+	return fmt.Sprintf("%d/%d", m.current, m.maximum)
 }
 
 func centeredIconRowX(barX, barW, iconSize, gap, count int) int {
@@ -1076,6 +1176,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		}
 
 		ui.drawPortraitElementalAttackFX(screen, member, px, py, pw, ph)
+		ui.drawPartyCrossings(screen, member)
 		ui.drawPartyPortraitFrame(screen, panelX, panelY, portrait)
 
 		content := makePartyCardContentLayout(panelX, panelY, panelW, meterW)
@@ -1167,6 +1268,8 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 			drawPartyFocusMarker(screen, px+pw/2, panelY+2)
 		}
 	}
+
+	ui.drawPartyCrossings(screen, nil)
 
 	// The exposed party strip is UI even while the character hub is open.
 	// Register it after its badges so those controls retain first claim, and
@@ -1621,8 +1724,8 @@ func (ui *UISystem) invalidateCompassTileLayer() {
 
 // drawCompassMinimap renders the nearby tiles on the compass as a minimap.
 // The tile layer is cached (see rebuildCompassTileLayer) and only rebuilt when
-// the player crosses a tile boundary or the world changes; NPC dots move
-// smoothly relative to the player, so they stay live (few per map).
+// the player crosses a tile boundary or the world changes; NPC dots stay live
+// (few per map).
 func (ui *UISystem) drawCompassMinimap(screen *ebiten.Image, centerX, centerY, radius int) {
 	if ui.game.world == nil {
 		return
@@ -1631,8 +1734,6 @@ func (ui *UISystem) drawCompassMinimap(screen *ebiten.Image, centerX, centerY, r
 	tileSize := ui.game.config.GetTileSize()
 	playerTileX := TileIndex(ui.game.camera.X, tileSize)
 	playerTileY := TileIndex(ui.game.camera.Y, tileSize)
-
-	const miniTileSize = float32(compassMapTilePixels)
 
 	if !uiLayerFits(ui.compassTileLayer, radius*2, radius*2) ||
 		ui.compassCacheWorld != ui.game.world ||
@@ -1655,19 +1756,10 @@ func (ui *UISystem) drawCompassMinimap(screen *ebiten.Image, centerX, centerY, r
 			if ui.game.npcPropSpent(npc) != spent || !ui.game.npcMapMarkerVisible(npc) {
 				continue
 			}
-			npcTileX := TileIndex(npc.X, tileSize)
-			npcTileY := TileIndex(npc.Y, tileSize)
-			dx := npcTileX - playerTileX
-			dy := npcTileY - playerTileY
-
-			// Keep the entire live marker inside the same circular map viewport.
-			dotRadius := max(float32(2), miniTileSize/2)
-			markerLimit := float32(radius) - dotRadius - 1
-			if float32(dx*dx+dy*dy)*miniTileSize*miniTileSize <= markerLimit*markerLimit {
-				screenX := float32(centerX) + float32(dx)*miniTileSize
-				screenY := float32(centerY) + float32(dy)*miniTileSize
-				uiFillCircle(screen, screenX, screenY, dotRadius+1, color.RGBA{8, 10, 14, 235}, true)
-				uiFillCircle(screen, screenX, screenY, dotRadius, dot, true)
+			if dx, dy, onMap := ui.compassMarker(npc.X, npc.Y); onMap {
+				screenX, screenY := float32(centerX+dx), float32(centerY+dy)
+				uiFillCircle(screen, screenX, screenY, compassMarkerRadius+1, color.RGBA{8, 10, 14, 235}, true)
+				uiFillCircle(screen, screenX, screenY, compassMarkerRadius, dot, true)
 			}
 		}
 	}
@@ -1675,7 +1767,21 @@ func (ui *UISystem) drawCompassMinimap(screen *ebiten.Image, centerX, centerY, r
 
 // Fixed pixel scale: a larger circle reveals more tiles rather than enlarging
 // the same six-tile field and leaving a dark annulus around it.
-const compassMapTilePixels = 6
+const (
+	compassMapTilePixels = 6
+	compassMarkerRadius  = compassMapTilePixels / 2 // a marker fills its tile
+)
+
+// compassMarker is where the minimap shows a point of the world: the middle of
+// its tile, in pixels from the compass centre. onMap is false where the marker
+// would reach over the rim.
+func (ui *UISystem) compassMarker(x, y float64) (dx, dy int, onMap bool) {
+	tileSize := ui.game.config.GetTileSize()
+	dx = (TileIndex(x, tileSize) - TileIndex(ui.game.camera.X, tileSize)) * compassMapTilePixels
+	dy = (TileIndex(y, tileSize) - TileIndex(ui.game.camera.Y, tileSize)) * compassMapTilePixels
+	limit := ui.compassRadius() - compassMarkerRadius - 1
+	return dx, dy, dx*dx+dy*dy <= limit*limit
+}
 
 // rebuildCompassTileLayer bakes the compass minimap's floor backgrounds and
 // environment thumbnails into a circular viewport centered on the player's
@@ -1841,15 +1947,18 @@ func (g *MMGame) wizardEyeRange() float64 {
 	return tiles * float64(g.config.GetTileSize())
 }
 
-func (g *MMGame) wizardEyeContact(m *monster.Monster3D, radius float64) (dx, dy, distSq float64, visible bool) {
+func (g *MMGame) wizardEyeContact(m *monster.Monster3D, radius float64) (distSq float64, visible bool) {
 	if radius <= 0 || !m.IsAlive() {
-		return
+		return 0, false
 	}
-	dx, dy = m.X-g.camera.X, m.Y-g.camera.Y
+	dx, dy := m.X-g.camera.X, m.Y-g.camera.Y
 	distSq = dx*dx + dy*dy
-	return dx, dy, distSq, distSq <= radius*radius
+	return distSq, distSq <= radius*radius
 }
 
+// drawWizardEyeRadar marks the revealed monsters on their tiles of the minimap.
+// The eye sees farther than the minimap reaches: a monster beyond it sits on
+// the rim, in its direction.
 func (ui *UISystem) drawWizardEyeRadar(screen *ebiten.Image) {
 	g := ui.game
 	radius := g.wizardEyeRange()
@@ -1857,16 +1966,20 @@ func (ui *UISystem) drawWizardEyeRadar(screen *ebiten.Image) {
 		return
 	}
 	compassX, compassY := ui.getCompassCenter()
-	scale := float64(ui.compassRadius()-8) / radius
+	rim := float64(ui.compassRadius())
 	tileSize := float64(g.config.GetTileSize())
 	for _, m := range g.world.Monsters {
-		dx, dy, dist, visible := g.wizardEyeContact(m, radius)
+		dist, visible := g.wizardEyeContact(m, radius)
 		if !visible {
 			continue
 		}
-		dotX, dotY := compassX+int(dx*scale), compassY+int(dy*scale)
+		dx, dy, onMap := ui.compassMarker(m.X, m.Y)
+		if !onMap {
+			out := rim / math.Hypot(float64(dx), float64(dy))
+			dx, dy = int(math.Round(float64(dx)*out)), int(math.Round(float64(dy)*out))
+		}
 		opts := &ebiten.DrawImageOptions{}
-		opts.GeoM.Translate(float64(dotX-3), float64(dotY-3))
+		opts.GeoM.Translate(float64(compassX+dx-compassMarkerRadius), float64(compassY+dy-compassMarkerRadius))
 		uiDrawImage(screen, ui.radarDot(m, dist, tileSize), opts)
 	}
 }

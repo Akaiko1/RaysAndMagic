@@ -7,10 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
+
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // One row per source and map. Identical props on that map share a table
@@ -207,9 +208,9 @@ func (v *viewer) drawContainers(screen *ebiten.Image) {
 	t := v.containerTable(r.w)
 	x, y := right.x+14, right.y+10
 	v.heading.Draw(screen, c.name, x, y, right.w-200, 24, viewerHeaderTextColor)
-	label := fmt.Sprintf("%d possible items", len(c.loot.Odds))
+	label := uitext.Count(len(c.loot.Odds), "possible item", "possible items")
 	if b.group != "" || b.itemQuery(c) != "" {
-		label = fmt.Sprintf("%d of %d items", t.matches, len(c.loot.Odds))
+		label = fmt.Sprintf("%d of %s", t.matches, uitext.Count(len(c.loot.Odds), "item", "items"))
 	}
 	game.DrawEditorText(screen, label, right.x+right.w-18-game.ShadedTextWidth(label), y+4, overlayAccent)
 	detail := c.detail

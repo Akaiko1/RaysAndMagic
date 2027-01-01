@@ -1,0 +1,25 @@
+//kage:unit pixels
+
+package main
+
+//include elite_match.kageinc
+//include elite_metal.kageinc
+
+// ElitePigment is the monster's reflection_color, a display colour.
+var ElitePigment vec3
+
+// LitSide is gold_sprite.kage's: -1 for a frame the caller mirrors.
+var LitSide float
+
+// The elite counterpart of gold_sprite.kage, for the paths that draw a plain
+// image. Paint outside the pigment leaves unchanged.
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	c := imageSrc0At(src)
+	share := elitePaint(src, ElitePigment)
+	if share <= 0.0 {
+		return c * color
+	}
+	uv := (src - imageSrc0Origin()) / imageSrc0Size()
+	metal := eliteMetal(c.rgb/c.a, ElitePigment, (uv.x-0.5)*LitSide, uv.y)
+	return vec4(mix(c.rgb, metal*c.a, share), c.a) * color
+}

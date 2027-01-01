@@ -216,10 +216,7 @@ func (cs *CombatSystem) executeSpellCast(req spellCastRequest, effect func() spe
 }
 
 func (cs *CombatSystem) castSpell(req spellCastRequest) spellCastOutcome {
-	defer cs.beginNoteClaim()()
-	if req.PlayerInitiated && !req.Automatic {
-		cs.claim.paid = true
-	}
+	defer cs.beginNoteClaim(req.PlayerInitiated && !req.Automatic)()
 	outcome := cs.executeSpellCast(req, func() spellCastOutcome {
 		return cs.applySpellEffect(req.ID, req.Definition, req.Caster, req.Announce)
 	})

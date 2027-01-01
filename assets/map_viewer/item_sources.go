@@ -78,7 +78,7 @@ func (v *viewer) buildItemSources() itemSources {
 			mobs.put(key, region)
 		}
 		if r := mc.ReturningEncounter(); r != nil {
-			mobs.put(r.Monster, fmt.Sprintf("%s (on entering the cleared map, level %d+, again %d days after its defeat)", region, r.MinPartyLevel, r.RespawnDays))
+			mobs.put(r.Monster, fmt.Sprintf("%s (on entering the cleared map, level %d+, again %s after its defeat)", region, r.MinPartyLevel, uitext.Count(r.RespawnDays, "day", "days")))
 		}
 		if mc != nil && mc.Duel != nil {
 			for key, d := range v.monsterCfg.Monsters {
@@ -143,10 +143,8 @@ func (v *viewer) buildItemSources() itemSources {
 					switch c.Rolls {
 					case 0:
 						label = "No item rolls"
-					case 1:
-						label = "1 roll"
 					default:
-						label = fmt.Sprintf("%d rolls", c.Rolls)
+						label = uitext.Count(c.Rolls, "roll", "rolls")
 					}
 				}
 				record(region, key, "Crate", n.Name, where+" / "+label, game.EditorCrate(c, kinds))
@@ -230,7 +228,7 @@ func (s itemSources) addStock(key string, n *character.NPCData, where string) {
 		} else {
 			detail += fmt.Sprintf(" / stock %d", stock.Quantity)
 			if n.StockRefreshWeeks > 0 {
-				detail += fmt.Sprintf(" every %d weeks", n.StockRefreshWeeks)
+				detail += " every " + uitext.Count(n.StockRefreshWeeks, "week", "weeks")
 			}
 		}
 		if stock.RequiresQuest != "" {
@@ -335,6 +333,9 @@ func (s itemSources) addMonsterSources(v *viewer, places, hosts sourcePlaces) {
 			continue
 		}
 		s.addOdds(kill, "Monster", d.Name, where)
+		for _, level := range config.Difficulties {
+			s.addOdds(game.EditorDifficultyOdds(key, level), "Monster", d.Name, where+" / "+level.AndUp())
+		}
 		for k, p := range kill {
 			var tierOdds []string
 			for _, pct := range config.Skills().SleightOfHand.ChancePct {
@@ -388,7 +389,7 @@ func (s itemSources) addCrafting() {
 				total += w
 			}
 			for k, w := range p.Weights {
-				s.add(k, "Harvest", p.Map, fmt.Sprintf("%s / needs a living Alchemist / per new node (%d nodes, yield %d)", p.Key, p.Count, p.Yield), float64(w)/float64(total))
+				s.add(k, "Harvest", p.Map, fmt.Sprintf("%s / needs a living Alchemist / per new node (%s, yield %d)", p.Key, uitext.Count(p.Count, "node", "nodes"), p.Yield), float64(w)/float64(total))
 			}
 		}
 	}

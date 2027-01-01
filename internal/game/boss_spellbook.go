@@ -37,8 +37,8 @@ func (cs *CombatSystem) tryBossSpellbook(m *monsterPkg.Monster3D, turnBased bool
 }
 
 // castBookSpell lands one page of the boss's book on the whole party as one
-// action and one party damage event (one ward decision). Each hit rolls its
-// own dodge.
+// action and one party damage event (one ward decision). Standing heroes
+// roll dodge separately for each hit.
 func (cs *CombatSystem) castBookSpell(m *monsterPkg.Monster3D, page monsterPkg.BookSpell) bool {
 	cast, err := m.Abilities.Spellbook.Cast(page)
 	targets := bookTargets(cast, cs.livingPartyMembers())
@@ -68,7 +68,7 @@ func (cs *CombatSystem) castBookSpell(m *monsterPkg.Monster3D, page monsterPkg.B
 }
 
 // bookTargets lists whom the hits of a cast strike, one entry a hit: every
-// living hero once, or its fragments dealt round the party from a random hero,
+// hero in reach once, or fragments dealt round the party from a random hero,
 // none past its share.
 func bookTargets(cast monsterPkg.BookCast, party []*character.MMCharacter) []*character.MMCharacter {
 	if cast.Fragments == 0 {

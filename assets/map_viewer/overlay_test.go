@@ -480,7 +480,7 @@ func TestOverlayInspectorNavigationAndPersistence(t *testing.T) {
 	if d.state.Adventure.Boss.HealPercent == 0 || v.overlay.modal != nil {
 		t.Fatal("inline toggle did not enable healing")
 	}
-	edit("HP restored each round (%)", "9")
+	edit("HP restored each time (%)", "9")
 	edit("Heals up to (% HP)", "40")
 	id := d.state.Adventure.Controls[0].ID
 	edit("Switches that stop healing", id)

@@ -17,7 +17,6 @@ package status
 // Refresh extends a single status clock to at least `add`, never shortening a
 // running status. Reports whether the status is active afterwards.
 import (
-	"math"
 	"ugataima/internal/mathutil"
 
 	"ugataima/internal/config"
@@ -136,11 +135,11 @@ func (c *DualClock) Refresh(frames, turns int) bool {
 	return RefreshDualRated(&c.Frames, &c.Turns, &c.Rate, frames, turns)
 }
 
-// ArmPair refreshes the clock to an RT span beside its own TB rounds (the
-// timer exceptions' pairs, a slow-dragged cooldown), never shortening it. The
+// ArmPair refreshes the clock to an RT span beside its own TB rounds (a
+// slow-dragged cooldown), never shortening it. The
 // span takes THE seconds-to-frames rule (config.SecondsToFrames).
 func (c *DualClock) ArmPair(seconds float64, rounds, tps int) bool {
-	pair := PairClock(seconds, rounds, tps, 1)
+	pair := PairClock(seconds, rounds, tps)
 	return c.Refresh(pair.Frames, pair.Turns)
 }
 
@@ -333,20 +332,18 @@ func Clear(remaining, tickTimer *int) {
 	*tickTimer = 0
 }
 
-// PairClock is an authored timer pair, RT seconds beside TB rounds, with part
-// of it left (1 = all): a turn spends the pair's frames per round. It builds
-// the RT/TB pairs among the approved timer exceptions (each marked "Timer
-// exception:") and restores the part of a span an old save kept; a fresh span
-// of whole rounds takes the one 1 round = 3 s conversion (DualClock.Arm),
-// except the cooldowns a slow drags (pounce, phase shift: armSlowedCooldown),
-// slowed or not, whose RT part a slow stretches past its rounds.
-func PairClock(seconds float64, rounds, tps int, part float64) DualClock {
-	full := config.SecondsToFrames(seconds, normalTPS(tps))
-	c := DualClock{Frames: int(math.Ceil(part*float64(full) - 1e-9)), Turns: int(math.Ceil(part*float64(rounds) - 1e-9))}
+// PairClock is an authored timer pair, RT seconds beside TB rounds: a turn
+// spends the pair's frames per round. It builds the RT/TB pairs among the
+// approved timer exceptions (each marked "Timer exception:") and the cooldowns
+// a slow drags (pounce, phase shift: armSlowedCooldown), whose RT part a slow
+// stretches past its rounds. Every other span takes the one 1 round = 3 s
+// conversion (DualClock.Arm, FromSeconds).
+func PairClock(seconds float64, rounds, tps int) DualClock {
+	c := DualClock{Frames: config.SecondsToFrames(seconds, normalTPS(tps)), Turns: rounds}
 	if !c.Active() {
 		return DualClock{}
 	}
-	c.Rate = DualRate(full, rounds)
+	c.Rate = DualRate(c.Frames, rounds)
 	return c
 }
 

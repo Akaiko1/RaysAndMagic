@@ -19,7 +19,7 @@ func TestPresentationEntryPoints(t *testing.T) {
 			t.Chdir("../..")
 			g.appScreen = AppScreenInGame
 			g.audioSliderDrag = -1
-			p.Select(FxItem{Kind: FxCard, Key: "heal"})
+			p.Select(FxItem{Kind: FxHeroCard, Key: "heal"})
 			g.frameCount, g.uiFrameCount = 100, 30
 			for fx := range g.cardFxTimers {
 				g.cardFxTimers[fx][0] = 8

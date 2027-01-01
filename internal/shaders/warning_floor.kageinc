@@ -1,0 +1,137 @@
+// One exact integer bitmask per row. The origin occupies bit warningReach
+// of row warningReach. Rows cover the full authored reach in both
+// directions, including holes.
+const warningReach = 8
+const warningDiameter = 17
+
+const (
+	castLane   = 0
+	castRadial = 1
+	castTarget = 2
+	castToll   = 3
+	castFocus  = 4
+	castCross  = 5
+	castSign   = 6
+)
+
+var Rows [17]float // warningDiameter
+var Cast vec4      // origin in tiles, material, arrow mode
+var Color vec3
+var Motion vec4 // line direction or sign diameter, charge (2 + age on release), stored blows or sight closure
+
+func marked(q, origin vec2) bool {
+	b := floor(q) - floor(origin) + warningReach
+	if min(b.x, b.y) < 0. || max(b.x, b.y) >= warningDiameter {
+		return false
+	}
+	return fract(Rows[int(b.y)]/pow(2., b.x+1.)) >= .5
+}
+
+func Fragment(raw vec4, src vec2, color vec4) vec4 {
+	px := paniniSourcePoint(raw.xy - imageDstOrigin())
+	_, rowDist, _, floorX, floorY := floorPosition(px)
+	fade := fieldFade(rowDist)
+	q := vec2(floorX, floorY) / TileSize
+	origin := Cast.xy
+	fx := Cast.z
+	shape := Cast.w
+	tint := Color
+	aa := clamp(.51*max(length(dfdx(q)), length(dfdy(q))), .001, .027)
+	if shape != castSign && !marked(q, origin) {
+		return vec4(0.)
+	}
+	p := fract(q) - .5
+	delta := floor(q) + .5 - origin
+	depth := length(delta)
+	axis := delta / max(.001, depth)
+	t := Clock
+	// A tolling field: three rings run out over the tile to a lit border.
+	if shape == castToll {
+		radius := length(p)
+		strength := 0.
+		core := 0.
+		for j := 0; j < 3; j++ {
+			ring := fract(t*.86 + float(j)/3.)
+			rise := sin(3.14159 * ring)
+			strength += soft((radius-.51*ring)/.049) * rise
+			core += strip(radius-.51*ring, .012, aa) * rise
+		}
+		border := soft((max(abs(p.x), abs(p.y)) - .48) / .024)
+		toll := tint*(.068+.53*strength+.56*border) + vec3(1., .80, .37)*core
+		return fade * vec4(min(vec3(1.), toll), clamp(.23+.5*strength+.51*border+.5*core, 0., 1.))
+	}
+	world := q - origin
+	if shape == castSign {
+		p = world / Motion.x
+		if length(p) >= .5 {
+			return vec4(0.)
+		}
+		axis = vec2(1., 0.)
+		depth = 0.
+		world = p
+	} else if shape == castCross {
+		across := vec2(-Motion.y, Motion.x)
+		p = vec2(dot(p, Motion.xy), dot(p, across))
+		world = vec2(dot(world, Motion.xy), dot(world, across))
+		axis = vec2(1., 0.)
+	}
+	beat := periodic(4.*t - depth*1.53)
+	r := length(p)
+	edge := max(abs(p.x), abs(p.y))
+	x := dot(p, axis)
+	y := abs(dot(p, vec2(-axis.y, axis.x)))
+	// Chevron tips lead away from the origin. Four short arrows close over a target.
+	k := x + .88*y - .053*sin(3.*t-1.8*depth)
+	cut := min(abs(k-.289), abs(k-.041))
+	S := max(cut-.045, y-.255)
+	if shape == castRadial {
+		S = max(abs(k-.159)-.056, y-.26)
+	}
+	if shape == castTarget || shape == castFocus {
+		wing := min(abs(p.x), abs(p.y))
+		k = edge - wing*.81
+		S = max(abs(k-.245+.034*sin(3.*t))-.043, wing-.16)
+		if shape == castFocus {
+			// Keep the centre and corners open for the moving field.
+			S = max(abs(k-.236+.058*sin(4.*t))-.036, wing-.141)
+		}
+	}
+	if shape == castCross && depth < .1 {
+		k = abs(p.x) - .81*y + .049*sin(4.*t)
+		S = max(min(abs(k-.161), abs(k-.329))-.029, y-.121)
+	} else if shape == castCross {
+		k = -sign(world.x)*x + .88*y - .063*sin(4.*t)
+		S = max(min(abs(k-.27), abs(k-.005))-.039, y-.21)
+	} else if depth < .1 && shape != castFocus {
+		S = abs(r-.246) - .024
+	}
+	// Only a released campaign mark spends its arrows and burns out.
+	hit := releaseAge(Motion.z)
+	fade *= 1.-smoothstep(.46,.96,hit)
+	shade := warningShade()
+	base := warningPattern(p, world, axis, depth, fx, t, aa, beat, Motion.z, Motion.w, tint)
+	if shape == castSign {
+		seal := strip(r-.448, .012, aa)
+		base += tint*seal*(.37+.19*beat)
+		cover := (1.-smoothstep(.45, .5, r)) * (.49+.25*smoothstep(.21,.38,r)+.19*seal)
+		return fade * vec4(min(vec3(1.), base), 1.) * cover
+	}
+	ink := mix(vec3(1., .66, .07), vec3(1., .969, .695), .29+.71*beat)
+	if fx == fxShieldPlates {
+		ink = mix(tint, vec3(.89, 1., .97), .5+.5*beat)
+	}
+	S += .32*smoothstep(.0,.1,hit)
+	base += .19 * soft(S/.058) * ink
+	outline := .9 * (1. - smoothstep(.016-aa, .016+aa, S))
+	base = mix(base, shade, outline)
+	body := 1. - smoothstep(-aa, aa, S)
+	// Premultiplied source-over retains the shaded floor under the ink.
+	ground := .57*(1.-outline)*(1.-body)
+	if fx == fxPileDriver && hit > .0 {
+		ground *= 1.-.98*smoothstep(.079,.166,hit)*(1.-smoothstep(.429,.49,r))
+	}
+	if fx == fxShutters {
+		ground *= 1.-.94*smoothstep(.0,.31,hit)
+	}
+	return fade * vec4(min(vec3(1.), mix(base, ink, body)), 1.-ground)
+}

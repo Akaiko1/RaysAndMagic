@@ -84,10 +84,13 @@ const (
 	fxBreathEclipse
 	fxBreathDust
 	fxBreathBolt
+	fxArcCharge
 )
 
 func (k magicInk) program() string {
 	switch k {
+	case fxArcCharge:
+		return "arc_charge.kage"
 	case fxCardBurst, fxBreathFlame, fxBreathEclipse, fxBreathDust, fxBreathBolt:
 		return "party_impact.kage"
 	case fxSpray:
@@ -112,7 +115,7 @@ func (k magicInk) program() string {
 // detailed materials have relief or facets that a drifting surface would give
 // away (softSurfaceDrift); the rest are smoke, flame and light.
 func (k magicInk) detailed() bool {
-	return k == fxHand || k == fxIceFace || k == fxGranite || k == fxJade
+	return k == fxArcCharge || k == fxHand || k == fxIceFace || k == fxGranite || k == fxJade
 }
 
 func (r *Renderer) magicBatch(dst *ebiten.Image, clock, depth float64) *magicBatch {
@@ -156,7 +159,7 @@ func (b *magicBatch) flush() {
 // school does not wait for its pipeline.
 func (r *Renderer) drawMagicWarm(dst *ebiten.Image) {
 	b := r.magicBatch(dst, 0, 0)
-	for k := fxGlow; k <= fxBreathBolt; k++ {
+	for k := fxGlow; k <= fxArcCharge; k++ {
 		b.submit(k, []ebiten.Vertex{
 			magicVertex(0, 0, -1, -1, k, 0, 0, 0, 0, 0), magicVertex(1, 0, 1, -1, k, 0, 0, 0, 0, 0), magicVertex(0, 1, -1, 1, k, 0, 0, 0, 0, 0),
 		})

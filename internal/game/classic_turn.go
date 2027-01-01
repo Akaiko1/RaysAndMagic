@@ -81,6 +81,12 @@ func (g *MMGame) classicBeat() bool {
 	return g.classicRunning() && g.classicPause(max(1, g.framesForSeconds(g.config.UI.ClassicPhaseSeconds)))
 }
 
+// classicBeatKeeps is the beat before something happens to m or by m. False
+// when m did not outlive it: nothing happens then.
+func (g *MMGame) classicBeatKeeps(m *monster.Monster3D) bool {
+	return !g.classicBeat() || g.monsterPresent(m)
+}
+
 func (g *MMGame) classicAwaitImpact() bool {
 	return g.classicRunning() && g.attackInFlight() && g.classicPause(0)
 }

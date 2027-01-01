@@ -13,8 +13,11 @@ import (
 
 // GameSave captures minimal persistent state for save/load
 type GameSave struct {
-	EncounterGear encounterGear `json:"encounter_gear,omitzero"`
-	WraithGear    wraithGear    `json:"wraith_gear,omitzero"`
+	Difficulty    config.Difficulty `json:"difficulty,omitempty"`
+	Pressure      campaignPressure  `json:"campaign_pressure,omitzero"`
+	EncounterGear encounterGear     `json:"encounter_gear,omitzero"`
+	RelicGear     relicGear         `json:"relic_gear,omitzero"`
+	WraithGear    wraithGear        `json:"wraith_gear,omitzero"`
 	// TickRate is the rate its frame counts were written at, config.GetTargetTPS
 	// (none: an old save, config.DefaultTPS); a load at another rate rescales
 	// them (status.RescaleSaved).
@@ -349,6 +352,7 @@ type MonsterAggroSave struct {
 }
 
 type MonsterSave struct {
+	Challenge     monster.ChallengeState `json:"challenge,omitzero"`
 	Relics        monster.RelicState     `json:"relics,omitzero"`
 	Telegraph     monster.TelegraphState `json:"telegraph,omitzero"`
 	BandInstance  string                 `json:"band_instance,omitempty"`

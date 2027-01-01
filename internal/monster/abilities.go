@@ -114,8 +114,11 @@ func (r Riders) Carried() bool { return r.On }
 func (r Riders) Authored() bool { return r.Set }
 
 // ScaleDamageBand is an authored damage band moved by ratio: at least 1, the
-// top never below the bottom.
+// top never below the bottom. No damage at all stays none.
 func ScaleDamageBand(lo, hi int, ratio float64) (int, int) {
+	if max(lo, hi) <= 0 {
+		return 0, 0
+	}
 	lo = max(1, int(math.Round(float64(lo)*ratio)))
 	return lo, max(lo, int(math.Round(float64(hi)*ratio)))
 }
@@ -153,12 +156,10 @@ type RearBlinkAbility struct {
 type TrapVolleyAbility struct {
 	Count       int     `yaml:"count"`
 	RadiusTiles float64 `yaml:"radius_tiles"`
-	// Timer exception: the interval is an authored RT/TB pair, not the
-	// 1 round = 3 s conversion.
-	IntervalSeconds float64 `yaml:"interval_seconds"` // RT cadence
-	IntervalTurns   int     `yaml:"interval_turns"`   // TB cadence
-	DamagePercent   int     `yaml:"damage_percent"`   // each trap's hit, percent of the attack
-	Riders          Riders  `yaml:"riders"`
+	// IntervalSeconds (whole rounds) is the time between two volleys.
+	IntervalSeconds int    `yaml:"interval_seconds"`
+	DamagePercent   int    `yaml:"damage_percent"` // each trap's hit, percent of the attack
+	Riders          Riders `yaml:"riders"`
 }
 
 // PounceAbility: from within range (beyond melee) the monster leaps to melee
@@ -270,9 +271,9 @@ type abilityRow struct {
 // abilityRows lists every ability kind in display order.
 func (d MonsterDefinition) abilityRows() []abilityRow {
 	a := d.Abilities
-	line := func(text string) []EffectLine { return []EffectLine{{Text: text}} }
+	line := func(text string) []EffectLine { return []EffectLine{effectLine("", text)} }
 	schoolLine := func(school, text string) []EffectLine {
-		return []EffectLine{{Text: text, School: normalizeEffectSchool(school)}}
+		return []EffectLine{effectLine(normalizeEffectSchool(school), text)}
 	}
 	need := func(ok bool, problem string) []string {
 		if ok {
@@ -332,13 +333,14 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 			present: set(a.TrapVolley),
 			problems: func() []string {
 				t := a.TrapVolley
-				return need(t.Count > 0 && t.RadiusTiles > 0 && t.DamagePercent > 0 && t.DamagePercent <= MaxAttackPercent && t.IntervalSeconds > 0 && t.IntervalTurns > 0 && t.Riders.Authored(),
-					"trap_volley needs positive count, radius_tiles, interval_seconds, interval_turns, damage_percent in 1..200 and riders: true or false")
+				return append(need(t.Count > 0 && t.RadiusTiles > 0 && t.DamagePercent > 0 && t.DamagePercent <= MaxAttackPercent && t.Riders.Authored(),
+					"trap_volley needs positive count, radius_tiles, damage_percent in 1..200 and riders: true or false"),
+					duration("trap_volley interval", t.IntervalSeconds)...)
 			},
 			lines: func() []EffectLine {
 				t := a.TrapVolley
 				return schoolLine(damagecalc.Fire.String(), uitext.Text("monster.ability.trap_volley",
-					t.Count, t.DamagePercent, t.RadiusTiles, t.IntervalSeconds, t.IntervalTurns))
+					t.Count, t.DamagePercent, t.RadiusTiles, config.DurationText(t.IntervalSeconds)))
 			},
 		},
 		{
@@ -347,7 +349,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 				return need(a.Pounce.RangeTiles > 0 && a.Pounce.CooldownSeconds > 0, "pounce needs range_tiles and cooldown_seconds")
 			},
 			lines: func() []EffectLine {
-				return line(uitext.Text("monster.ability.pounce", a.Pounce.RangeTiles, a.Pounce.CooldownSeconds))
+				return line(uitext.Text("monster.ability.pounce", a.Pounce.RangeTiles, config.DurationText(a.Pounce.CooldownSeconds)))
 			},
 		},
 		{
@@ -433,6 +435,14 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 				out := make([]EffectLine, 0, len(a.PartyAttacks))
 				for _, attack := range a.PartyAttacks {
 					if !attack.FiredByAbility() { // its ability's line describes it
+						if attack.Weight > 0 {
+							for _, resolved := range d.NativeChoices() {
+								if resolved.Key == attack.Key {
+									attack = resolved
+									break
+								}
+							}
+						}
 						out = append(out, attack.line())
 					}
 				}
@@ -476,7 +486,7 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 				if attack == nil {
 					return nil
 				}
-				return append(line(uitext.Text("monster.ability.judgment", j.DecayPercent)),
+				return append(line(uitext.Text("monster.ability.judgment", j.DecayPercent, config.RoundsText(1))),
 					schoolLine(attack.School.String(), uitext.Text("monster.ability.judgment_strike",
 						j.FeatherPercent, j.LowHPFeatherPercent, j.LowHPPercent, attack.damageText()+attack.armorText()))...)
 			},
@@ -574,14 +584,22 @@ func (s SummonAbility) line() string {
 	if s.Max > 0 {
 		capText = uitext.Text("monster.ability.summon_cap", s.Max)
 	}
-	adds := strings.Join(s.Monsters, ", ")
+	names := make([]string, len(s.Monsters))
+	for i, key := range s.Monsters {
+		names[i] = MonsterNameOf(key)
+	}
+	adds := strings.Join(names, uitext.Text("monster.ability.summon_or"))
 	if s.CooldownSeconds > 0 {
 		return uitext.Text("monster.ability.summon_timer", n, adds, config.DurationText(s.CooldownSeconds), capText)
 	}
-	if s.FirstGuaranteed {
-		return uitext.Text("monster.ability.summon_first", n, adds, s.Chance*100, capText)
+	rolls := ""
+	if s.Chance > 0 {
+		rolls = uitext.Text("monster.ability.summon_rolls", config.RoundsText(1))
 	}
-	return uitext.Text("monster.ability.summon_chance", n, adds, s.Chance*100, capText)
+	if s.FirstGuaranteed {
+		return uitext.Text("monster.ability.summon_first", n, adds, s.Chance*100, capText, rolls)
+	}
+	return uitext.Text("monster.ability.summon_chance", n, adds, s.Chance*100, capText, rolls)
 }
 
 // AbilityKinds lists the YAML kinds of the abilities this monster authors, in

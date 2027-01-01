@@ -1,0 +1,100 @@
+// Where the reflection of a campaign elite lies: on the paint of one pigment,
+// the monster's reflection_color. In OKLab the shades a painter gives one
+// pigment keep the ratio of chroma to lightness, so the match compares that
+// ratio and follows the paint through its folds.
+
+// EliteMatch is the reach of a match, graphics.elite_reflection in config.yaml.
+// [0]: reach around a grey pigment (x), what a coloured one adds across hues
+// (y) and along saturation (z) as a share of its ratio, soft share of the
+// edge (w). [1]: how much darker (x to y) and how much lighter (z to w) than
+// the pigment paint fades out of the match. [2]: lightness over which paint
+// stops being an outline or a deep fold (x to y), local coverage for the
+// transition between bare paint and full metal (z to w).
+var EliteMatch [3]vec4
+var EliteReach float // reflection_reach, 1 for an unbroken paint
+
+// EliteKeep are colours near the pigment that stay paint; w is 1 for one set.
+var EliteKeep [3]vec4
+
+// eliteShade is a display colour's chroma over its lightness (xy) and its
+// OKLab lightness (z).
+func eliteShade(rgb vec3) vec3 {
+	c := pow(max(rgb, vec3(0)), vec3(2.2))
+	lms := pow(vec3(dot(c, vec3(0.4122, 0.5363, 0.0515)), dot(c, vec3(0.2119, 0.6807, 0.1074)), dot(c, vec3(0.0883, 0.2817, 0.6300))), vec3(1.0/3.0))
+	light := max(dot(lms, vec3(0.2105, 0.7936, -0.0041)), 0.001)
+	return vec3(dot(lms, vec3(1.9780, -2.4286, 0.4506))/light, dot(lms, vec3(0.0259, 0.7828, -0.8087))/light, light)
+}
+
+// eliteApart is how far one ratio lies from another, in reaches of the
+// pigment: a match ends at 1.
+func eliteApart(ratio vec2, other vec2, pigment vec2) float {
+	colour := length(pigment)
+	along := vec2(1, 0)
+	if colour > 0.0001 {
+		along = pigment / colour
+	}
+	d := ratio - other
+	return length(vec2(dot(d, along)/(EliteMatch[0].x+EliteMatch[0].z*colour),
+		dot(d, vec2(-along.y, along.x))/(EliteMatch[0].x+EliteMatch[0].y*colour)))
+}
+
+// x is the match. y is the most a surrounded highlight can borrow.
+// The kept colours, outlines and lightness limits veto both.
+func eliteShare(c vec4, own vec3) vec2 {
+	if c.a <= 0.0 {
+		return vec2(0.0)
+	}
+	paint := eliteShade(c.rgb / c.a)
+	apart := eliteApart(paint.xy, own.xy, own.xy)
+	d := apart / max(1.0, EliteReach)
+	share := vec2(1.0 - smoothstep(1.0-EliteMatch[0].w, 1.0, d), 1.0 - smoothstep(.85, 1.38, d))
+	for i := 0; i < len(EliteKeep); i++ {
+		if EliteKeep[i].w > 0.0 {
+			kept := eliteShade(EliteKeep[i].xyz)
+			// Two paints can share a hue but differ in value, like
+			// a leather sleeve and the hand below it.
+			other := length(vec2(eliteApart(paint.xy, kept.xy, own.xy), 5.0*(paint.z-kept.z)))
+			sep := other - length(vec2(apart, 5.0*(paint.z-own.z)))
+			w := EliteMatch[0].w
+			// Only an ambiguous shade can borrow from its neighbours.
+			share.x *= smoothstep(0.0, .60*w, sep)
+			share.y *= smoothstep(-w, .60*w, sep)*smoothstep(.16, .53, other)
+		}
+	}
+	lift := paint.z - own.z
+	share *= 1.0 - smoothstep(EliteMatch[1].x, EliteMatch[1].y, -lift)
+	share *= 1.0 - smoothstep(EliteMatch[1].z, EliteMatch[1].w, lift)
+	return share * smoothstep(EliteMatch[2].x, EliteMatch[2].y, paint.z)
+}
+
+// elitePaint is the share of the art's pixel at p that shines. A speck among
+// other paint is noise or the blend of an edge, and stays as it is.
+func elitePaint(p vec2, pigment vec3) float {
+	own := eliteShade(pigment)
+	match := eliteShare(imageSrc0At(p), own)
+	share := match.x
+	if match.y <= 0.0 || (EliteReach == 1.0 && share <= 0.0) {
+		return 0.0
+	}
+	// Two radii keep a thin seam from switching straight to full reflection.
+	// Only coverage travels across the seam, never the neighbour's colour.
+	near := 0.0
+	outer := 0.0
+	for i := 0; i < 4; i++ {
+		d := vec2(1.0, 0.0)
+		if i == 1 { d = vec2(-1.0, 0.0) }
+		if i == 2 { d = vec2(0.0, 1.0) }
+		if i == 3 { d = vec2(0.0, -1.0) }
+		a := imageSrc0At(p + d)
+		b := imageSrc0At(p + 3.0*d + vec2(-d.y,d.x))
+		near += a.a * eliteShare(a, own).x
+		outer += b.a * eliteShare(b, own).x
+	}
+	coverage := mix(near, outer, 0.44) * 0.25
+	if EliteReach > 1.0 {
+		// A fold surrounded by the coat belongs to it. A lone fleck does not.
+		share = min(match.y, smoothstep(.24, .62, mix(coverage, share, .21)))
+		share *= smoothstep(.18, .37, .25*outer)
+	}
+	return share * smoothstep(EliteMatch[2].z, EliteMatch[2].w, coverage)
+}

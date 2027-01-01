@@ -105,9 +105,10 @@ func monsterLootBreakdown(entries []config.LootEntry, visit func(MonsterDrop)) I
 }
 
 // ValidateDrops checks the monster tables of loots.yaml against the catalogs
-// they draw on: a monster behind every table, the card rule, the boss limits and
-// the group of what only bosses drop. The game start, the editor's reload and its save all ask it,
-// after the monster, NPC and alchemy catalogs load.
+// they draw on: a monster behind every table, the card rule, the boss limits,
+// the difficulty relics and the group of what only bosses drop. The game start,
+// the editor's reload and its save all ask it, after the monster, NPC and
+// alchemy catalogs load.
 func ValidateDrops(npcs *character.NPCConfig) error {
 	if config.GlobalLoots == nil || config.GlobalLoots.BossDropCaps == nil {
 		return fmt.Errorf("loots.yaml requires boss_drop_caps")
@@ -132,6 +133,9 @@ func ValidateDrops(npcs *character.NPCConfig) error {
 		return err
 	}
 	if err := validateBossLimits(npcs); err != nil {
+		return err
+	}
+	if err := validateDifficultyDrops(); err != nil {
 		return err
 	}
 	return validateBossOnlyGroups()

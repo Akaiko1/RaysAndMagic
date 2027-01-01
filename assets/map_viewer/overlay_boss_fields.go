@@ -128,9 +128,9 @@ func (v *viewer) overlayBossFields(d *overlayDocument) []overlayField {
 			}
 			return nil
 		}
-		out := []overlayField{overlayNote(fmt.Sprintf("Heals every round in turn-based combat, every %d seconds in real time, while below its ceiling. Using all linked switches stops it.", config.CombatRoundSeconds)), toggle}
+		out := []overlayField{overlayNote("Heals every " + config.RoundsText(1) + " while below its ceiling. Using all linked switches stops it."), toggle}
 		if enabled {
-			out = append(out, overlayHeading("Healing"), overlayInt("HP restored each round (%)", &b.HealPercent, fmt.Sprintf("Percent of maximum HP restored every round (%d s). Use the toggle to disable.", config.CombatRoundSeconds)), overlayInt("Heals up to (% HP)", &b.HealCeilingPercent, "The boss heals only while below this share of its maximum HP, and never past it."))
+			out = append(out, overlayHeading("Healing"), overlayInt("HP restored each time (%)", &b.HealPercent, "Percent of maximum HP restored every "+config.RoundsText(1)+". Use the toggle to disable."), overlayInt("Heals up to (% HP)", &b.HealCeilingPercent, "The boss heals only while below this share of its maximum HP, and never past it."))
 		}
 		active, all := []string{}, []string{}
 		for _, c := range a.Controls {
@@ -242,7 +242,7 @@ func (v *viewer) overlayBossFields(d *overlayDocument) []overlayField {
 				lanes = append(lanes, e.ID)
 			}
 		}
-		out := []overlayField{overlayNote("A landed hit after the cooldown starts a volley. The boss rotates through the selected lanes. Lower HP phases replace that rotation."), overlayAction("Test phase and volley", "Change boss HP and advance the pattern in a temporary visit.", func() { v.startOverlayPreview(d) }), overlayHeading("Default pattern"), drawLane, overlayInt("Lane cooldown (seconds)", &b.CooldownSeconds, "Whole 3s rounds, at least 6. A health phase can override it. Free: rides the boss's landed attack."), overlaySequence("Attack lanes", &b.Lanes, "Fired in turn while the boss's HP is above every health phase threshold.", lanes), overlayFloat(fmt.Sprintf("Attack range at or below %d%% HP (tiles)", config.Balance().Boss.LowHealthRangeHPPct), &b.LowHealthRange, "0 keeps the normal attack range."), overlayHeading("Health phases"), overlayAction("+ Add health phase", "Configure its threshold and attack volleys.", func() { v.overlayAddPhase(d) })}
+		out := []overlayField{overlayNote("A landed hit after the cooldown starts a volley. The boss rotates through the selected lanes. Lower HP phases replace that rotation."), overlayAction("Test phase and volley", "Change boss HP and advance the pattern in a temporary visit.", func() { v.startOverlayPreview(d) }), overlayHeading("Default pattern"), drawLane, overlayInt("Lane cooldown (seconds)", &b.CooldownSeconds, fmt.Sprintf("In %s, at least %d s. A health phase can override it. Free: rides the boss's landed attack.", wholeRounds, leastBossCooldown)), overlaySequence("Attack lanes", &b.Lanes, "Fired in turn while the boss's HP is above every health phase threshold.", lanes), overlayFloat(fmt.Sprintf("Attack range at or below %d%% HP (tiles)", config.Balance().Boss.LowHealthRangeHPPct), &b.LowHealthRange, "0 keeps the normal attack range."), overlayHeading("Health phases"), overlayAction("+ Add health phase", "Configure its threshold and attack volleys.", func() { v.overlayAddPhase(d) })}
 		for i, phase := range b.Phases {
 			f := overlayNavigate(fmt.Sprintf("At or below %d%% HP", phase.BelowPercent), fmt.Sprintf("%d attack volleys", len(phase.Patterns)), "Edit this phase's conditions and attack sequence.", func() { v.overlaySelect("phase", i) })
 			f.depth = 1

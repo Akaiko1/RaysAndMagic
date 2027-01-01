@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -65,16 +66,39 @@ func TestOutdoorRewardLifecycle(t *testing.T) {
 	}
 }
 
+// summonGame is a party on an open map of a live world, where an item can call
+// a monster up. It loads the catalogs afresh: tune a definition after it.
+func summonGame(t *testing.T) *MMGame {
+	t.Helper()
+	g, _ := summonTileWorld(t)
+	monster.MustLoadMonsterConfig("../../assets/monsters.yaml")
+	wm := world.NewWorldManager(g.config)
+	wm.CurrentMapKey = "test"
+	wm.LoadedMaps = map[string]*world.World3D{"test": g.world}
+	setTestWorldManager(t, wm)
+	return g
+}
+
+// checkSummonPlace wants m tiles away from the party, in any direction, on the
+// tile nearest to that point.
+func checkSummonPlace(t *testing.T, g *MMGame, m *monster.Monster3D, tiles int) {
+	t.Helper()
+	away := math.Hypot(m.X-g.camera.X, m.Y-g.camera.Y) / float64(g.config.GetTileSize())
+	if tiles <= 0 || math.Abs(away-float64(tiles)) > 0.75 { // a corner lies 0.71 from the middle of its tile
+		t.Errorf("the summoned foe stands %.2f tiles away, want %d", away, tiles)
+	}
+}
+
 func TestAncientCalendarUse(t *testing.T) {
 	for _, tb := range []bool{false, true} {
 		t.Run(fmt.Sprint(tb), func(t *testing.T) {
-			g, _ := summonTileWorld(t)
-			monster.MustLoadMonsterConfig("../../assets/monsters.yaml")
-			wm := world.NewWorldManager(g.config)
-			wm.CurrentMapKey = "test"
-			wm.LoadedMaps = map[string]*world.World3D{"test": g.world}
-			setTestWorldManager(t, wm)
+			g := summonGame(t)
 			g.turnBasedMode, g.currentTurn = tb, 0
+			tiles := cardItemDef(t, "ancient_calendar").SummonDistanceTiles
+			if tb { // a distance of its own, or any nearby tile would do
+				tiles = 4
+				tuneCardDef(t, "ancient_calendar", func(d *config.ItemDefinitionConfig) { d.SummonDistanceTiles = tiles })
+			}
 			hero := g.party.Members[0]
 			hero.ActionsRemaining = 1
 			hero.RTCooldown = 0
@@ -89,6 +113,7 @@ func TestAncientCalendarUse(t *testing.T) {
 			if len(g.world.Monsters) != n+1 || hero.QuickSlots[0] != it || it.Count() != 1 || it.DeviceCooldown.Frames != recharge {
 				t.Fatal("calendar did not summon once and recharge intact")
 			}
+			checkSummonPlace(t, g, g.world.Monsters[n], tiles)
 			if hero.RTCooldown <= 0 || tb && hero.ActionsRemaining != 0 {
 				t.Fatal("summon did not spend hero action")
 			}
@@ -263,8 +288,8 @@ func TestOutdoorExclusiveSources(t *testing.T) {
 	}
 	rings := config.CrateEquipmentSlotKeys("ring", (config.CrateRollSource{}).RarityTiers())
 	for key, d := range config.GlobalItems.Items {
-		if d.EquipSlot == "ring" && !d.CraftedOnly && !slices.Contains(rings, key) {
-			t.Fatal("ring omitted", key)
+		if d.EquipSlot == "ring" && slices.Contains(rings, key) == (d.CraftedOnly || d.Withheld()) {
+			t.Fatal("ring omitted, or in the pool against its rule", key)
 		}
 	}
 	// One stack per item source: an unauthored quantity is a single item,

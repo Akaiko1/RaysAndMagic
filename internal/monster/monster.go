@@ -311,7 +311,28 @@ func generateUniqueMonsterID() string {
 	return monsterIDGen()
 }
 
+// DodgePose shifts a drawn frame in world XY and lifts or compresses it
+// by a fraction of its height. It never moves the actor.
+type DodgePose struct {
+	X, Y, Lift, Dip float64
+}
+
+type DodgeMotion struct {
+	DodgePose
+	From             DodgePose
+	OriginX, OriginY float64
+	StepX, StepY     float64
+	Started          int64
+	Wake             float64 // progress of the imprint left at the push-off
+	Frames, Side     int
+	Air              bool
+}
+
+func (d *DodgeMotion) Stop() { *d = DodgeMotion{Side: d.Side} }
+
 type Monster3D struct {
+	NativeChoices []PartyAttack
+	Challenge     ChallengeState
 	Relics        RelicState
 	Telegraph     TelegraphState
 	Arboreal      *ArborealConfig
@@ -397,16 +418,17 @@ type Monster3D struct {
 	WasAttacked      bool              // Persistent provocation memory, not an active fight.
 	AggroContext     PartyAggroContext // Live world/region ownership, bound at registration.
 	Retaliation      RetaliationState
-	BandHitPending   bool    // Fresh damage event, consumed by social scatter.
-	ReturningHome    bool    // Disengaged actor walks home without healing or teleporting.
-	HitTintFrames    int     // Frames remaining for red hit tint
-	AttackAnimFrames int     // Frames remaining for attack animation (TB mode)
-	BodyCenterFrac   float64 // Render-only: visible body centre as a share of frame height, authored (impact_center_y) or measured (0 = not yet)
-	StandeeYaw       float64 // Render-only: displayed token yaw (eases toward heading)
-	ModelYaw         float64 // Render-only: where a monster drawn as a model points
-	StandeeYawTick   int64   // Render-only: frame the token yaw was last advanced
-	StandeeMirror    bool    // Render-only: art flip so the walk faces the heading (held while heading is camera-aligned)
-	FaceAccX         float64 // Render-only: accumulated per-tick WALK displacement since the last facing commit (band snaps / teleports excluded)
+	BandHitPending   bool        // Fresh damage event, consumed by social scatter.
+	ReturningHome    bool        // Disengaged actor walks home without healing or teleporting.
+	HitTintFrames    int         // Frames remaining for red hit tint
+	Dodge            DodgeMotion `json:"-" yaml:"-"`
+	AttackAnimFrames int         // Frames remaining for attack animation (TB mode)
+	BodyCenterFrac   float64     // Render-only: visible body centre as a share of frame height, authored (impact_center_y) or measured (0 = not yet)
+	StandeeYaw       float64     // Render-only: displayed token yaw (eases toward heading)
+	ModelYaw         float64     // Render-only: where a monster drawn as a model points
+	StandeeYawTick   int64       // Render-only: frame the token yaw was last advanced
+	StandeeMirror    bool        // Render-only: art flip so the walk faces the heading (held while heading is camera-aligned)
+	FaceAccX         float64     // Render-only: accumulated per-tick WALK displacement since the last facing commit (band snaps / teleports excluded)
 	FaceAccY         float64
 	GleamTravel      float64          // Render-only: distance the drawn body has walked (gold_reflection gleam)
 	GleamStruck      float64          // Render-only: strikes the drawn body has made, in passes (gold_reflection gleam)
@@ -830,12 +852,17 @@ type DamageComponent struct {
 
 // DealtDamage is what one packet took off a monster: the combined parts, in
 // packet order each school's share of them, and the HP it actually removed
-// (overkill excluded).
+// (overkill excluded). Absorbed is what a campaign elite's reserve paid.
 type DealtDamage struct {
 	damagecalc.Parts
-	Shares []DamageShare
-	HPLost int
+	Shares   []DamageShare
+	HPLost   int
+	Absorbed int
 }
+
+// Struck reports a packet that hurt, whether HP or the reserve paid for it. A
+// share of the damage dealt counts HPLost alone.
+func (d DealtDamage) Struck() bool { return d.HPLost+d.Absorbed > 0 }
 
 // DamageShare is one school's part of a dealt packet.
 type DamageShare struct {
@@ -902,7 +929,9 @@ func (m *Monster3D) TakeDamagePacket(components []DamageComponent) DealtDamage {
 
 	// Apply damage
 	total := dealt.Total()
+	reserve := m.Challenge.Reserve
 	dealt.HPLost = m.loseHP(DamageEvent{Amount: total, Shares: dealt.Shares})
+	dealt.Absorbed = reserve - m.Challenge.Reserve
 	if total > 0 {
 		m.markBossHurt()
 	}
@@ -940,9 +969,17 @@ type DamageEvent struct {
 
 // The worker owns this monster until the serial pass, including lethal ticks.
 func (m *Monster3D) loseHP(hit DamageEvent) int {
-	before := m.HitPoints
-	m.HitPoints = max(0, before-hit.Amount)
-	if m.HitPoints < before {
+	before, loss := m.HitPoints, hit.Amount
+	if m.Challenge.Initialized {
+		m.Challenge.Contact = true
+		if len(hit.Shares) > 0 || hit.Status != "" {
+			absorb := min(m.Challenge.Reserve, hit.Amount)
+			m.Challenge.Reserve -= absorb
+			loss -= absorb
+		}
+	}
+	m.HitPoints = max(0, before-loss)
+	if m.HitPoints < before || loss < hit.Amount {
 		m.damageEvents = append(m.damageEvents, hit)
 	}
 	return before - m.HitPoints
@@ -1061,6 +1098,9 @@ func (m *Monster3D) GetAttackDamage() int {
 // telegraphs, the trap volley) takes its share of.
 func (m *Monster3D) AttackBand() (int, int) {
 	lo, hi := m.DamageMin, m.DamageMax
+	if pct := m.Challenge.AttackPct; pct > 0 && !m.IsPartyControlled() {
+		lo, hi = ScaleDamageBand(lo, hi, float64(100+pct)/100)
+	}
 	if mult := m.Abilities.Enrage.DamageMult; m.IsEnraged() && mult > 0 {
 		lo, hi = int(float64(lo)*mult), int(float64(hi)*mult)
 	}
@@ -1405,30 +1445,21 @@ func (m *Monster3D) CanPounce() bool {
 
 // ArmPounceCooldown starts both mode clocks. The active clock drains its
 // counterpart proportionally, so changing combat mode cannot extend the wait.
-func (m *Monster3D) ArmPounceCooldown(turns int) {
+func (m *Monster3D) ArmPounceCooldown() {
 	if m == nil {
 		return
 	}
-	m.armSlowedCooldown(&m.PounceCD, m.Abilities.Pounce.CooldownSeconds, turns)
+	m.armSlowedCooldown(&m.PounceCD, m.Abilities.Pounce.CooldownSeconds)
 }
 
 // armSlowedCooldown arms a movement or attack cooldown (pounce, phase shift):
 // seconds of RT stretched by the slow active when it is armed
-// (SlowCadenceFactor, as the attack cadence is), beside rounds of TB, where a
-// slow costs skipped turns instead. A slow moves and attacks slower
+// (SlowCadenceFactor, as the attack cadence is), beside the turns of the
+// authored seconds, as a slow costs skipped turns in TB. A slow moves and attacks slower
 // (statuses.yaml); other ability cooldowns keep their pace. Timer exception: a
 // slowed cooldown keeps its own RT/TB rate, as the slow stretches only RT.
-func (m *Monster3D) armSlowedCooldown(clock *status.DualClock, seconds float64, rounds int) {
-	clock.ArmPair(seconds*m.SlowCadenceFactor(), rounds, m.tps())
-}
-
-// ArmTrapVolleyCooldown starts both authored mode clocks. The rated pair keeps
-// elapsed cooldown spent in one mode spent after switching to the other.
-func (m *Monster3D) ArmTrapVolleyCooldown() {
-	if m == nil {
-		return
-	}
-	m.TrapVolleyCD.ArmPair(m.Abilities.TrapVolley.IntervalSeconds, m.Abilities.TrapVolley.IntervalTurns, m.tps())
+func (m *Monster3D) armSlowedCooldown(clock *status.DualClock, seconds float64) {
+	clock.ArmPair(seconds*m.SlowCadenceFactor(), config.CombatRounds(seconds), m.tps())
 }
 
 // TickAbilityClocks spends one tick of the running mode on every ability
@@ -1616,10 +1647,12 @@ func (m *Monster3D) IsStationary() bool {
 	return m.Speed <= 0
 }
 
-// MovementHeld is the shared non-random movement gate. Slow percentages below
-// 100 are applied by RT speed or one TB roll per attempted movement action.
+// MovementHeld is the shared non-random movement gate. Whoever has announced an
+// attack, a marked strike of its own or a campaign move, stands until it lands.
+// Slow percentages below 100 are applied by RT speed or one TB roll per
+// attempted movement action.
 func (m *Monster3D) MovementHeld(turnBased bool) bool {
-	if m == nil || !m.IsAlive() || m.IsStationary() || m.Telegraph.Warning.Active() {
+	if m == nil || !m.IsAlive() || m.IsStationary() || m.Telegraph.Warning.Active() || m.Challenge.Casting {
 		return true
 	}
 	// Charm may wander on the ground, but cannot hand an unfinished canopy

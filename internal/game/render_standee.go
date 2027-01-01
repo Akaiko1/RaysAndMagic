@@ -2222,9 +2222,12 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	if endWallOpacity > 0 && endRows != nil && endRows.endTone[3] > 0 {
 		endWalls = r.visibleStandeeEndWalls(slab, endRows, cam.X, cam.Y)
 	}
+	// A promoted elite's near face has a program of its own, so its slab takes
+	// neither the one-pass compositor nor the sheet.
+	elite := slab.gold.pigment != nil
 	// A fading token's faces and end walls overlap, and fading each would
 	// stack their alpha: draw it opaque into a layer and fade that once.
-	if slab.fade > 0 && len(endWalls) > 0 {
+	if slab.fade > 0 && (len(endWalls) > 0 || elite) {
 		r.flushCrossSheet()
 		r.drawStandeeFadeLayer(screen, slab, minX, maxX)
 		return
@@ -2232,7 +2235,7 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	// End walls go between the shells and the near sticker, which the
 	// one-pass compositor cannot interleave: a slab showing them takes the
 	// material path. They show only near edge-on, over a few columns.
-	volume := len(endWalls) == 0 && sampling.width >= 2 && canUseStandeeVolume(slab)
+	volume := !elite && len(endWalls) == 0 && sampling.width >= 2 && canUseStandeeVolume(slab)
 	if volume {
 		r.flushCrossSheet()
 	}
@@ -2252,7 +2255,7 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	// source-region uniforms, so consecutive draws sharing a backing texture
 	// and compatible draw state can merge.
 	var sheet *standeeSheet
-	if filtered && mipLevel >= 1 && coreMipLevel == mipLevel && projection.heightScale > 0 && !math.IsInf(projection.heightScale, 0) {
+	if !elite && filtered && mipLevel >= 1 && coreMipLevel == mipLevel && projection.heightScale > 0 && !math.IsInf(projection.heightScale, 0) {
 		if s := r.standeeSheets[sticker.mipKey.frame]; s.holds(stickerMips, coreMips, mipLevel, nextMipLevel) {
 			sheet = s
 		}
@@ -2463,9 +2466,23 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 			drawSurface(sf, endWallOpacity, standeeLayerEndWall, tone, wall, standeeRaised{first: minX, last: maxX})
 		}
 	}
+	submit := func() {
+		if len(idx) > 0 {
+			worldDrawColumnShader32(screen, verts, idx, shader, opts)
+			r.statStandeeCalls++
+			r.statStandeeVertices += len(verts)
+		}
+		r.standeeVerts = verts[:0]
+		r.standeeMaterialIdx = idx[:0]
+	}
 	for surfaceIndex := slab.firstSurface; surfaceIndex < len(slab.surfaces); surfaceIndex++ {
 		if surfaceIndex == len(slab.surfaces)-1 {
 			drawEndWalls()
+			if elite {
+				submit()
+				verts, idx = r.standeeVerts, r.standeeMaterialIdx
+				shader, opts = r.eliteNearFace(slab.gold, sticker.mipKey.frame.img, stickerMips, mipLevel, nextMipLevel)
+			}
 		}
 		sf := slab.surfaces[surfaceIndex]
 		if sf.img == nil {
@@ -2490,13 +2507,7 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 		batch.image, batch.vertices, batch.indices = sheet.image, verts, idx
 		return
 	}
-	if len(idx) > 0 {
-		worldDrawColumnShader32(screen, verts, idx, shader, opts)
-		r.statStandeeCalls++
-		r.statStandeeVertices += len(verts)
-	}
-	r.standeeVerts = verts[:0]
-	r.standeeMaterialIdx = idx[:0]
+	submit()
 }
 
 // standeeSourceU is the art U of a surface hit: clamped to the face, flipped

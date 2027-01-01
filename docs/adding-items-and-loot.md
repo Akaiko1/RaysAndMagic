@@ -53,8 +53,9 @@ or timed buffs. Timed item resistance uses `resist_buff_school_pct`, not the
 spell-only `resist_buff_pct`, and requires the complete duration/icon contract.
 See matching shipped draughts before adding one.
 
-`rarity` is one of `common`, `uncommon`, `rare`, `legendary` and `unique`, in
-lower case. Any other word stops the boot; without the field the item is common.
+Use lowercase `common`, `uncommon`, `rare`, `legendary`, `unique` or `relic`
+for `rarity`. An omitted rarity means common. The game reserves `relic` for
+campaign difficulty equipment and rejects it on weapons.
 
 A trinket's subcategory is not written anywhere: the card, the shops and the
 editor's Items page work it out from what uses the trinket.
@@ -91,9 +92,9 @@ Two optional set fields block direct hits from monsters. Use a positive
 integer amount of damage or omit the field. Only the strongest value of each
 kind applies.
 
-- `ally_opener_ward: 6` (Ossuary Watch) gives each other living hero a ward
+- `ally_opener_ward: 20` (Ossuary Watch) gives each other living hero a ward
   at combat start. Their next direct hit with damage remaining consumes the
-  ward and blocks up to 6 damage. The wearer cannot grant it to themselves.
+  ward and blocks up to 20 damage. The wearer cannot grant it to themselves.
 - `heavy_hit_ward: 15` (Tideclasp) blocks 15 damage for the wearer once per
   fight, on the first direct hit with at least 15 damage left after the ally
   ward. A smaller hit leaves this protection ready.
@@ -175,6 +176,7 @@ crates:
 | `loot_groups.<group>` | Shared entries: `{type: table, key: <group>}` merges a group into a table; `{type: first_of, key: <group>}` rolls the group in order and keeps only the first success (the champion trophy) |
 | `{type: set, key: <item set>}` | One random piece of an `item_sets` set, at the entry's `chance`; `rolls` gives more pieces, `min`/`max` is rejected. A set that holds a weapon is refused here: name its pieces as separate entries |
 | `boss_loot` | Entries appended to each YAML-classified boss's normal drops |
+| `difficulty_loot.<difficulty>` | A list of `{monster, item, chance}` entries for `hard` or `impossible`. Each relic belongs to one monster and is listed once, under the easiest difficulty that gives it; the harder one gives it too, at the same chance. Roll once on a credited kill beside the regular table. Summons cannot drop relics, day and night packs can. The boot refuses wildlife, fish and caravans as a source. |
 | `loot_tables.<pool>` | Each roll makes a weighted pick; weights are relative, not percentages |
 | `crates.<NPC key>` | Loot/trap behavior for a `loot_crate` NPC; use a named `loot_table` or complete `roll_sources` |
 
@@ -215,6 +217,39 @@ still roll the same monster table independently.
 
 ### Catalog groups and chest weights
 
+For a [campaign relic](campaign-difficulty.md#campaign-rewards), use
+`rarity: relic` in `items.yaml` and name the item once in `difficulty_loot` in
+`loots.yaml`. The rarity alone keeps it out of shops, chests, theft, quests and
+starting kits, so a relic takes no `catalog_group`. Achievements in
+`assets/achievements.yaml` can use a difficulty suffix: `kills@hard` counts
+kills on Hard and on Impossible.
+
+The relic rarity selects amethyst double rails and four inset gems for
+both slot and preview icons. The showcase holds four copies of each
+relic after the ordinary legendary places. Use the monster definition's
+`boss` flag to check the source. `relic_drop_cap` in `loots.yaml` is the
+highest chance per kill from a monster that is no boss (`0.08` as shipped); the
+boot refuses a higher one. In the editor Mobs > Drops lists relics under
+`Hard+` or `Impossible`, and Items names the same source.
+
+The optional `relic_power` on a wearable names one effect by `kind`. See
+[the campaign examples](campaign-difficulty.md#playing-the-relics) and the
+[field list for each kind](../internal/config/relic_power.go). Use whole
+rounds for `duration_seconds` and `cooldown_seconds`, an integer from 1 to
+100 for `percent`, a damage school for `school` and a positive tile count
+for `radius_tiles`. Supply only the fields that the effect uses. The game
+and editor derive the same description from the item. `return_blow` needs
+`defer_damage_pct` and `defer_damage_rounds`. `shade_echo` needs
+`borrowed_shadow` and shares the party's existing shade. `borrowed_shadow.look`
+picks the colours and sparks of that shade (`ShadeLooks` in
+[wraith_gear.go](../internal/config/wraith_gear.go)); give a new cloak a look of
+its own.
+
+A relic that stores a charge or leaves a mark needs its own row and picture in
+`assets/stack_badges.yaml`. The number beside a badge counts charges only. Time
+left and the size of a pool stand in the tooltip, and a plain recharge has no
+badge.
+
 Set `catalog_group` in `items.yaml` or `weapons.yaml`. A catalog source picks
 uniformly from one `group` after filtering by type and rarity. Both fields
 default to `general`. Each row has a separate weight. Adding items to a group
@@ -245,7 +280,9 @@ monster-only weapons stay outside catalog draws and take no `catalog_group`.
 Unique gear requires an exact `rarity: unique` in a catalog source. An explicit
 named grant can still give unique gear.
 
-Use `Mobs > Drops` to compare chances per kill. Repeated trials show both
+Use `Mobs > Drops` to compare chances per kill. Its headings name the kind of
+thing, then the difficulty that adds a relic; the loot pool stands under the
+name on `Items`. Repeated trials show both
 the number of attempts and the chance of seeing at least one copy. For
 ordered drops, later sets only roll after earlier sets miss. The set heading
 shows the chance of that set winning and each piece has its own chance.

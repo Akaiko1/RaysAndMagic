@@ -1,0 +1,319 @@
+//kage:unit pixels
+package main
+
+//include curtain.kageinc
+//include field_math.kageinc
+//include telegraph.kageinc
+//include warning_edge.kageinc
+//include arc_kink.kageinc
+//include campaign_crest.kageinc
+
+// The same hot foot, near lip and rising sparks as the Solstice fields.
+// A tile has a live crest through the wait. A sign hugs the caster's feet.
+func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
+	u, v, du, dv, fade := warningFrame(raw, src, q)
+	fx := abs(q.z)
+	if v < .0 || v >= 1.0 { return vec4(.0) }
+	// Spend the crest where it stood. The clock runs on through the
+	// release, including a hold in turn-based play.
+	charge := color.a-1.
+	hit := releaseAge(charge)
+	if hit >= .87 { return vec4(.0) }
+	// A circle under a caster keeps its own scale. Only the six tile
+	// crests open onto the finer material at the foot of the view.
+	near := .0
+	fineEdge := vec4(.0)
+	if fx == fxFaultLine || fx == fxMegaliths || fx == fxPileDriver || fx == fxSlipstream || fx == fxShutters || fx == fxRangefinder {
+		near = smoothstep(.22,.59,src.y/max(1.,imageDstSize().y))
+		if near > .0 && fx != fxPileDriver {
+			fineEdge = closeCrest(u,v,du,dv,fx,Clock+.58*hit,hit,fade,color.rgb)
+			if near >= 1. {return fineEdge}
+		}
+	}
+	distanceCover := smoothstep(.0,.165,fade)
+	burn := smoothstep(.0,.094,hit)
+	crest := burn*(1.-smoothstep(.32,.76,hit))
+	t := Clock+.58*hit
+	cut := .0
+	stone := .0
+	blade := vec3(.0)
+	tint := color.rgb
+	k := clamp(charge,0.,1.)
+	h := tau*u
+	slot, seed, age, dx, lift, glint := warningSpark(u,v,t)
+	glint *= 1.-smoothstep(.0,.49,near)
+	live := pulse(age)
+	mist := soft(v/.28)
+	foot := warningFoot(v,dv)
+	body := .0
+	light := .0
+	base := tint
+	if fx == fxFaultLine {
+		// Basalt teeth push out of short eruptions. Liquid gold on one side.
+		thrust := .24+(.24+.35*seed)*live
+		z := dx+.23*sin(8.*v+slot+3.*t)*v+.044*sin(17.*v+slot+4.*t)
+		tooth := abs(z)+.41*v/thrust
+		rock := strip(tooth,.41,4.*du+dv)
+		vent := soft(z/.123)*soft(v/thrust)
+		body = .42*rock+.68*vent+.54*mist*periodic(h*7.+5.*t)
+		light = .49*live*vent+.68*rock*soft((z+.12)/.097)+.48*soft((v-thrust*.33)/.058)*rock
+		if hit > .0 {
+			jet := z+.16*sin(24.*v+slot-27.*hit)+.073*sin(47.*v+11.*slot-13.*hit)
+			tip := .42+.39*seed+.087*sin(13.*hit+slot)
+			lick := abs(jet)-.22*v
+			gas := crest*(.49+.61*seed)*(1.-smoothstep(.29,tip+.12,v+.11*sin(14.*v-21.*hit+slot)))
+			body += gas*(soft(jet/.18)+.43*soft(lick/.082))
+			light = light*(1.-.43*crest)+gas*(soft(jet/.071)+.63*strip(lick,.022,4.*du))
+		}
+		base = vec3(.97,.15,.014)
+	} else if fx == fxSlipstream {
+		// Forks ride the two sloping fronts. Their tails shear apart.
+		s := abs(u)
+		run := knot(s*1.38+6.*t/tau)
+		jump := .087*sin(15.*s+6.*t)+.05*sin(39.*s+7.*t)+.029*sin(83.*s+9.*t)
+		arc := v-.325-jump
+		fork := arc-.34*run+.131*sin(9.*s+5.*t)
+		head := soft(run/.21)
+		body = .31*mist+.61*soft(arc/.11)+.42*soft(fork/.07)
+		light = (.46+.72*head)*strip(arc,.014,dv)+.77*strip(fork,.009,dv)*soft((run-.27)/.21)
+		if hit > .0 {
+			rush := soft((s-1.47+3.7*hit)/.33)*burn
+			light += rush*(strip(fork,.011,dv)+strip(arc+.107,.01,dv))
+			body += rush*soft(arc/.16)
+		}
+		base = vec3(.096,.32,1.)
+	} else if fx == fxShutters {
+		// A violet wake falls into the dark at the foot, taking its sparks.
+		pull := 1.-age
+		y := v-.69*pull*pull-.06
+		w := dx+.39*v+.117*sin(10.*v+4.*t)
+		wake := soft((w-.137)/.176)*soft((y-.086)/.236)
+		trough := v-.318-.128*sin(12.*u-4.*t)-.056*sin(36.*u+5.*t)
+		body = .39*soft(trough/mix(.123,.036,near))+live*wake
+		light = .69*strip(trough,min(.012,1.34*dv),dv)+.55*live*soft(w/.093)*soft(y/.086)
+		glint = live*soft(w/.083)*soft(y/.064)*(1.-smoothstep(.0,.49,near))
+		if hit > .0 {
+			// Scything leaves slide over the previous heel. A thin thread
+			// of trapped light runs down the polished edge into the slot.
+			slide := smoothstep(.0,.4,hit)
+			rack := 5.*u-.52*v-.83*v*v+.77*slide
+			heel := fract(rack)
+			start := fract(floor(rack)*.2)*.191
+			lock := smoothstep(start,start+.18,hit)
+			sink := smoothstep(.32+start,.64+start,hit)
+			curve := heel*(1.-heel)
+			crown := .284+.442*lock-.72*sink+.41*curve-.212*heel+.048*sin(floor(rack)*2.513274)
+			d := v-crown
+			L := (1.-smoothstep(-dv,dv,d))*burn
+			rib := min(heel,1.-heel)
+			grain := strip(rib,min(.018,6.*du),5.*du)
+			gather := soft((v-.82+1.46*hit-.25*start)/.183)
+			thread := knot(3.*rack+.73*v+.13*slide)
+			filament := strip(thread,.017,15.*du)*smoothstep(.063,.23,heel)
+			cut = L*(.85+.15*heel)
+			blade = vec3(.018,.006,.058)+tint*(.27*heel*heel+.42*grain+.091*filament+.19*soft((heel-.69)/.114)*gather)
+			blade += tint*(.91*strip(d+.024,min(.006,1.36*dv),dv)+.45*grain*gather)
+			light = mix(light,strip(d,min(.009,1.56*dv),dv)+gather*(.85*grain+.72*filament),burn)
+			body = mix(body,.72*soft(d/.034)+.32*gather*soft(rib/.09),burn)
+		}
+		base = vec3(.29,.034,.89)
+	} else if fx == fxPileDriver {
+		// The falling hoop has a ratchet of short steel shoulders.
+		beat := fract(4.*t/tau)
+		fall := v-.09-.65*(1.-beat*beat)-.051*cos(h*2.+3.*t)
+		dent := v-.13-.115*live-.032*sin(29.*u+4.*t)
+		grit := soft(dx/.165)*soft(dent/.097)*live
+		body = .43*mist+.63*soft(fall/.119)*pulse(beat)+.61*grit
+		light = pulse(beat)*(strip(fall,.017,dv)+.48*strip(fall-.083,.01,dv))+.71*grit
+		if near > .0 || hit > .0 {
+			if v > .717 && near >= 1. {return vec4(.0)}
+			channel := u*19.
+			salt := fract(sin(floor(channel)*9.77+.23)*316.14)
+			groove := fract(channel)-.5
+			press := smoothstep(.016,.105,hit)
+			weight := v-.498+.084*beat*beat+.366*press
+			// Load the shoulders in quick succession. The upper facets
+			// catch light and the undersides stay in shadow.
+			shear := .039*periodic(11.*u-4.*t)*pulse(beat)
+			weight += shear
+			shoulder := weight+.045*abs(groove+.16*(salt-.5))+.017*salt
+			plate := strip(shoulder,.023,dv)*strip(groove,.423,19.*du)
+			lip := strip(shoulder-.019,1.17*dv,dv)*strip(groove,.413,19.*du)
+			joint := strip(weight+.057,1.31*dv,dv)+strip(weight+.068,.72*dv,dv)
+			ridge := plate*(.36+.29*salt+.33*groove)+.46*plate*strip(groove,.029,19.*du)
+			dye := max(near,press)
+			body = mix(body,(ridge+.34*soft((weight+.06)/(6.*dv)))*(1.-press),dye)
+			light = mix(light,(.78*joint+lip+.43*plate*salt*step(.0,groove))*(1.-press),dye)
+			if hit > .0 {
+				// The outer shoulder blows down. The bank rebounds in front
+				// of it, shedding pieces with individually lit upper faces.
+				bounce := clamp((hit-.071)*2.17,.0,1.)
+				kick := pulse(bounce)
+				arc := v-.085-(.273+.127*near)*kick+.094*knot(u-.5)
+				bank := arc+.052*knot(7.*u+2.*bounce)+.022*knot(27.*u-1.7*bounce)
+				d := vec2((u-.092*bounce)*219.,bank*143.)
+				pit := cellHash(floor(d))
+				earth := 1.-smoothstep(-dv,dv,bank+.027*(pit-.5))
+				grain := smoothstep(.32,.98,pit)
+				loam := earth*soft(bank/.103)*kick
+				light += kick*strip(bank+.008,min(.007,1.13*dv),dv)
+				body += loam*(.73+.54*grain)
+				cut = loam*(.63+.32*grain)
+				blade = mix(vec3(.276,.164,.096),vec3(.88,.741,.549),grain)
+				f := min(1.,bounce*(.964+.64*salt))
+				hop := pulse(f)
+				y := v-.133-(.287+.159*salt)*hop
+				qp := turn(f*5.+floor(channel))*vec2(groove-.24*(salt-.5)*hop,16.*y)
+				size := (.137+.166*salt)*hop
+				rag := max(abs(qp.x)+.41*abs(qp.y)-size,abs(qp.y-.28*qp.x)-.67*size)
+				px := max(17.*du,14.*dv)
+				stone = (1.-smoothstep(-px,px,rag))*smoothstep(.0,.21,hop)
+				blade = mix(blade,mix(vec3(.184,.124,.086),vec3(.761,.63,.452),step(.21*size,qp.y+.31*qp.x)),stone)
+				cut *= 1.-stone
+				light += strip(weight,.015,dv)*soft((hit-.089)/.026)
+			}
+		}
+		base = vec3(.22,.42,.79)
+	} else if fx == fxRangefinder {
+		// A searching bar catches on the tall cross hairs in turn.
+		sweep := knot(1.5*u-3.*t/tau)
+		rail := v-.21-.102*sin(3.*t+h)
+		aim := dx-.091*sin(4.*t+h)
+		spike := soft(aim/.071)*soft(v/(.32+.38*periodic(h*2.+4.*t)))
+		body = .42*mist+.54*soft(rail/.073)+.64*spike
+		light = .72*strip(rail,.008,dv)+spike+.65*soft(sweep/.108)*soft(rail/.16)
+		if hit > .0 {
+			hunt := knot(2.*u+.48*smoothstep(.0,.28,hit))
+			sight := abs(v-.39)-.33*abs(1.-3.97*hit)
+			lock := strip(hunt,min(.006,2.74*du),2.*du)*strip(v-.38,.31,dv)
+			light += crest*(lock+strip(sight,min(.012,1.32*dv),dv)*soft(hunt/.19))
+			body += crest*soft(hunt/.032)*soft((v-.39)/.22)
+		}
+		base = vec3(.96,.083,.014)
+	} else if fx == fxMegaliths {
+		// A bed of fire throws up banks of tilted shale. Lit undersides.
+		kick := live*(.32+.32*seed)
+		slope := dx*.27*sin(4.*t+slot)
+		y := v-.122-kick+slope+.026*sin(11.*h+4.*t)
+		slab := max(abs(dx)-.357,abs(y)-.111+.041*sin(5.*h+2.*t))
+		plate := (1.-smoothstep(-.031,.041+du,slab))*(.65+.31*cos(4.*h+2.*t))
+		body = .56*mist+.42*plate*live+.33*soft((v-.11-.15*kick)/.155)
+		light = live*plate*(.33+.74*soft((y+.078)/.054))+.63*soft(dx/.12)*mist+.47*live*soft((dx+.17)/.047)*soft((v-.25)/.19)
+		if hit > .0 {
+			// The split bed kicks fragments out of the tops of the banks.
+			rake := 10.*u+.14*v
+			rock := fract(sin(floor(rake)*37.819+.38)*2671.23)
+			f := clamp((hit-.093*rock)*(1.52+.54*rock),.0,1.)
+			arc := 4.*f*(1.-f)
+			face := fract(rake)-.5+(.37-rock)*.23*arc
+			hole := v-.073-(.22+.407*rock)*arc
+			chunk := turn((rock-.42)*(.58+5.1*f))*vec2(face,hole*5.)
+			width := (.132+.153*rock)*arc
+			top := chunk.y-.64*width+.16*chunk.x
+			side := abs(chunk.x-.18*chunk.y)-width
+			edge := max(max(side,max(top,-chunk.y-.71*width)),abs(chunk.x)+.79*abs(chunk.y)-width*1.19)
+			px := max(9.*du,4.*dv)
+			stone = (1.-smoothstep(-px,px,edge))*smoothstep(.0,.117,arc)
+			blade = mix(vec3(.29,.16,.104),vec3(.84,.67,.44),smoothstep(-px,px,top+.51*width))
+			blade *= 1.-.44*step(.49*width,chunk.x)
+			blade += vec3(.81,.233,.021)*strip(chunk.y+width*.63,.024,px)
+			body += crest*soft(dx/.14)*soft((v-.24)/.196)
+			light += crest*strip(dx,.036,du*4.)*soft((v-.18)/.26)
+		}
+		base = vec3(.78,.235,.039)
+	} else if fx == fxSplitMail {
+		z := knot(2.*u-.29*v+.043*sin(7.*v+3.*t))
+		plateTop := .39+.14*cos(2.*h-2.*t)+.078*sin(4.*h+3.*t)
+		split := z-.08-.097*periodic(9.*v-5.*t)
+		lip := max(-split,v-plateTop)
+		shine := soft((v-.26-.17*cos(3.*t+h))/.083)
+		body = .35*mist+(.21+.41*shine)*(1.-smoothstep(-.023,.023,lip))
+		light = .74*strip(lip,.013,du*2.+dv)+.53*soft(split/.082)*soft(v/.59)
+		if hit > .0 {
+			rip := abs(split)-.39*smoothstep(.0,.37,hit)
+			sear := strip(rip,.015,du*2.+dv)*strip(v-.39,.34,dv)
+			light += .39*crest*sear
+			body += .39*crest*soft(rip/.061)*soft((v-.31)/.27)
+		}
+		base = vec3(.77,.16,.061)
+	} else if fx == fxGarnetDrops {
+		waveTop := .186+.088*sin(2.*h-5.*t)+.049*cos(5.*h+4.*t)
+		w := dx-.117*sin(7.*v+2.*t+slot)
+		drop := length(vec2(.83*w,lift))+.29*lift
+		neck := soft(w/.079)*soft((lift+.137)/.216)
+		body = .7*soft((v-waveTop)/.12)+.52*mist+.69*neck*live
+		light = .76*strip(v-waveTop,.013,dv)+1.13*live*soft(drop/.105)
+		if hit > .0 {
+			vein := w+.29*v
+			bead := v-.58+hit*.94-.26*seed
+			pull := strip(vein,.022,4.*du)*soft(bead/.234)
+			light += burn*(pull+strip(length(vec2(vein,bead)),.051,3.*du))
+			body += .65*burn*soft(vein/.085)*soft(bead/.26)
+		}
+		base = vec3(.61,.015,.071)
+	} else if fx == fxTwinLinks {
+		twist := .178*sin(2.*h-3.*t)
+		rope := v-.341-.043*sin(h+4.*t)-.018*sin(8.*h-5.*t)
+		pair := abs(rope)-abs(twist)
+		body = .25*mist+.74*soft(pair/.079)
+		light = .91*strip(pair,.018,dv)+.61*soft((rope-twist)/.038)*periodic(3.*h+4.*t)
+		base = vec3(.046,.48,.69)
+	} else if fx == fxFurnace {
+		w := u+.069*v*sin(h+2.*t+6.*v)
+		tongue := .23+.27*periodic(18.*w-5.*t+sin(h+2.*t))+.244*periodic(37.*w+6.*t-3.*v)
+		fire := 1.-smoothstep(.021,tongue,v)
+		body = .79*fire+.46*soft((v-.69*tongue)/.132)
+		light = fire*fire+.45*soft((v-.41*tongue)/.069)
+		base = vec3(.93,.061,.003)
+	} else if fx == fxTaproots {
+		root := dx+.194*sin(8.*v+5.*seed+1.3*sin(3.*t))
+		tip := .53+.223*cos(3.*t+seed*7.)
+		stem := strip(root,.136*max(.0,1.-v/tip),du*4.)*strip(v,tip,dv)
+		fork := abs(root)-.308*max(.0,v-.15)-.059
+		shoot := soft(fork/.082)*soft((v-.34-.086*sin(2.*t+h))/.195)
+		body = .31*mist+.77*stem+.55*shoot
+		light = .71*shoot+.76*soft((root+.047)/.056)*stem+.46*soft((v-tip)/.09)*soft(root/.14)
+		base = vec3(.055,.52,.098)
+	} else if fx == fxStandards {
+		// Each fan of sound expires before the next one leaves the ground.
+		wave := fract(4.*t/tau)
+		horn := v-.128-.62*wave+.19*abs(sin(2.*h))
+		ray := soft(knot(5.*u+.21*v)/.083)*soft(v/(.24+.44*periodic(2.*h-3.*t)))
+		body = .53*mist+.52*ray+.59*soft(horn/.124)*pulse(wave)
+		light = .79*ray+(strip(horn,.015,dv)+.56*strip(horn-.084,.008,dv))*pulse(wave)
+		base = vec3(.97,.37,.019)
+	}
+	filing := .0
+	if hit > .0 {
+		// Quench the wide glints. Keep the spark narrow at eye height.
+		d := vec2(dx/max(.008*(1.-near),4.*du),lift/max(.003*(1.-near),dv))
+		spark := strip(d.x,.98,.77)*strip(d.y,1.3+2.*seed,1.)*live
+		glint *= 1.-burn
+		filing = spark*burn
+		light *= 1.+.56*crest
+		fade *= 1.-smoothstep(.39,.87,hit)
+		// A close crest can cross the sight line. Keep the lower blade
+		// and the wings at full weight as the eye turns across them.
+		screen := (raw.xy-imageDstOrigin())/imageDstSize()
+		middle := 1.-smoothstep(.064,.32,abs(screen.x-.5))
+		close := smoothstep(.45,1.06,src.y/max(1.,imageDstSize().y))
+		fade *= 1.-.81*middle*close*burn*(1.-smoothstep(.51,.738,screen.y))
+	}
+	core := strip(v,.019,dv)
+	strength := .93+.07*smoothstep(.79,1.,k)
+	a := strength*(foot+.19*mist+body+.82*light+1.53*glint)
+	warm := mix(tint,vec3(1.),.63)
+	lit := mix(base,tint,clamp(.19+.63*body+.36*foot,0.,1.))
+	c := mix(lit,warm,clamp(.83*light+.68*core+1.8*glint,0.,1.))
+	glow := warningLight(c,a,fade*(1.-smoothstep(.81,1.,v)))
+	out := vec4(glow.rgb,.62)*glow.a
+	if stone > .0 {
+		out = mix(out,vec4(blade,1.),stone*distanceCover)
+	}
+	if cut > .0 {
+		out = mix(out,vec4(blade,1.),cut*fade*(1.-smoothstep(.81,1.,v)))
+	}
+	out = mix(out,vec4(mix(base,tint,.74)*1.24,1.),filing*fade*(1.-smoothstep(.81,1.,v)))
+	if fx == fxPileDriver { return out }
+	return mix(out,fineEdge,near)
+}

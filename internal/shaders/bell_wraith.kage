@@ -2,31 +2,23 @@
 package main
 
 // The bell on the wraith's collar: a violet gather for the whisper, an amber
-// charge and shock rings for the knell, a red ribbon from the party for the
-// drain, and the knell's rim along the lower edge of the party's view.
+// charge and shock rings for the knell, and a red ribbon from the party for the
+// drain.
 const (
 	bellFXWhisper = 1
 	bellFXKnell   = 2
 	bellFXDrain   = 3
-	bellFXRim     = 4
 )
 
 var Anchor vec2     // the bell, in destination pixels, before translating the draw rectangle
-var Radius float    // pixels per sprite texel; the view height for the rim
+var Radius float    // pixels per sprite texel
 var Age float       // seconds since the release, negative during a warning
 var Mode float      // bellFX*
 var WaveOffset vec2 // the bell's place at the strike, from Anchor in texels
 var Reach float     // the ribbon's length in texels
-var Span vec2       // seconds: the knell's warning, the rim's fade after the release
+var Span float      // seconds: the knell's warning
 
-func band(x, w float) float {
-	z := x / w
-	return exp(-z * z)
-}
-
-func life(x, a, b, c, d float) float {
-	return smoothstep(a, b, x) * (1. - smoothstep(c, d, x))
-}
+//include glow_band.kageinc
 
 func glow(p vec2, r float, ink vec3) vec3 {
 	d := length(p) / r
@@ -54,8 +46,8 @@ func whisper(p vec2, t float) vec3 {
 
 func knell(p vec2, t float) vec3 {
 	ink := vec3(1., .50, .053)
-	k := clamp((t+Span.x)/Span.x, 0., 1.)
-	warn := life(t, -Span.x, .1-Span.x, -.07, .03)
+	k := clamp((t+Span)/Span, 0., 1.)
+	warn := life(t, -Span, .1-Span, -.07, .03)
 	v := glow(p, 16.+22.*k, ink) * warn * (.69 + .31*sin(18.84956*k))
 	v += lamp(p, 45., ink) * life(t, -.03, .03, .12, .43)
 	if t < 0. {
@@ -105,20 +97,6 @@ func drain(p vec2, t float) vec3 {
 	return v
 }
 
-func rim(p vec2, t float) vec3 {
-	k := clamp((t+Span.x)/Span.x, 0., 1.)
-	ink := vec3(1., .47, .039)
-	r := length(vec2(p.x, (p.y-.086)*2.75))
-	v := ink * .34 * band(p.y, .04) * band(p.x, .58) * (.65 + .32*sin(19.*k))
-	for i := 0; i < 3; i++ {
-		f := fract(k*1.72 + float(i)/3.)
-		d := r - .31 - .4*f
-		tone := sin(3.14159*f) * (.71 + .29*cos(p.x*16.))
-		v += tone * (ink*(.38*band(d, .036)+.63*band(d, .009)) + vec3(.82, .66, .29)*band(d, .004))
-	}
-	return v * life(t, -Span.x, .12-Span.x, .01, Span.y)
-}
-
 func Fragment(raw vec4, src vec2, color vec4) vec4 {
 	p := (raw.xy - imageDstOrigin() - Anchor) / Radius
 	v := vec3(0.)
@@ -128,8 +106,6 @@ func Fragment(raw vec4, src vec2, color vec4) vec4 {
 		v = knell(p, Age)
 	} else if Mode == bellFXDrain {
 		v = drain(p, Age)
-	} else if Mode == bellFXRim {
-		v = rim(p, Age)
 	}
 	return vec4(min(vec3(1.), v), 1.)
 }

@@ -42,9 +42,17 @@ func (v *viewer) buildMobDrops(key string, width int) dropTable {
 		if len(e.Items) == 0 {
 			continue
 		}
-		tag := b.tags[e.Entry.Key]
-		title := titleCase(tag)
+		// What the thing is, as on the Items page. The pool chests draw it from
+		// says nothing about a monster's loot.
+		title := titleCase(e.Entry.Type)
+		if card := b.cards[e.Entry.Key]; card != nil {
+			title, _, _ = strings.Cut(card.section, " - ")
+		}
+		tag := title
 		switch {
+		case e.Difficulty != "":
+			title = e.Difficulty.AndUp()
+			tag = "difficulty/" + title
 		case e.Ordered:
 			tag = fmt.Sprintf("ordered/%d", e.Trial)
 			title = "At most one per roll"
@@ -53,13 +61,6 @@ func (v *viewer) buildMobDrops(key string, width int) dropTable {
 			}
 		case e.Entry.Type == "set":
 			tag, title = "sets", "Set pieces"
-		case tag == "general" || tag == "":
-			if card := b.cards[e.Entry.Key]; card != nil {
-				title, _, _ = strings.Cut(card.section, " - ")
-			} else {
-				title = titleCase(e.Entry.Type)
-			}
-			tag = "general/" + title
 		}
 		if groups[tag] == nil {
 			groups[tag] = &group{title: title}

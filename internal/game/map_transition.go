@@ -309,6 +309,7 @@ func (g *MMGame) finishMapArrival(x, y, angle float64) {
 	// the Autosave below must snapshot the boss ALREADY in the roster.
 	g.spawnQuestCompletionMonsters(true)
 	g.flushPendingQuestSpawns()
+	g.closeChallenge(false)
 	g.setPartyPosition(x, y)
 	g.reconcileRestoredPursuit(world.GlobalWorldManager)
 	g.relocateTravelAllies()

@@ -1,0 +1,199 @@
+//include weapon_noise.kageinc
+
+// An iris blade extends over the next one's root. The lip, its turned
+// edge and the shadow on the lower blade follow the same two cuts.
+func shutterCut(x, v, j, t, hit float) vec2 {
+	delay := fract(j*.625)*.154
+	shut := smoothstep(delay,.16+delay,hit)
+	salt := fract(j*.38197+.27)
+	high := .403+.109*salt+.039*sin(j*2.36+4.*t)+.068*shut
+	high -= .29*smoothstep(.29+delay,.63+delay,hit)
+	d := 1.14-x
+	lip := v-high+d*(.117+.068*salt+.119*d)
+	heel := .257*(x-1.20)+.38*(v-high)
+	return vec2(lip,heel)
+}
+
+func irisSteel(u, v, du, dv, t, hit, burst float, ink vec3) vec4 {
+	rack := 8.*u-v*(1.19+1.52*v+.69*burst)+.086*sin(3.*t)+.79*smoothstep(.0,.34,hit)
+	x := fract(rack)
+	j := floor(rack)
+	aa := min(.008,max(dv,2.8*du))
+	a := shutterCut(x,v,j,t,hit)
+	b := shutterCut(x+1.,v,j-1.,t,hit)
+	top := max(b.x,b.y)
+	under := max(a.x,a.y)
+	shadow := smoothstep(-.002,.049,top)
+	front := 1.-smoothstep(-aa,aa,top)
+	z := mix(x,x+1.,front)
+	rim := mix(under,top,front)
+	pair := mix(a,b,front)
+	face := 1.-smoothstep(-aa,aa,min(under,top))
+	glint := soft((z-.42-.37*sin(2.3*t+j-front)+.43*v)/.146)
+	back := mix(.18+.82*shadow,1.,front)
+	// Two fine grooves and short chased ribs cut into the violet steel.
+	chase := 5.1*z+4.8*v-1.36*z*z
+	stroke := min(.064,27.*du)
+	chased := smoothstep(.23,.51,z)*(1.-smoothstep(-.105,-.042,pair.x))
+	etch := strip(knot(chase),.023,stroke)*chased
+	incise := strip(knot(chase+.071),.033,stroke)*chased
+	channel := min(abs(pair.x+.041),abs(pair.x+.052))
+	etch += strip(channel,.0013,aa)
+	blade := vec3(.021,.009,.064)+ink*(.041+.091*z+.143*glint+(.091+.159*glint)*etch)
+	blade *= back*(.71+.29*smoothstep(.12,.42,v))
+	bevel := strip(rim+.013,.006,aa)
+	cut := strip(rim+.021,.003,aa)
+	polish := (.31+.69*glint)*(.36+.64*smoothstep(-.006,.018,pair.x-pair.y))
+	blade *= 1.-.78*cut-.49*incise
+	blade += ink*(polish*bevel+.23*strip(channel,.0008,aa))*back
+	edge := strip(rim+.006,min(.002,1.1*aa),aa)*back
+	blade += mix(ink,vec3(1.),.55)*edge*(.35+.68*glint+.48*burst)
+	lit := .26*soft(min(under,top)/(.006+2.*aa))
+	return vec4(blade*face+ink*lit,face*.987)
+}
+
+// The edge seen from within a mark. DU and DV are a pixel along the
+// rail and up the curtain. Keep the bright cuts and the grit that small.
+func closeCrest(u, v, du, dv, fx, t, hit, fade float, ink vec3) vec4 {
+	if v > .72 { return vec4(.0) }
+	veil := fade*(1.-smoothstep(.62,.72,v))*(1.-smoothstep(.39,.87,hit))
+	burst := smoothstep(.0,.089,hit)*(1.-smoothstep(.29,.68,hit))
+	fine := 1.-smoothstep(.002,.006,du)
+	n := 13.*u
+	i := floor(n)
+	s := fract(sin(i*47.3+1.37)*813.17)
+	x := fract(n)-.5
+	w := min(.026,13.*du)
+	h := min(.007,dv)
+	phase := fract(s+3.*t/tau)
+	lift := pulse(phase)
+	tip := .0
+	flame := .0
+	body := .0
+	pigment := ink
+	base := ink*.29
+	// A second, much smaller flight among the bigger tongues or teeth.
+	direction := 1.
+	if fx == fxShutters { direction = -1. }
+	flight := fract(2.47*s+direction*4.*t/tau)
+	dust := v-.27-.367*flight
+	drift := x-.24*sin(9.*s+5.*flight)
+	spark := strip(drift,min(.049,1.11*w),w)*strip(dust,min(.012,(1.3+2.2*s)*h),h)*pulse(flight)
+	if fx == fxFaultLine {
+		// Amber sheets torn by cross-draughts. The pale sliver on
+		// the windward side detaches and breaks up into cinders.
+		q := u+.019*sin(16.*v-3.*t)+.007*sin(33.*v+8.*t+17.*u)
+		flick := sin(101.*q-9.*t+4.*sin(21.*v-7.*t))
+		wick := knot(q*11.+.096*flick)
+		fray := knot(q*31.-1.89*v+.14*flick)-.25
+		z := v-.369-.087*burst+.063*wick+.037*fray
+		height := .044+.134*periodic(43.*q+4.*t)+.057*flick
+		lip := z-height*(1.-1.74*wick)+.064*fray*fine
+		film := 1.-smoothstep(-h,h,lip)
+		channel := wick-.127+.19*z+.033*fray
+		body = film*(.63+.24*flick+.49*fray)+.32*soft(lip/.019)
+		flame = film*soft(channel/.088)+.59*strip(lip,.0018,h)
+		tip = film*(strip(channel,.018,w)+.33*strip(fray,.039,2.*w)*fine)
+		pigment = mix(vec3(1.,.137,.009),vec3(1.,.689,.039),clamp(flame,.0,1.))
+		base = vec3(.286,.032,.006)
+	} else if fx == fxMegaliths {
+		// Loose paving rocks on the fault. Broken shoulders, hot
+		// undersides and one pale top plane on each shard.
+		bounce := lift*lift
+		shelf := v-.369-(.067+.091*s)*bounce-.091*burst
+		rock := turn(.87*(s-.5)+.18*bounce)*vec2(x,9.7*shelf)
+		cut := .218+.143*s
+		top := rock.y-.25+(.43-.71*s)*rock.x+.078*knot(4.2*rock.x+s)
+		rim := max(max(top,-rock.y-.268),max(abs(rock.x)-cut,abs(rock.x-.23*rock.y)+.73*abs(rock.y)-cut-.071))
+		aa := max(w,h*8.)
+		cap := smoothstep(-aa,aa,top+.172)
+		grain := cellHash(floor(rock*29.))
+		flank := smoothstep(.119,.131,rock.x+.27*rock.y)
+		body = 1.-smoothstep(-aa,aa,rim)
+		pigment = mix(vec3(.43,.244,.123),vec3(.967,.79,.499),cap)
+		pigment *= (.87+.25*grain*fine)*(1.-.54*flank*(1.-cap))
+		// The heave belongs to the whole bank, not to the loose
+		// blocks. The grain rides it, with the smallest grit above it.
+		heave := .318+.021*sin(24.*u+3.*t)+.017*cos(51.*u-3.*t)+.071*burst
+		joint := v-heave-.028*kink(39.*u,.32)-.012*kink(91.*u,.84)
+		dirt := .0
+		if joint < .067 && body < 1. {
+			bed := turn(.53)*vec2(u*81.,(v-heave)*58.)
+			clay := fxNoise(bed)
+			scree := fxNoise(2.73*bed.yx+.54*clay)
+			loam := joint+.054*(clay-.5)+.027*fine*(scree-.5)
+			bits := 1.17*bed+vec2(.39*clay,.39*scree)
+			salt := fxHash(floor(bits))
+			grit := fract(bits)-.5+.31*(fract(vec2(3.27,7.62)*salt)-.5)
+			rad := .069+.221*salt
+			pit := length(grit)-rad
+			crumb := (1.-smoothstep(-.094,.094,pit))*fine
+			crumb *= 1.-smoothstep(.023,.062,loam+.019*(1.-salt))
+			dirt = (1.-body)*max(crumb,1.-smoothstep(-h,h,loam))
+			fleck := crumb*(.4-1.6*grit.y)*salt
+			scarp := .19+.71*clay+.43*scree+.47*fleck
+			lip := strip(loam+.008,.006,2.*h)
+			flame = dirt*(.41*lip+.19*soft(loam/.032)+.27*fleck)
+			pigment = mix(pigment,vec3(.417,.228,.108)*scarp,dirt)
+		}
+		flame += body*(.13+.84*strip(rock.y+.249,.029,aa))
+		body += dirt
+		tip = strip(rim,.016,aa)*cap
+		base = vec3(.23,.097,.042)
+		// Chips thrown by the first split fall back through the smaller stones.
+		if hit > .0 {
+			f := clamp((hit-.083*s)*(1.44+.76*s),.0,1.)
+			a := pulse(f)
+			j := turn(8.*f+i)*vec2(x+.161*a,10.*(v-.26-(.166+.167*s)*a))
+			chip := max(abs(j.y)-.127*a,abs(j.x+.43*j.y)+.38*abs(j.y)-.171*a)
+			body = max(body,(1.-smoothstep(-aa,aa,chip))*smoothstep(.0,.19,a))
+			tip += strip(chip,.012,aa)*step(.0,j.y)*a
+		}
+	} else if fx == fxSlipstream {
+		// Broken white forks run towards the centre on two blue rails.
+		run := abs(u)+6.*t/tau+hit*.48
+		spin := knot(run)
+		jolt := .108*knot(6.*run)+.063*knot(13.*run)+fine*.046*knot(37.*run)
+		fault := kink(21.*abs(u),.28)*sin(5.*t+.87)+kink(39.*abs(u),.61)*cos(5.*t+.87)
+		ray := v-.432+.164*spin-jolt+.117*fault
+		echo := ray+.126-.176*spin-.079*fault
+		head := soft(spin/.11)
+		branch := ray-.321*spin+.086*knot(19.*run)
+		d := min(abs(ray),abs(echo))
+		tip = (.67+.61*head+burst)*strip(d,1.18*h,1.59*h)
+		tip += .91*strip(branch,.94*h,2.*h)*soft((spin-.218)/.132)
+		flame = .82*soft(d/(5.*h))+.52*soft(branch/(3.*h))*head
+		body = .39*soft(ray/.037)+.36*soft(echo/.023)
+		pigment = vec3(.036,.287,.959)
+		base = vec3(.018,.086,.272)
+	} else if fx == fxShutters {
+		steel := irisSteel(u,v,du,dv,t,hit,burst,ink)
+		steel.rgb += ink*(.13*soft(v/.116)+.9*strip(v,.012,dv))
+		return mix(steel,vec4(ink*1.28,1.),spark)*veil
+	} else if fx == fxRangefinder {
+		// Sliding sight blocks, marked in thirds, bite onto the rail.
+		track := v-.426-.036*knot(5.*u)
+		lock := 1.-smoothstep(.0,.23,hit)
+		scope := u*4.+.32*sin(4.*t)*lock
+		hunt := fract(scope)-.5
+		rung := knot(3.*scope)
+		pin := abs(hunt)-.153*lock
+		notch := max(abs(pin),abs(track)-.081)
+		jaw := abs(track)-.077-.054*pin
+		line := strip(track,.93*h,h)+.56*strip(track+.029,.62*h,h)
+		corner := strip(jaw,.88*h,h)*strip(pin+.036,.049,4.*du)
+		tick := strip(rung,.009,12.*du)*strip(track+.022,.036,h)
+		body = .43*soft(track/(5.*h))+.53*soft(notch/(14.*du))
+		flame = .68*line+.46*tick+.51*corner
+		tip = (strip(notch,4.1*du,4.*du)+corner)*(.51+.81*burst)
+		tip += strip(track,.016,h)*strip(hunt,.008,4.*du)
+		pigment = vec3(1.,.091,.012)
+		base = vec3(.43,.014,.006)
+	}
+	// The edges sit on a dark bed, with a narrow incandescent lip.
+	bed := .38*soft(v/.219)+.79*strip(v,.014,dv)
+	c := mix(base,pigment,.82)+ink*(.72*flame+.22*bed)+vec3(.98,.954,.85)*tip
+	weight := min(1.,body+.91*flame+tip+bed)
+	light := vec4(c,.91)*weight*veil
+	return mix(light,vec4(ink*1.28,1.),spark*veil)
+}

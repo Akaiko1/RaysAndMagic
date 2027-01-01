@@ -4,40 +4,27 @@ package main
 //include curtain.kageinc
 //include field_math.kageinc
 //include telegraph.kageinc
+//include warning_edge.kageinc
 
 // U is the sum of the two tile coordinates relative to the caster.
 // Color.a carries the fixed coordinate of this axis-aligned edge. The
 // material sign identifies near edges without another per-cast uniform.
 func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
-	u, v, du, dv, fade := curtainFrame(raw, src, q)
-	if v < 0. || v > 1. {
-		return vec4(0)
+	u, v, du, dv, fade := warningFrame(raw, src, q)
+	if v < 0. || v > 1. || (q.z < 0. && v >= 1.) {
+		return vec4(0.)
 	}
 	fx := abs(q.z)
 	tint := color.rgb
-	if q.z < 0. {
-		v *= 1.54
-		dv *= 1.54
-		fade *= .51
-		if v >= 1. {
-			return vec4(0.)
-		}
-	}
 	t := Clock
-	a := .9*strip(v, .032, dv) + .57*exp(-10.*v)
+	a := warningFoot(v, dv)
 	c := tint
 	// A separate motif per skill. The same angle drives all geometry in the pass.
 	h := tau * u
 	along := length(vec2(color.a, u-color.a))
 	lv := max(0., 1.-v)
 	mist := soft(v / .28)
-	slot := floor(u * 4.)
-	seed := fract(sin(71.91*slot) * 2157.41)
-	age := fract(3.*t/tau + seed)
-	dx := fract(u*4.) - .5
-	lift := v - .08 - .74*age
-	dotSize := length(vec2(dx, lift))
-	glint := pulse(age) * soft(dotSize/.058)
+	slot, seed, age, dx, lift, glint := warningSpark(u, v, t)
 	if fx == fxFlameStrip {
 		w := u + sin(2.*t+v*6.+h)*.059*v
 		top := .156 + .23*periodic(w*14.2-5.*t+sin(w*6.1+3.*t)) + .186*periodic(w*29.+4.*t+1.7*sin(w*14.-2.*t))
@@ -144,5 +131,5 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 		a += 1.25*glint + 1.51*pulse(age)*strip(wing, .139, du*4.+dv) + .21*mist
 		c = mix(vec3(.56, .17, 1.), vec3(1., .75, .98), clamp(.19+v+.29*sin(u*27.+2.*t), 0., 1.))
 	}
-	return vec4(c, clamp(a*fade*.85, 0., 1.))
+	return warningLight(c, a, fade)
 }

@@ -91,6 +91,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 	// NOW or the snapshot records "spawned" with no monster in the roster and
 	// a later load loses the boss forever (arrival autosave raced the flush).
 	g.flushPendingQuestSpawns()
+	g.prepareCampaignMonsters()
 	// Impacts can start or end combat after this frame's opener check.
 	// Capture the transition before saving either heroes or their clocks.
 	g.updateFightOpeners()
@@ -180,6 +181,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 			rootHeldThisTurn, slowPctThisTurn, weakenPctThisTurn := mon.TurnDebuffLatches()
 			poisonTickTimer, burnTickTimer := mon.DoTTickTimers()
 			saveEntry := MonsterSave{
+				Challenge:     mon.Challenge.Snapshot(),
 				Relics:        mon.Relics.Clone(),
 				AmbientThreat: mon.Threat,
 				Arbor:         mon.Arbor,
@@ -351,6 +353,9 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 					entry.LootGuardTargetTileX, entry.LootGuardTargetTileY =
 						wm.LocalizeTile(key, entry.LootGuardTargetTileX, entry.LootGuardTargetTileY)
 				}
+				if c := &entry.Challenge; c.Tracking {
+					c.LockTile[0], c.LockTile[1] = wm.LocalizeTile(key, c.LockTile[0], c.LockTile[1])
+				}
 				entry.Telegraph = entry.Telegraph.MapTiles(func(x, y int) (int, int) {
 					return wm.LocalizeTile(key, x, y)
 				})
@@ -494,6 +499,8 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 	}
 
 	save := GameSave{
+		Difficulty:       g.CampaignDifficulty(),
+		Pressure:         g.pressure.mapped(saveMapKey, wm.LocalizeTile),
 		TickRate:         config.GetTargetTPS(),
 		Adventure:        cloneAdventureState(g.adventure),
 		MapNoticeVersion: mapNoticeSaveVersion,
@@ -518,6 +525,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 		QuestPropLayouts: cloneQuestPropLayouts(g.questPropLayouts),
 		Alchemy:          g.alchemy.Clone(), SpatialReuse: g.spatialReuse.Saved(), OpenerCooldown: g.openerCooldown.Saved(), PartyMoveClock: g.partyMoveClock.Saved(), KnockoutDebtsUsed: g.knockoutDebtsUsed,
 		EncounterGear:               g.encounterGear.clone(),
+		RelicGear:                   g.relicGear.mapped(saveMapKey, wm.LocalizeTile),
 		WraithGear:                  g.wraithGear,
 		BossFireTraps:               bossFireTrapSaves,
 		BossFireTrapsOwner:          g.bossFireTrapsOwner,

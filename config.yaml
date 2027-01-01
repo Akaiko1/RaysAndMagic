@@ -268,7 +268,7 @@ characters:
       auto_stats: {speed: 16, endurance: 22, primary: personality, gear: [lanista_scepter, archmage_robe, wizard_robe, kitsune_shrine_bell, isis_feather]}
       auto_builds:
         - {key: healer, name: Healer, speed: 16, endurance: 22, primary: personality, secondary: intellect, gear: [lanista_scepter, archmage_robe, lich_king_crown, wizard_robe, serpent_diadem]}
-        - {key: war_priest, name: War Priest, speed: 16, endurance: 28, primary: personality, secondary: might, gear: [solstice_anchor_hammer, scalebreaker_maul, bone_warclub, idol_breakers_maul, unbroken_handwraps, warlords_signet]}
+        - {key: war_priest, name: War Priest, speed: 16, endurance: 28, primary: personality, secondary: might, gear: [solstice_anchor_hammer, scalebreaker_maul, bone_warclub, idol_breakers_maul, chainwork_gauntlets, warlords_signet]}
       might: 10
       intellect: 12
       personality: 15
@@ -830,6 +830,46 @@ graphics:
     glint: 0.10          # extra lift at a gleam's crest, on lit forms only (0-1)
     metal_green_red: [0.40, 0.52]  # green/red of the paint: below the first it stays paint (red eyes), above the second it is gold
 
+  # The same gleam on a promoted campaign elite, in the colour of its own paint.
+  # It runs all the time, also over a monster that stands still, and faster with
+  # the walk and the strikes that move the gold. The band and side_light keys of
+  # gold_reflection shape it. It lies only on paint that matches the monster's
+  # reflection_color (monsters.yaml). Shades of one paint share the ratio of
+  # colour to lightness, and that is what is compared: a grey has a ratio of 0,
+  # ivory about 0.08, a strong red about 0.4. Lightness runs from 0 to 1.
+  # Compare the copies under "Monsters - Glow" on the editor's FX page.
+  elite_reflection:
+    seconds_per_pass: 2.2    # one gleam after another crosses the body in this time (above 0)
+    neutral_reach: 0.035     # how far a match reaches from the ratio of any paint; greys have only this (above 0, at most 1)
+    hue_reach: 0.16          # what a colour adds to it towards other hues, as a share of its own ratio (0-1)
+    saturation_reach: 0.50   # the same towards its paler and stronger shades (0-1)
+    soft_edge: 0.65          # outer share of the reach over which the match fades (above 0, at most 1)
+    darker: [0.36, 0.50]     # paint this much darker than the colour starts to drop out, and is out
+    lighter: [0.30, 0.42]    # the same for lighter paint: white hair and muzzle flash beside graphite
+    dark_floor: [0.15, 0.26] # lightness of outlines and the deepest folds, which stay; from the second on paint can shine
+    neighbours: [0.06, 0.52] # nearby pigment coverage from bare paint to full metal
+    swing: 0.76              # how far a gleam darkens the mid-tones in its trough and lifts them in its middle (0-1)
+    crest: 0.90              # how much of the metal's own colour the broad crest shows, on lit forms only (0-1)
+    crest_white: 0.40        # white in that colour (0-1)
+    mote_count: 26           # lights circling a living elite, both sides together (1-42)
+    mote_radius: 0.145       # largest radius with glow in frame heights, before pixel limits (above 0, at most 1)
+    mote_opacity: 0.50       # opacity at peak flash (0-1)
+    mote_seconds: 5.2        # seconds to spiral from foot to crown (above 0)
+    keep:                    # colours close to a monster's own that stay paint, at most 3 each
+      bandit: ["#DE8A52", "#BA8F49", "#514D4A"]
+      ashigaru_firelock: ["#986441", "#812737"]
+      solstice_cinder_hound: ["#CA5322"]
+      dire_wolf: ["#AB6761", "#C48539"]
+      solstice_tide_elemental: ["#9DD9FF", "#5281B6"]
+      solstice_gale_elemental: ["#93B3ED", "#254AB5", "#ABD0FF"]
+      solstice_anchor_automaton: ["#95FA8D"]
+      solstice_kiln_automaton: ["#F87A0C"]
+      mountain_troll: ["#6F512F", "#686433"]
+      rat: ["#CC716C"]
+      wolf: ["#C68A39", "#CF887C"]
+      isis: ["#E79762", "#D5A03C", "#FFB783"]
+      ningyo: ["#FFE2CF", "#E48D78", "#EEAF41"]    # skin beside the ivory kimono
+
   # Distance effects
   brightness_min: 0.3
 
@@ -925,6 +965,19 @@ graphics:
       fade_seconds: 5
       loot_hop_seconds: 0.45
       loot_hop_height_tiles: 0.25
+    # Perfect Dodge. Only the drawn body moves.
+    dodge:
+      seconds: 0.52             # Push, suspension and return together
+      push_seconds: 0.105       # Time to clear the blow
+      hold_seconds: 0.065       # Pause before coming back
+      wake_seconds: 0.41        # Life of the torn silhouette and push-off
+      step_tiles: 0.34          # Maximum lateral step, shorter for large bodies
+      dip: 0.085                # Walker's crouch as a share of its frame
+      lift: 0.14                # Flyer's rise as a share of its frame
+      ribbons: 7                # Strips torn from the departing silhouette
+      grains: 18                # Crumbs kicked up by one foot
+      air_color: [192, 222, 242] # Skylight mixed with the foe's pigment
+      dust_color: [150, 113, 92] # Loam mixed with the tile's floor colour
     # Glowing rim around the monster under the cursor.
     hover_halo:
       color: [255, 232, 150]

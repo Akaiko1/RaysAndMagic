@@ -1,0 +1,231 @@
+const castVents = 5
+var Mouths [castVents]vec2 // sprayBeds, in tile units
+
+// A short fissure joining the nearest vent to the broken bed. Only
+// the nearest sector can reach this pixel.
+func fracture(p vec2, r, aa, chip float) float {
+	d := p
+	if r > .106 {
+		n := float(castVents)
+		i := int(fract(atan2(p.y,p.x)/tau+.5/n)*n)
+		d -= Mouths[i]
+	}
+	gap := abs(d.y+.47*d.x+.021*chip)
+	return (strip(gap,.007,aa)+.53*soft(gap/.029))*(1.-smoothstep(.031,.105,length(d)))
+}
+
+// Motion runs on the field clock. Even a held cast is live. Only the
+// leading edge sharpens as the last fraction of a real-time cast runs out.
+func warningPattern(p, world, axis vec2, depth, fx, t, aa, beat, charge, power float, tint vec3) vec3 {
+	x := p.x
+	y := p.y
+	r := length(p)
+	outer := max(abs(x), abs(y))
+	cycle := t/tau
+	hit := releaseAge(charge)
+	burn := smoothstep(.0,.087,hit)
+	blast := burn*(1.-smoothstep(.19,.67,hit))
+	hot := .0
+	line := .0
+	wash := .09+.12*beat
+	if fx == fxFaultLine {
+		// Hot branches spurt in succession out of a broken central fault.
+		chip := floorNoise(5.1*p)
+		seam := y+.41*x+.28*(chip-.5)+.034*(knot(9.*x)-.25)
+		fork := abs(seam)-.67*knot(2.*x+.48*chip)
+		gap := min(abs(seam),abs(fork)+.007)
+		vent := knot(2.6*r-4.*cycle+.32*chip)
+		flare := soft(vent/.21)
+		wash += .43*soft(gap/.088)+.14*flare
+		line = strip(gap,.012,aa)*(.47+.41*flare)
+		hot = flare*soft(gap/.041)+.36*strip(gap-.033,.006,aa)
+		if hit > .0 {
+			// Feed the vents from the very branches that were warming up.
+			tint = mix(tint,vec3(1.,.18,.018),burn)
+			wash += burn*soft(gap/.136)
+			hot += burn*strip(gap,.009+.014*blast,aa)*(1.1+.67*flare)+blast*fracture(p,r,aa,chip-.5)
+		}
+	} else if fx == fxSlipstream {
+		// The blue-white fronts run along the whole lane from both ends.
+		u := abs(world.x)
+		arc := abs(y)-.31-.046*sin(14.*u+7.*t)-.028*sin(35.*u+4.*t)
+		head := knot(u*1.38+6.*cycle+.49*arc)
+		rush := soft(head/.206)
+		wash += .36*soft(arc/.093)+.26*soft(y/.065)*rush
+		line = strip(arc,.012,aa)*(.33+.59*rush)+.43*strip(arc+.076,.007,aa)
+		hot = rush*soft(arc/.044)+.84*soft(u/.097)*soft(y/.43)
+		if hit > .0 {
+			front := u+arc*.54-1.47+3.62*hit
+			hot += burn*(soft(front/.134)+strip(front+.108,.012,aa)*soft(arc/.129)+soft(u/.14)*soft((hit-.403)/.132))
+			line += burn*strip(arc,.016,aa)
+		}
+	} else if fx == fxShutters {
+		// Violet embers spiral down a well and vanish before its black lip.
+		a := 8.4*r+3.*t
+		z := (x*cos(a)+y*sin(a))/max(.003,r)
+		dark := smoothstep(.091,.18,r)
+		wake := knot(3.1*r+3.*cycle+.19*z)
+		fleck := soft(wake/.105)*soft((abs(z)-.83)/.16)
+		wash = dark*(.055+.39*soft(z/.37)+.17*soft(wake/.21))
+		line = dark*strip(wake,.036,3.*aa)*(.48-.36*z)
+		hot = .76*fleck*dark+.66*strip(r-.109-.014*beat,.01,aa)
+		if hit > .0 {
+			// The last light between eight overlapping blades. Each heel
+			// passes under its neighbour before the point meets the axis.
+			fan := 8.*atan2(y,x+.00001)/tau+1.84*r+.51*hit
+			leaf := fract(fan)
+			latch := fract((floor(fan)+4.)*.125)
+			shut := smoothstep(.21*latch,.26+.21*latch,hit)
+			gap := r-.118*(1.-shut)-.017*(1.-shut)*leaf
+			seam := min(leaf,1.-leaf)*r*.785
+			edge := strip(seam,.004,aa)*smoothstep(-aa,aa,gap)
+			blade := (.043+.26*leaf*leaf)*smoothstep(.0,.09,gap)
+			shade := 1.-smoothstep(.44,.59,r)
+			wash = mix(wash,blade*shade,burn)
+			line = mix(line,edge*(.42+.74*leaf)*shade,burn)
+			hot = mix(hot,(strip(gap,.006,aa)+edge*soft((r-.48+.85*hit)/.128)+.41*strip(seam-.022,.003,aa)*shade)*(1.-smoothstep(.33,.65,hit)),burn)
+		}
+	} else if fx == fxPileDriver {
+		// Steel hoops race down a sunken die. Dust jumps at each impact.
+		drum := knot(3.12*r+4.*cycle)
+		groove := abs(r-.381)
+		tooth := min(abs(x),abs(y))
+		rib := strip(min(tooth,abs(abs(x)-abs(y))),.021,aa)
+		wash += .34*soft(drum/.223)+.21*soft(groove/.073)*rib
+		line = .62*strip(drum,.045,3.*aa)+.34*strip(groove-.043,.008,aa)
+		hot = .66*soft(drum/.088)*(.27+.73*rib)+.64*soft(r/.09)*beat
+		if hit > .0 {
+			// The rim buckles outside the sunken bed. Split it into wedges
+			// with an exposed lip on the lit side and a deep inner wall.
+			crush := smoothstep(.061,.119,hit)
+			front := r-.054-.562*smoothstep(.067,.382,hit)
+			b := abs(p+(.017+.035*r)*(floorNoise(16.*p)-.5))
+			wedge := min(min(b.x,b.y),.707*abs(b.x-b.y))
+			grain := floorNoise(39.*p)-.5
+			fissure := wedge+.011*grain
+			fork := abs(fissure-.12*abs(r-.281))+.34*max(.0,.241-r)
+			split := min(fissure,fork)
+			lip := r-.342+.025*grain+.018*knot(27.*wedge)
+			sector := smoothstep(.005,.017,wedge)
+			open := 1.-smoothstep(.0,.047,front)
+			shadow := smoothstep(-.116,-.063,lip)*(1.-smoothstep(-.02,.0,lip))
+			sun := clamp(.53-(x+.82*y)*1.28,.0,1.)
+			bank := smoothstep(-aa,aa,lip)*(1.-smoothstep(.011,.096,lip))
+			soil := mix(vec3(.071,.046,.039),vec3(.39,.311,.227),.74+.36*grain-.34*shadow)
+			soil *= (1.17-.45*sun)*(1.-.68*shadow*sun)
+			soil += bank*sector*vec3(.52,.419,.29)*(.21+sun+grain)
+			dent := soil+vec3(.37,.39,.415)*strip(lip,.008,aa)*sun*sector
+			channel := strip(split,.006,aa)*open
+			dent *= 1.-.92*channel
+			spall := strip(fissure-.006,.0031,aa)*open
+			shock := strip(front,min(.008,1.58*aa),aa)*sector
+			dent += tint*(spall*(.52+1.19*blast)+1.39*shock+.63*soft(front/.031))
+			dent += vec3(.61,.81,1.)*soft((hit-.106)/.047)*soft(r/.29)
+			original := warningGlaze(tint,wash,line,hot)
+			return mix(original,dent,crush*open)
+		}
+	} else if fx == fxRangefinder {
+		// The open sights chase the needle, then settle on its pinprick.
+		lock := power
+		sway := (1.-.8*smoothstep(.81,1.,charge))*(1.-lock)
+		u := x+.061*sin(3.*t)*sway
+		v := y+.05*cos(2.*t)*sway
+		ring := length(vec2(u,v))-mix(.291,.021,lock)-.085*sin(4.*t)*sway
+		cross := min(abs(u),abs(v))
+		mark := abs(abs(u)-abs(v))
+		sweep := abs(u*cos(3.*t)-v*sin(3.*t))
+		wash += .31*soft(ring/.058)+.21*soft(sweep/.061)
+		line = strip(ring,.009,aa)*smoothstep(.02,.068,cross)+.53*strip(cross,.006,aa)
+		hot = .9*soft(r/.038)+.67*strip(mark,.015,aa)*soft(ring/.092)+.55*soft(sweep/.025)
+		if hit > .0 {
+			hot += 1.42*blast*strip(ring,.004,aa)
+			line += blast*strip(cross,.004,aa)
+		}
+	} else if fx == fxMegaliths {
+		// Each bank heaves separately. Light leaks up the bevel, then recedes.
+		row := floor(3.*y+.5)
+		bank := periodic(row*2.18-4.*t)
+		u := 2.73*x+row*.47+.113*(bank-.5)
+		v := 3.*y+.043*sin(3.*t+4.*u)
+		joint := min(knot(u+.5),knot(v+.5))
+		lift := periodic(2.21*floor(u+.5)+row*3.1-4.*t)
+		wash += .49*soft(joint/.17)+.17*lift
+		line = strip(joint-.091,.019,aa*3.)*(.26+.58*bank)
+		hot = soft(joint/.055)*(.29+.64*lift)+.26*strip(joint-.148,.013,aa*3.)
+		if hit > .0 {
+			tint = mix(tint,vec3(1.,.32,.045),burn)
+			hot += burn*strip(joint,.029+.067*lift,aa*3.)*(1.1+.58*bank)
+			line += .97*blast*strip(joint-.129,.015,aa*3.)
+			hot += blast*fracture(p,r,aa,knot(11.*x)-.25)
+		}
+	} else if fx == fxSplitMail {
+		// Opposite rows of lames slide apart along a travelling shear.
+		u := x+.53*y+.023*sin(21.*y+4.*t)
+		gash := abs(u)-.024-.094*periodic(12.*y+4.*t)
+		ribs := knot(6.*y+.84*abs(u)-3.*cycle)
+		plate := max(.0,gash)
+		wash += .49*soft(gash/.08)+.18*soft(ribs/.26)
+		line = strip(gash,.012,aa)+.62*strip(ribs,.043,6.*aa)*smoothstep(.03,.09,plate)
+		hot = soft(gash/.03)*periodic(19.*y+6.*t)+.47*strip(r-.356,.012,aa)
+	} else if fx == fxGarnetDrops {
+		// Four veins. The wave fronts carry drops down into the well.
+		a := .21*sin(13.*r+3.*t)+.52
+		arm := abs(turn(a)*vec2(x,y))
+		vein := min(arm.x,arm.y)
+		draw := knot(2.5*r+3.*cycle)
+		pearl := length(vec2(vein,draw*.33))
+		wash += .54*soft(vein/.072)+.23*soft(draw/.18)
+		line = .61*strip(vein-.036,.009,aa)+.76*strip(pearl-.058,.009,aa)
+		hot = soft(pearl/.046)+.72*soft(r/.072)*beat
+	} else if fx == fxTwinLinks {
+		// Two ropes pass over and under one another, exchanging light.
+		a := (x*cos(t)+y*sin(t))/max(.01,r)
+		b := 2.*a*a-1.
+		twist := .087*(2.*b*b-1.)
+		rope := abs(r-.307)-abs(twist)
+		wash += .42*soft(rope/.05)+.18*soft((r-.314)/.083)
+		line = .81*strip(rope,.015,aa)
+		hot = soft(rope/.028)*(.47+.41*b)+.53*strip(r-.307-twist,.01,aa)*beat
+	} else if fx == fxFurnace {
+		// The fire breathes through rotating bars. Each blow feeds the coals.
+		a := 6.*r-2.*t
+		bar := abs(turn(-a)*vec2(x,y))
+		grate := min(bar.x,bar.y)
+		cinder := knot(3.6*r-4.*cycle+.27*sin(15.*grate+3.*t))
+		wash += .32*power+.42*soft(grate/.083)+.24*soft(cinder/.213)
+		line = strip(grate-.068,.012,aa)*(.58+.41*beat)+.51*strip(r-.37,.012,aa)
+		hot = soft(cinder/.092)*(.43+.47*power)+soft(r/(.085+.19*power))
+	} else if fx == fxTaproots {
+		// Forks spread through the outer annulus, sap running to their tips.
+		a := .28*sin(17.*r-3.*t)
+		arm := abs(turn(a)*vec2(x,y))
+		root := min(arm.x,arm.y)-.083-.026*cos(18.*r-2.*t)
+		rootlet := abs(root)-.67*max(.0,r-.21)
+		sap := periodic(28.*r-5.*t)
+		wash += .39*soft(root/.055)+.19*soft(rootlet/.071)
+		line = .73*strip(root,.021,aa)+.62*strip(rootlet,.007,aa)
+		hot = strip(root+.012,.007,aa)*sap+.67*soft(rootlet/.018)*sap
+	} else if fx == fxStandards {
+		// Six bugle rays carry a pair of running sound waves.
+		u := min(abs(x),abs(.5*x+.866*y))
+		ray := min(u,abs(.5*x-.866*y))
+		horn := knot(2.8*r-4.*cycle)
+		wash += .47*soft(ray/.073)+.21*soft(horn/.19)
+		line = .69*strip(horn,.041,aa*2.8)+.31*strip(horn-.155,.026,aa*2.8)
+		hot = soft(ray/.028)*(.28+.72*soft(horn/.14))
+	}
+	// The sign discharges through its own lines. Blood runs inward;
+	// the other casts break out of the circle.
+	if hit > .0 && fx != fxShutters {
+		travel := r
+		if fx == fxGarnetDrops {
+			travel = .46-r
+		}
+		surge := soft((travel-.96*hit)/.116)*burn
+		hot += surge*(line+.58*wash)
+		line += blast*wash*.56
+	}
+	gain := .89+.11*smoothstep(.79,1.,charge)
+	rim := strip(outer-.479,.007,aa)*.38
+	return warningGlaze(tint,wash+.15*soft((outer-.46)/.094),line*gain,hot*gain)+tint*rim
+}

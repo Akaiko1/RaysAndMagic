@@ -26,6 +26,9 @@ func (g *MMGame) monsterEffectContext(m *monster.Monster3D) monster.CombatEffect
 // attack roll, its crit included.
 func (cs *CombatSystem) normalMonsterMeleeHitRolled(m *monster.Monster3D) monsterCharacterHit {
 	damage, crit := cs.monsterAttackDamage(m)
+	if a := cs.monsterAction; a != nil && a.foe == nil && a.actor == m {
+		damage = cs.campaignBasic(m, damage, false)
+	}
 	hit := cs.normalMonsterMeleeHit(m, damage)
 	hit.Critical = hit.Critical || crit
 	return hit

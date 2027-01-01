@@ -5,23 +5,27 @@ import (
 	"ugataima/internal/mathutil"
 )
 
-// relicBody names a relic drawn outside a hand.
+// relicBody names a solid drawn in flight, including ordinary thrown steel.
 type relicBody int
 
 const (
 	relicReturningGale relicBody = iota
 	relicEverflowRetort
+	relicThrowingKnife
 	relicScaleSong
 	relicRedQuill
+	relicBodyCount
 )
 
 var relicMeshes volumeMeshCache[relicBody]
 
-// buildRelicMesh builds the relic bodies drawn outside a hand: the thrown
+// buildRelicMesh builds the bodies drawn outside a hand: the thrown
 // weapons and the Everflow Retort. Stone Script is a melee body.
 func buildRelicMesh(id relicBody) []modelFace {
 	var m weaponMeshBuilder
 	switch id {
+	case relicThrowingKnife:
+		m.throwingKnife()
 	case relicScaleSong, relicRedQuill:
 		m.fieldDart(id)
 	case relicReturningGale:

@@ -10,7 +10,8 @@ import (
 )
 
 // projectileLaunch freezes the physical ray and selected actor at release.
-// Only presentation follows that actor's existing visual displacement.
+// Only presentation follows that actor's existing visual displacement: the
+// aimed body (aimAnchor.actor), also where the shot has no target to hit.
 type projectileLaunch struct {
 	valid                   bool
 	x, y, dx, dy            float64
@@ -52,19 +53,31 @@ const flaskApexTiles = .8
 // an actor's drawn position back onto its physical ray.
 const presentationReturnTiles = 1.0
 
-// continuationLaunch starts a ricochet or backwash leg at from's physical
-// position. It is drawn leaving from's sprite and arriving at to's sprite; hit
-// detection keeps the ungated world contact of every continuation.
-func (cs *CombatSystem) continuationLaunch(from, to *monster.Monster3D) projectileLaunch {
-	d := math.Hypot(to.X-from.X, to.Y-from.Y)
+// actorLaunch is a straight shot no hero's hand looses, from (x, y) to (tx, ty):
+// drawn leaving from's body and arriving at to's, nil for the party's eye level.
+// It has no target of its own, so hit detection keeps the ungated world contact.
+func (cs *CombatSystem) actorLaunch(from, to *monster.Monster3D, x, y, tx, ty float64) projectileLaunch {
+	d := math.Hypot(tx-x, ty-y)
 	if d <= 0 {
 		return projectileLaunch{}
 	}
-	fx, fy := cs.monsterVisualPos(from)
-	p := projectileLaunch{x: from.X, y: from.Y, dx: (to.X - from.X) / d, dy: (to.Y - from.Y) / d,
-		target: to, aimX: to.X, aimY: to.Y, aimDistance: d, startX: fx - from.X, startY: fy - from.Y,
-		startAnchor: visualAnchorFor(from), aimAnchor: visualAnchorFor(to)}
-	p.floorDistance = p.lineMeetsFloor(cs.game.config.GetTileSize())
+	p := projectileLaunch{x: x, y: y, dx: (tx - x) / d, dy: (ty - y) / d,
+		aimX: tx, aimY: ty, aimDistance: d, aimAnchor: visualAnchorFor(to), level: true}
+	if from != nil {
+		fx, fy := cs.monsterVisualPos(from)
+		p.startX, p.startY, p.startAnchor = fx-x, fy-y, visualAnchorFor(from)
+	}
+	return p
+}
+
+// continuationLaunch starts a ricochet or backwash leg at from's physical
+// position, aimed at to like a shot of the party.
+func (cs *CombatSystem) continuationLaunch(from, to *monster.Monster3D) projectileLaunch {
+	p := cs.actorLaunch(from, to, from.X, from.Y, to.X, to.Y)
+	if p.aimDistance > 0 {
+		p.target, p.level = to, false
+		p.floorDistance = p.lineMeetsFloor(cs.game.config.GetTileSize())
+	}
 	return p
 }
 
@@ -116,18 +129,19 @@ func (p projectileLaunch) travel(x, y float64) float64 {
 	return (x-p.x)*p.dx + (y-p.y)*p.dy
 }
 
-// targetOffset is the selected target's drawn offset from its release
-// position. A target that died where it stood keeps the offset it was drawn
+// targetOffset is the aimed actor's drawn offset from its release
+// position. An actor that died where it stood keeps the offset it was drawn
 // with as it died (monsterVisualPos), so the shot neither jumps sideways nor
 // follows the camera.
 func (p projectileLaunch) targetOffset(cs *CombatSystem) (float64, float64, bool) {
 	if p.passed {
 		return p.passedX, p.passedY, true
 	}
-	if p.target == nil || p.aimDistance <= 0 || p.target.X != p.aimX || p.target.Y != p.aimY {
+	aimed := p.aimAnchor.actor
+	if aimed == nil || p.aimDistance <= 0 || aimed.X != p.aimX || aimed.Y != p.aimY {
 		return 0, 0, false
 	}
-	tx, ty := cs.monsterVisualPos(p.target)
+	tx, ty := cs.monsterVisualPos(aimed)
 	return tx - p.aimX, ty - p.aimY, true
 }
 
@@ -258,7 +272,7 @@ type burstRound struct {
 // takesRound: a round may strike m - any fair automatic victim, and the foe it
 // is aimed at for as long as that one has not come over to the party.
 func takesRound(m, aimed *monster.Monster3D) bool {
-	return burstVictim(m) || m != nil && m == aimed && m.IsAlive() && !m.IsPartyControlled() && !isPurePartySummon(m)
+	return burstVictim(m) || m != nil && m == aimed && m.IsAlive() && !onPartySide(m)
 }
 
 // burstLaunch aims one round as it leaves the muzzle: at a living foe a

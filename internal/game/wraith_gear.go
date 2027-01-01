@@ -1,6 +1,8 @@
 package game
 
 import (
+	"slices"
+
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -22,6 +24,7 @@ type wraithGear struct {
 type borrowedShade struct {
 	X                  int              `json:"x"`
 	Y                  int              `json:"y"`
+	Look               string           `json:"look,omitempty"` // one of config.ShadeLooks
 	Life               status.DualClock `json:"life,omitzero"`
 	Rest               int              `json:"rest"` // recharge in seconds once it breaks
 	DeferFirstTurnTick bool             `json:"defer_first_turn_tick,omitempty"`
@@ -46,6 +49,7 @@ type secondToll struct {
 // shadeView is what the renderer knows of the shade: the frame it appeared,
 // the shot it reaches for and the frame it broke (0: neither yet). Transient.
 type shadeView struct {
+	look                          string // one of config.ShadeLooks
 	x, y                          float64
 	born, guard, guardSeen, burst int64
 	hitX, hitY                    float64
@@ -106,6 +110,9 @@ func (g *MMGame) restoreWraithGear(saved wraithGear) {
 		saved.Shade.Rest = min(saved.Shade.Rest, limit)
 		saved.ShadeRest.Fit(limit, g.config.GetTPS())
 	}
+	if saved.Shade.Life.Active() && !slices.Contains(config.ShadeLooks, saved.Shade.Look) {
+		saved.Shade.Look = config.ShadeShroud // the one figure older saves knew
+	}
 	g.wraithGear, g.shadeView = saved, nil
 	if saved.Shade.Life.Active() {
 		g.showShade()
@@ -115,7 +122,7 @@ func (g *MMGame) restoreWraithGear(saved wraithGear) {
 func (g *MMGame) showShade() {
 	s := g.wraithGear.Shade
 	x, y := TileCenterFromTile(s.X, s.Y, g.config.GetTileSize())
-	g.shadeView = &shadeView{x: x, y: y, born: g.frameCount}
+	g.shadeView = &shadeView{look: s.Look, x: x, y: y, born: g.frameCount}
 }
 
 // Further steps cannot move a live shade or restart its lifetime.
@@ -139,7 +146,7 @@ func (g *MMGame) readyShade() *config.BorrowedShadowConfig {
 
 // leaveShade stands the party's shade on the tile a step has just vacated.
 func (g *MMGame) leaveShade(rule *config.BorrowedShadowConfig, tx, ty int) {
-	s := borrowedShade{X: tx, Y: ty, Rest: rule.CooldownSeconds, DeferFirstTurnTick: g.turnBasedMode}
+	s := borrowedShade{X: tx, Y: ty, Look: rule.Look, Rest: rule.CooldownSeconds, DeferFirstTurnTick: g.turnBasedMode}
 	s.Life.Arm(rule.DurationSeconds, g.config.GetTPS())
 	g.wraithGear.Shade = s
 	g.showShade()
@@ -228,22 +235,29 @@ func (cs *CombatSystem) shadeInterceptsShots() {
 	}
 	*active = false
 	g.collisionSystem.UnregisterEntity(id)
-	view.burst = g.frameCount
+	g.spendShade()
+	g.logCombatLine(logToneGood, uitext.Text("combat.shade_breaks"))
+}
+
+func (g *MMGame) spendShade() {
+	shade := &g.wraithGear.Shade
+	if view := g.shadeView; view != nil {
+		view.burst = g.frameCount
+	}
 	g.wraithGear.ShadeRest.Arm(shade.Rest, g.config.GetTPS())
 	if shade.Late > 0 {
 		g.wraithGear.ShadeRest.Tick(true) // the turn it outlived counts
 	}
 	*shade = borrowedShade{}
-	g.logCombatLine(logToneGood, uitext.Text("combat.shade_breaks"))
 }
 
 // markSecondToll hangs the wearer's bell on a foe their single-target spell
-// took HP from and left alive. The recharge outlasts the mark, so no
+// hurt and left alive. The recharge outlasts the mark, so no
 // second cast replaces it.
-func (cs *CombatSystem) markSecondToll(caster *character.MMCharacter, m *monsterPkg.Monster3D, lost int, claim *noteClaim) {
+func (cs *CombatSystem) markSecondToll(caster *character.MMCharacter, m *monsterPkg.Monster3D, struck bool, claim *noteClaim) {
 	g := cs.game
 	rule := g.heldToll(caster, claim)
-	if rule == nil || g.wraithGear.TollRest.Active() || lost <= 0 || !m.IsAlive() || monsterIsPartyAlly(m) {
+	if rule == nil || g.wraithGear.TollRest.Active() || !struck || !m.IsAlive() || monsterIsPartyAlly(m) {
 		return
 	}
 	g.startSecondToll(caster, m, rule)
@@ -271,6 +285,14 @@ func (g *MMGame) startSecondToll(caster *character.MMCharacter, m *monsterPkg.Mo
 // charged: the mark's charge_seconds are over.
 func (mark secondToll) charged() bool { return mark.Life.Active() && !mark.Charge.Active() }
 
+// damage is what the mark deals if it rings now.
+func (mark secondToll) damage() int {
+	if mark.charged() {
+		return mark.Rule.ChargedDamage
+	}
+	return mark.Rule.Damage
+}
+
 // answeredBy: a direct hit of hero, by shot if it was one, rings the mark. Not
 // its caster's own, and a fork's second arrow is no hit of its own.
 func (mark secondToll) answeredBy(hero *character.MMCharacter, shot *Arrow) bool {
@@ -287,11 +309,7 @@ func (cs *CombatSystem) ringSecondToll(m *monsterPkg.Monster3D, landed partyMons
 		return
 	}
 	cs.game.wraithGear.Toll = secondToll{}
-	amount := mark.Rule.Damage
-	if mark.charged() {
-		amount = mark.Rule.ChargedDamage
-	}
-	cs.elementalWeaponBonus(m, landed.Attacker, amount, mark.Rule.School, uitext.Text("combat.second_toll"))
+	cs.elementalWeaponBonus(m, landed.Attacker, mark.damage(), mark.Rule.School, uitext.Text("combat.second_toll"))
 }
 
 // endTollTurn drops the mark in its last round as the enemies' turn begins: it

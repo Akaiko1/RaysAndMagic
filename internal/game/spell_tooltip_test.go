@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/monster"
@@ -102,7 +103,7 @@ func (e spellCardEnv) stunSpan() string {
 func (e spellCardEnv) duration() string {
 	seconds := character.SpellDurationSeconds(e.def, e.char)
 	rounds := config.CombatRounds(seconds)
-	return fmt.Sprintf("Current Duration: %ds / %s", seconds, PluralizeCount(rounds, "TB turn", "TB turns"))
+	return fmt.Sprintf("Current Duration: %ds / %s", seconds, uitext.Count(rounds, "TB turn", "TB turns"))
 }
 
 // Every spell card states the mechanics the 2026-09-30 audit checked against
@@ -172,7 +173,7 @@ func TestSpellCardsStateAuditedMechanics(t *testing.T) {
 			"A monster that walks in is hit at once"}, mustNot: []string{"Beside the wall", "scalds", "Ignores armor"},
 			derive: func(e spellCardEnv) ([]string, []string) {
 				return []string{
-					fmt.Sprintf("Around the wall (%s): %d%% damage", PluralizeCount(e.def.ZoneEdgeTiles, "tile", "tiles"), e.def.ZoneEdgeDamagePercent),
+					fmt.Sprintf("Around the wall (%s): %d%% damage", uitext.Count(e.def.ZoneEdgeTiles, "tile", "tiles"), e.def.ZoneEdgeDamagePercent),
 					fmt.Sprintf("Sets monsters it touches burning for %.0fs", e.def.ZoneBurnSeconds),
 				}, nil
 			}},
@@ -216,14 +217,14 @@ func TestSpellCardsStateAuditedMechanics(t *testing.T) {
 				}, nil
 			}},
 		{id: "jump", want: []string{"TB: ends the party's turn", "If the landing is blocked or the party is rooted, the SP is kept"}},
-		{id: "resurrect", want: []string{"the eradicated first, then the others in party order", "With no one fallen, the SP is kept", "full HP"}},
+		{id: "resurrect", want: []string{"the eradicated first, then the dead, then the unconscious", "With no one fallen, the SP is kept", "full HP"}},
 		{id: "raise_dead", derive: func(e spellCardEnv) ([]string, []string) {
-			return []string{fmt.Sprintf("Revives the first fallen ally in party order to %d%% HP (not the eradicated)", e.def.ReviveHpPct)}, nil
+			return []string{fmt.Sprintf("Revives a fallen ally to %d%% HP: the dead first, then the unconscious (not the eradicated)", e.def.ReviveHpPct)}, nil
 		}},
 		{id: "awaken", want: []string{"With no one unconscious, the SP is kept", "Wakes all unconscious allies"}},
 		{id: "heal", want: []string{"Personality ("}},
-		{id: "heal_other", want: []string{"Heals the ally you point at, else the most wounded ally; never an ally at 0 HP"}, mustNot: []string{"Can target any party member"}},
-		{id: "mass_heal", want: []string{"Skips allies at 0 HP"}},
+		{id: "heal_other", want: []string{"Heals the ally you point at, else the most wounded ally; never an ally at 0 HP or below"}, mustNot: []string{"Can target any party member"}},
+		{id: "mass_heal", want: []string{"Skips allies at 0 HP or below"}},
 		{id: "town_portal", want: []string{"nothing is spent until you choose one"}},
 		{id: "fly", want: []string{"Inside a wall or tree nobody can attack or cast", "Ends at once on a map without open sky", "No RT cooldown - TB: 1 action", " TB turns", "Only under an open sky"}},
 		{name: "fly/compact", id: "fly", compact: true, tier: character.MasteryExpert, mustNot: []string{"Air Mastery -"},

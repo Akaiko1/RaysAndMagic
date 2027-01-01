@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
 	"ugataima/internal/items"
@@ -22,11 +23,12 @@ import (
 // section-header convention). Shared by every detail sheet (mobs page, saves
 // page); rows that show an item carry it for the hover tooltip.
 type infoLine struct {
-	text   string
-	col    color.Color
-	item   *items.Item
-	header bool
-	depth  int // nesting depth in the authored-source inspector
+	ability *abilityCells
+	text    string
+	col     color.Color
+	item    *items.Item
+	header  bool
+	depth   int // nesting depth in the authored-source inspector
 }
 
 // appendInfoHeader appends a section-header row, inserting a blank spacer row
@@ -131,6 +133,10 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 		out = append(out, infoLine{text: trimmed, col: col, depth: (len(line) - len(trimmed)) / 2})
 	}
 	add := func(format string, args ...any) { addc(mobStatDefault, format, args...) }
+	// addRow is a line of the Abilities tab, its name and value in columns.
+	addRow := func(name, format string, args ...any) {
+		out = append(out, abilityRow(name, fmt.Sprintf(format, args...)))
+	}
 	addHeader := func(format string, args ...any) {
 		out = appendInfoHeader(out, format, args...)
 	}
@@ -177,6 +183,13 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 		add("Disposition: %s", def.Disposition)
 	}
 	add("Level %d   XP %d", level, xp)
+	if def.ReflectionColor != "" {
+		paint := def.ReflectionColor
+		if def.ReflectionReach != nil {
+			paint += fmt.Sprintf("  (reach x%g)", *def.ReflectionReach)
+		}
+		add("Elite reflection: %s", paint)
+	}
 	out = appendChampionTierLines(out, tiers)
 	if def.Champion != "" {
 		addHeader("CHAMPION")
@@ -188,22 +201,24 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 					race = r.Name
 				}
 			}
-			add("Champion: %s", champion.Name)
-			add("Class: %s   Race: %s", titleCase(strings.ReplaceAll(champion.Class, "_", " ")), race)
+			addRow("Champion", "%s", champion.Name)
+			addRow("Class", "%s", titleCase(strings.ReplaceAll(champion.Class, "_", " ")))
+			addRow("Race", "%s", race)
 			if len(champion.Skills) > 0 {
-				add("Skills: %s", strings.Join(champion.Skills, ", "))
+				addRow("Skills", "%s", strings.Join(champion.Skills, ", "))
 			}
 			if champion.SpellCastChance > 0 {
-				add("Spell cast: %.0f%% from {%s}", champion.SpellCastChance*100, strings.Join(champion.SpellSchools, ", "))
+				addRow("Spell cast", "%.0f%%", champion.SpellCastChance*100)
+				addRow("Spell schools", "%s", strings.Join(champion.SpellSchools, ", "))
 			}
 			if champion.OpeningSpell != "" {
-				add("Opening spell: %s", champion.OpeningSpell)
+				addRow("Opening spell", "%s", champion.OpeningSpell)
 				if len(champion.OpeningSpellTiers) > 0 {
-					add("Opening spell tiers: %s", strings.Join(champion.OpeningSpellTiers, ", "))
+					addRow("Opening spell tiers", "%s", strings.Join(champion.OpeningSpellTiers, ", "))
 				}
 			}
 			if len(champion.ExtraSpells) > 0 {
-				add("Extra spells: %s", strings.Join(champion.ExtraSpells, ", "))
+				addRow("Extra spells", "%s", strings.Join(champion.ExtraSpells, ", "))
 			}
 		}
 	}
@@ -214,16 +229,13 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 	if dodge > 0 {
 		add("Perfect dodge: %d%%", dodge)
 	}
+	dmg := config.SpanText(damageMin, damageMax)
+	if trueDamage > 0 {
+		dmg += fmt.Sprintf(" +%d true", trueDamage)
+	}
 	if def.HasAttackStats() {
-		dmg := "Damage " + config.SpanText(damageMin, damageMax)
-		if trueDamage > 0 {
-			dmg += fmt.Sprintf(" +%d true", trueDamage)
-		}
-		addc(mobStatDamage, "%s", dmg)
-		out = appendTurnBasedAttackLines(out, def, cooldownMult)
-		if cooldownMult != 0 && cooldownMult != 1 {
-			add("RT attack cooldown: x%.2f", cooldownMult)
-		}
+		addc(mobStatDamage, "Damage %s", dmg)
+		out = appendAttackTempo(out, def, cooldownMult)
 		// AttackRadius is not a ranged monster's melee reach. Combat selects
 		// adjacent melee for ordinary ranged actors, but not ranged champions.
 		ranged := effectDef.HasProjectile()
@@ -250,25 +262,13 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 	add("Speed %.2f   Alert %.0f tiles", speed, alertTiles)
 	out = appendTurnBasedMoveLines(out, def, speed)
 
-	addLines := func(lines []monster.EffectLine) {
-		for _, line := range lines {
-			var col color.Color = mobStatDefault
-			if line.School != "" {
-				col = game.SchoolTextColor(line.School)
-			}
-			addc(col, "%s", line.Text)
-		}
+	// The monster as authored, the behaviour it keeps on every difficulty,
+	// then what each raised tier adds.
+	native := ""
+	if def.Champion == "" {
+		native = uitext.Text("challenge.native_stats", hp, dmg)
 	}
-	// The monster's own attack, its authored abilities (monsters.yaml
-	// abilities:), then the behaviour below.
-	if attack := effectDef.AttackLines(contexts...); len(attack) > 0 {
-		addHeader("ATTACK")
-		addLines(attack)
-	}
-	if abilities := effectDef.AbilityLines(); len(abilities) > 0 {
-		addHeader("ABILITIES")
-		addLines(abilities)
-	}
+	out = appendNormalAbilities(out, effectDef, native, contexts...)
 	behavior := effectDef.BehaviorLines()
 
 	// Behaviour flags.
@@ -297,21 +297,23 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 	if len(behavior) > 0 || len(flags) > 0 || def.BandGroup != "" || len(def.Prey) > 0 || def.Arboreal != nil {
 		addHeader("BEHAVIOR")
 	}
-	addLines(behavior)
+	out = appendEffects(out, behavior, false)
 	if len(flags) > 0 {
-		add("Flags: %s", strings.Join(flags, ", "))
+		addRow("Flags", "%s", strings.Join(flags, ", "))
 	}
 	if def.BandGroup != "" {
-		add("Shared aggro group: %s", def.BandGroup)
+		addRow("Shared aggro group", "%s", def.BandGroup)
 	}
 	if len(def.Prey) > 0 {
-		add("Prey: %s (%.1f tiles)", strings.Join(def.Prey, ", "), def.PreyRadius)
+		addRow("Prey", "%s (%.1f tiles)", strings.Join(def.Prey, ", "), def.PreyRadius)
 	}
 	if a := def.Arboreal; a != nil {
-		add("Canopy height %.1f tiles, leap %.1f tiles", a.HeightTiles, a.JumpRangeTiles)
-		add("Climb %gs, jump %gs, rest %gs", a.ClimbSeconds, a.JumpSeconds, a.RestSeconds)
-		add("Trees: %s", strings.Join(a.TreeTiles, ", "))
+		addRow("Canopy height", "%.1f tiles", a.HeightTiles)
+		addRow("Leap", "%.1f tiles", a.JumpRangeTiles)
+		addRow("Climb, jump, rest", "%gs, %gs, %gs", a.ClimbSeconds, a.JumpSeconds, a.RestSeconds)
+		addRow("Trees", "%s", strings.Join(a.TreeTiles, ", "))
 	}
+	out = appendCampaignAbilities(out, def, monster.MonsterConfig.CalledByBoss(key))
 
 	// Resistances: one line per school in the school's tint, sorted for a
 	// stable sheet.

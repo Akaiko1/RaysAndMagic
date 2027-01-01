@@ -91,6 +91,11 @@ func stickerAt(p vec2, mipBlend float) vec4 {
 	return mix(lo, sampleLinear2(p), mipBlend)
 }
 
+// The reflection mask and its source art must cross a texel edge together.
+func sharpTexelWeights(fraction vec2, texelsPerPixel vec2) vec2 {
+	return clamp((fraction-0.5)/clamp(texelsPerPixel, vec2(1.0/64.0), vec2(1.0))+0.5, vec2(0), vec2(1))
+}
+
 // sharpTexelAt samples magnified level-0 art. Texels keep their hard look,
 // but the step between two of them takes one screen pixel instead of none: an
 // edge crossing a screen pixel as the token turns fades across it rather than
@@ -101,7 +106,7 @@ func sharpTexelAt(p vec2, texelsPerPixel vec2) vec4 {
 	size := imageSrc0Size()
 	q := clamp(p-origin, vec2(0.5), size-vec2(0.5)) - 0.5
 	base := floor(q)
-	rate := clamp((q-base-0.5)/clamp(texelsPerPixel, vec2(1.0/64.0), vec2(1.0))+0.5, vec2(0), vec2(1))
+	rate := sharpTexelWeights(q-base, texelsPerPixel)
 	p0 := base + 0.5 + origin
 	p1 := min(p0+1.0, origin+size-0.5)
 	c0 := imageSrc0UnsafeAt(p0)

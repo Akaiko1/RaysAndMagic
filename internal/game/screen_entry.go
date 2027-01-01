@@ -15,7 +15,7 @@ import (
 // entryButtonDefs is built once at startup - the action closures take *MMGame as
 // a parameter (capture-free), so the slice is safe to share across frames.
 var entryButtonDefs = []menuChoice{
-	{"start", func() string { return uitext.Text("ui.menu_start_game") }, func(g *MMGame) { g.enterPartyCreate() }},
+	{"start", func() string { return uitext.Text("ui.menu_start_game") }, func(g *MMGame) { g.openNewCampaign() }},
 	{"load", func() string { return uitext.Text("ui.save_heading_load") }, func(g *MMGame) { g.openEntryLoad() }},
 	{"scores", func() string { return uitext.Text("ui.menu_top_scores") }, func(g *MMGame) { g.entryMenuMode = EntryMenuScores }},
 	{"achievements", func() string { return uitext.Text("ui.menu_achievements") }, func(g *MMGame) { g.entryMenuMode = EntryMenuAchievements }},
@@ -225,7 +225,7 @@ func (g *MMGame) returnToMainMenu() {
 	g.appScreen = AppScreenMainMenu
 }
 
-// enterPartyCreate switches to the party-creation screen, building the hero pool.
+// enterPartyCreate switches to the party-creation screen's roster, building the hero pool.
 func (g *MMGame) enterPartyCreate() {
 	g.partyCreate = newPartyCreateState(g.config)
 	g.appScreen = AppScreenPartyCreate

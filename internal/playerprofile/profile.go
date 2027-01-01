@@ -26,6 +26,9 @@ type Entry struct {
 type Run struct {
 	Won  bool `json:"won,omitempty"`
 	Lost bool `json:"lost,omitempty"`
+	// Ranked: the win is in its difficulty's counter too. A run won before the
+	// difficulties existed is not, until its campaign is played again.
+	Ranked bool `json:"ranked,omitempty"`
 }
 
 type Data struct {
@@ -185,6 +188,18 @@ func (d *Data) ObserveRun(id string, won, lost bool) {
 		r.Lost = true
 	}
 	d.Runs[id] = r
+}
+
+// RankVictory adds a won run to the victory counters of its difficulty, which
+// metrics names, once. Call it after ObserveRun.
+func (d *Data) RankVictory(id string, metrics func(name string) []string) {
+	if r := d.Runs[id]; r.Won && !r.Ranked {
+		for _, metric := range metrics("victories") {
+			d.Add(metric, 1)
+		}
+		r.Ranked = true
+		d.Runs[id] = r
+	}
 }
 func (d *Data) Unlock(key string, metrics []string, target int64, now time.Time) bool {
 	if _, ok := d.Unlocked[key]; ok {

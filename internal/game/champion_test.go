@@ -373,7 +373,8 @@ func TestChampionVolley(t *testing.T) {
 		}
 		m.X, m.Y = 3.2*ts, 5.5*ts
 		cs.game.arrows = nil
-		cs.spawnMonsterWeaponProjectile(m, m.ProjectileWeapon, 9*ts, m.Y, ProjectileOwnerMonster)
+		cs.game.camera.X, cs.game.camera.Y = 9*ts, m.Y
+		cs.spawnMonsterWeaponProjectile(m, m.ProjectileWeapon, monsterAttackDestination{}, ProjectileOwnerMonster)
 		if got := len(cs.game.arrows); got != def.Volley {
 			t.Fatalf("walled=%v: volley spawned %d darts, want weapon def's %d", walled, got, def.Volley)
 		}

@@ -356,7 +356,7 @@ func (cs *CombatSystem) fireTraps(victimOf func(PlacedTrap) *monsterPkg.Monster3
 		if mapKeyOnCurrentWorld(t.MapKey) {
 			if victim := victimOf(t); victim != nil && partyAreaHurts(victim) {
 				// A victim gone by the end of the beat leaves the trap armed.
-				if cs.game.classicBeat() && !cs.game.monsterPresent(victim) {
+				if !cs.game.classicBeatKeeps(victim) {
 					i++
 					continue
 				}
@@ -383,7 +383,7 @@ func (cs *CombatSystem) fireTrap(t *PlacedTrap, victim *monsterPkg.Monster3D) {
 	cs.game.startTrapBurst(*t)
 	// The blast still goes off where it sprang; a victim gone meanwhile takes
 	// neither the single-target hit nor the riders.
-	gone := cs.game.classicBeat() && !cs.game.monsterPresent(victim)
+	gone := !cs.game.classicBeatKeeps(victim)
 
 	if dmg := trapDamage(def, t.Owner); dmg > 0 {
 		if def.AoeRadiusTiles > 0 {
@@ -443,7 +443,7 @@ func (cs *CombatSystem) reportIndirectHit(m *monsterPkg.Monster3D, dealt monster
 	cs.spawnHitSparks(m)
 	cs.game.reportDamage(logToneGood, damageLog{
 		Source: logAbility(sourceName),
-		Target: monsterLogTarget(m),
+		Target: monsterLogTarget(m, dealt),
 		Amount: dealt.Total(),
 		School: school,
 		Shares: dealtShares(dealt),

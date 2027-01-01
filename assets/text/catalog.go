@@ -53,7 +53,6 @@ func LoadDirectory(path string) error {
 // styled %s, and the renderer fills the slots with the parts in order.
 const Slot = "\x00"
 
-// Text formats a known template. Wording is never used as a content key.
 // Capitalize is s with its first letter upper-case ("fire" -> "Fire"): the
 // one display form of a lower-case key or word. Content keys are ASCII.
 func Capitalize(s string) string {
@@ -63,6 +62,7 @@ func Capitalize(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+// Text formats a known template. Wording is never used as a content key.
 func Text(key string, args ...any) string {
 	spec, known := contract[key]
 	if !known || len(args) != len(spec) {
@@ -72,11 +72,41 @@ func Text(key string, args ...any) string {
 	if len(args) == 0 && !strings.Contains(line, "%") {
 		return line
 	}
+	if strings.Contains(line, "{") {
+		return countNouns(fmt.Sprintf(line, args...))
+	}
 	return fmt.Sprintf(line, args...)
+}
+
+// Count is n with its noun for a label built in code: "1 roll", "3 rolls".
+func Count(n any, one, many string) string {
+	return countNouns(fmt.Sprintf("%v {%s|%s}", n, one, many))
 }
 
 var placeholder = regexp.MustCompile(`^%[-+# 0]*[0-9]*(\.[0-9]+)?[dsf]`)
 
+// A count writes its noun in both forms, "%d {ally|allies}", and the number
+// printed before them picks one. A number in words takes the second form. Only
+// the shipped line tells which %s stands there, a number or the name in
+// "%d %s{|s}": an edited line may not count by any other, it may be a Slot.
+var (
+	nounPair    = `\{([^%{}|]*)\|([^%{}|]+)\}`
+	countPlace  = regexp.MustCompile(placeholder.String()[1:] + `[^%{}]*` + nounPair)
+	countedNoun = regexp.MustCompile(`(?:([0-9][0-9.,/]*)([^0-9{}]*))?` + nounPair)
+)
+
+func countNouns(line string) string {
+	return countedNoun.ReplaceAllStringFunc(line, func(s string) string {
+		part := countedNoun.FindStringSubmatch(s)
+		if part[1] == "1" {
+			return part[1] + part[2] + part[3]
+		}
+		return part[1] + part[2] + part[4]
+	})
+}
+
+// formatSignature lists the verbs of a template in order; S is a %s with a
+// counted noun behind it.
 func formatSignature(line string) (string, error) {
 	var signature strings.Builder
 	for i := 0; i < len(line); i++ {
@@ -91,7 +121,11 @@ func formatSignature(line string) (string, error) {
 		if match == "" {
 			return "", fmt.Errorf("unsupported placeholder near %q", line[i:])
 		}
-		signature.WriteByte(match[len(match)-1])
+		verb := match[len(match)-1:]
+		if at := countPlace.FindStringIndex(line[i:]); verb == "s" && at != nil && at[0] == 0 {
+			verb = "S"
+		}
+		signature.WriteString(verb)
 		i += len(match) - 1
 	}
 	return signature.String(), nil
@@ -128,9 +162,17 @@ func readCatalog(root fs.FS) (catalog, error) {
 					return nil, fmt.Errorf("UI text %q: text must be ASCII", key)
 				}
 			}
+			if strings.ContainsAny(countPlace.ReplaceAllString(line, ""), "{}") {
+				return nil, fmt.Errorf("UI text %q: write the two forms of a noun after its number, as in %%d {ally|allies}", key)
+			}
 			got, err := formatSignature(line)
-			if err != nil || (contract != nil && got != spec) {
+			if err != nil || (contract != nil && !strings.EqualFold(got, spec)) {
 				return nil, fmt.Errorf("UI text %q: expected format arguments %q, got %q (%v)", key, spec, got, err)
+			}
+			for i := range got {
+				if contract != nil && got[i] == 'S' && spec[i] != 'S' {
+					return nil, fmt.Errorf("UI text %q: argument %d is not a number here, no {one|many} can follow it", key, i+1)
+				}
 			}
 			result[key] = line
 		}

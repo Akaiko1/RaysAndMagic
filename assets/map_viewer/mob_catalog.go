@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"ugataima/internal/config"
@@ -20,10 +22,31 @@ func (v *viewer) mobCatalogLayout() mobCatalogLayout {
 	return mobCatalogLayout{rect{16, 142, lw - 16, h - 174}, rect{lw + 16, 142, w - lw - dw - 48, h - 174}, rect{w - dw, 142, dw - 16, h - 174}}
 }
 
+func mobTierHeader(t config.Difficulty) string { return strings.ToUpper(t.Name()) }
+
+func mobTierEliteHeader(t config.Difficulty) string { return mobTierHeader(t) + " ELITE CASTS" }
+
 // mobAbilityTabSections are the stat-sheet sections the Abilities tab shows:
-// how the monster fights (its attack, authored abilities, champion kit) and
-// the behaviour that frames it.
-var mobAbilityTabSections = map[string]bool{"ATTACK": true, "ABILITIES": true, "CHAMPION": true, "BEHAVIOR": true}
+// how the monster fights (its champion kit, its own attack and abilities, what
+// each difficulty adds) and the behaviour that frames it.
+var mobAbilityTabSections = func() map[string]bool {
+	sections := map[string]bool{"CHAMPION": true, mobTierHeader(config.Normal): true, "BEHAVIOR": true}
+	for _, t := range config.Difficulties[1:] {
+		sections[mobTierHeader(t)] = true
+		sections[mobTierEliteHeader(t)] = true
+	}
+	return sections
+}()
+
+func mobAbilityKinds(d monster.MonsterDefinition) []string {
+	kinds := d.AbilityKinds()
+	for _, id := range slices.Sorted(maps.Keys(d.Challenge)) {
+		if !slices.Contains(kinds, id) {
+			kinds = append(kinds, id)
+		}
+	}
+	return kinds
+}
 
 func mobCatalogGroup(d monster.MonsterDefinition, mode string) []string {
 	switch mode {
@@ -38,9 +61,9 @@ func mobCatalogGroup(d monster.MonsterDefinition, mode string) []string {
 		}
 		return []string{"Other creatures"}
 	case "Ability":
-		// One group per authored ability kind (monsters.yaml abilities:).
+		// Include fixed traits and weighted actions as well as native abilities.
 		var groups []string
-		for _, kind := range d.AbilityKinds() {
+		for _, kind := range mobAbilityKinds(d) {
 			groups = append(groups, titleCase(strings.ReplaceAll(kind, "_", " ")))
 		}
 		if len(groups) == 0 {
@@ -76,12 +99,16 @@ func (v *viewer) buildMobCatalogRows() []catalogEntryRow {
 	groups := map[string][]catalogEntryRow{}
 	for i, key := range mobsPage.keys {
 		d := v.monsterCfg.Monsters[key]
-		search := key + " " + d.Name + " " + d.Type + " " + strings.Join(d.Biomes, " ") + " " + strings.Join(d.AbilityKinds(), " ")
+		search := key + " " + d.Name + " " + d.Type + " " + strings.Join(d.Biomes, " ") + " " + strings.Join(mobAbilityKinds(d), " ")
+		if d.CampaignRank(config.Impossible.Tier(), d.Level) || d.CampaignRank(config.Hard.Tier(), d.Level) {
+			search += " " + strings.Join(monster.Signatures[:], " ")
+		}
+		search += " " + strings.ReplaceAll(search, "_", " ")
 		if !strings.Contains(strings.ToLower(search), strings.ToLower(v.browser.mobQuery)) {
 			continue
 		}
 		for _, group := range mobCatalogGroup(d, v.browser.mobGroup) {
-			groups[group] = append(groups[group], catalogEntryRow{fmt.Sprintf("L%d  %s", d.Level, d.Name), "", i})
+			groups[group] = append(groups[group], catalogEntryRow{label: fmt.Sprintf("L%d  %s", d.Level, d.Name), index: i})
 		}
 	}
 	return v.catalogGroupRows("mobs:"+v.browser.mobGroup+":", v.browser.mobQuery, groups, func(left, right catalogEntryRow) bool {
@@ -225,6 +252,12 @@ func (v *viewer) buildVisibleMobDetails(width int) []catalogDetailRow {
 			}
 			hiddenDepth = -1
 		}
+		if row.ability != nil {
+			for _, r := range wrapAbility(row, width) {
+				out = append(out, catalogDetailRow{infoLine: r})
+			}
+			continue
+		}
 		id := ""
 		if row.header {
 			id := fmt.Sprintf("detail:%d:%s:%d", mobsPage.selIdx, v.browser.mobTab, i)
@@ -299,7 +332,7 @@ func (v *viewer) drawMobsPage(screen *ebiten.Image) {
 	details := v.visibleMobDetails(l.details.w)
 	column := equalRows(l.details.inFrame(), len(details), detailRowHeight)
 	clip := catalogClip(screen, column.view)
-	column.each(mobsPage.infoOffset, func(i int, r rect) { drawDetailRow(clip, r, details[i].infoLine) })
+	column.each(mobsPage.infoOffset, func(i int, r rect) { v.drawMobDetailRow(clip, r, details[i].infoLine) })
 	column.drawBar(screen, mobsPage.infoOffset)
 	tab := v.browser.mobTab
 	if tab == "" {

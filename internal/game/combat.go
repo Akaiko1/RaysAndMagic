@@ -39,6 +39,7 @@ type CombatSystem struct {
 	game                 *MMGame
 	racialProcRoll       func(int) bool
 	elementalAttackRoll  func() float64
+	challengeRoll        func() float64
 	projectilePierceRoll func(int) int // physicalProjectilePierces' dice (rand.Intn) for tests
 	designationRoll      func(int) int
 	partyAimTarget       *monsterPkg.Monster3D
@@ -79,31 +80,40 @@ func (cs *CombatSystem) rollRacialProc(chancePct int) bool {
 	return chancePct > 0 && rand.Intn(100) < chancePct
 }
 
-// knockOut handles a member reaching 0 HP from a hit: a card may cheat death
-// (restoring its share of max HP and SP), otherwise the member falls unconscious.
-// Single chokepoint so the save applies to every lethal branch alike.
+// knockOut settles a hero at or below 0 HP, the one place for every lethal
+// branch. At the fall something may save them: Preservation, or a card that
+// cheats death (its share of max HP and SP). Otherwise they lie unconscious,
+// or die once HP is at the campaign's floor - at once when the blow that
+// fells them carries them there. A hero already down can only die.
 func (cs *CombatSystem) knockOut(target *character.MMCharacter) {
-	// Character-owned periodic damage reaches this sink after clamping HP.
-	// Preserve its last point of life, without the Lich card's healing burst.
-	if cs.game.spendPreservation(target) {
-		target.HitPoints = 1
-		return
+	fell := !target.IsDown()
+	if fell {
+		// Character-owned periodic damage reaches this sink after clamping HP.
+		// Preserve its last point of life, without the Lich card's healing burst.
+		if cs.game.spendPreservation(target) {
+			target.HitPoints = 1
+			return
+		}
+		if pct, restore := cs.game.cardLethalSave(); pct > 0 && rand.Intn(100) < pct {
+			reviveToShare(target, restore)
+			cs.game.logCombatLine(logToneGood, uitext.Text("combat.cheats_death_lich_card", logSlot), logHeroName(target))
+			return
+		}
+		cs.game.noteCampTalkHero(campFactFell, target)
 	}
-	if pct, restore := cs.game.cardLethalSave(); pct > 0 && rand.Intn(100) < pct {
-		reviveToShare(target, restore)
-		cs.game.logCombatLine(logToneGood, uitext.Text("combat.cheats_death_lich_card", logSlot), logHeroName(target))
-		return
+	if floor := cs.game.Difficulty.HeroHPFloor(); floor < 0 && target.HitPoints <= floor {
+		target.Die()
+		cs.game.logCombat(logToneBad, "%s %s!", logHeroName(target), logColored("dies", logDyingHP))
+	} else if fell {
+		target.AddCondition(character.ConditionUnconscious)
+		target.ClearReactiveCombat()
+		cs.game.logCombat(logToneBad, "%s %s!", logHeroName(target), logColored("falls unconscious", logDyingHP))
 	}
-	target.AddCondition(character.ConditionUnconscious)
-	target.ClearReactiveCombat()
-	cs.game.noteCampTalkHero(campFactFell, target)
-	cs.game.logCombat(logToneBad, "%s %s!", logHeroName(target), logColored("falls unconscious", logDyingHP))
 }
 
-// knockOutLethalDoTVictims finds party members poison/burn ticked to 0 HP this
-// frame and routes them through the real knockOut (Lich Card save + message) -
-// TickPoison/TickBurn only clamp HP, they can't call knockOut themselves
-// (character can't import game).
+// knockOutLethalDoTVictims settles the party members poison or burn took to 0
+// HP or lower this frame: TickPoison/TickBurn only take HP, they can't call
+// knockOut themselves (character can't import game).
 func (cs *CombatSystem) knockOutLethalDoTVictims() {
 	// Scale stacks shed only when nothing on the map is engaging the party.
 	// The nearby-interaction combat check is too narrow for ranged bosses, so a
@@ -112,13 +122,9 @@ func (cs *CombatSystem) knockOutLethalDoTVictims() {
 		cs.game.clearPartyScaleStacks()
 	}
 	for _, m := range cs.game.party.Members {
-		if m == nil || m.HitPoints > 0 {
-			continue
+		if m != nil && m.HitPoints <= 0 && !m.IsGone() {
+			cs.knockOut(m)
 		}
-		if m.IsDown() {
-			continue
-		}
-		cs.knockOut(m)
 	}
 }
 
@@ -142,7 +148,7 @@ func (cs *CombatSystem) tryCardHealOnAttack() {
 		return
 	}
 	if m := cs.game.party.Members[idx]; m != nil && m.HitPoints > 0 {
-		cs.healMember(idx, amt)
+		_, amt = cs.healMember(idx, amt)
 		cs.game.logCombatLine(logToneGood, uitext.Text("combat.s_ningyo_card_mends_hp", logSlot, logSlot), logHeroName(m), logHealed(amt))
 	}
 }
@@ -195,7 +201,7 @@ func (cs *CombatSystem) cardMoveBurstApply(dmg int, radiusTiles float64) bool {
 		cs.markMonsterHit(m)
 		cs.game.reportDamage(logToneGood, damageLog{
 			Source: logAbility(uitext.Text("combat.damage.card_source")),
-			Target: monsterLogTarget(m),
+			Target: monsterLogTarget(m, dealt),
 			Amount: dealt.Total(),
 			Kind:   damageLogBurst,
 		})
@@ -797,8 +803,7 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 	// Ranged dispatch by `range` (config.RangedWeaponMinRangeTiles); validation
 	// rejects a bow/throwing/blaster category authored with melee reach.
 	// For ranged: roll crit and apply doubling inside createArrowAttack only.
-	defer cs.beginNoteClaim()()
-	cs.claim.paid = true
+	defer cs.beginNoteClaim(true)()
 	acted := false
 	summonRolled := false
 	if weaponDef.IsRanged() {
@@ -1283,6 +1288,11 @@ func (cs *CombatSystem) performMeleeHitDetection(weapon items.Item, damage int, 
 	previousRuneSwing, previousTarget := cs.runeSwing, cs.swingTarget
 	struck := func(c meleeHitCandidate) bool { return slices.Contains(victims, c.m) }
 	cs.swingTarget = cs.meleePrimary(cands, struck, playerX, playerY)
+	if len(victims) == 1 && damage > 0 && weaponAoeRadius(weaponDef) <= 0 {
+		if guard := cs.game.directRecipient(victims[0], cs.claim, nil); guard != victims[0] {
+			victims[0], cs.swingTarget = guard, guard
+		}
+	}
 	if weaponDef.HasSignature(config.SignatureRuneDischarge) {
 		cs.runeSwing = &runeSwing{primary: cs.swingTarget}
 	}
@@ -1529,12 +1539,8 @@ func (cs *CombatSystem) monsterFrontSlotGeometry(mon *monsterPkg.Monster3D) (sid
 	return 0, 0, 0, false, false
 }
 
-// monsterVisualPos is the single source of truth for where a monster is DRAWN:
-// its true spot, shifted by the turn-based front-diagonal pulled slot and by
-// the banded-stack fan offset (a band snaps its members onto one tile, then the
-// renderer fans them out to read as several). Every impact/splash FX anchors
-// here so it lands where the player SEES the monster, not at its real tile -
-// the renderer's monsterVisualPosition delegates to this so the two can't drift.
+// monsterVisualPos places the renderer and impact anchors at the same spot,
+// including the pulled slot, stack fan, moving step and sidestep.
 // A dead monster stays where it was drawn as it died.
 func (cs *CombatSystem) monsterVisualPos(mon *monsterPkg.Monster3D) (float64, float64) {
 	if mon == nil {
@@ -1543,6 +1549,12 @@ func (cs *CombatSystem) monsterVisualPos(mon *monsterPkg.Monster3D) (float64, fl
 	if mon.DeathDrawn && !mon.IsAlive() {
 		return mon.DeathDrawX, mon.DeathDrawY
 	}
+	x, y := cs.monsterStepPos(mon)
+	return x + mon.Dodge.X, y + mon.Dodge.Y
+}
+
+// monsterStepPos follows the actor's movement underneath a dodge.
+func (cs *CombatSystem) monsterStepPos(mon *monsterPkg.Monster3D) (float64, float64) {
 	x, y := cs.monsterRestPos(mon)
 	if cs.game == nil {
 		return x, y
@@ -1584,15 +1596,15 @@ func (cs *CombatSystem) spawnMonsterHitBurst(m *monsterPkg.Monster3D, element st
 }
 
 // applyDamageThroughDodge lands what a monster's Perfect Dodge lets through
-// (throughDodge): no riders, no splash. It reports the HP that cost the monster
-// and landed, false when the dodge took it all.
-func (cs *CombatSystem) applyDamageThroughDodge(monster *monsterPkg.Monster3D, attack partyMonsterAttack, attacker *character.MMCharacter, attackerName string, weaponDef *config.WeaponDefinitionConfig) (hpLost int, landed bool) {
+// (throughDodge): no riders, no splash. struck: it hurt the monster; landed:
+// something got through the dodge.
+func (cs *CombatSystem) applyDamageThroughDodge(monster *monsterPkg.Monster3D, attack partyMonsterAttack, attacker *character.MMCharacter, attackerName string, weaponDef *config.WeaponDefinitionConfig) (struck, landed bool) {
 	// A targeted party attack ends Charm even when the target avoids all of it;
 	// otherwise a 100%-dodge charmed mob would stay pacified forever.
 	cs.breakPacifyOnHit(monster)
 	through := attack.Packet.throughDodge(attack.GrazesDodge)
 	if len(through.Components) == 0 {
-		return 0, false
+		return false, false
 	}
 	// The dodge line names no crit, so neither does the damage number.
 	attack.Critical = false
@@ -1604,7 +1616,7 @@ func (cs *CombatSystem) applyDamageThroughDodge(monster *monsterPkg.Monster3D, a
 	cs.markMonsterHit(monster)
 	cs.game.reportDamage(logToneGood, damageLog{
 		Source: logHeroText(attackerName),
-		Target: monsterLogTarget(monster),
+		Target: monsterLogTarget(monster, dealt),
 		Amount: actual,
 		School: through.loggedSchool(),
 		Shares: dealtShares(dealt),
@@ -1613,7 +1625,7 @@ func (cs *CombatSystem) applyDamageThroughDodge(monster *monsterPkg.Monster3D, a
 	if !monster.IsAlive() {
 		cs.finishWeaponKill(monster, weaponDef, attacker)
 	}
-	return dealt.HPLost, true
+	return dealt.Struck(), true
 }
 
 // ApplyDamageToMonster resolves a melee hit and reports its post-hit HP before
@@ -1659,7 +1671,7 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 
 	// Check monster perfect dodge: the normal hit is avoided, but weapon-mastery
 	// TRUE damage still lands and a Grandmaster's hit grazes through.
-	if !attack.Undodgeable && cs.monsterPerfectDodges(monster) {
+	if !attack.Undodgeable && cs.monsterPerfectDodges(monster, nil) {
 		_, through := cs.applyDamageThroughDodge(monster, attack, attacker, attackerName, weaponDef)
 		if !through {
 			cs.game.logCombatLine(logToneNone, uitext.Text("combat.dodges_s_attack", logSlot, logSlot), logMonsterName(monster), logHeroText(attackerName))
@@ -1695,7 +1707,7 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 	cs.markMonsterHit(monster)
 	cs.game.reportDamage(logToneGood, damageLog{
 		Source:   logHeroText(attackerName),
-		Target:   monsterLogTarget(monster),
+		Target:   monsterLogTarget(monster, hit.DealtDamage),
 		Amount:   finalDamage,
 		School:   damageTypeStr,
 		Shares:   dealtShares(hit.DealtDamage),
@@ -1703,10 +1715,11 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 	})
 	cs.trySleightOfHand(attacker, monster)
 	cs.spawnWeaponHitImpactFX(monster, finalDamage, weaponDef)
-	cs.settlePartyHit(monster, weaponDef, attacker, attackerName, landed.resolvedAs(hit), nil, nil)
+	marks := cs.settlePrimaryHit(monster, weaponDef, attacker, attackerName, landed, hit, nil, nil)
 	if radius := weaponAoeRadius(weaponDef); radius > 0 {
 		cs.applyAoeSplash(monster, attack, radius)
 	}
+	marks.apply(cs.game, landed.Attacker, monster, hit.HPLost)
 }
 
 // settlePartyHit is what every landed party hit does after its damage (and its
@@ -1722,12 +1735,16 @@ func (cs *CombatSystem) ApplyDamageToMonster(monster *monsterPkg.Monster3D, dama
 // answer a hit on a foe only (ringSecondToll, answerHeroContact).
 func (cs *CombatSystem) settlePartyHit(monster *monsterPkg.Monster3D, weaponDef *config.WeaponDefinitionConfig,
 	attacker *character.MMCharacter, attackerName string, landed partyMonsterAttack, shot *Arrow, riders func()) (executed bool) {
+	beforeRiders := monster.IsAlive()
 	struck := cs.landStrike(monster, landed)
 	if weaponDef != nil && attacker != nil && weaponDef.HitShellAbsorption > 0 {
 		attacker.ReactiveCombat.Shell = weaponDef.HitShellAbsorption
 	}
 	cs.applyElementalWeaponAbility(monster, weaponDef, attacker, shot)
 	cs.applySignatureHit(monster, weaponDef, attacker, shot)
+	if beforeRiders && !monster.IsAlive() {
+		cs.packWeaponKill(monster, landed)
+	}
 	cs.ringSecondToll(monster, landed, shot)
 	if weaponDef != nil && attacker != nil {
 		cs.markWeaponHit(monster)
@@ -1741,6 +1758,9 @@ func (cs *CombatSystem) settlePartyHit(monster *monsterPkg.Monster3D, weaponDef 
 			riders()
 		}
 		executed = cs.tryWeaponExecute(monster, weaponDef, attacker, attackerName, landed)
+		if !monster.IsAlive() {
+			cs.packWeaponKill(monster, landed)
+		}
 	}
 	if !monster.IsAlive() && !executed {
 		cs.finishWeaponKill(monster, weaponDef, attacker)
@@ -1779,6 +1799,7 @@ func (cs *CombatSystem) disintegratePartyTarget(monster *monsterPkg.Monster3D, w
 	landed.PrimaryHit = true
 	struck := cs.landStrike(monster, landed)
 	cs.slayOutright(monster, attack.Packet.primarySchool(), landed)
+	cs.packWeaponKill(monster, landed)
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.disintegrates", logSlot, logSlot), who, logMonsterName(monster))
 	cs.finishWeaponKill(monster, weaponDef, attacker)
 	cs.answerHeroContact(monster, landed, struck)
@@ -1965,6 +1986,9 @@ func (cs *CombatSystem) handleMonsterInteraction(monster *monsterPkg.Monster3D) 
 		return
 	}
 
+	if cs.runChallengeCast(monster, false) {
+		return
+	}
 	// Phase Shift (real-time): on the planner's launch tile, cross the gap
 	// instead of waiting at its edge. A movement: no strike this frame.
 	if cs.tryPhaseShift(monster, false) {
@@ -1978,12 +2002,15 @@ func (cs *CombatSystem) handleMonsterInteraction(monster *monsterPkg.Monster3D) 
 			if cs.executePounce(monster, cs.game.camera.X, cs.game.camera.Y) {
 				cs.game.logCombatLine(logToneBad, uitext.Text("combat.at_the_party", logSlot, logSlot), logMonsterName(monster), logAbility("pounces"))
 				cs.commitMonsterAttack(monster, monsterAttackDestination{}, monsterAttackPounce)
-				monster.ArmPounceCooldown(config.Balance().Boss.TurnBasedPounceCooldownTurns)
+				monster.ArmPounceCooldown()
 				return
 			}
 		}
 	}
 
+	if cs.challengeApproach(monster, false) {
+		return
+	}
 	// If monster is in attacking state and within attack range, perform attack.
 	// Inclusive (<=) so a mob sitting exactly one tile away (e.g. a puma that
 	// just pounced onto an adjacent tile) still lands its hit. Melee monsters
@@ -2188,7 +2215,7 @@ func (cs *CombatSystem) applyMonsterMeleeDamage(monster *monsterPkg.Monster3D) {
 
 	// Melee hits a random living party member (both RT and TB) through the shared
 	// monster->character choke point (dodge, KO, blink, poison and melt riders).
-	currentChar := cs.randomLivingMember()
+	currentChar := cs.huntTarget(monster)
 	if currentChar == nil {
 		return
 	}
@@ -2204,6 +2231,7 @@ func (cs *CombatSystem) applyMonsterMeleeDamage(monster *monsterPkg.Monster3D) {
 }
 
 type monsterCharacterHit struct {
+	ChallengeRider     string
 	SpellID            string
 	ElementalAttack    bool
 	Parts              damagecalc.Parts
@@ -2298,8 +2326,10 @@ func hitFromMonster(monster *monsterPkg.Monster3D, normalDamage int, damageType 
 // member: strikes, shots, casts and fields alike, each member of a whole-party
 // attack with its own hit and its own dodge roll. The hit snapshots normal/true
 // components and its dodge rider before resolution, so an in-flight champion
-// projectile cannot inherit a later hand or spell's mutable state.
-func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit) {
+// projectile cannot inherit a later hand or spell's mutable state. It returns
+// the HP the target lost, a save from death included, and whether the hit met
+// them, even when armor or a guard stopped all the damage.
+func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit) (lost int, struck bool) {
 	cs.recordMonsterPartyAttack(monster)
 	// An action on a foe that catches the party (a crossfire sweep): its
 	// party hits take the action's cut; an action on the party cut its
@@ -2308,10 +2338,10 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 		hit.Parts = monsterPkg.ActionCutParts(hit.Parts, a.partyCut)
 	}
 	defer cs.game.beginProfileMonsterHit(monster, sourceName)()
-	// A hero already down takes no hit: one that fell earlier in the same
-	// attack (a shared Feather excess) is still on that attack's target list.
-	if !target.CanAct() {
-		return
+	// A hero out of reach takes no hit: one that fell or died earlier in the
+	// same attack (a shared Feather excess) is still on its target list.
+	if !cs.game.canBeHit(target) {
+		return 0, false
 	}
 	if sourceName == "" {
 		sourceName = "Monster"
@@ -2320,7 +2350,7 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 	// Ward eligibility deliberately exceeds hit.Spell; see magicWardBlocks.
 	// Melee and Hazard describe delivery, not immunity to the ward.
 	if cs.magicWardBlocks(hit.DamageType, hit.Spell, true) {
-		return
+		return 0, false
 	}
 	if hit.rangedWeaponShot() {
 		if b := cs.game.advancedBuff(config.MechanicShield); b != nil {
@@ -2330,7 +2360,7 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 	// Spell Absorption preempts everything - an absorbed spell has nothing left
 	// to dodge, disintegrate with, or ride a status on.
 	if cs.tryAbsorbSpellHit(target, hit.Parts, hit.Spell, sourceName) {
-		return
+		return 0, false
 	}
 
 	defense := heroMitigation{
@@ -2339,21 +2369,32 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 		resistPiercePct:  monster.ResistPiercePct(),
 		projectilePierce: cs.projectilePierce(hit.Projectile, hit.DamageType),
 	}
+	// A breach is spent by the physical blow that meets the opened armor, never
+	// by a dodged one.
+	mitigate := func(parts damagecalc.Parts) damagecalc.Parts {
+		if parts.Normal > 0 && !hit.Hazard && isPhysicalDamageType(hit.DamageType) {
+			defense.armorPiercePct = max(defense.armorPiercePct, cs.game.consumeBreach(target))
+		}
+		return cs.mitigateCharacterParts(parts, hit.DamageType, target, defense)
+	}
 	// Perfect Dodge: luck/5% to avoid the hit. The dodge evades the mitigable part,
 	// but a monster's TRUE damage lands anyway (mirrors party weapon-mastery true,
 	// which pierces a monster's dodge), and a champion's Grandmaster hit grazes
 	// through (throughDodgeParts) - the rule a GM party member has against
 	// monsters. No riders; what gets through meets the normal defenses.
 	// A Ghost Form is spent at its hero's first dodge check, whatever the roll;
-	// a field or hazard leaves it ready.
-	dodged, _ := cs.RollPerfectDodge(target)
-	if !hit.Hazard && target.RareClass.GhostForm.Spend(hit.loosedBefore) {
-		dodged = true
+	// a field or hazard leaves it ready. The fallen dodge nothing.
+	dodged := false
+	if target.CanAct() {
+		dodged, _ = cs.RollPerfectDodge(target)
+		if !hit.Hazard && target.RareClass.GhostForm.Spend(hit.loosedBefore) {
+			dodged = true
+		}
 	}
 	if dodged {
 		cs.game.gainDodgeCharge(target)
 		through := throughDodgeParts(hit.Parts, hit.GrazesDodge)
-		mitigated := cs.mitigateCharacterParts(through, hit.DamageType, target, defense)
+		mitigated := mitigate(through)
 		dealt := mitigated.Total()
 		cs.stormReversal(monster, target, hit, dealt, defense)
 		if dealt <= 0 {
@@ -2362,14 +2403,13 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 				line = uitext.Text("combat.perfect_dodge_evades", logSlot, logSlot)
 			}
 			cs.game.logCombatLine(logToneNone, line, logHeroName(target), logMonsterAs(monster, sourceName))
-			return
+			return 0, false
 		}
 		school := "" // only true damage got through
 		if through.Normal > 0 {
 			school = normalizeDamageTypeStr(hit.DamageType)
 		}
-		cs.landHeroDamage(monster, target, sourceName, hit, mitigated, school, damageLogHeroDodge, false)
-		return
+		return cs.landHeroDamage(monster, target, sourceName, hit, mitigated, school, damageLogHeroDodge, false), false
 	}
 
 	if hit.DisintegrateChance > 0 && rand.Float64() < hit.DisintegrateChance {
@@ -2378,46 +2418,43 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 		if protected := cs.game.preserveFromLethal(target, damage); protected < damage {
 			// Preservation held the hero at 1 HP: what it lost is a hit like
 			// any other - a line, a scale, reflection.
-			lost := cs.heroLosesHP(target, protected, hostileName(monster, sourceName), &damageLog{
+			lost = cs.heroLosesHP(target, protected, hostileName(monster, sourceName), &damageLog{
 				Source: logMonsterAs(monster, sourceName),
-				Target: heroLogTarget(target),
 				Amount: protected,
 				Kind:   hit.LogKind,
 			})
 			cs.game.TriggerDamageHit(targetIndex, lost)
 			cs.reflectMonsterDamage(monster, target, lost, hit.Melee, hit.Hazard)
-			return
+			return lost, true
 		}
 		target.Eradicate()
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.is_by", logSlot, logSlot, logSlot), logHeroName(target), logColored("eradicated", logDyingHP), logMonsterAs(monster, sourceName))
 		cs.game.TriggerDamageHit(targetIndex, damage)
-		return
+		return damage, true
 	}
 
 	if hit.Parts == (damagecalc.Parts{}) {
 		switch {
 		case hit.StunRounds > 0:
 			heroHitTarget{cs: cs, hero: target, summary: hit.StunSummary}.stun(hit.StunRounds)
-			return
+			return 0, true
 		case hit.DisintegrateChance > 0:
 			cs.game.logCombatLine(logToneNone, uitext.Text("combat.instakill.withstands", logSlot, logSlot), logHeroName(target), uitext.Text("combat.instakill.disintegration"))
-			return
+			return 0, true
 		}
 	}
-	mitigated := cs.mitigateCharacterParts(hit.Parts, hit.DamageType, target, defense)
-	cs.landHeroDamage(monster, target, sourceName, hit, mitigated, hit.DamageType, hit.LogKind, true)
+	return cs.landHeroDamage(monster, target, sourceName, hit, mitigate(hit.Parts), hit.DamageType, hit.LogKind, true), true
 }
 
 // landHeroDamage settles a monster hit's mitigated damage on a hero: hit
 // triggers (resolveIncomingDamage), the HP loss with its line, knockout and
 // Drakehide scale (heroLosesHP), the damage flash; a struck (undodged) hit
 // adds its FX and the attacker's riders; every landing answers with
-// reflection, by the HP it took.
-func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit, mitigated damagecalc.Parts, school string, kind damageLogKind, struck bool) {
+// reflection, by the HP it took, which it returns.
+func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit, mitigated damagecalc.Parts, school string, kind damageLogKind, struck bool) int {
 	resolved := cs.resolveIncomingDamage(monster, target, mitigated.Total(), !hit.Hazard, cs.directHeroHit(hit))
 	lost := cs.heroLosesHP(target, resolved, hostileName(monster, sourceName), &damageLog{
 		Source:   logMonsterAs(monster, sourceName),
-		Target:   heroLogTarget(target),
 		Amount:   resolved,
 		School:   school,
 		Shares:   heroShares(resolved, mitigated, normalizeDamageTypeStr(hit.DamageType)),
@@ -2432,13 +2469,20 @@ func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *ch
 		}
 		cs.game.triggerCardImpact(targetIndex, hit.CardImpact)
 	}
+	if target.IsGone() {
+		struck = false // nothing sticks to the dead
+	}
 	if struck && hit.StunRounds > 0 {
 		heroHitTarget{cs: cs, hero: target, summary: hit.StunSummary}.stun(hit.StunRounds)
+	}
+	if struck && monster != nil && hit.ChallengeRider != "" {
+		cs.monsterRiders(monster, "", heroHitTarget{cs: cs, hero: target, direct: true}, false, hit.ChallengeRider)
 	}
 	if struck && monster != nil && !hit.NoRiders {
 		cs.applyMonsterHitRiders(monster, hit.SpellID, heroHitTarget{cs: cs, hero: target, direct: cs.directHeroHit(hit)}, hit.Melee || hit.Projectile)
 	}
 	cs.reflectMonsterDamage(monster, target, lost, hit.Melee, hit.Hazard)
+	return lost
 }
 
 // reflectMonsterDamage answers damage actually received, including a typed true
@@ -2470,6 +2514,7 @@ func (cs *CombatSystem) reflectMonsterDamage(monster *monsterPkg.Monster3D, targ
 	answer := func(amount int, school monsterPkg.DamageType) {
 		d := cs.applyMonsterDamagePacket(monster, singleMonsterDamagePacket(damagecalc.Parts{Normal: amount}, school.String(), 0), monsterDamageOptions{IgnoreArmor: true})
 		dealt.Normal, dealt.True, dealt.HPLost = dealt.Normal+d.Normal, dealt.True+d.True, dealt.HPLost+d.HPLost
+		dealt.Absorbed += d.Absorbed
 		dealt.Shares = append(dealt.Shares, d.Shares...)
 	}
 	if reflected > 0 {
@@ -2480,7 +2525,7 @@ func (cs *CombatSystem) reflectMonsterDamage(monster *monsterPkg.Monster3D, targ
 	}
 	if dealt.Total() > 0 {
 		cs.game.reportDamage(logToneGood, damageLog{
-			Target: monsterLogTarget(monster),
+			Target: monsterLogTarget(monster, dealt),
 			Amount: dealt.Total(),
 			School: monsterPkg.DamagePhysical.String(),
 			Shares: dealtShares(dealt),
@@ -2519,10 +2564,11 @@ func (cs *CombatSystem) tryReflectMonsterProjectile(
 	velX, velY *float64,
 	lifetime *int,
 	owner *ProjectileOwner,
+	launch *projectileLaunch,
 ) bool {
 	pct := cs.game.partyProjectileReflectPct()
 	if pct <= 0 || source == nil || !source.IsAlive() || velX == nil || velY == nil ||
-		lifetime == nil || owner == nil || rand.Intn(100) >= pct {
+		lifetime == nil || owner == nil || launch == nil || rand.Intn(100) >= pct {
 		return false
 	}
 
@@ -2541,6 +2587,7 @@ func (cs *CombatSystem) tryReflectMonsterProjectile(
 		*lifetime = returnFrames
 	}
 	*owner = ProjectileOwnerReflected
+	*launch = cs.actorLaunch(nil, source, x, y, source.X, source.Y)
 	cs.game.logCombatLine(logToneGood, uitext.Text("combat.projectile_reflected", logSlot), logMonsterName(source))
 	return true
 }
@@ -2628,7 +2675,7 @@ func (cs *CombatSystem) trySleightOfHand(attacker *character.MMCharacter, monste
 	if stolen := cs.rollMonsterLoot(monster); len(stolen) > 0 {
 		for _, it := range stolen {
 			cs.game.party.AddItem(it)
-			cs.game.AddColoredCombatMessage(uitext.Text("combat.picks_pocket", attacker.Name, monster.Name, it.CountedName()), lootMessageColor([]items.Item{it}))
+			cs.game.logLoot(uitext.Text("combat.picks_pocket", attacker.Name, monster.Name, it.CountedName()), []items.Item{it}, combatMessageGold)
 		}
 		cs.game.announceLegendaryDrops(stolen)
 		return
@@ -2697,6 +2744,9 @@ type hitStatusTarget interface {
 // champion's striking weapon is stamped onto these fields before it swings.
 // weaponHit is a melee or projectile hit, the only ones that can melt armor.
 func (cs *CombatSystem) applyMonsterHitRiders(attacker *monsterPkg.Monster3D, spellID string, target hitStatusTarget, weaponHit bool) {
+	cs.monsterRiders(attacker, spellID, target, weaponHit, "")
+}
+func (cs *CombatSystem) monsterRiders(attacker *monsterPkg.Monster3D, spellID string, target hitStatusTarget, weaponHit bool, only string) {
 	if attacker == nil || target == nil {
 		return
 	}
@@ -2710,8 +2760,18 @@ func (cs *CombatSystem) applyMonsterHitRiders(attacker *monsterPkg.Monster3D, sp
 		}
 	}
 	roll := func(chance float64) bool { return chance > 0 && rand.Float64() < chance*scale }
-	if roll(attacker.Abilities.Poison.Chance) {
+	poison := attacker.Abilities.Poison.Chance
+	if _, hero := target.(heroHitTarget); hero && only != "dispel" && hasMove(attacker, "venom") && campaignFirst(attacker, usedPoison) {
+		poison = min(1, poison+float64(cs.game.Difficulty.Tier().Venom)/100)
+	}
+	if only != "dispel" && roll(poison) {
 		target.poison(tps * attacker.Abilities.Poison.DurationSeconds) // guaranteed by load-time validation
+	}
+	if only != "" {
+		if only == "dispel" && roll(attacker.Abilities.Dispel.Chance) {
+			target.dispel(attacker)
+		}
+		return
 	}
 	if roll(attacker.Abilities.Ignite.Chance) {
 		target.ignite(tps * attacker.Abilities.Ignite.DurationSeconds)
@@ -2931,12 +2991,12 @@ func (cs *CombatSystem) scaledStatusFrames(target *character.MMCharacter, frames
 }
 
 // tryAbsorbSpellHit is Spell Absorption's SINGLE gate: a hostile SPELL hit on
-// a member holding the skill has a per-tier chance to be eaten whole - it
-// deals no damage and restores HP and SP from separate shares of the raw
+// a standing member holding the skill has a per-tier chance to be eaten whole:
+// it deals no damage and restores HP and SP from separate shares of the raw
 // damage. Both monster->character sinks consult it before dealing anything; the
 // hostile-spell flag comes from the hit's origin, never from a name heuristic.
 func (cs *CombatSystem) tryAbsorbSpellHit(member *character.MMCharacter, parts damagecalc.Parts, hostileSpell bool, sourceName string) bool {
-	if !hostileSpell || member == nil || !member.HasSkill(character.SkillSpellAbsorption) {
+	if !hostileSpell || !member.CanAct() || !member.HasSkill(character.SkillSpellAbsorption) {
 		return false
 	}
 	absorption := config.Skills().SpellAbsorption
@@ -2945,9 +3005,7 @@ func (cs *CombatSystem) tryAbsorbSpellHit(member *character.MMCharacter, parts d
 		return false
 	}
 	raw := parts.Total()
-	hpBefore := member.HitPoints
-	member.HitPoints = min(member.HitPoints+raw*absorption.RestoreHPPct/100, member.MaxHitPoints)
-	hpRestored := member.HitPoints - hpBefore
+	_, hpRestored := cs.game.giveHP(member, raw*absorption.RestoreHPPct/100)
 	spRestored := member.GainSP(raw * absorption.RestoreSPPct / 100)
 	if sourceName == "" {
 		sourceName = "the hostile"
@@ -2968,9 +3026,10 @@ func (cs *CombatSystem) damagePartyMemberElement(idx int, member *character.MMCh
 
 // damagePartyMemberParts applies an undodgeable damage packet through the shared
 // party pipeline and returns the resolved damage the caller's line names:
-// mitigate (armor%/resist/buffs), subtract, clamp at 0, knock out at 0 (the
-// Lich Card cheat-death chokepoint), and flash the damage-blink. Callers supply their
-// own flavor line, hostility, and any extra VFX (e.g. party flame).
+// mitigate (armor%/resist/buffs), subtract down to the difficulty's floor
+// (HeroHPFloor), knock out at 0 (the Lich Card cheat-death chokepoint), and
+// flash the damage-blink. Callers supply their own flavor line, hostility, and
+// any extra VFX (e.g. party flame).
 func (cs *CombatSystem) damagePartyMemberParts(idx int, member *character.MMCharacter, parts damagecalc.Parts, school string, hostileSpell bool) int {
 	dealt, _ := cs.damagePartyMemberPartsFromSource(idx, member, parts, school, hostileSpell, nil)
 	return dealt
@@ -3079,37 +3138,47 @@ func hostileName(m *monsterPkg.Monster3D, sourceName string) string {
 
 // heroLosesHP is the one tail of HP leaving a hero by a hit, a field or a
 // passed share: the loss (takeHeroHP), the hit's line when the caller hands
-// one in, the knockout at zero, and a Drakehide scale for HP actually taken.
-// It returns that HP; the caller flashes the card and answers with reflection.
+// one in, the fall and the death (knockOut), and a Drakehide scale for HP
+// actually taken. It returns that HP; the caller flashes the card and answers
+// with reflection.
 func (cs *CombatSystem) heroLosesHP(hero *character.MMCharacter, damage int, hostile string, line *damageLog) int {
+	before := hero.HitPoints
 	lost := cs.takeHeroHP(hero, damage, hostile)
+	if before <= 0 && hero.HitPoints < before {
+		cs.game.playSound(soundPartyHit) // TriggerDamageHit is silent when nothing above 0 was lost
+	}
 	if cs.monsterAction != nil {
 		cs.monsterAction.partyHPTaken += lost
 	}
 	if line != nil {
+		line.Target = cs.game.heroLogTarget(hero)
 		cs.game.reportDamage(logToneBad, *line)
 	}
-	if hero.HitPoints == 0 {
+	if hero.HitPoints <= 0 {
 		cs.knockOut(hero)
 	}
 	growScaleStacks(hero, lost)
 	return lost
 }
 
-// takeHeroHP takes damage off a hero, clamped at zero, and returns the HP it
-// took: Preservation may keep a lethal hit at 1 HP. What answers the loss
-// (the card's hurt and sound, a Drakehide scale, reflection) reads it; the
-// log line names the resolved hit, overkill included (damageLog). A hostile
-// hit (named source) is shown to the hero-hit observer first.
+// takeHeroHP takes damage off a hero, down to the campaign's floor, and returns
+// the HP it took (hpLost): Preservation may keep a lethal hit at 1 HP. What
+// answers the loss (the card's hurt and sound, a Drakehide scale, reflection)
+// reads it; the log line names the resolved hit, overkill included (damageLog).
+// A hostile hit (named source) is shown to the hero-hit observer first.
 func (cs *CombatSystem) takeHeroHP(hero *character.MMCharacter, damage int, source string) int {
 	damage = cs.game.preserveFromLethal(hero, damage)
 	if obs := cs.game.heroHitObserver; obs != nil && source != "" {
 		obs(hero, source, damage)
 	}
 	before := hero.HitPoints
-	hero.HitPoints = max(0, hero.HitPoints-damage)
-	return max(0, before-hero.HitPoints)
+	hero.HitPoints = max(cs.game.Difficulty.HeroHPFloor(), before-damage)
+	return hpLost(before, hero.HitPoints)
 }
+
+// hpLost is the life a hit took off a hero. What a fallen body loses below 0
+// feeds no answer: no reflection, no leech, no scale.
+func hpLost(before, after int) int { return max(0, max(0, before)-max(0, after)) }
 
 // redirectDamageThroughSacrifice moves a share of an already-mitigated hit
 // from the victim to the strongest living Sacrifice user. The transfer is not
@@ -3157,7 +3226,7 @@ func (cs *CombatSystem) spawnMonsterRangedAttack(monster *monsterPkg.Monster3D) 
 	if cs.tryMonsterAttackSpecial(monster, monsterAttackDestination{}) {
 		return
 	}
-	cs.spawnMonsterRangedAttackAt(monster, cs.game.camera.X, cs.game.camera.Y, ProjectileOwnerMonster)
+	cs.spawnMonsterRangedAttackAt(monster, monsterAttackDestination{}, ProjectileOwnerMonster)
 }
 
 // tryMonsterAttackSpecial selects one replacement action regardless of target.
@@ -3169,21 +3238,44 @@ func (cs *CombatSystem) tryMonsterAttackSpecial(monster *monsterPkg.Monster3D, t
 	if monster == nil || monster.IsSilenced() || !monster.IsAlive() || cs.attackOriginBlocked(monster.X, monster.Y) {
 		return false
 	}
+	open := false
+	if a := cs.monsterAction; a != nil && a.actor == monster && target.foe == nil {
+		open, a.challengeOpen = a.challengeOpen, false
+	}
 	if target.foe == nil && cs.bossTakesBlow(monster) {
 		return true
 	}
 	if cs.championTryCastSpell(monster, target) || cs.tryMonsterAllyHeal(monster) {
 		return true
 	}
-	return target.foe == nil && (cs.tryBellAction(monster) || cs.tryMonsterPartyAttack(monster, monsterPkg.PartyAttackOnAttack))
+	if target.foe != nil {
+		return false
+	}
+	if cs.tryBellAction(monster) || cs.tryMonsterPartyAttack(monster, monsterPkg.PartyAttackOnAttack) {
+		return true
+	}
+	return open && !cs.monsterAction.locked && cs.rollChallenge(monster, false)
+}
+
+func monsterCanHeal(m *monsterPkg.Monster3D) bool {
+	heal := m.Abilities.AllyHeal
+	return heal.Chance > 0 && heal.Amount > 0
 }
 
 func (cs *CombatSystem) tryMonsterAllyHeal(monster *monsterPkg.Monster3D) bool {
-	if monster.Abilities.AllyHeal.Chance <= 0 || monster.Abilities.AllyHeal.Amount <= 0 || rand.Float64() >= monster.Abilities.AllyHeal.Chance {
+	if !monsterCanHeal(monster) || rand.Float64() >= monster.Abilities.AllyHeal.Chance {
 		return false
 	}
 	target := cs.pickMonsterAllyHealTarget(monster)
-	return target != nil && cs.mendMonster(monster, target, monster.Abilities.AllyHeal.Amount)
+	amount := monster.Abilities.AllyHeal.Amount
+	if target != nil && target != monster && target.Challenge.Initialized && !target.IsBoss() && monster.TargetsParty() && hasMove(monster, "mending") && campaignFirst(monster, usedHeal) {
+		amount = challengeScale(amount, cs.game.Difficulty.Tier().Mending)
+	}
+	if target == nil || !cs.mendMonster(monster, target, amount) {
+		return false
+	}
+	monster.Challenge.EndReserve()
+	return true
 }
 
 // mendMonster gives target up to amount HP from monster and says so; false
@@ -3239,19 +3331,22 @@ func (cs *CombatSystem) pickMonsterAllyHealTarget(healer *monsterPkg.Monster3D) 
 	return best
 }
 
-// spawnMonsterRangedAttackAt fires monster's projectile toward a world point with
+// spawnMonsterRangedAttackAt fires monster's projectile at target with
 // the given owner, dispatching to its spell or weapon projectile. Returns true if
 // one was spawned. Party attacks are rolled by the caller.
-func (cs *CombatSystem) spawnMonsterRangedAttackAt(monster *monsterPkg.Monster3D, targetX, targetY float64, owner ProjectileOwner) bool {
-	if monster == nil || monster.IsSilenced() || !cs.attackLineClear(monster.X, monster.Y, targetX, targetY) {
+func (cs *CombatSystem) spawnMonsterRangedAttackAt(monster *monsterPkg.Monster3D, target monsterAttackDestination, owner ProjectileOwner) bool {
+	if monster == nil || monster.IsSilenced() {
+		return false
+	}
+	if x, y := target.point(cs.game); !cs.attackLineClear(monster.X, monster.Y, x, y) {
 		return false
 	}
 	if monster.ProjectileSpell != "" {
-		cs.spawnMonsterSpellProjectile(monster, spells.SpellID(monster.ProjectileSpell), targetX, targetY, owner)
+		cs.spawnMonsterSpellProjectile(monster, spells.SpellID(monster.ProjectileSpell), target, owner)
 		return true
 	}
 	if monster.ProjectileWeapon != "" {
-		cs.spawnMonsterWeaponProjectile(monster, monster.ProjectileWeapon, targetX, targetY, owner)
+		cs.spawnMonsterWeaponProjectile(monster, monster.ProjectileWeapon, target, owner)
 		return true
 	}
 	return false
@@ -3261,16 +3356,18 @@ func (cs *CombatSystem) spawnMonsterRangedAttackAt(monster *monsterPkg.Monster3D
 // monster (PartyAlly: a party ally's shot at an enemy; MonsterAtActor: a mob's
 // shot at an ally, a caravan or prey).
 func (cs *CombatSystem) spawnMonsterRangedAttackAtMonster(monster, target *monsterPkg.Monster3D, owner ProjectileOwner) bool {
-	return cs.spawnMonsterRangedAttackAt(monster, target.X, target.Y, owner)
+	return cs.spawnMonsterRangedAttackAt(monster, monsterAttackDestination{foe: target}, owner)
 }
 
-func (cs *CombatSystem) spawnMonsterSpellProjectile(monster *monsterPkg.Monster3D, spellID spells.SpellID, targetX, targetY float64, owner ProjectileOwner) {
+func (cs *CombatSystem) spawnMonsterSpellProjectile(monster *monsterPkg.Monster3D, spellID spells.SpellID, target monsterAttackDestination, owner ProjectileOwner) {
 	damage, crit := cs.monsterAttackDamage(monster)
+	if owner == ProjectileOwnerMonster {
+		damage = cs.campaignBasic(monster, damage, true)
+	}
 	cs.spawnMonsterSpellProjectileDamage(
 		monster,
 		spellID,
-		targetX,
-		targetY,
+		target,
 		owner,
 		damagecalc.Parts{Normal: damage, True: monster.TrueDamage},
 		monster.GrazesDodge,
@@ -3281,42 +3378,59 @@ func (cs *CombatSystem) spawnMonsterSpellProjectile(monster *monsterPkg.Monster3
 // spawnMonsterSpellProjectileDamage is the hit-explicit core: champion
 // casts author the damage from the real spell formula (championCastSpell),
 // while plain projectile_spell mobs keep their authored attack damage.
-func (cs *CombatSystem) spawnMonsterSpellProjectileDamage(monster *monsterPkg.Monster3D, spellID spells.SpellID, targetX, targetY float64, owner ProjectileOwner, parts damagecalc.Parts, grazesDodge, crit bool) {
+func (cs *CombatSystem) spawnMonsterSpellProjectileDamage(monster *monsterPkg.Monster3D, spellID spells.SpellID, target monsterAttackDestination, owner ProjectileOwner, parts damagecalc.Parts, grazesDodge, crit bool) {
 	// Projectile damage is immutable once fired. Snapshot source-side modifiers
 	// here so a Weaken expiring or landing while the bolt is in flight cannot
 	// rewrite an already committed attack.
 	parts, bossCrit := cs.monsterOutgoingDamage(monster, parts)
-	crit = crit || bossCrit
-	mp, err := cs.newSpellProjectile(spellID, "monster_", monster.X, monster.Y, math.Atan2(targetY-monster.Y, targetX-monster.X))
+	cs.launchMonsterSpell(monster, spellID, target, owner, func(mp *MagicProjectile) {
+		mp.Damage, mp.TrueDamage, mp.GrazesDodge, mp.Crit = parts.Normal, parts.True, grazesDodge, crit || bossCrit
+	})
+}
+
+// launchMonsterSpell puts monster's spell bolt in flight with what load gives it.
+func (cs *CombatSystem) launchMonsterSpell(monster *monsterPkg.Monster3D, spellID spells.SpellID, target monsterAttackDestination, owner ProjectileOwner, load func(*MagicProjectile)) {
+	x, y := target.point(cs.game)
+	mp, err := cs.newSpellProjectile(spellID, "monster_", monster.X, monster.Y, math.Atan2(y-monster.Y, x-monster.X))
 	if err != nil {
 		return
 	}
-	mp.Damage, mp.TrueDamage, mp.GrazesDodge, mp.Crit = parts.Normal, parts.True, grazesDodge, crit
 	mp.Owner, mp.SourceName, mp.SourceMonster, mp.SourceStance = owner, monster.Name, monster, monster.Stance()
+	mp.Launch = cs.actorLaunch(monster, target.foe, monster.X, monster.Y, x, y)
+	load(&mp)
 	if cs.launchSpellProjectile(mp) != nil {
 		return
 	}
-	if owner == ProjectileOwnerMonster {
-		cs.recordMonsterPartyAttack(monster)
-	} else {
-		cs.recordMonsterActorAttack(monster)
-	}
+	cs.recordMonsterLaunch(monster, owner)
 	if spellDef, err := spells.GetSpellDefinitionByID(spellID); err == nil {
 		cs.game.playMonsterSpellSound(spellDef, monster)
 	}
 }
 
-func (cs *CombatSystem) spawnMonsterWeaponProjectile(monster *monsterPkg.Monster3D, weaponKey string, targetX, targetY float64, owner ProjectileOwner) {
+// spawnMonsterWeaponProjectile looses monster's ordinary shot: the weapon's
+// whole volley, each dart its own roll of the attack.
+func (cs *CombatSystem) spawnMonsterWeaponProjectile(monster *monsterPkg.Monster3D, weaponKey string, target monsterAttackDestination, owner ProjectileOwner) {
+	weaponDef, _ := config.GetWeaponDefinition(weaponKey)
+	cs.launchMonsterWeapon(monster, weaponKey, target, owner, weaponDef.VolleyCount(), func(i int, arrow *Arrow) {
+		damage, crit := cs.monsterAttackDamage(monster)
+		if owner == ProjectileOwnerMonster && i == 0 {
+			damage = cs.campaignBasic(monster, damage, true)
+		}
+		parts, bossCrit := cs.monsterOutgoingDamage(monster, weaponTrueShare(weaponDef, damagecalc.Parts{Normal: damage, True: monster.TrueDamage}))
+		arrow.Damage, arrow.TrueDamage, arrow.GrazesDodge, arrow.Crit = parts.Normal, parts.True, monster.GrazesDodge, crit || bossCrit
+		arrow.SuppressAoE = i > 0 // an AoE-rider weapon engulfs the party once per VOLLEY, not per dart
+	})
+}
+
+// launchMonsterWeapon puts darts shots of a weapon in flight from monster, each
+// with what load gives it.
+func (cs *CombatSystem) launchMonsterWeapon(monster *monsterPkg.Monster3D, weaponKey string, target monsterAttackDestination, owner ProjectileOwner, darts int, load func(i int, arrow *Arrow)) {
 	weaponDef, exists := config.GetWeaponDefinition(weaponKey)
 	if !exists || weaponDef == nil || weaponDef.Physics == nil {
 		fmt.Printf("[WARN] projectile weapon '%s' is missing physics in weapons.yaml\n", weaponKey)
 		return
 	}
-	if owner == ProjectileOwnerMonster {
-		cs.recordMonsterPartyAttack(monster)
-	} else {
-		cs.recordMonsterActorAttack(monster)
-	}
+	cs.recordMonsterLaunch(monster, owner)
 
 	tileSize := cs.game.config.GetTileSize()
 	arrowSpeed := weaponDef.Physics.GetSpeedPixels(tileSize)
@@ -3327,37 +3441,33 @@ func (cs *CombatSystem) spawnMonsterWeaponProjectile(monster *monsterPkg.Monster
 		damageType = normalizeDamageTypeStr(weaponDef.DamageType)
 	}
 
-	angle := math.Atan2(targetY-monster.Y, targetX-monster.X)
+	x, y := target.point(cs.game)
+	angle := math.Atan2(y-monster.Y, x-monster.X)
 	dirX, dirY := math.Cos(angle), math.Sin(angle)
+	launch := cs.actorLaunch(monster, target.foe, monster.X, monster.Y, x, y)
 
 	// Volley: same rule as the party's bows - the weapon looses several darts
 	// per shot, trailed back along the aim line so they read as a quick stream.
-	// Each dart rolls its own damage (champions crit per dart).
-	for i := range weaponDef.VolleyCount() {
+	for i := range darts {
 		startX, startY, flight := cs.volleyDart(monster.X, monster.Y, dirX, dirY, arrowSpeed, i, arrowLifetime)
-		damage, crit := cs.monsterAttackDamage(monster)
-		parts, bossCrit := cs.monsterOutgoingDamage(monster, weaponTrueShare(weaponDef, damagecalc.Parts{Normal: damage, True: monster.TrueDamage}))
 		arrow := Arrow{
 			ID:                 cs.game.GenerateProjectileID("monster_arrow"),
-			SuppressAoE:        i > 0, // an AoE-rider weapon engulfs the party once per VOLLEY, not per dart
 			X:                  startX,
 			Y:                  startY,
 			VelX:               dirX * arrowSpeed,
 			VelY:               dirY * arrowSpeed,
-			Damage:             parts.Normal,
-			TrueDamage:         parts.True,
-			GrazesDodge:        monster.GrazesDodge,
 			LifeTime:           flight,
 			Active:             true,
 			BowKey:             weaponKey,
 			DamageType:         damageType,
-			Crit:               crit || bossCrit,
 			DisintegrateChance: weaponDef.DisintegrateChance,
 			Owner:              owner,
 			SourceName:         monster.Name,
 			SourceMonster:      monster,
 			SourceStance:       monster.Stance(),
+			Launch:             launch,
 		}
+		load(i, &arrow)
 		cs.addArrow(arrow, weaponDef.Physics)
 	}
 	cs.game.playMonsterRangedWeaponAttackSound(weaponDef, monster)
@@ -3578,9 +3688,14 @@ func (cs *CombatSystem) finishMonsterKill(m *monsterPkg.Monster3D) int {
 	if m == nil || cs.game.monsterLeaving(m) {
 		return 0
 	}
+	cs.game.campaignDeath(m)
 	cs.game.deadMonsterIDs = append(cs.game.deadMonsterIDs, m.ID)
-	// At rest, not mid-slide: the body lies on its tile.
-	m.DeathDrawX, m.DeathDrawY = cs.monsterRestPos(m)
+	// A lethal graze catches the actor in its sidestep.
+	if m.Dodge.Frames > 0 {
+		m.DeathDrawX, m.DeathDrawY = cs.monsterVisualPos(m)
+	} else {
+		m.DeathDrawX, m.DeathDrawY = cs.monsterRestPos(m)
+	}
 	m.DeathDrawn = true
 	cs.game.recordAdventureBoss(m)
 	if m.Abilities.Toll.MaxChimes > 0 {
@@ -3591,6 +3706,7 @@ func (cs *CombatSystem) finishMonsterKill(m *monsterPkg.Monster3D) int {
 		cs.game.recordCaravanLoss(m.ID)
 	}
 	cs.game.beginMonsterDeath(m)
+	m.Dodge.Stop()
 	if !isPurePartySummon(m) {
 		cs.game.playMonsterSound(soundEnemyDeath, m)
 	}
@@ -3714,6 +3830,7 @@ func (cs *CombatSystem) awardExperienceAndGold(monster *monsterPkg.Monster3D) in
 
 	// Check for loot drops
 	drops := cs.rollMonsterLoot(monster)
+	drops = append(drops, recipient.rollDifficultyLoot(monster)...)
 	if monster.IsChampion() {
 		for _, it := range drops {
 			cs.game.AddColoredCombatMessage(uitext.Text("combat.s_drops_on_the_sand", monster.Name, it.CountedName()), combatMessageGold)
@@ -3772,6 +3889,12 @@ func killCredited(m *monsterPkg.Monster3D) bool {
 // QuestProgressIgnored by their spawners) never do.
 func killCountsForProgress(m *monsterPkg.Monster3D) bool {
 	return killCredited(m) && !m.QuestProgressIgnored
+}
+
+// killOfCampaign: a credited death of an enemy that belongs to its map, a day or
+// night pack included. What a boss, an item or the party called in is not one.
+func killOfCampaign(m *monsterPkg.Monster3D) bool {
+	return killCredited(m) && m.SummonedBy == "" && (!m.QuestProgressIgnored || m.PackKey != "")
 }
 
 // updateQuestProgress updates quest progress when a monster is killed
@@ -4343,6 +4466,7 @@ func (cs *CombatSystem) strikeMonsterFor(
 	weaponDef *config.WeaponDefinitionConfig,
 	isRanged bool,
 ) {
+	attacker.Challenge.EndReserve()
 	packet := singleMonsterDamagePacket(hit.Parts, hit.DamageType, 0)
 	if cs.strikeMonsterPacketFor(attacker, target, packet, weaponDef, isRanged, hit.GrazesDodge, true, hit.Critical) && hit.ElementalAttack {
 		cs.game.addMonsterElementalAttackFX(target, hit.DamageType)
@@ -4387,7 +4511,7 @@ func (cs *CombatSystem) landMonsterOnMonster(attacker, target *monsterPkg.Monste
 	if hit.source != "" {
 		source = logMonsterAs(attacker, hit.source)
 	}
-	if hit.canDodge && cs.monsterPerfectDodges(target) {
+	if hit.canDodge && cs.monsterPerfectDodges(target, nil) {
 		through := hit.packet.throughDodge(hit.grazesDodge)
 		// The dodge line names no crit, so neither does the damage number.
 		opts := hit.opts
@@ -4400,7 +4524,7 @@ func (cs *CombatSystem) landMonsterOnMonster(attacker, target *monsterPkg.Monste
 		}
 		cs.game.playMonsterSound(soundMonsterHit, target)
 		target.HitTintFrames = cs.game.monsterHitFlashFrames()
-		cs.game.reportActorDamage(attacker, target, damageLog{Source: source, Target: monsterLogTarget(target), Amount: actual, School: through.loggedSchool(), Shares: dealtShares(dealt), Kind: damageLogDodge})
+		cs.game.reportActorDamage(attacker, target, damageLog{Source: source, Target: monsterLogTarget(target, dealt), Amount: actual, School: through.loggedSchool(), Shares: dealtShares(dealt), Kind: damageLogDodge})
 		if !target.IsAlive() {
 			cs.finishActorKill(attacker, target)
 		}
@@ -4425,7 +4549,7 @@ func (cs *CombatSystem) landMonsterOnMonster(attacker, target *monsterPkg.Monste
 			cs.game.playMonsterSound(soundMonsterHit, target)
 		}
 		target.HitTintFrames = cs.game.monsterHitFlashFrames()
-		cs.game.reportActorDamage(attacker, target, damageLog{Source: source, Target: monsterLogTarget(target), Amount: actual, School: hit.packet.primarySchool(), Shares: dealtShares(dealt), Kind: hit.kind, Critical: hit.critical})
+		cs.game.reportActorDamage(attacker, target, damageLog{Source: source, Target: monsterLogTarget(target, dealt), Amount: actual, School: hit.packet.primarySchool(), Shares: dealtShares(dealt), Kind: hit.kind, Critical: hit.critical})
 	}
 	if target.IsAlive() {
 		if hit.riders {
@@ -4874,21 +4998,21 @@ func firstLootSuccess(group []config.LootEntry) []config.LootEntry {
 	return nil
 }
 
-// randomLivingMember returns a random alive+conscious party member, weighted
-// by Halfling Guile (nil if the whole party is down). Used for MELEE targeting
-// in both modes.
+// randomLivingMember returns a random party member a hit can reach, weighted by
+// Halfling Guile (nil when there is none). Used for MELEE targeting in both
+// modes.
 func (cs *CombatSystem) randomLivingMember() *character.MMCharacter {
-	alive := alivePartyIndices(cs.game.party.Members)
+	alive := cs.game.alivePartyIndices()
 	if len(alive) == 0 {
 		return nil
 	}
 	return cs.game.party.Members[cs.weightedPartyTargetIndex(alive)]
 }
 
-// randomLivingMembers returns up to n DISTINCT living members in random order -
+// randomLivingMembers draws up to n distinct heroes in reach of a hit -
 // the target set of a champion's melee arc (each catches the same swing once).
 func (cs *CombatSystem) randomLivingMembers(n int) []*character.MMCharacter {
-	alive := alivePartyIndices(cs.game.party.Members)
+	alive := cs.game.alivePartyIndices()
 	if n > len(alive) {
 		n = len(alive)
 	}
@@ -4966,7 +5090,7 @@ func (cs *CombatSystem) rangedTarget() *character.MMCharacter {
 	if ti < 0 {
 		return nil
 	}
-	indices := alivePartyIndices(cs.game.party.Members)
+	indices := cs.game.alivePartyIndices()
 	if len(indices) == 1 {
 		return cs.game.party.Members[indices[0]]
 	}

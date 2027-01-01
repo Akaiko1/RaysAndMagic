@@ -108,6 +108,34 @@ func skyCantor() []modelFace {
 	return m.faces
 }
 
+// A ring pommel, leather binding and two hollow grinds meeting at a spine.
+// The grip runs up inside the narrow heel of the point.
+func (m *weaponMeshBuilder) throwingKnife() {
+	iron := [3]int{106, 111, 121}
+	m.ring(weaponPoint{-1.1, 0, 0}, .139, .043, meshSilver)
+	m.ferrule(-.945, .044, .115, iron)
+	rangedLathe(m, weaponProfile{{-.91, .089}, {-.63, .099}, {-.272, .084}}, [3]int{53, 28, 20}, meshGrip)
+	rangedHelix(m, -.888, -.371, .088, .024, 5.5, [3]int{146, 77, 40}, meshBraid)
+	m.ferrule(-.332, .053, .128, meshSilver)
+	m.ferrule(-.267, .024, .107, iron)
+	m.loftBlade([]bladeSection{
+		{-.295, 0, .068, .057}, {-.192, 0, .132, .078},
+		{-.087, 0, .235, .097}, {.21, 0, .217, .087},
+		{.66, 0, .144, .061}, {1.28, 0, 0, 0},
+	}, weaponProfile{{-1, 0}, {-.81, .39}, {-.09, .91}, {0, 1}, {.09, .91}, {.81, .39}, {1, 0}},
+		func(j int) ([3]int, int) {
+			switch j {
+			case 1, 6:
+				return [3]int{252, 248, 228}, meshBurnished
+			case 2:
+				return meshSilver, meshBurnished
+			case 5:
+				return iron, meshBurnished
+			}
+			return [3]int{233, 241, 255}, meshMetal
+		})
+}
+
 // The flight frame is centred about the projectile. Its long axis is X.
 func (m *weaponMeshBuilder) fieldDart(id relicBody) {
 	type v = weaponPoint

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/game"
 	"ugataima/internal/items"
@@ -495,11 +496,11 @@ func buildStashDetail() (party, loot []infoLine) {
 			addItem(fmt.Sprintf("  %d: ", i+1), it)
 		}
 	}
-	stamps, pieces := game.LegendaryCollectionKeys(), 0
+	stamps, pieces := game.ShowcaseKeys(), 0
 	for _, place := range s.Collection {
 		pieces += len(place)
 	}
-	loot = appendInfoHeader(loot, "Legendary Collection (%d/%d, %d pieces)", len(s.Collection), len(stamps), pieces)
+	loot = appendInfoHeader(loot, "Legendaries and Relics (%d/%d, %s)", len(s.Collection), len(stamps), uitext.Count(pieces, "piece", "pieces"))
 	for _, key := range stamps {
 		if place := s.Collection[key]; len(place) > 0 {
 			addItem(fmt.Sprintf("  x%d ", len(place)), stash.Top(place))
@@ -509,7 +510,7 @@ func buildStashDetail() (party, loot []infoLine) {
 	for _, page := range s.Album {
 		cards += len(page)
 	}
-	loot = appendInfoHeader(loot, "Card Album (%d/%d cards, %d copies)", len(s.Album), len(pages), cards)
+	loot = appendInfoHeader(loot, "Card Album (%d/%d cards, %s)", len(s.Album), len(pages), uitext.Count(cards, "copy", "copies"))
 	for _, key := range pages {
 		if page := s.Album[key]; len(page) > 0 {
 			addItem(fmt.Sprintf("  x%d ", len(page)), stash.Top(page))

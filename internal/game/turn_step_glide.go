@@ -198,6 +198,7 @@ func (g *MMGame) advanceMonsterGlides() {
 
 // snapMonsterGlide makes a monster's next move a jump, not a slide: a blink.
 func (g *MMGame) snapMonsterGlide(m *monster.Monster3D) {
+	m.Dodge.Stop()
 	delete(g.monsterGlides, m)
 }
 

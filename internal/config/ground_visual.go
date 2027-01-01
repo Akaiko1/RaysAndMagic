@@ -25,7 +25,38 @@ const (
 	fxRainRings
 	fxThornCage
 	fxMothSparks
+	fxFaultLine
+	fxGarnetDrops
+	fxSlipstream
+	fxSplitMail
+	fxFurnace
+	fxShutters
+	fxTwinLinks
+	fxStandards
+	fxPileDriver
+	fxRangefinder
+	fxMegaliths
+	fxTaproots
 )
+
+// CampaignMaterial selects the second family of floor and curtain programs.
+func CampaignMaterial(code int) bool { return code >= fxFaultLine }
+
+// A high sheet of fire on a round sign dies out at both tangents.
+func TaperSign(code int) bool { return code == fxFurnace }
+
+// AimedMaterial fires along the sightline into a fixed mark.
+func AimedMaterial(code int) bool { return code == fxRangefinder }
+
+// CurrentMaterial selects the finer strands of a travelling strike by
+// the authored style, independently of where the cast places the picture.
+func CurrentMaterial(code int) bool {
+	switch code {
+	case fxSplitMail, fxGarnetDrops, fxTwinLinks, fxFurnace, fxTaproots:
+		return true
+	}
+	return false
+}
 
 const (
 	GroundWhirlpool = iota + 1
@@ -75,6 +106,18 @@ var telegraphStyles = map[string]int{
 	"rain_rings":    fxRainRings,
 	"thorn_cage":    fxThornCage,
 	"moth_sparks":   fxMothSparks,
+	"fault_line":    fxFaultLine,
+	"garnet_drops":  fxGarnetDrops,
+	"slipstream":    fxSlipstream,
+	"split_mail":    fxSplitMail,
+	"furnace":       fxFurnace,
+	"eclipse":       fxShutters,
+	"twin_links":    fxTwinLinks,
+	"standards":     fxStandards,
+	"pile_driver":   fxPileDriver,
+	"rangefinder":   fxRangefinder,
+	"megaliths":     fxMegaliths,
+	"taproots":      fxTaproots,
 }
 
 func (v *TelegraphVisual) Material() int {

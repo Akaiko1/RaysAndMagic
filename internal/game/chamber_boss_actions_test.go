@@ -113,7 +113,7 @@ func TestChamberBossLaneAndPushAreFree(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/tb=%v", c.name, tb), func(t *testing.T) {
 				const laneCooldown = 6
 				a := &config.AdventureConfig{
-					Effects: []config.EnvironmentEffect{{ID: "lane", Kind: "lane", Name: "Test Lane", Rect: c.lane, School: "fire", Damage: 1, WarningSeconds: 1.2, WarningRounds: 1, DurationSeconds: 6}},
+					Effects: []config.EnvironmentEffect{{ID: "lane", Kind: "lane", Name: "Test Lane", Rect: c.lane, School: "fire", Damage: 1, WarningSeconds: 1.2, DurationSeconds: 6}},
 					Boss:    &config.AdventureBoss{Monster: "solstice_aureth", Lanes: []string{"lane"}, CooldownSeconds: laneCooldown},
 				}
 				g, gl, boss := chamberBossGame(t, a)
@@ -188,7 +188,7 @@ func TestChamberBossFreeActionCadenceInTurns(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := &config.AdventureConfig{
-				Effects: []config.EnvironmentEffect{{ID: "lane", Kind: "lane", Name: "Test Lane", Rect: [4]int{3, 9, 9, 9}, School: "fire", Damage: 1, WarningSeconds: 1.2, WarningRounds: 1, DurationSeconds: 3}},
+				Effects: []config.EnvironmentEffect{{ID: "lane", Kind: "lane", Name: "Test Lane", Rect: [4]int{3, 9, 9, 9}, School: "fire", Damage: 1, WarningSeconds: 1.2, DurationSeconds: 3}},
 				Boss:    &config.AdventureBoss{Monster: "solstice_aureth", Lanes: []string{"lane"}, CooldownSeconds: 6},
 			}
 			if tc.phase {
@@ -319,7 +319,7 @@ func TestArenaPullLandsLikeAStep(t *testing.T) {
 	arena := [4]int{4, 1, 8, 5} // centre (6,3) holds the boss
 	a := &config.AdventureConfig{
 		OpeningOwned: true,
-		Effects:      []config.EnvironmentEffect{{ID: "plates", Kind: "trap", Name: "Plates", Rect: [4]int{5, 2, 7, 4}, School: "fire", Damage: 50, RearmSeconds: 6, RearmRounds: 2}},
+		Effects:      []config.EnvironmentEffect{{ID: "plates", Kind: "trap", Name: "Plates", Rect: [4]int{5, 2, 7, 4}, School: "fire", Damage: 50, RearmSeconds: 6}},
 		Boss:         &config.AdventureBoss{Monster: "solstice_aureth", CooldownSeconds: 6, Arena: &arena},
 	}
 	g, _, boss := chamberBossGame(t, a)
@@ -381,7 +381,7 @@ func TestChamberBossFreeActionsNeedALandedAttack(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := &config.AdventureConfig{
-				Effects: []config.EnvironmentEffect{{ID: "lane", Kind: "lane", Name: "Test Lane", Rect: [4]int{3, 8, 9, 8}, School: "fire", Damage: 1, WarningSeconds: 1.2, WarningRounds: 1, DurationSeconds: 6}},
+				Effects: []config.EnvironmentEffect{{ID: "lane", Kind: "lane", Name: "Test Lane", Rect: [4]int{3, 8, 9, 8}, School: "fire", Damage: 1, WarningSeconds: 1.2, DurationSeconds: 6}},
 				Boss:    &config.AdventureBoss{Monster: "solstice_aureth", Lanes: []string{"lane"}, CooldownSeconds: 6},
 			}
 			g, gl, boss := chamberBossGame(t, a)
@@ -423,7 +423,7 @@ func TestCurrentArrivalTiles(t *testing.T) {
 			if tc.plateAtSource {
 				plateTile = [4]int{6, 6, 6, 6}
 			}
-			plate := config.EnvironmentEffect{ID: "plate", Kind: "trap", Name: "Plate", Rect: plateTile, School: "fire", Damage: 5, RearmSeconds: 6, RearmRounds: 2}
+			plate := config.EnvironmentEffect{ID: "plate", Kind: "trap", Name: "Plate", Rect: plateTile, School: "fire", Damage: 5, RearmSeconds: 6}
 			current := config.EnvironmentEffect{ID: "current", Kind: "transfer", Name: "Current", Rect: [4]int{6, 6, 6, 6}, Destination: [2]int{4, 6}}
 			a.Effects = []config.EnvironmentEffect{current, plate}
 			if tc.plateFirst {

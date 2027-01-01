@@ -1,0 +1,25 @@
+//kage:unit pixels
+package main
+
+//include curtain.kageinc
+//include field_math.kageinc
+//include glow_band.kageinc
+//include premul_over.kageinc
+//include hunt_echo.kageinc
+
+func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
+	x,y,du,dv,fade := curtainFrame(raw,src,q)
+	p := vec2(x,1.79*y)
+	r := length(p)
+	t := color.a-1.
+	if r > .974 || y+q.z <= .0 { return vec4(.0) }
+	px := min(.017,.59*(du+1.6*dv))
+	age := vec3(.054,-.096,-.239)+t
+	rad := .041+age*(1.37-.45*age)
+	chord := cryChord(p,r,px,age,rad,color.rgb)
+	if chord.a <= .0 { return vec4(.0) }
+	// Straight alpha on the world curtain. Lose the last note
+	// before it reaches the floor or the edge of the voice.
+	end := (1.-smoothstep(.817,.967,r))*(1.-smoothstep(.62,.96,t))
+	return vec4(chord.rgb/chord.a,chord.a*end*smoothstep(.0,.061,y+q.z)*smoothstep(.0,.61,fade))
+}

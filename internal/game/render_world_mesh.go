@@ -248,7 +248,7 @@ type worldMeshRenderer struct {
 	props   []propFaceRange
 	feet    footEdges
 	waiting waitingFaces
-	// wards are the warded prop models' motes this frame (placeWards).
+	// wards are the models' circling motes this frame (placeWards).
 	wards []propWard
 	lanes [maxPropLanes]propLane
 	hover struct {
@@ -287,29 +287,26 @@ type propFaceRange struct {
 	faces       []worldMeshFace
 }
 
-// propWard is a warded prop model's motes: the far side before its first
+// propWard is a model's motes: the far side before its first
 // painted face, the near side after its last (positions in order), on the
 // rectangle its faces cover.
 type propWard struct {
-	effect      string
+	bodyParticles
 	first, last int
 	flat        hoverHaloFlat
 	far         float64
 }
 
-// placeWards finds each warded prop model's first and last painted face.
-// A spent object has no active ward.
-func (m *worldMeshRenderer) placeWards() {
+// placeWards brackets a model with its lights, including an elite's own.
+func (r *Renderer) placeWards() {
+	m := &r.worldMesh
 	m.wards = m.wards[:0]
 	for _, p := range m.props {
-		if p.npc == nil {
+		particles := r.particlesFor(p.monster, p.npc.ActiveWard())
+		if !particles.active() {
 			continue
 		}
-		ward := p.npc.ActiveWard()
-		if ward == nil {
-			continue
-		}
-		w := propWard{effect: ward.Effect, first: -1}
+		w := propWard{bodyParticles: particles, first: -1}
 		for k, i := range m.order {
 			if i >= p.first && i < p.last {
 				if w.first < 0 {
@@ -364,7 +361,7 @@ func (r *Renderer) drawPropWards(dst *ebiten.Image, k int, back bool) {
 		if back {
 			s.depthPerp = w.far
 		}
-		r.drawParticles(dst, s, w.effect, back)
+		r.drawParticles(dst, &s, w.bodyParticles, back)
 	}
 }
 
@@ -758,7 +755,7 @@ func (r *Renderer) collectWorldModels() {
 		r.prepareWorldMaterial()
 	}
 	m.sortFaces()
-	m.placeWards()
+	r.placeWards()
 }
 
 // sortFaces puts the faces' indices in paint order, far to near

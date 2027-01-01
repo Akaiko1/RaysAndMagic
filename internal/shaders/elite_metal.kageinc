@@ -1,0 +1,26 @@
+//include gleam.kageinc
+
+// EliteLook is the metal of graphics.elite_reflection in config.yaml: how far
+// the gleam moves the mid-tones (x), how much of its own colour a crest shows
+// (y) and the white in that colour (z).
+var EliteLook vec3
+
+// eliteMetal is paint of the pigment, a display colour, as a metal of that
+// pigment: its mid-tones darken in the trough of the gleam and rise with it
+// to a broad crest, while the darkest folds stay. side and v are gleamAt's.
+func eliteMetal(rgb vec3, pigment vec3, side float, v float) vec3 {
+	luma := paintLuma(rgb)
+	// The pigment itself is the mid-tone, however dark a species is painted.
+	t := luma / max(luma+paintLuma(pigment), 0.001)
+	gleam := gleamAt(side, v, t)
+	mid := 4.0 * t * (1.0 - t)
+	toned := rgb * max(1.0+mid*(EliteLook.x*gleam.x+GoldLook[0].w*gleam.z), 0.0)
+	// The pigment in full light: steel for graphite, champagne for ivory. Paint
+	// rises no higher, or pale folds would burn out to white.
+	full := pigment / max(max(pigment.x, pigment.y), max(pigment.z, 0.001))
+	toned = min(toned, max(rgb, full))
+	crest := mix(full, vec3(1), EliteLook.z)
+	// Carry the light across thin bones and fur without widening the colour match.
+	sheen := mix(gleam.w, gleam.y, .23)*smoothstep(.23, .55, t)
+	return mix(toned, crest, EliteLook.y*sheen)
+}

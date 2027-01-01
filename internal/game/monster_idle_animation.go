@@ -54,7 +54,7 @@ func ValidateMonsterAnimations(catalog *monster.MonsterYAMLConfig, paths map[str
 // not prevent a gesture while the monster stands still between turns.
 func (g *MMGame) monsterAtRest(m *monster.Monster3D) bool {
 	return m.IsAlive() && !m.IsInertSetPiece() && !g.monsterActionHeld(m, true) &&
-		m.AttackAnimFrames == 0 && m.HitTintFrames == 0 && !m.Telegraph.Warning.Active()
+		m.AttackAnimFrames == 0 && m.HitTintFrames == 0 && !g.windingUp(m)
 }
 
 // monsterIdleFrame returns nil throughout the neutral pause. Draws never

@@ -29,6 +29,8 @@ func TestCollectionFilingMovesOneUnitThroughTheStash(t *testing.T) {
 		files  int // successful filings in a row
 		bagEnd int // units left in the bag
 	}{
+		{"a former unique relic has a place", []items.Item{items.CreateItemFromYAML("stormclock_scale")}, false, 1, 0},
+		{"a former legendary relic keeps its place", []items.Item{items.CreateItemFromYAML("noonstill_dial")}, false, 1, 0},
 		{"a showcase place fills at the cap", weaponStack(weapon, stash.ShowcaseCopies+1), false, stash.ShowcaseCopies, 1},
 		{"a legendary stack files one unit at a time", []items.Item{withQuantity(items.CreateItemFromYAML("skeleton_key"), 2)}, false, 2, 0},
 		{"a card pocket fills at the cap", cardStack("rat_card", stash.AlbumCopies+1), true, stash.AlbumCopies, 1},
@@ -240,7 +242,7 @@ func TestShowcasePlaqueFitsEveryName(t *testing.T) {
 	loadTestConfig(t)
 	ui := &UISystem{}
 	forEachUIFont(t, func(t *testing.T) {
-		for _, key := range LegendaryCollectionKeys() {
+		for _, key := range ShowcaseKeys() {
 			requireWholeText(t, "plaque", ui.collectionTemplate(key).Name, showcasePlaqueW-2*showcasePlaquePad, showcasePlaqueLines)
 		}
 	})

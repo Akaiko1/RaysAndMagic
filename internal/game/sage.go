@@ -80,6 +80,9 @@ func (g *MMGame) useSageTechnique(idx int, c *character.MMCharacter, d *config.T
 		t.hero.RareClass.Ward = character.WardPool{Key: d.Key, Absorb: loreAmount(c, d, tier)}
 		g.AddCombatMessage(uitext.Text("combat.ward", d.Name, t.hero.Name, t.hero.RareClass.Ward.Absorb))
 	default:
+		// The cast is one paid action: its claim opens before the target is
+		// fixed, since a guard may take the blow meant for it.
+		defer g.combat.beginNoteClaim(true)()
 		cast := g.prepareLoreCast(idx, d)
 		g.startLoreVisual(d, cast)
 		g.combat.landLoreHits(c, d, tier, cast)
@@ -226,6 +229,9 @@ type loreCast struct {
 
 func (g *MMGame) prepareLoreCast(idx int, d *config.TechniqueDefinition) loreCast {
 	victims := g.techniqueVictims(idx, d)
+	if d.Kind == config.TechniqueSingleHit && len(victims) == 1 {
+		victims[0] = g.directRecipient(victims[0], g.combat.claim, nil)
+	}
 	x, y := g.partyPos()
 	primary := nearestMonster(x, y, victims, math.Inf(1), advancedSpellVictim)
 	if primary == nil {
@@ -238,8 +244,6 @@ func (g *MMGame) prepareLoreCast(idx int, d *config.TechniqueDefinition) loreCas
 // own resistances, study bonus and on-hit effects.
 func (cs *CombatSystem) landLoreHits(c *character.MMCharacter, d *config.TechniqueDefinition, tier int, cast loreCast) {
 	amount := loreAmount(c, d, tier)
-	defer cs.beginNoteClaim()()
-	cs.claim.paid = true
 	attack := cs.newPartyMonsterAttack(amount, 0, cast.school, 0, nil, d.Name, false, false, false)
 	attack.byHero(c)
 	attack.claim = cs.claim
@@ -286,6 +290,7 @@ func loreElemental(d *config.TechniqueDefinition) bool {
 // All its hits, even projectiles landing after another action, share the
 // first paid note. Only the sage's identity is fixed; her study stays live.
 type noteClaim struct {
+	reprisal bool
 	paidFrom uint64
 	parent   *noteClaim // free follow-ups share the note, but do not spend an action
 	paid     bool       // the hero spent an action on it: a hit may roll a card's breath
@@ -299,12 +304,15 @@ func (c *noteClaim) noteOwner() *noteClaim {
 	return c
 }
 
-// A free spell triggered by a swing is part of that same action.
-func (cs *CombatSystem) beginNoteClaim() func() {
+// beginNoteClaim opens the claim of one action and returns what closes it. paid:
+// the hero spent an action on it. A free spell triggered by a swing is part of
+// that same action and shares its claim.
+func (cs *CombatSystem) beginNoteClaim(paid bool) func() {
 	if cs.claim != nil {
+		cs.claim.paid = cs.claim.paid || paid
 		return func() {}
 	}
-	cs.claim = &noteClaim{}
+	cs.claim = &noteClaim{paid: paid}
 	return func() {
 		cs.claim = nil
 		// A Fast turn's breath lands inside its action, before the enemies
@@ -316,7 +324,7 @@ func (cs *CombatSystem) beginNoteClaim() func() {
 }
 
 // studyMultiplier quotes the bonus and returns the notes to debit only if
-// the packet actually takes HP. The sage's own study always takes priority.
+// the packet hurts, be it HP or a campaign shield that pays. The sage's own study always takes priority.
 func (g *MMGame) studyMultiplier(attack partyMonsterAttack, target *monsterPkg.Monster3D) (float64, *character.LoreNotes) {
 	c := attack.Attacker
 	if c == nil || target == nil || target.ID == "" {

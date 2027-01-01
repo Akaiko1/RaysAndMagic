@@ -51,7 +51,7 @@ func TestHeroCardRarityAndLayout(t *testing.T) {
 		if p, d := l.portrait, l.detail; p.x < d.x || p.y < d.y || p.x+p.w > d.x+d.w || p.y+p.h > d.y+d.h {
 			t.Fatalf("%dx%d: portrait %+v leaves the detail sheet %+v", w, h, p, d)
 		}
-		all := append([]rect{l.detail, l.begin, l.back}, l.slots[:]...)
+		all := append([]rect{l.detail, l.begin, l.back, l.campaign}, l.slots[:]...)
 		for _, r := range l.pool {
 			if r.w > 0 {
 				all = append(all, r)

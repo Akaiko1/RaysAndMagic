@@ -115,10 +115,12 @@ func (p monsterDamagePacket) loggedSchool() string {
 }
 
 type monsterDamageOptions struct {
-	contactBonus contactBonus
-	Critical     bool
-	Projectile   bool // a projectile hit (or its splash): may pierce armor (physicalProjectilePierces)
-	IgnoreArmor  bool
+	// A secondary hit quoted from damage already dealt has no second source bonus.
+	AlreadyScaled bool
+	contactBonus  contactBonus
+	Critical      bool
+	Projectile    bool // a projectile hit (or its splash): may pierce armor (physicalProjectilePierces)
+	IgnoreArmor   bool
 	// ArmorPiercePcts: each ignores its share of the armor the one before
 	// left - the weapon's own, then Jeweler's Eye (damage step 13b).
 	ArmorPiercePcts [2]int
@@ -148,7 +150,10 @@ func (cs *CombatSystem) applyMonsterDamagePacket(target *monsterPkg.Monster3D, p
 
 	components := make([]monsterPkg.DamageComponent, 0, len(packet.Components))
 	for _, component := range packet.Components {
-		parts := relicPower(options.Author, component.School.String(), component.Parts)
+		parts := component.Parts
+		if !options.AlreadyScaled {
+			parts = relicPower(options.Author, component.School.String(), parts)
+		}
 		if parts.Normal > 0 {
 			if !options.IgnoreArmor {
 				parts.Normal = cs.applyMonsterArmor(parts.Normal, component.School.String(), armorClass, options.Projectile, target.ArmorMelted())
@@ -167,7 +172,7 @@ func (cs *CombatSystem) applyMonsterDamagePacket(target *monsterPkg.Monster3D, p
 	// Input may cross a region seam and hit before the serial AI pre-pass.
 
 	dealt := target.TakeDamagePacket(components)
-	cs.game.collectDamageNumbers(target, options.Critical && dealt.HPLost > 0)
+	cs.game.collectDamageNumbers(target, options.Critical && dealt.Struck())
 	if target.BandGroup != "" {
 		cs.game.rallyAuthoredBandHit(target)
 	}
@@ -185,12 +190,17 @@ func armorAfterPierce(armorClass, piercePct int) int {
 	return armorClass * (100 - piercePct) / 100
 }
 
-func (cs *CombatSystem) monsterPerfectDodges(target *monsterPkg.Monster3D) bool {
+// A guided shot overrules the roll before the body can move.
+func (cs *CombatSystem) monsterPerfectDodges(target *monsterPkg.Monster3D, shot *partyMonsterAttack) bool {
 	if target == nil {
 		return false
 	}
 	chance := cs.game.monsterPerfectDodgeChance(target)
-	return chance > 0 && rand.Intn(100) < chance
+	if chance <= 0 || rand.Intn(100) >= chance || shot != nil && cs.game.eyeGuidesShot(target, *shot) {
+		return false
+	}
+	cs.startMonsterDodge(target)
+	return true
 }
 
 // monsterPerfectDodgeChance is the monster's live Perfect Dodge percent: its
@@ -203,6 +213,8 @@ func (g *MMGame) monsterPerfectDodgeChance(m *monsterPkg.Monster3D) int {
 // target and every AoE victim. Target-specific bonuses and defenses resolve
 // separately for each monster.
 type partyMonsterAttack struct {
+	Fork               bool                           // second arrow of a release, still a full hit for the weapon itself
+	SingleBolt         bool                           // direct single-target spell projectile, never its blast
 	spellArt           *config.ProjectileRenderConfig // Visual owner for area hits and splash.
 	VampiricPct        int
 	Packet             monsterDamagePacket
@@ -477,7 +489,7 @@ func (cs *CombatSystem) landPartyHit(target *monsterPkg.Monster3D, b partyBlow) 
 	}
 	cs.game.reportDamage(logToneGood, damageLog{
 		Source:   logSchoolWord(b.school, b.name),
-		Target:   monsterLogTarget(target),
+		Target:   monsterLogTarget(target, hit.DealtDamage),
 		Amount:   hit.Total(),
 		School:   b.school,
 		Shares:   dealtShares(hit.DealtDamage),
@@ -544,31 +556,31 @@ func (cs *CombatSystem) landPartyPacket(target *monsterPkg.Monster3D, attack par
 		options.contactBonus = cs.game.encounterGear.bonus(attack.Attacker, attack.WeaponDef, target)
 	}
 	dealt := cs.applyMonsterDamagePacket(target, packet, options)
-	if contact && dealt.HPLost > 0 {
+	if contact && dealt.Struck() {
 		cs.encounterContact(target, attack, main, options.contactBonus)
 	}
 	// Study boosts only normal damage. True damage through a dodge does
 	// not spend a charge when the boosted part missed or was fully soaked.
-	if notes != nil && dealt.HPLost > 0 && dealt.Normal > 0 {
+	if notes != nil && dealt.Struck() && dealt.Normal > 0 {
 		notes.Charges--
 		if owner := attack.claim.noteOwner(); owner != nil {
 			owner.paidFrom = notes.From
 		}
 	}
-	settleVampiricHit(attack.Attacker, attack.VampiricPct, dealt.HPLost)
+	cs.game.settleVampiricHit(attack.Attacker, attack.VampiricPct, dealt.HPLost)
 	if attack.HeroBlow && dealt.HPLost > 0 {
 		cs.noteBossBlow(target)
 	}
-	cs.rollDragonBreath(target, attack, dealt.HPLost)
+	cs.rollDragonBreath(target, attack, dealt.Struck())
 	return dealt
 }
 
 // Drain pays only for HP actually removed, including true damage through dodge.
-func settleVampiricHit(attacker *character.MMCharacter, percent, lostHP int) {
+func (g *MMGame) settleVampiricHit(attacker *character.MMCharacter, percent, lostHP int) {
 	if attacker == nil || attacker.HitPoints <= 0 || percent <= 0 || lostHP <= 0 {
 		return
 	}
-	attacker.HitPoints = min(attacker.MaxHitPoints, attacker.HitPoints+lostHP*percent/100)
+	g.giveHP(attacker, lostHP*percent/100)
 }
 
 // weaponDamagePreview is the source-side, unmitigated result shown by tooltips

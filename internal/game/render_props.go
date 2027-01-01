@@ -62,7 +62,7 @@ func (r *Renderer) paintMonstersOverSceneryProps(sprites []UnifiedSpriteRenderDa
 	ts := float64(r.game.config.GetTileSize())
 	for i := range sprites {
 		s := &sprites[i]
-		if s.spriteType != SpriteTypeMonster {
+		if s.spriteType != SpriteTypeMonster && s.spriteType != SpriteTypeDodge {
 			continue
 		}
 		tx, ty := s.monsterTile(ts)
@@ -72,7 +72,7 @@ func (r *Renderer) paintMonstersOverSceneryProps(sprites []UnifiedSpriteRenderDa
 				key = p.depth - sceneryPropPaintGap
 			}
 		}
-		s.paintAhead = s.depthPerp - key
+		s.paintAt(key)
 	}
 }
 

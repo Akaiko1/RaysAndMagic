@@ -8,6 +8,7 @@ import (
 
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/stash"
 
@@ -220,6 +221,9 @@ func (ui *UISystem) drawCollectionScreen(screen *ebiten.Image) {
 	for i, label := range [2]string{uitext.Text("collection.tab_showcase"), uitext.Text("collection.tab_binder")} {
 		tab := L.tabs[i]
 		ui.drawMenuButton(screen, label, tab.x, tab.y, tab.w, tab.h, g.collectionTab == i)
+		if g.collectionTab == i {
+			drawButtonSelection(screen, tab)
+		}
 		ui.onClick(tab, interactive, func() {
 			if g.collectionTab != i {
 				g.setCollectionTab(i)
@@ -249,7 +253,7 @@ func (ui *UISystem) drawCollectionHeader(screen *ebiten.Image, L collectionLayou
 // plaque under each, scrolled by the wheel or the scrollbar.
 func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, interactive bool) {
 	g := ui.game
-	keys := LegendaryCollectionKeys()
+	keys := ShowcaseKeys()
 	rows := (len(keys) + L.cols - 1) / L.cols
 	contentH := rows*showcasePitch() - showcaseGap
 	g.collectionScroll = max(0, min(g.collectionScroll, contentH-L.grid.h))
@@ -268,7 +272,6 @@ func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, i
 	drawThinRail(screen, layoutRect{glass.x - 1, glass.y - 1, glass.w + 2, glass.h + 2}, ui.metal)
 	mx, my := uiCursorPosition()
 	onPage := isMouseHoveringBox(mx, my, clipRect.Min.X, clipRect.Min.Y, clipRect.Max.X, clipRect.Max.Y)
-	accent := rarityRGBA("legendary")
 	for i, key := range keys {
 		r, plate := L.showcasePlaceRects(i, g.collectionScroll)
 		if r.bottom()+showcasePlaque < L.grid.y || r.y > L.grid.bottom() {
@@ -282,6 +285,7 @@ func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, i
 			held = stash.Top(place)
 		}
 		art := ui.collectionTemplate(key)
+		accent := rarityRGBA(itemRarity(art))
 		hover := onPage && isMouseHoveringBox(mx, my, r.x, r.y, r.right(), r.bottom())
 		ui.drawCollectionPlace(clip, r, art, false, filled, hover, 0, glass, accent, collectionSurface{scroll: scroll, seed: float32(i)})
 		if count > 1 {
@@ -297,6 +301,9 @@ func (ui *UISystem) drawShowcasePage(screen *ebiten.Image, L collectionLayout, i
 		ink := gameplayInk.muted
 		if filled {
 			ink = gameplayInk.heading
+			if itemRarity(art) == config.RelicRarity {
+				ink = metalShade(accent, 0.22)
+			}
 		}
 		drawCenteredBlock(clip, lines, plate, ink)
 		if hover && interactive {
@@ -480,11 +487,10 @@ const collectionHintLineH = 18
 
 // collectionBagHint is the side column's instructions for the open tab.
 func collectionBagHint(binder bool) string {
-	hint := uitext.Text("collection.bag_hint_showcase")
 	if binder {
-		hint = uitext.Text("collection.bag_hint_binder")
+		return uitext.Text("collection.bag_hint_binder") + " " + uitext.Text("collection.take_hint")
 	}
-	return hint + " " + uitext.Text("collection.take_hint")
+	return uitext.Text("collection.bag_hint_showcase") + " " + uitext.Text("collection.return_hint")
 }
 
 // collectionBagEntry is a bag item the open tab can file, with its place key.

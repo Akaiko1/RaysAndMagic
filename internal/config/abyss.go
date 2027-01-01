@@ -118,13 +118,8 @@ func (a *Abyss) validate() error {
 			return fmt.Errorf("%s: want three channels 0..255, got %v", c.field, c.rgb)
 		}
 	}
-	for _, v := range []struct {
-		field string
-		share float64
-	}{{"light", a.Light}, {"mist", a.Mist}, {"motes", a.Motes}} {
-		if !(v.share >= 0 && v.share <= 1) {
-			return fmt.Errorf("%s: %v is not 0..1", v.field, v.share)
-		}
+	if err := checkShares("", namedValue{"light", a.Light}, namedValue{"mist", a.Mist}, namedValue{"motes", a.Motes}); err != nil {
+		return err
 	}
 	if !(a.Speed >= 0 && a.Speed <= 10) {
 		return fmt.Errorf("speed: %v is not 0..10", a.Speed)

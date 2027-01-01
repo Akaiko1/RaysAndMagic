@@ -523,7 +523,7 @@ func (g *MMGame) atlasMonsterVisible(m *monster.Monster3D, radius float64) bool 
 	if m.IsBoss() {
 		return m.IsAlive()
 	}
-	_, _, _, seen := g.wizardEyeContact(m, radius)
+	_, seen := g.wizardEyeContact(m, radius)
 	return seen
 }
 

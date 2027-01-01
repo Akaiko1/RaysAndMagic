@@ -1,0 +1,15 @@
+//kage:unit pixels
+
+package main
+
+//include elite_match.kageinc
+
+// ElitePigment is the monster's reflection_color, a display colour.
+var ElitePigment vec3
+
+// Cuts the shining paint out of a token's full-size art, once per frame of it.
+// Reduced beside the art, the cut-out keeps the metal off the colours around
+// it at a distance (standee_elite.kage).
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	return imageSrc0At(src) * elitePaint(src, ElitePigment)
+}

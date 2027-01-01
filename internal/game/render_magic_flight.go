@@ -172,6 +172,23 @@ func (r *Renderer) drawMagicBody(dst *ebiten.Image, shot MagicProjectile, kind i
 	case spellStarburst:
 		b.quad(fxStar, x, y, rad*.78, rad*.78, clock*2, magicBlue, gain, u, 0, 0)
 	}
+	if shot.Challenge.shows(shot.Owner, "arc") {
+		b.arcCharge(shot.Challenge, x, y, rad, clock, Distance(shot.X, shot.Y, shot.SourceMonster.X, shot.SourceMonster.Y)/tile)
+	}
+}
+
+func (s *challengeShot) shows(owner ProjectileOwner, move string) bool {
+	return s != nil && owner == ProjectileOwnerMonster && s.move == move
+}
+
+// A live splinter pulls clear of a bolt or dart, still attached by a
+// branching arc. Keep it visible even straight down the barrel.
+func (b *magicBatch) arcCharge(shot *challengeShot, x, y, rad, clock, tiles float64) {
+	ink := fxRGB(schoolRGB(shot.blows[0].DamageType))
+	tilt := -.68 + .41*math.Sin(11*clock)
+	sn, cs := math.Sincos(tilt)
+	d := rad * (1.18 + .69*spellStep(0, 2, tiles))
+	b.quad(fxArcCharge, x+.5*d*cs, y+.5*d*sn, d, .55*rad, tilt, ink, 1, 0, 0, d/rad)
 }
 
 // The lance points away from its source, held .4 tiles from the eye.

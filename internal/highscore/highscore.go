@@ -1,8 +1,10 @@
 // Package highscore handles the score formula, play-time formatting, and the
-// top-N leaderboard persisted as JSON next to the app's save files.
+// leaderboard persisted as JSON next to the app's save files: the best runs of
+// each campaign difficulty.
 package highscore
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -12,27 +14,29 @@ import (
 	"strings"
 	"time"
 
+	"ugataima/internal/config"
 	"ugataima/internal/items"
 	"ugataima/internal/storage"
 )
 
 const (
 	fileName = "highscores.json"
-	MaxKeep  = 10 // runs the board keeps
+	MaxKeep  = 10 // runs the board keeps per difficulty
 )
 
-// Entry is a single high-score record. Party and PlaySeconds arrived later;
-// older records load without them.
+// Entry is a single high-score record. Party, PlaySeconds and Difficulty
+// arrived later; older records load without them, as Normal runs.
 type Entry struct {
-	PlayerName  string    `json:"player_name"`
-	Score       int       `json:"score"`
-	Gold        int       `json:"gold"`
-	Experience  int       `json:"experience"`
-	AvgLevel    int       `json:"avg_level"`
-	PlayTime    string    `json:"play_time"`
-	PlaySeconds int       `json:"play_seconds,omitempty"`
-	Date        time.Time `json:"date"`
-	Party       []Hero    `json:"party,omitempty"`
+	PlayerName  string            `json:"player_name"`
+	Difficulty  config.Difficulty `json:"difficulty,omitempty"`
+	Score       int               `json:"score"`
+	Gold        int               `json:"gold"`
+	Experience  int               `json:"experience"`
+	AvgLevel    int               `json:"avg_level"`
+	PlayTime    string            `json:"play_time"`
+	PlaySeconds int               `json:"play_seconds,omitempty"`
+	Date        time.Time         `json:"date"`
+	Party       []Hero            `json:"party,omitempty"`
 }
 
 // Hero is one party member as the run ended: who, and what they wore.
@@ -44,9 +48,30 @@ type Hero struct {
 	Gear     []items.Item `json:"gear,omitempty"`
 }
 
-// Board is the persisted top-N leaderboard.
+// Board is the persisted leaderboard. Load and Add keep Entries by difficulty,
+// easiest first, and by score within one.
 type Board struct {
 	Entries []Entry `json:"entries"`
+}
+
+// Runs are one difficulty's runs, best first.
+func (b *Board) Runs(d config.Difficulty) []Entry {
+	from, to := b.span(d)
+	return b.Entries[from:to]
+}
+
+// span is where one difficulty's runs stand in Entries.
+func (b *Board) span(d config.Difficulty) (from, to int) {
+	from = sort.Search(len(b.Entries), func(i int) bool { return b.Entries[i].Difficulty.Order() >= d.Order() })
+	to = sort.Search(len(b.Entries), func(i int) bool { return b.Entries[i].Difficulty.Order() > d.Order() })
+	return from, to
+}
+
+// arrange puts Entries in the board's order; equal runs keep theirs.
+func (b *Board) arrange() {
+	slices.SortStableFunc(b.Entries, func(x, y Entry) int {
+		return cmp.Or(cmp.Compare(x.Difficulty.Order(), y.Difficulty.Order()), cmp.Compare(y.Score, x.Score))
+	})
 }
 
 // ScoreData is the per-run input used to compute a final score.
@@ -164,6 +189,7 @@ func Load() (*Board, error) {
 	if err := json.Unmarshal(data, &b); err != nil {
 		return nil, err
 	}
+	b.arrange()
 	return &b, nil
 }
 
@@ -202,16 +228,16 @@ func LoadCached() (*Board, error) {
 	return cached.board, cached.err
 }
 
-// Add files entry by score (below equal scores already kept), trims the board
-// to the top MaxKeep records and returns entry's rank, -1 when it fell off.
+// Add files entry among its difficulty's runs by score (below equal scores
+// already kept), trims those runs to the top MaxKeep and returns entry's rank
+// among them, -1 when it fell off.
 func Add(b *Board, entry Entry) int {
-	sort.SliceStable(b.Entries, func(i, j int) bool {
-		return b.Entries[i].Score > b.Entries[j].Score
-	})
-	rank := sort.Search(len(b.Entries), func(i int) bool { return b.Entries[i].Score < entry.Score })
-	b.Entries = slices.Insert(b.Entries, rank, entry)
-	if len(b.Entries) > MaxKeep {
-		b.Entries = b.Entries[:MaxKeep]
+	b.arrange()
+	from, to := b.span(entry.Difficulty)
+	rank := sort.Search(to-from, func(i int) bool { return b.Entries[from+i].Score < entry.Score })
+	b.Entries = slices.Insert(b.Entries, from+rank, entry)
+	if to++; to-from > MaxKeep {
+		b.Entries = slices.Delete(b.Entries, from+MaxKeep, to)
 	}
 	if rank >= MaxKeep {
 		return -1

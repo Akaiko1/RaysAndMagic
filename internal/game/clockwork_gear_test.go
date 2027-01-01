@@ -29,9 +29,14 @@ func clockworkHero(t *testing.T, tb bool) (*CombatSystem, *character.MMCharacter
 	return cs, hero
 }
 
-// wear equips catalog items by key, each in its own slot, bypassing class gates.
+// wear equips catalog items by key, each in its own slot, a weapon in the main
+// hand, bypassing class gates.
 func wear(hero *character.MMCharacter, keys ...string) {
 	for _, key := range keys {
+		if config.GlobalWeapons.Weapons[key] != nil {
+			hero.Equipment[items.SlotMainHand] = items.CreateWeaponFromYAML(key)
+			continue
+		}
 		item := items.CreateItemFromYAML(key)
 		hero.Equipment[item.PreferredSlot(items.SlotArmor)] = item
 	}

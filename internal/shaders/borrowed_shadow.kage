@@ -8,6 +8,7 @@ var Clock float
 var Burst float
 var Guard float
 var Contact vec2
+var Look float // place in config.ShadeLooks: 0 the shroud, 1 the Starless Cloak
 
 func sat(v float) float { return clamp(v, 0., 1.) }
 func soft(d, w float) float { return 1. - smoothstep(-w, w, d) }
@@ -20,6 +21,10 @@ func silk(p vec2) float {
 func seg(p,a,b vec2) float {
  r:=b-a
  return length(p-a-r*sat(dot(p-a,r)/dot(r,r)))
+}
+// violet turns the shroud's sea light into the Starless Cloak's. White stays white.
+func violet(c vec3) vec3 {
+ return vec3(.45*c.g+.25*c.r+.3*c.b, mix(min(c.r,c.b),c.g,.12), max(.75*c.g+.25*c.b,c.b))
 }
 func inlay(p vec2, t float) float {
  // The almond of the old chapel, a crescent and a hanging spindle.
@@ -175,9 +180,21 @@ func Fragment(dst vec4, src vec2, color vec4) vec4 {
  col+=vec3(.34,.62,.8)*hit*rim(dist-dt*1.65,.11)
  alpha*=envelope*open
  glow*=envelope*open
- // A small number of long-lived motes rise off the cloak.
+ // A small number of long-lived motes rise off the cloak. Stars drift into the
+ // Starless one instead, twinkle and go out.
  for i:=0;i<24;i++ {
   j:=float(i)
+  if Look>.5 {
+   fall:=fract(.61803*j+t*(.13+.035*sin(j)))
+   az:=2.399963*j+.8*fall
+   reach:=mix(.53,.13,fall*fall)
+   d:=uv-vec2(.94*cos(az),sin(az))*reach-vec2(0.,.5)
+   if dot(d,d)>.0064 { continue } // the widest star is dark by .08
+   blink:=.5+.5*sin(t*(4.+3.5*fract(.371*j))+4.1*j)
+   power:=sin(3.14159*fall)*(.18+2.2*pow(blink,5.))
+   glow+=mix(bright,vec3(1.),fract(.53*j))*power*spark(d,.002+.0032*fract(j*.477))*birth*(1.-smoothstep(.2,.7,dt))
+   continue
+  }
   a:=fract(.61803*j+t*(.24+.063*sin(j)))
   py:=.966-.95*a-.27*split
   px:=(.08+.27*fract(.317*j))*(1.-2.*mod(j,2.))+.046*sin(10.*a+j*2.)+.14*split*cos(7.*j)
@@ -233,5 +250,10 @@ func Fragment(dst vec4, src vec2, color vec4) vec4 {
  // Nothing may show the quad's own edge.
  glow*=(1.-smoothstep(1.01,1.105,uv.y))*smoothstep(-.41,-.2,uv.y)*(1.-smoothstep(.95,1.15,abs(uv.x)))
  glow*=vec3(1.08,.94,.984)
- return color.a*vec4(min(vec3(1.),max(vec3(0.),col)*alpha+glow),sat(alpha+.44*max(glow.g,max(glow.r,glow.b))))
+ cover:=sat(alpha+.44*max(glow.g,max(glow.r,glow.b)))
+ if Look>.5 {
+  // Black scale instead of cloth: less light in the body, the same in its seams.
+  return color.a*vec4(violet(min(vec3(1.),max(vec3(0.),col)*alpha*.62+glow)),cover)
+ }
+ return color.a*vec4(min(vec3(1.),max(vec3(0.),col)*alpha+glow),cover)
 }

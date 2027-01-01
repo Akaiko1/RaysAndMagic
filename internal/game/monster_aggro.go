@@ -28,7 +28,7 @@ func (c monsterAggroContext) PartyScope() (bool, string) {
 }
 
 // Departure always cancels temporary retaliation, and a boss's unanswered
-// blow, too. It never heals the actor or erases provocation memory, and does
+// blow and an aim at the party, too. It never heals the actor or erases provocation memory, and does
 // not send calm actors on a fake return.
 func endWorldPursuit(w *world.World3D) {
 	if w == nil {
@@ -39,6 +39,8 @@ func endWorldPursuit(w *world.World3D) {
 			continue
 		}
 		m.BossBlowRolls = 0 // a blow left unanswered stays with the departure
+		m.Challenge.LoseAim()
+		m.Dodge.Stop()
 		if m.IsPartyControlled() || m.IsAmbient() {
 			continue
 		}

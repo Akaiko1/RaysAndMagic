@@ -1,0 +1,159 @@
+//kage:unit pixels
+package main
+
+//include basics.kageinc
+//include glow_band.kageinc
+//include premul_over.kageinc
+//include veil_noise.kageinc
+//include weapon_noise.kageinc
+//include temple_materials.kageinc
+
+// The same reflection crosses the spun rim, the grip and its ferrules.
+func gilt(n vec3, shine, grain float) vec3 {
+	light := normalize(vec3(-.59+shine,-.72,.66))
+	h := normalize(light+vec3(.0,.0,1.0))
+	key := dot(n,light)
+	sky := smoothstep(-.31,.76,key)
+	flash := band(1.0-dot(n,h),.062)
+	floorLight := .52*band(key+.39,.19)
+	c := mix(vec3(.159,.059,.019),vec3(.992,.65,.203),sky)
+	c += vec3(.89,.418,.104)*floorLight+vec3(.95,.864,.61)*flash
+	return c*(.87+.23*grain)
+}
+
+// The grip has a swelling ferrule, a waist between the collars and a point.
+func handle(q vec2, aa, shine float) vec4 {
+	y := q.y
+	if y < .29 || y > .939 || abs(q.x) > .155 { return vec4(.0) }
+	waist := .046+.026*band(y-.467,.065)+.014*band(y-.787,.064)
+	beads := min(abs(y-.488),min(abs(y-.561),abs(y-.751)))
+	rail := band(beads,.015+aa*.48)
+	w := waist+.032*rail+.027*band(y-.805,.034)
+	w *= 1.0-smoothstep(.804,.884,y)
+	d := max(abs(q.x)-w,max(.333-y,y-.884))
+	v := q.x/max(.02,w)
+	n := normalize(vec3(v,.77*sin(3.14*clamp((y-.805)/.059,-.5,.5))*smoothstep(.796,.811,y),sqrt(max(.014,1.0-v*v))))
+	col := gilt(n,shine,.56)*(.68+.32*rail)
+	col += vec3(.97,.716,.361)*(.54*band(beads-.008,.005+aa)+.36*band(y-.796,.006+aa))
+	col *= .43+.57*smoothstep(.0,.008+aa,-d)
+	return vec4(col,1.0)*(1.0-smoothstep(-aa,aa,d))
+}
+
+func bezel(q vec2, aa, shine, back float) vec4 {
+	r := length(q)
+	if r < .24 || r > .548 { return vec4(.0) }
+	dir := q/max(.001,r)
+	d := abs(r-.371)-.044
+	// Four swept gold tabs grip the glass at the quarters.
+	a := max(abs(q.x),abs(q.y))
+	b := min(abs(q.x),abs(q.y))
+	hook := max(max(.367-a,a-.483),b+.72*(a-.389)-.062)
+	cast := min(d,hook)
+	v := (r-.371)/.044
+	grain := templeNoise(templeTurn(q)*91.0,vec2(aa*118.0))
+	n := normalize(vec3(dir*v,sqrt(max(.026,1.0-v*v))))
+	col := gilt(n,shine,grain)
+	fine := templeFade(aa*35.0)
+	groove := band(r-.387,.005+aa)
+	roll := band(r-.341,.006+aa)+.67*band(r-.402,.005+aa)
+	col *= 1.0-.77*fine*groove
+	col += vec3(1.0,.804,.395)*roll*fine*(.23+.44*abs(dir.y))
+	if hook < aa {
+		ridge := band(b,.009+aa)
+		tab := vec3(.41,.173,.045)+vec3(.59,.466,.213)*(.95*ridge+.5*band(a-.413,.018))
+		tab += vec3(.98,.8,.47)*.49*band(hook+.01,.006+aa)
+		col = mix(col,tab,1.0-smoothstep(-aa,aa,hook))
+	}
+	col *= (.37+.63*smoothstep(.0,.008+aa,-cast))*(1.0-.69*back)
+	return vec4(col,1.0)*(1.0-smoothstep(-aa,aa,cast))
+}
+
+// Convex amber glass. The reflected light travels over the front surface;
+// the fire and the black cut are buried below it.
+func glass(q, pupil vec2, t, aa, shine float) vec4 {
+	r := length(q)
+	if r >= .36 { return vec4(.0) }
+	n := q/.345
+	z := sqrt(max(.0,1.0-dot(n,n)))
+	gold := vec3(1.0,.568,.062)
+	cream := vec3(1.0,.953,.744)
+	iris := q-pupil
+	rho := length(iris)
+	fibre := .5
+	if rho > .003 {
+		ray := iris/rho
+		grain := veilNoise(ray*.162+rho*.29+vec2(.075*t,.0))
+		fibre = mix(.5,grain.y,templeFade(.37*aa/rho))
+	}
+	heat := band(rho,.178)*(.29+.22*fibre)
+	c := mix(vec3(.43,.172,.03),gold,.42+.48*z)
+	c += gold*(.61*heat+.34*band(r-.296,.017+aa))
+	alpha := .087+.45*(1.0-z)*(1.0-z)+heat
+	ink := vec4(c,1.0)*alpha
+	// A reflection of the slit catches up to the cut on the first beat.
+	echo := 1.0-smoothstep(.0,.094,t)
+	off := iris.x+.014*iris.y
+	slit := abs(off)+.031*(iris.y*iris.y/.0225)-.031
+	trail := band(off-.142*echo,.021+aa)*band(iris.y,.101)
+	rim := band(slit,.014+aa)*band(iris.y,.168)
+	ink += vec4(gold*(.48*echo*trail+.51*rim),.0)
+	ink = overPremul(vec4(.071,.023,.011,1.0)*(1.0-smoothstep(-aa,aa,slit)),ink)
+	// A moving window reflected on the dome, with a cool return at the foot.
+	ref := n+vec2(-.51+.63*shine,.58)*z
+	glint := band(ref.x+.6*ref.y,.269)*band(ref.y,.114+aa)
+	caustic := band(length(n-vec2(.11,-.09))-.788,.037+aa)*smoothstep(.12,.66,n.y)
+	light := cream*(.92*glint+.59*band(length(ref+vec2(.247,-.108)),.061+aa))
+	light += vec3(.95,.668,.252)*caustic*.66
+	return (ink+vec4(light,.0))*(1.0-smoothstep(.322,.345,r))
+}
+
+func Fragment(dst vec4, src vec2, color vec4, custom vec4) vec4 {
+	p := src-imageSrc0Origin()
+	px := max(.0002,max(length(dfdx(p)),length(dfdy(p))))
+	t := custom.x*.9
+	side := 1.0-2.0*step(.5,fract(custom.y*.727+.157))
+	release := smoothstep(.33,.935,t)
+	snap := 1.0-smoothstep(.0,.121,t)
+	fade := (1.0-smoothstep(.47,.89,t))*(1.0-smoothstep(.883,.993,max(abs(p.x),abs(p.y))))
+	if fade <= .0 { return vec4(.0) }
+	// The pupil is already on the hit. Only the mounting overshoots.
+	p.x *= side
+	pivot := vec2(-.395,-.217)*release
+	offset := vec2(.114*snap-.031*band(t-.154,.062),-.031*snap)
+	scale := 1.0-.24*release+.064*band(t-.079,.045)
+	spin := turn(.294+.58*snap-1.36*release)
+	yaw := .733*snap-1.16*release
+	flat := vec2(1.0/max(.34,cos(yaw)),1.0)/scale
+	q := (spin*(p-pivot-offset))*flat
+	focus := (spin*(-offset))*flat
+	aa := .72*px*flat.x
+	shine := .86*snap-.27+.48*release
+	ink := handle(q,aa,shine)
+	if abs(yaw) > .015 {
+		edge := q+vec2(.068*sin(yaw)*flat.x,.018)
+		ink = overPremul(bezel(edge,aa,shine,1.0),ink)
+	}
+	ink = overPremul(glass(q,focus,t,aa,shine),ink)
+	ink = overPremul(bezel(q,aa,shine,.0),ink)
+	light := vec3(.0)
+	if t < .42 {
+		// Refract the path where the corrected ray intersects the glass.
+		axis := (spin*vec2(1.0,-.58))*flat
+		a := dot(axis,axis)
+		b := dot(focus,axis)
+		k := (sqrt(max(.0,b*b+a*(.111-dot(focus,focus))))-b)/a
+		x := p.x
+		line := -.58*x+1.19*max(.0,x-k)
+		cut := abs(p.y-line)
+		run := smoothstep(-px,px,x)*(1.0-smoothstep(.098,.392,t+.15*x))
+		beam := band(cut,.006+px*.65)*(.012/(.01+px*.43))
+		light += run*(vec3(1.0,.493,.039)*.54*band(cut,.036+px)+vec3(1.0,.951,.663)*beam)
+		light += vec3(1.0,.758,.277)*run*band(length(p-vec2(k,-.58*k)),.053+px)
+	}
+	spark := q-vec2(.259,-.262)
+	skim := band(spark.x,.112)*band(spark.y,.006+aa)+band(spark.x,.009+aa)*band(spark.y,.074)
+	light += vec3(1.0,.877,.431)*skim*life(t,-.042,.037,.081,.291)
+	light += vec3(1.0,.65,.113)*band(length(p),.099)*.68*(1.0-smoothstep(.0,.108,t))
+	rgb := min(vec3(1.0),ink.rgb+light)
+	return vec4(rgb,max(ink.a,max(rgb.r,max(rgb.g,rgb.b))))*(color.a*fade)
+}

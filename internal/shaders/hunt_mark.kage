@@ -1,0 +1,23 @@
+//kage:unit pixels
+package main
+
+//include field_math.kageinc
+//include glow_band.kageinc
+//include premul_over.kageinc
+//include hunt_echo.kageinc
+
+var Half vec2
+var Unit float
+
+func Fragment(dst vec4, src vec2, color vec4, q vec4) vec4 {
+	t := q.x
+	p := src*vec2(.39/max(.01,Half.x),.81)
+	r := length(p)
+	if r < .17 { return vec4(.0) }
+	px := .813/max(Unit,1.)
+	age := vec3(.179,.047,-.08)+t
+	rad := .302+.37*(1.-smoothstep(vec3(.0),vec3(.42),age))+.056*smoothstep(vec3(.56),vec3(.97),age)
+	chord := cryChord(p,r,px,age,rad,color.rgb)
+	edge := min(Half.x-abs(src.x),Half.y-abs(src.y))
+	return chord*smoothstep(.0,.027,edge)*(1.-smoothstep(.81,.995,t))*color.a
+}

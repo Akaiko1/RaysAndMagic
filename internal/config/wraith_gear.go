@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	uitext "ugataima/assets/text"
 )
@@ -10,9 +12,19 @@ import (
 // stops one hostile single-target shot, then needs its cooldown (Spectral
 // Shroud).
 type BorrowedShadowConfig struct {
-	DurationSeconds int `yaml:"duration_seconds"`
-	CooldownSeconds int `yaml:"cooldown_seconds"` // from the shot it stops
+	Look            string `yaml:"look"` // one of ShadeLooks
+	DurationSeconds int    `yaml:"duration_seconds"`
+	CooldownSeconds int    `yaml:"cooldown_seconds"` // from the shot it stops
 }
+
+// How a shade is drawn (Look in borrowed_shadow.kage).
+const (
+	ShadeShroud   = "shroud"   // a hooded burial shroud
+	ShadeStarless = "starless" // the same figure in black and violet, with stars falling into it
+)
+
+// ShadeLooks are the values of borrowed_shadow.look, in the order borrowed_shadow.kage knows them by.
+var ShadeLooks = []string{ShadeShroud, ShadeStarless}
 
 // SecondTollConfig marks the foe the wearer's single-target spell damages.
 // Another hero's next direct weapon hit rings the mark for bonus damage (Bell
@@ -31,6 +43,9 @@ func (d *ItemDefinitionConfig) validateWraithGear() error {
 		return fmt.Errorf("borrowed_shadow and second_toll need a worn item (armor or accessory with an equip_slot)")
 	}
 	if s := d.BorrowedShadow; s != nil {
+		if !slices.Contains(ShadeLooks, s.Look) {
+			return fmt.Errorf("borrowed_shadow look %q (want %s)", s.Look, strings.Join(ShadeLooks, ", "))
+		}
 		if err := ValidateEffectSeconds("borrowed_shadow duration_seconds", s.DurationSeconds); err != nil {
 			return err
 		}
@@ -71,9 +86,9 @@ func (d *ItemDefinitionConfig) wraithGearLines() []string {
 		lines = append(lines, uitext.Text("item.borrowed_shadow", DurationText(s.DurationSeconds), DurationText(s.CooldownSeconds)))
 	}
 	if t := d.SecondToll; t != nil {
-		lines = append(lines,
+		lines = append(lines, withGearReuse(
 			uitext.Text("item.second_toll", DurationText(t.DurationSeconds), t.Damage, t.School, t.ChargedDamage, DurationText(t.ChargeSeconds)),
-			uitext.Text("item.second_toll_reuse", DurationText(t.CooldownSeconds)))
+			t.CooldownSeconds))
 	}
 	return lines
 }

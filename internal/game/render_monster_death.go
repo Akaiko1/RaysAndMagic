@@ -17,7 +17,7 @@ func monsterFlyingBottom(horizon, groundBottom, size float64) float64 {
 func (g *MMGame) corpseFrame(c *monsterCorpse, depth, groundBottom, size, screenX float64) (float64, float64) {
 	age := float64(g.frameCount-c.started) / float64(g.config.GetTPS())
 	t := math.Max(0, math.Min(1, age/g.config.Graphics.Monster.Death.FallSeconds))
-	a := monsterVisualAnchor{spriteName: c.spriteName, key: c.key, model: c.model, sizeTiles: c.sizeTiles, heightTiles: c.arborealHeight, flying: c.flying, yaw: c.yaw, hasYaw: true}
+	a := monsterVisualAnchor{spriteName: c.spriteName, key: c.key, model: c.model, sizeTiles: c.sizeTiles, heightTiles: c.arborealHeight, flying: c.flying, yaw: c.yaw, hasYaw: true, lift: c.lift, dip: c.dip}
 	return a.frame(g, depth, groundBottom, size, screenX, t)
 }
 
@@ -65,5 +65,5 @@ func (r *Renderer) drawMonsterCorpse(screen *ebiten.Image, s UnifiedSpriteRender
 	b := float32(r.calculateBrightnessWithTorchLight(c.x, c.y, s.distance))
 	r.drawMob(screen, s, mobFrame{sprite: s.sprite, key: c.key, standee: r.game.config.Graphics.Standee.Enabled,
 		x: c.x, y: c.y, yaw: c.yaw, left: s.screenXF - s.sizeF/2, top: s.bottomF - s.sizeF,
-		mirror: c.mirror, rr: b, gg: b, bb: b, fade: 1 - alpha, gleam: c.gleam})
+		mirror: c.mirror, rr: b, gg: b, bb: b, fade: 1 - alpha, promoted: c.promoted, gleam: c.gleam})
 }

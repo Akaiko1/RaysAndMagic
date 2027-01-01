@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/boot"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -957,13 +958,13 @@ func mapMonsterStatLines(def monster.MonsterDefinition) []string {
 		lines = append(lines, "Disposition: "+def.Disposition)
 	}
 	if def.HasAttackStats() {
-		lines = append(lines, fmt.Sprintf("Damage: %s   %s", config.SpanText(def.DamageMin, def.DamageMax),
-			tbRateText("attacks", monster.TurnBasedAttackRate(false, def.AttackCooldownMult, 0, false))))
+		tempo, _ := attackTempoText(def, def.AttackCooldownMult, false)
+		lines = append(lines, "Damage: "+config.SpanText(def.DamageMin, def.DamageMax), tempo)
 	} else {
 		lines = append(lines, "Does not attack")
 	}
 	if def.Speed > 0 {
-		lines = append(lines, tbRateText("moves", tbMoveRate(def, def.Speed)))
+		lines = append(lines, tbRateText("Moves", tbMoveRate(def, def.Speed)))
 	} else {
 		lines = append(lines, tbStationaryText)
 	}
@@ -1660,7 +1661,7 @@ func buildMapInfoLines(m mapInfo, currentBrush brush) []infoLine {
 			add("Town Portal destination")
 		}
 		if m.Config.RespawnDays > 0 {
-			add("Respawn: every %d days", m.Config.RespawnDays)
+			add("Respawn: every %s", uitext.Count(m.Config.RespawnDays, "day", "days"))
 		}
 		if m.Config.WholeMapClear() != nil {
 			add("Clear encounter: map-wide")

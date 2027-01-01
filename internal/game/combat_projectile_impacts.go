@@ -225,10 +225,13 @@ func (cs *CombatSystem) CheckProjectilePlayerCollisions() {
 				&mp.VelY,
 				&mp.LifeTime,
 				&mp.Owner,
+				&mp.Launch,
 			) {
 				continue
 			}
 			switch hit := spellBoltHit(mp); {
+			case mp.Challenge != nil:
+				cs.landChallengeShot(mp.SourceMonster, mp.Challenge, mp.loosed)
 			case starfallOf(mp.SpellType) != nil:
 				cs.openHostileStarRain(mp, burstX, burstY, nil)
 			case mp.AoeTiles > 0:
@@ -259,6 +262,7 @@ func (cs *CombatSystem) CheckProjectilePlayerCollisions() {
 				&ar.VelY,
 				&ar.LifeTime,
 				&ar.Owner,
+				&ar.Launch,
 			) {
 				continue
 			}
@@ -280,11 +284,14 @@ func (cs *CombatSystem) CheckProjectilePlayerCollisions() {
 				Loosed:     ar.loosed,
 				Critical:   ar.Crit,
 			}
-			// An AoE-rider weapon (bow_of_hellfire) engulfs the WHOLE party once
-			// per volley - the champion rule: arc/AoE never multiply.
-			if weaponDef != nil && weaponDef.AoeRadiusTiles > 0 && !ar.SuppressAoE {
+			switch {
+			case ar.Challenge != nil:
+				cs.landChallengeShot(ar.SourceMonster, ar.Challenge, ar.loosed)
+			case weaponDef != nil && weaponDef.AoeRadiusTiles > 0 && !ar.SuppressAoE:
+				// An AoE-rider weapon (bow_of_hellfire) engulfs the WHOLE party once
+				// per volley - the champion rule: arc/AoE never multiply.
 				cs.applyMonsterProjectileDamageAoE(ar.SourceMonster, ar.SourceName, hit)
-			} else {
+			default:
 				cs.applyMonsterProjectileDamage(ar.SourceMonster, ar.SourceName, hit)
 			}
 			ar.Active = false
@@ -354,7 +361,7 @@ func (cs *CombatSystem) blastParty(own bool, line damageLog, look cardImpact, am
 	cs.forEachDamageablePartyMember(func(idx int, member *character.MMCharacter) {
 		hit := line
 		hit.Amount = cs.damagePartyMemberElement(idx, member, amount(idx, member), line.School, false)
-		hit.Target = heroLogTarget(member)
+		hit.Target = cs.game.heroLogTarget(member)
 		cs.game.reportDamage(logToneBad, hit)
 		if hit.Amount > 0 {
 			cs.game.triggerCardImpact(idx, look)
@@ -364,11 +371,11 @@ func (cs *CombatSystem) blastParty(own bool, line damageLog, look cardImpact, am
 
 // forEachDamageablePartyMember hands fn every member who can still take a
 // hit, asked again before each one: an earlier member's hit can fell a later
-// one (a Sacrifice share), and a fallen member takes no more of this event.
+// one (a Sacrifice share), and whom no hit reaches takes no more of this event.
 func (cs *CombatSystem) forEachDamageablePartyMember(fn func(idx int, member *character.MMCharacter)) {
 	defer cs.partyDamageEvent()()
-	for _, idx := range alivePartyIndices(cs.game.party.Members) {
-		if member := cs.game.party.Members[idx]; member.CanAct() {
+	for _, idx := range cs.game.alivePartyIndices() {
+		if member := cs.game.party.Members[idx]; cs.game.canBeHit(member) {
 			fn(idx, member)
 		}
 	}
@@ -419,22 +426,23 @@ func (cs *CombatSystem) arrowAttack(ar *Arrow, school string, weaponDef *config.
 	attack.claim = ar.claim
 	attack.GrazesDodge, attack.Undodgeable = ar.GrazesDodge, ar.Undodgeable
 	attack.Continuation = ar.Continuation
+	attack.Fork = ar.SkipMonster != nil && !ar.Continuation
 	attack.addPersonalSpellPayload(ar.FireAuraPercent, ar.FireAuraSchool, ar.VampiricPct)
 	return attack
 }
 
 // dodgePartyShot resolves a party shot a Perfect Dodge avoids: what gets
-// through lands (landed) and costs hpLost, else the dodge is announced. dodged
+// through lands (landed) and may hurt (struck), else the dodge is announced. dodged
 // is false when the victim did not dodge and the hit goes on.
-func (cs *CombatSystem) dodgePartyShot(m *monsterPkg.Monster3D, attack partyMonsterAttack, attackerName, school, weaponName string, weaponDef *config.WeaponDefinitionConfig) (dodged, landed bool, hpLost int) {
-	if attack.Undodgeable || !cs.monsterPerfectDodges(m) {
-		return false, false, 0
+func (cs *CombatSystem) dodgePartyShot(m *monsterPkg.Monster3D, attack partyMonsterAttack, attackerName, school, weaponName string, weaponDef *config.WeaponDefinitionConfig) (dodged, landed, struck bool) {
+	if attack.Undodgeable || !cs.monsterPerfectDodges(m, &attack) {
+		return false, false, false
 	}
-	hpLost, landed = cs.applyDamageThroughDodge(m, attack, attack.Attacker, attackerName, weaponDef)
+	struck, landed = cs.applyDamageThroughDodge(m, attack, attack.Attacker, attackerName, weaponDef)
 	if !landed {
 		cs.game.logCombatLine(logToneNone, uitext.Text("combat.dodges_the", logSlot, logSlot), logMonsterName(m), logSchoolWord(school, weaponName))
 	}
-	return true, landed, hpLost
+	return true, landed, struck
 }
 
 // reportProjectileHit is the log line of a party shot's hit, its school named:
@@ -442,7 +450,7 @@ func (cs *CombatSystem) dodgePartyShot(m *monsterPkg.Monster3D, attack partyMons
 func (cs *CombatSystem) reportProjectileHit(m *monsterPkg.Monster3D, name, school string, hit partyMonsterHit) {
 	cs.game.reportDamage(logToneGood, damageLog{
 		Source:   logSchoolWord(school, name),
-		Target:   monsterLogTarget(m),
+		Target:   monsterLogTarget(m, hit.DealtDamage),
 		Amount:   hit.Total(),
 		School:   school,
 		Shares:   dealtShares(hit.DealtDamage),
@@ -565,6 +573,18 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 		return
 	}
 
+	if !dealsNoDamage && !isPacifySpell && !isBindSpell && aoeRadiusTiles <= 0 && monster.Challenge.Initialized {
+		switch shot := projectile.(type) {
+		case *MagicProjectile:
+			if shot.oneTarget() && (shot.Damage > 0 || shot.TrueDamage > 0 || disintegrateChance > 0) {
+				monster = cs.game.directRecipient(monster, shot.claim, nil)
+			}
+		case *Arrow:
+			if !shot.Continuation && (shot.Damage > 0 || shot.TrueDamage > 0) {
+				monster = cs.game.directRecipient(monster, shot.claim, nil)
+			}
+		}
+	}
 	// A sealed (dormant) boss absorbs the projectile - no damage, control effect,
 	// or aggro - until its quest unseals it. The projectile is already consumed by
 	// the switch above; drop its collision entity and stop here.
@@ -615,6 +635,7 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 		attack = cs.arrowAttack(ar, damageTypeStr, weaponDef, weaponName)
 	} else {
 		attack = cs.spellProjectileAttack(spellShot)
+		attack.SingleBolt = spellShot.oneTarget() && !spellShot.controls()
 		damage, resistPierce = attack.Packet.normalDamage(), cs.spellResistPierce(attacker, spellShot.SpellType)
 	}
 
@@ -622,12 +643,12 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 	// is dodged, but typed TRUE damage still lands and a Grandmaster's weapon
 	// strike grazes through. A blast spell still goes off around a target that
 	// dodged or was bound.
-	markToll := func(lost int) {
+	markToll := func(struck bool) {
 		if spellShot != nil && spellShot.oneTarget() {
-			cs.markSecondToll(attacker, monster, lost, spellShot.claim)
+			cs.markSecondToll(attacker, monster, struck, spellShot.claim)
 		}
 	}
-	dodged, through, throughLost := cs.dodgePartyShot(monster, attack, attackerName, damageTypeStr, weaponName, weaponDef)
+	dodged, through, grazed := cs.dodgePartyShot(monster, attack, attackerName, damageTypeStr, weaponName, weaponDef)
 	if ar, ok := projectile.(*Arrow); ok {
 		ar.noteStrike(dodged, through, attack.GrazesDodge)
 	}
@@ -635,7 +656,7 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 		if through && budget != nil {
 			budget.hits[monster]++
 		}
-		markToll(throughLost)
+		markToll(grazed)
 		cs.game.collisionSystem.UnregisterEntity(entityID)
 		cs.burstSpellShot(spellShot, monster.X, monster.Y, monster)
 		return
@@ -723,7 +744,7 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 	cs.markMonsterHit(monster)
 	cs.reportProjectileHit(monster, weaponName, damageTypeStr, hit)
 	shot, _ := projectile.(*Arrow)
-	executed := cs.settlePartyHit(monster, weaponDef, attacker, attackerName, landed.resolvedAs(hit), shot, func() {
+	marks := cs.settlePrimaryHit(monster, weaponDef, attacker, attackerName, landed, hit, shot, func() {
 		cs.applyAdvancedSpellImpact(spellShot, monster)
 		// Spell stun-on-hit (Psychic Shock): chance to stun the struck monster.
 		if stunChance > 0 && rand.Float64() < stunChance {
@@ -731,19 +752,15 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 		}
 	})
 	cs.game.collisionSystem.UnregisterEntity(entityID)
-	markToll(hit.HPLost)
+	markToll(hit.Struck())
 
+	// A burst lands at its origin immediately. Its travelling arrows
+	// resolve later and never start their own marks.
 	cs.tryHitBurst(monster, landed, shot)
-	if executed {
-		if aoeRadiusTiles > 0 {
-			cs.applyAoeSplash(monster, attack, aoeRadiusTiles)
-		}
-		return
-	}
-
 	if aoeRadiusTiles > 0 {
 		cs.applyAoeSplash(monster, attack, aoeRadiusTiles)
 	}
+	marks.apply(cs.game, landed.Attacker, monster, hit.HPLost)
 }
 
 // spellAttack is the packet every party spell lands, a cast or its field:

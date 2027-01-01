@@ -109,6 +109,12 @@ func (q merchantQuote) affordable(g *MMGame) int {
 	return divideBudget(g.party.Gold, q.unit)
 }
 
+// goodsLabel names a price paid in an item: "6 Clock Hands".
+func goodsLabel(n int, item string) string { return uitext.Text("dialog.goods_price", n, item) }
+
+// goods names the items n units cost.
+func (q merchantQuote) goods(n int) string { return goodsLabel(q.unit*n, q.item) }
+
 // label is what n units cost, in the entry's own currency.
 func (q merchantQuote) label(n int) string {
 	switch q.kind {
@@ -118,9 +124,9 @@ func (q merchantQuote) label(n int) string {
 		return barterPriceLabel(q.entry, n)
 	case priceItem:
 		if q.entry.GoldCost > 0 {
-			return fmt.Sprintf("%d %s + %s", q.unit*n, q.item, uitext.Text("dialog.gold_price_short", q.entry.GoldCost*n))
+			return q.goods(n) + " + " + uitext.Text("dialog.gold_price_short", q.entry.GoldCost*n)
 		}
-		return fmt.Sprintf("%d %s", q.unit*n, q.item)
+		return q.goods(n)
 	case priceArena:
 		return uitext.Text("dialog.arena_price_short", q.unit*n)
 	}
@@ -206,18 +212,18 @@ func (g *MMGame) buyMerchantUnits(entry *character.MerchantStockItem, n int) boo
 			delete(g.ecology.Stock, entry.RewardKey)
 		}
 		g.syncCaravanStock()
-		g.AddCombatMessage(uitext.Text("caravan.collected", merchantUnitsLabel(entry, n)))
+		g.logLoot(uitext.Text("caravan.collected", unitsLabel(entry.Item, n)), []items.Item{entry.Item}, combatMessageWhite)
 		return true
 	case priceBarter:
 		return g.barterMerchantUnits(entry, n)
 	case priceItem:
 		goldCost := entry.GoldCost * n
 		if !g.canAfford(goldCost) {
-			g.AddCombatMessage(uitext.Text("combat.need_gold_on_top_of_the", goldCost, q.item, entry.Item.Name))
+			g.AddCombatMessage(uitext.Text("combat.need_gold_on_top_of", goldCost, q.goods(n), unitsLabel(entry.Item, n)))
 			return false
 		}
 		if !g.party.RemoveItemsByName(q.item, q.unit*n) {
-			g.AddCombatMessage(uitext.Text("combat.need_s_to_trade_for", q.unit*n, q.item, entry.Item.Name))
+			g.AddCombatMessage(uitext.Text("combat.need_to_trade_for", q.goods(n), unitsLabel(entry.Item, n)))
 			return false
 		}
 		g.spendGold(goldCost)
@@ -225,29 +231,29 @@ func (g *MMGame) buyMerchantUnits(entry *character.MerchantStockItem, n int) boo
 		key, _ := character.CurrencyItemKey(entry.EffectiveCurrency(g.dialogNPC.Currency))
 		g.recordProfileItemTrade(key, q.item, q.unit*n)
 		if goldCost > 0 {
-			g.AddCombatMessage(uitext.Text("combat.traded_s_and_gold_for", q.unit*n, q.item, goldCost, merchantUnitsLabel(entry, n)))
+			g.AddCombatMessage(uitext.Text("combat.traded_goods_and_gold_for", q.goods(n), goldCost, unitsLabel(entry.Item, n)))
 		} else {
-			g.AddCombatMessage(uitext.Text("combat.traded_s_for", q.unit*n, q.item, merchantUnitsLabel(entry, n)))
+			g.AddCombatMessage(uitext.Text("combat.traded_for", q.goods(n), unitsLabel(entry.Item, n)))
 		}
 		return true
 	case priceArena:
 		cost := q.unit * n
 		if cost > g.party.ArenaPoints {
-			g.AddCombatMessage(uitext.Text("combat.need_arena_points_to_buy", cost, entry.Item.Name))
+			g.AddCombatMessage(uitext.Text("combat.need_arena_points_to_buy", cost, unitsLabel(entry.Item, n)))
 			return false
 		}
 		g.party.ArenaPoints -= cost
 		g.takeMerchantUnits(entry, n)
-		g.AddCombatMessage(uitext.Text("combat.bought_for_arena_points", merchantUnitsLabel(entry, n), cost))
+		g.AddCombatMessage(uitext.Text("combat.bought_for_arena_points", unitsLabel(entry.Item, n), cost))
 		return true
 	}
 	cost := q.unit * n
 	if !g.spendGold(cost) {
-		g.AddCombatMessage(uitext.Text("combat.need_gold_to_buy", cost, merchantUnitsLabel(entry, n)))
+		g.AddCombatMessage(uitext.Text("combat.need_gold_to_buy", cost, unitsLabel(entry.Item, n)))
 		return false
 	}
 	g.takeMerchantUnits(entry, n)
-	g.AddCombatMessage(uitext.Text("combat.bought_for_gold", merchantUnitsLabel(entry, n), cost))
+	g.AddCombatMessage(uitext.Text("combat.bought_for_gold", unitsLabel(entry.Item, n), cost))
 	return true
 }
 
@@ -255,8 +261,8 @@ func (g *MMGame) buyMerchantUnits(entry *character.MerchantStockItem, n int) boo
 // counted before any is taken, so a short payment changes nothing.
 func (g *MMGame) barterMerchantUnits(entry *character.MerchantStockItem, n int) bool {
 	for _, c := range entry.Barter {
-		if need := c.Count * n; g.party.CountItemsByName(c.Item.Name) < need {
-			g.AddCombatMessage(uitext.Text("combat.need_to_trade_for", need, c.Item.Name, merchantUnitsLabel(entry, n)))
+		if g.party.CountItemsByName(c.Item.Name) < c.Count*n {
+			g.AddCombatMessage(uitext.Text("combat.need_to_trade_for", goodsLabel(c.Count*n, c.Item.Name), unitsLabel(entry.Item, n)))
 			return false
 		}
 	}
@@ -265,7 +271,7 @@ func (g *MMGame) barterMerchantUnits(entry *character.MerchantStockItem, n int) 
 		g.recordProfileItemTrade(c.Key, c.Item.Name, c.Count*n)
 	}
 	g.takeMerchantUnits(entry, n)
-	g.AddCombatMessage(uitext.Text("combat.traded_for", barterPriceLabel(entry, n), merchantUnitsLabel(entry, n)))
+	g.AddCombatMessage(uitext.Text("combat.traded_for", barterPriceLabel(entry, n), unitsLabel(entry.Item, n)))
 	return true
 }
 
@@ -273,7 +279,7 @@ func (g *MMGame) barterMerchantUnits(entry *character.MerchantStockItem, n int) 
 func barterPriceLabel(entry *character.MerchantStockItem, n int) string {
 	parts := make([]string, 0, len(entry.Barter))
 	for _, c := range entry.Barter {
-		parts = append(parts, fmt.Sprintf("%d %s", c.Count*n, c.Item.Name))
+		parts = append(parts, goodsLabel(c.Count*n, c.Item.Name))
 	}
 	return strings.Join(parts, " + ")
 }
@@ -291,10 +297,10 @@ func (g *MMGame) takeMerchantUnits(entry *character.MerchantStockItem, n int) {
 	}
 }
 
-func merchantUnitsLabel(entry *character.MerchantStockItem, n int) string {
-	units := entry.Item
-	units.Quantity = n
-	return units.CountedName()
+// unitsLabel names n units of an item in a trade: "Name x3".
+func unitsLabel(it items.Item, n int) string {
+	it.Quantity = n
+	return it.CountedName()
 }
 
 // sellInventoryUnits sells n units of bag entry idx to the open merchant at the
@@ -313,11 +319,7 @@ func (g *MMGame) sellInventoryUnits(idx, n int) bool {
 		return false
 	}
 	g.awardGold(price)
-	if n == 1 {
-		g.AddCombatMessage(uitext.Text("combat.sold_for_gold", item.Name, price))
-	} else {
-		g.AddCombatMessage(uitext.Text("combat.sold_x_for_gold", item.Name, n, price))
-	}
+	g.AddCombatMessage(uitext.Text("combat.sold_for_gold", unitsLabel(item, n), price))
 	return true
 }
 
@@ -329,7 +331,7 @@ func (g *MMGame) onlyForSale(item items.Item) bool {
 		return false
 	}
 	def, key, ok := config.ItemDefOf(item)
-	return ok && !def.WorksWhenCarried() && !character.ItemHasUse(key) && legendaryStampKey(item) == "" &&
+	return ok && !def.WorksWhenCarried() && !character.ItemHasUse(key) && showcaseKey(item) == "" &&
 		(g.questManager == nil || !g.questManager.WantsItem(key))
 }
 

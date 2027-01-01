@@ -81,12 +81,12 @@ item_sets:
     bonus_endurance: 20
 
   tideclasp: {name: Tideclasp, pieces_required: 3, bonus_endurance: 4, heavy_hit_ward: 15}
-  windgate: {name: Windgate, pieces_required: 3, bonus_might: 4, fiery_riposte_pct: 20}
+  windgate: {name: Windgate, pieces_required: 3, bonus_might: 4, fiery_riposte_pct: 30}
   ossuary_watch:
     name: Ossuary Watch
     pieces_required: 3
     bonus_might: 3
-    ally_opener_ward: 6
+    ally_opener_ward: 20
     required_pieces: [heralds_targe, ossuary_treads, heralds_cuirass]
   sun_court: {name: Sun Court, pieces_required: 3, bonus_personality: 4, bonus_armor_class: 3}
   riverblind:
@@ -95,12 +95,12 @@ item_sets:
     bonus_speed: 4
     bonus_crit_chance: 4
     required_pieces: [riverblind, silent_pads, rosette_jerkin]
-  pells_survey_kit: {name: Pell's Survey Kit, pieces_required: 3, bonus_intellect: 4, bonus_luck: 4}
+  pells_survey_kit: {name: Pell's Survey Kit, pieces_required: 3, bonus_intellect: 4, bonus_speed: 4}
   four_chambers:
     name: Four Chambers
     pieces_required: 4
-    bonus_endurance: 5
-    bonus_armor_class: 4
+    bonus_endurance: 10
+    bonus_armor_class: 8
     required_pieces: [coalrunner_boots, sluice_mantle, anchor_belt, dive_braces]
 
 items:
@@ -3021,6 +3021,7 @@ items:
     equip_slot: "cloak"
     bonus_speed: 6
     borrowed_shadow:
+      look: shroud           # how it is drawn: shroud or starless
       duration_seconds: 6    # how long an unused shade stands
       cooldown_seconds: 6    # from the shot it stops
     rarity: "rare"
@@ -3197,6 +3198,148 @@ items:
     rarity: "legendary"
     value: 7000
 
+  # ================= DIFFICULTY RELICS =================
+  # Each drops from one monster, on a kill alone, from its difficulty up:
+  # difficulty_loot in loots.yaml. The relic rarity keeps them out of every
+  # chest, shop, quest, theft and starting kit, so they take no catalog_group.
+
+  # Hard
+  winterpack_mantle:
+    name: "Winterpack Mantle"
+    type: "accessory"
+    description: "A blue cloak under a grey wolf pelt, clasped with two fangs"
+    flavor: "The pack never hunts alone. Neither will you."
+    equip_slot: "cloak"
+    bonus_might: 10
+    bonus_speed: 10
+    relic_power: {kind: pack_call, cooldown_seconds: 6}
+    rarity: "relic"
+    value: 4500
+
+  noonstill_dial:
+    name: "Noonstill Dial"
+    type: "accessory"
+    description: "A bronze sundial on a chain; its shadow does not move while you watch"
+    flavor: "The dervish turned around it, and noon waited."
+    equip_slot: "amulet"
+    bonus_intellect: 10
+    bonus_personality: 8
+    relic_power: {kind: held_noon, cooldown_seconds: 9, percent: 100, school: light}
+    rarity: "relic"
+    value: 5000
+
+  silent_queen_cameo:
+    name: "Silent Queen's Cameo"
+    type: "accessory"
+    description: "A silver ring with a blue cameo of an elf queen"
+    flavor: "Her guard swore never to speak of what they had seen. They kept their word."
+    equip_slot: "ring"
+    bonus_accuracy: 10
+    bonus_speed: 8
+    relic_power: {kind: sworn_silence, cooldown_seconds: 12, duration_seconds: 6}
+    rarity: "relic"
+    value: 4500
+
+  inertia_engine:
+    name: "Inertia Engine"
+    type: "accessory"
+    description: "A belt whose buckle is brass rings turning around a blue core"
+    flavor: "It does not stop a blow. It asks the blow to come back later."
+    equip_slot: "belt"
+    armor_class_base: 5
+    bonus_endurance: 10
+    defer_damage_pct: 40     # this share of each enemy hit lands later
+    defer_damage_rounds: 2   # how many rounds later
+    relic_power: {kind: return_blow, cooldown_seconds: 3, school: physical}
+    rarity: "relic"
+    value: 12000
+
+  red_elder_claw:
+    name: "Red Elder's Claws"
+    type: "armor"
+    armor_category: "cloth"
+    description: "Gauntlets of red dragon scale with the claws left on"
+    flavor: "The fire went out in the dragon. It did not go out in these."
+    equip_slot: "gauntlets"
+    armor_class_base: 6
+    bonus_might: 12
+    resistances:
+      fire: 40
+    relic_power: {kind: tear_flame, cooldown_seconds: 3, duration_seconds: 6, percent: 60, school: fire, radius_tiles: 2}
+    rarity: "relic"
+    value: 12000
+
+  # Impossible
+  hoardheart_ruby:
+    name: "Hoardheart Ruby"
+    type: "accessory"
+    description: "A gold ring shaped as a dragon curled around a deep red stone"
+    flavor: "A dragon counts its gold every night. It always began with this one."
+    equip_slot: "ring"
+    bonus_might: 10
+    bonus_luck: 10
+    resistances:
+      fire: 30
+    relic_power: {kind: hoard_blow, percent: 50, school: fire}
+    rarity: "relic"
+    value: 7000
+
+  unblinking_eye:
+    name: "Unblinking Eye"
+    type: "accessory"
+    description: "A gold hand lens with a slit pupil that follows anything in flight"
+    flavor: "The guard was dead for a minute before the eye stopped looking."
+    equip_slot: "offhand"
+    bonus_accuracy: 10
+    bonus_intellect: 10
+    relic_power: {kind: true_sight, cooldown_seconds: 3}
+    rarity: "relic"
+    value: 7000
+
+  underhill_buckle:
+    name: "Underhill Buckle"
+    type: "accessory"
+    description: "Half a violet geode set in gold, on a strap made for a larger waist"
+    flavor: "A troll can lend you his last breath. He grows another."
+    equip_slot: "belt"
+    bonus_endurance: 15
+    relic_power: {kind: share_life, cooldown_seconds: 12}
+    rarity: "relic"
+    value: 7500
+
+  starless_scale:
+    name: "Starless Cloak"
+    type: "accessory"
+    description: "A cloak of black dragon scales with violet light moving under them"
+    flavor: "It spent an age sealed in stone and brought the dark out with it."
+    equip_slot: "cloak"
+    bonus_intellect: 12
+    bonus_accuracy: 12
+    borrowed_shadow:
+      look: starless         # how it is drawn: shroud or starless
+      duration_seconds: 6    # how long an unused shade stands
+      cooldown_seconds: 6    # from the shot it stops
+    resistances:
+      dark: 40
+    relic_power: {kind: shade_echo, percent: 50, school: dark}
+    rarity: "relic"
+    value: 12000
+
+  stormclock_scale:
+    name: "Stormclock Scale"
+    type: "accessory"
+    description: "A pendant of gold dragon scales split by a streak of blue lightning"
+    flavor: "Lightning only strikes where it has already been."
+    equip_slot: "amulet"
+    bonus_speed: 12
+    bonus_luck: 12
+    resistances:
+      air: 40
+      light: 25
+    relic_power: {kind: storm_return, cooldown_seconds: 6, duration_seconds: 3, percent: 75, school: air}
+    rarity: "relic"
+    value: 12000
+
   # ================= DRAGON SCALES (Scalewright currency) =================
   # Trophy trinkets and the Scalewright's crafting currency. Exact scale counts
   # and gold surcharges live only in the merchant inventory in npcs.yaml.
@@ -3368,9 +3511,7 @@ items:
     type: armor
     armor_category: cloth
     equip_slot: helmet
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 10
     rarity: legendary
@@ -3385,9 +3526,7 @@ items:
     type: armor
     armor_category: cloth
     equip_slot: gauntlets
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 8
     rarity: legendary
@@ -3401,9 +3540,7 @@ items:
     type: armor
     armor_category: cloth
     equip_slot: boots
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 8
     rarity: legendary
@@ -3416,9 +3553,7 @@ items:
     name: Unbroken Sash
     type: accessory
     equip_slot: belt
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 8
     rarity: legendary
@@ -3431,9 +3566,7 @@ items:
     name: Unbroken Mantle
     type: accessory
     equip_slot: cloak
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 8
     rarity: legendary
@@ -3447,9 +3580,7 @@ items:
     name: Unbroken Robe
     type: armor
     equip_slot: armor
-    allowed_classes:
-      - monk
-      - cleric
+    allowed_classes: [monk]
     set: unbroken_road
     armor_class_base: 18
     rarity: legendary
@@ -3762,7 +3893,7 @@ items:
     armor_category: chain
     armor_class_base: 3
     endurance_scaling_divisor: 7
-    bonus_intellect: 5
+    bonus_personality: 5
     resistances: {water: 10}
 
   stormbell_veil:
@@ -3831,7 +3962,7 @@ items:
     equip_slot: offhand
     armor_category: shield
     armor_class_base: 5
-    bonus_accuracy: 3
+    bonus_might: 3
     resistances: {dark: 15}
 
   sounding_visor:
@@ -3887,7 +4018,7 @@ items:
     armor_category: plate
     armor_class_base: 5
     endurance_scaling_divisor: 5
-    bonus_might: 3
+    bonus_might: 5
     resistances: {air: 15}
 
   storm_shunt:
@@ -3978,7 +4109,7 @@ items:
     armor_category: chain
     armor_class_base: 2
     endurance_scaling_divisor: 7
-    bonus_accuracy: 4
+    bonus_might: 4
     resistances: {fire: 15}
 
   shed_vane:
@@ -4248,11 +4379,10 @@ items:
     value: 140
     set: sun_court
     equip_slot: boots
-    armor_category: leather
+    armor_category: cloth
     armor_class_base: 1
-    endurance_scaling_divisor: 10
     bonus_speed: 4
-    bonus_accuracy: 3
+    bonus_personality: 3
 
   offering_of_dates:
     name: Offering of Dates
@@ -4365,7 +4495,7 @@ items:
     armor_category: leather
     armor_class_base: 2
     endurance_scaling_divisor: 10
-    bonus_accuracy: 2
+    bonus_accuracy: 5
     resistances: {fire: 20}
 
   workshop_scouring_oil:
@@ -4430,8 +4560,8 @@ items:
     rarity: rare
     value: 610
     equip_slot: belt
-    bonus_speed: 7
-    bonus_luck: 4
+    bonus_speed: 10
+    bonus_luck: 8
 
   striker_spring:
     name: Striker Spring
@@ -4757,7 +4887,7 @@ items:
     value: 575
     set: pells_survey_kit
     equip_slot: offhand
-    bonus_accuracy: 7
+    bonus_intellect: 7
     bonus_personality: 6
     resistances: {water: 20}
 
@@ -5129,8 +5259,8 @@ items:
     armor_category: leather
     armor_class_base: 1
     endurance_scaling_divisor: 10
-    bonus_accuracy: 2
-    bonus_speed: 2
+    bonus_accuracy: 4
+    bonus_speed: 3
 
   kite_talon:
     name: Kite Talon
@@ -5158,8 +5288,8 @@ items:
     equip_slot: helmet
     armor_category: cloth
     armor_class_base: 2
-    bonus_accuracy: 6
-    bonus_speed: 3
+    bonus_accuracy: 8
+    bonus_speed: 5
 
   pressure_shawl:
     name: Pressure Shawl

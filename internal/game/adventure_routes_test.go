@@ -183,7 +183,7 @@ func checkChamberCache(t *testing.T, g *MMGame, key string, boss *monster.Monste
 func TestAdventureBossPatternIsAtomic(t *testing.T) {
 	g, wm, _ := travelFixture(t)
 	g.combat = NewCombatSystem(g)
-	a := &config.AdventureConfig{Effects: []config.EnvironmentEffect{{ID: "a", Kind: "lane", WarningSeconds: 1, WarningRounds: 1}, {ID: "b", Kind: "lane", WarningSeconds: 1, WarningRounds: 1}}, Boss: &config.AdventureBoss{Monster: "boss", CooldownSeconds: 6, Phases: []config.AdventureBossPhase{{BelowPercent: 25, Patterns: [][]string{{"a", "b"}}}}}}
+	a := &config.AdventureConfig{Effects: []config.EnvironmentEffect{{ID: "a", Kind: "lane", WarningSeconds: 1}, {ID: "b", Kind: "lane", WarningSeconds: 1}}, Boss: &config.AdventureBoss{Monster: "boss", CooldownSeconds: 6, Phases: []config.AdventureBossPhase{{BelowPercent: 25, Patterns: [][]string{{"a", "b"}}}}}}
 	wm.MapConfigs["forest"] = &config.MapConfig{Adventure: a}
 	m := &monster.Monster3D{Key: "boss", HomeMap: "forest", HitPoints: 25, MaxHitPoints: 100}
 	v := g.adventureVisit("forest")
@@ -210,7 +210,7 @@ func TestAdventureLaneGateReadsCurrentHP(t *testing.T) {
 		g.combat = NewCombatSystem(g)
 		g.turnBasedMode = turn
 		lane := func(id string, gate int) config.EnvironmentEffect {
-			return config.EnvironmentEffect{ID: id, Kind: "lane", WarningSeconds: 1, WarningRounds: 1, DurationSeconds: 3, BossBelowPercent: gate}
+			return config.EnvironmentEffect{ID: id, Kind: "lane", WarningSeconds: 1, DurationSeconds: 3, BossBelowPercent: gate}
 		}
 		a := &config.AdventureConfig{Effects: []config.EnvironmentEffect{lane("a", 0), lane("b", 20)}, Boss: &config.AdventureBoss{Monster: "boss", CooldownSeconds: 6, Phases: []config.AdventureBossPhase{{BelowPercent: 50, Patterns: [][]string{{"a", "b"}}}}}}
 		wm.MapConfigs["forest"] = &config.MapConfig{Adventure: a}
@@ -261,11 +261,11 @@ func TestAnnouncedTransferReleasesStandingParty(t *testing.T) {
 			g.setPartyPosition(6.5*ts, 7.5*ts)
 			g.camera.Angle = .42
 			a := &config.AdventureConfig{Effects: []config.EnvironmentEffect{
-				{ID: "lane", Kind: "lane", Name: "Lightning", Rect: [4]int{6, 6, 8, 6}, School: "air", Damage: 45, WarningSeconds: 1.2, WarningRounds: 1, DurationSeconds: 6},
+				{ID: "lane", Kind: "lane", Name: "Lightning", Rect: [4]int{6, 6, 8, 6}, School: "air", Damage: 45, WarningSeconds: 1.2, DurationSeconds: 6},
 				{ID: "jet", Kind: "transfer", Name: "Jet", Rect: [4]int{6, 7, 6, 7}, Destination: [2]int{8, 7}, TriggerLane: "lane"},
 			}}
 			wm.MapConfigs["forest"] = &config.MapConfig{Adventure: a}
-			g.adventureVisit("forest").effectState("lane").Warning = status.PairClock(1.2, 1, g.config.GetTPS(), 1)
+			g.adventureVisit("forest").effectState("lane").Warning = status.FromSeconds(1.2, g.config.GetTPS())
 			g.applyEnvironmentArrival()
 			if x, _ := g.GetPlayerTilePosition(); x != 6 {
 				t.Fatal("jet fired before warning")
@@ -297,12 +297,12 @@ func TestEnvironmentEffectShown(t *testing.T) {
 	g, wm, _ := travelFixture(t)
 	tps := g.config.GetTPS()
 	gate := func(e config.EnvironmentEffect) config.EnvironmentEffect {
-		e.BossBelowPercent, e.WarningSeconds, e.WarningRounds = 50, 1.2, 1
+		e.BossBelowPercent, e.WarningSeconds = 50, 1.2
 		return e
 	}
 	a := &config.AdventureConfig{
 		Effects: []config.EnvironmentEffect{
-			{ID: "lane", Kind: "lane", Rect: [4]int{6, 6, 8, 6}, WarningSeconds: 1.2, WarningRounds: 1, DurationSeconds: 6},
+			{ID: "lane", Kind: "lane", Rect: [4]int{6, 6, 8, 6}, WarningSeconds: 1.2, DurationSeconds: 6},
 			{ID: "jet", Kind: "transfer", Rect: [4]int{6, 7, 6, 7}, Destination: [2]int{8, 7}, TriggerLane: "lane"},
 			gate(config.EnvironmentEffect{ID: "gjet", Kind: "transfer", Rect: [4]int{6, 8, 6, 8}, Destination: [2]int{8, 8}, TriggerLane: "lane"}),
 			gate(config.EnvironmentEffect{ID: "vent", Kind: "occupation", Rect: [4]int{2, 2, 2, 2}}),
@@ -314,7 +314,7 @@ func TestEnvironmentEffectShown(t *testing.T) {
 	wm.MapConfigs["forest"] = &config.MapConfig{Adventure: a}
 	boss := &monster.Monster3D{Key: "boss", HomeMap: "forest", HitPoints: 40, MaxHitPoints: 100}
 	g.world.Monsters = append(g.world.Monsters, boss)
-	warning := func() status.DualClock { return status.PairClock(1.2, 1, tps, 1) }
+	warning := func() status.DualClock { return status.FromSeconds(1.2, tps) }
 	field := func() status.DualClock { var c status.DualClock; c.Arm(6, tps); return c }
 	for _, tc := range []struct {
 		name           string

@@ -467,7 +467,7 @@ func TestSleightOfHand_PaysGoldOnce(t *testing.T) {
 		}
 	} else {
 		stolen := g.party.Inventory[len(g.party.Inventory)-1:]
-		if want := lootMessageColor(stolen); !sameColor(outcomeColor, want) {
+		if want := lootMessageColor(stolen, combatMessageGold); !sameColor(outcomeColor, want) {
 			t.Fatalf("stolen-item color = %v, want %v", outcomeColor, want)
 		}
 	}

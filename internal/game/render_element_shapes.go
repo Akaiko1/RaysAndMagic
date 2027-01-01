@@ -270,10 +270,10 @@ func (r *Renderer) drawFloatingShape(dst *ebiten.Image, s floatingShape, silhoue
 	left, top, right, bottom := g.floatingBounds(&s, !silhouette)
 	m := &r.actorSpell
 	m.vertices, m.indices = m.vertices[:0], m.indices[:0]
-	columnLimitRuns(int(math.Floor(left)), int(math.Ceil(right)), func(x int) float64 {
-		return limitSpan(g.wallLimit(x, g.depthAt(&s, x), worldWallDepthSlack), top, bottom)
-	}, func(a, b int, limit float64) {
-		m.quad(float64(a), top, float64(b), min(bottom, limit), s.screenX, s.midY, s.radius, look)
+	g.uprightRuns(left, right, top, bottom, func(x int) float64 {
+		return g.wallLimit(x, g.depthAt(&s, x), worldWallDepthSlack)
+	}, func(a, b int, foot float64) {
+		m.quad(float64(a), top, float64(b), foot, s.screenX, s.midY, s.radius, look)
 	})
 	switch {
 	case len(m.indices) == 0:
@@ -305,12 +305,24 @@ func (r *Renderer) drawDeviceShaderWarm(dst *ebiten.Image) {
 	}
 	// These have no unseen setting, so their triangles have no area.
 	var none [3]ebiten.Vertex
-	for _, name := range [...]string{"crystal_shimmer.kage", "garden_dew.kage", "sakura_watch.kage", silkProgram, "gate_face.kage", "impact_floor.kage", "borrowed_shadow.kage"} {
+	names := []string{"crystal_shimmer.kage", "garden_dew.kage", "sakura_watch.kage", silkProgram, "gate_face.kage", "impact_floor.kage", "borrowed_shadow.kage",
+		"storm_dial.kage", "storm_strike.kage", "true_eye.kage", "ember_claws.kage", "monster_dodge.kage", "warning_rim.kage",
+		"campaign_rim.kage", "campaign_floor.kage", "campaign_edge.kage"}
+	for _, look := range crossingLooks {
+		names = append(names, look.program)
+	}
+	for _, name := range names {
 		op := ebiten.DrawTrianglesShaderOptions{}
-		if name == "crystal_shimmer.kage" {
+		switch name {
+		case "ember_claws.kage", "true_eye.kage", "monster_dodge.kage":
+			op.Images[0] = r.ensureFireNoise()
+		case "crystal_shimmer.kage":
 			op.Blend = additiveGlowBlend
 		}
 		dst.DrawTrianglesShader(none[:], weaponTriangleIndices, shaderProgram(name), &op)
+	}
+	for _, program := range [...]fieldProgram{lifeCurtain, campaignImpact, campaignCurrent, waveCurtain, swingCurtain, huntCurtain} {
+		dst.DrawTrianglesShader(none[:], weaponTriangleIndices, curtainShader(program), &ebiten.DrawTrianglesShaderOptions{Blend: auraCoverageBlend})
 	}
 	r.devicesWarmed = true
 }

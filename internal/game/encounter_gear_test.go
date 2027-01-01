@@ -116,6 +116,11 @@ func TestEncounterEquipment(t *testing.T) {
 			}
 			m.Telegraph.Warning, m.Telegraph.Cooldown = roundClock(), roundClock()
 			hit("load_wedge", 10, false)
+			if !m.Telegraph.Warning.Active() {
+				t.Error("spent on the attack a stun has already stopped")
+			}
+			m.Stun = framesClock(0)
+			hit("load_wedge", 10, false)
 			if m.Telegraph.Warning.Active() || !m.Telegraph.Cooldown.Active() {
 				t.Error("interruption changed cooldown or left warning")
 			}
@@ -171,7 +176,7 @@ func TestEncounterWardsAndSave(t *testing.T) {
 	wear(ally, "heralds_cuirass", "ossuary_treads", "heralds_targe")
 	m := spawnFoe(t, g) // Ambush before the frame loop sees the fight.
 	m.ArmorClass, m.PerfectDodge = 0, 0
-	if got := cs.previewHeroHitDamage(m, h, 30, true); got != 9 {
+	if got := cs.previewHeroHitDamage(m, h, 44, true); got != 9 {
 		t.Errorf("preview: %d", got)
 	}
 	if g.partyWasInFight || len(g.encounterGear.Heroes) > 0 {
@@ -181,7 +186,7 @@ func TestEncounterWardsAndSave(t *testing.T) {
 	seals := func(ch *character.MMCharacter) (allies, heavy int) {
 		return heroSeal(g, ch, badgeAllyWard).value, heroSeal(g, ch, badgeHeavyWard).value
 	}
-	if got := cs.resolveIncomingDamage(m, h, 20, true, true); got != 14 {
+	if got := cs.resolveIncomingDamage(m, h, 34, true, true); got != 14 {
 		t.Fatalf("small hit after party ward: %d", got)
 	}
 	if a, own := seals(h); a != 0 || own != 15 {
@@ -190,7 +195,7 @@ func TestEncounterWardsAndSave(t *testing.T) {
 	if a, own := seals(ally); a != 0 || own != 0 {
 		t.Fatalf("the hero who guards the others shows %d and %d", a, own)
 	}
-	if b := heroSeal(g, g.party.Members[2], badgeAllyWard); b.value != 6 || b.name != "Ossuary Watch" {
+	if b := heroSeal(g, g.party.Members[2], badgeAllyWard); b.value != 20 || b.name != "Ossuary Watch" {
 		t.Fatalf("an untouched ally's seal: %q %d", b.name, b.value)
 	}
 	g.updateFightOpeners()
@@ -227,7 +232,7 @@ func TestEncounterWardsAndSave(t *testing.T) {
 	if !loaded.encounterGear.Heroes[hero.ActorID].Blocked || loaded.encounterGear.Foes[m.ID].Hits[hero.ActorID] != 1 || !loaded.encounterGear.Held.Active() {
 		t.Fatalf("lost state on reload: %+v", loaded.encounterGear)
 	}
-	if b := heroSeal(loaded, loaded.party.Members[2], badgeAllyWard); b.value != 6 || b.name != "Ossuary Watch" {
+	if b := heroSeal(loaded, loaded.party.Members[2], badgeAllyWard); b.value != 20 || b.name != "Ossuary Watch" {
 		t.Fatalf("an ally's seal after the load: %q %d", b.name, b.value)
 	}
 	if hero.ScaleStacks != 3 {

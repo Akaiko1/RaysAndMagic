@@ -102,6 +102,10 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 					m.HomeMap = homeFallback
 				}
 				g.restoreAdventureMonster(m, g.savedAdventureScaleLevel(wm, w, m, ms))
+				if g.Difficulty.Tier() != nil {
+					m.Challenge = ms.Challenge.Snapshot()
+					applyChallengeHP(m, m.Challenge.Bonus)
+				}
 				m.HitPoints = ms.HitPoints
 				// The enrage EFFECT is derived from HP; only the announcement
 				// latch is saved, so a threshold crossed just before the save
@@ -282,6 +286,7 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 						m.EncounterRewards = encounterRewardsFromSave(ms.EncounterRewards)
 					}
 				}
+				g.restoreCampaignStats(m)
 				w.Monsters = append(w.Monsters, m)
 			}
 			// Idol-ward immediately at restore. Unlike BossDormant (per-monster
@@ -578,6 +583,9 @@ func projectMonsterSave(wm *world.WorldManager, mapKey string, ms MonsterSave) M
 	if ms.SpawnPosition != nil {
 		x, y := wm.ProjectWorldPos(mapKey, ms.SpawnPosition[0], ms.SpawnPosition[1])
 		ms.SpawnPosition = &[2]float64{x, y}
+	}
+	if c := &ms.Challenge; c.Tracking {
+		c.LockTile[0], c.LockTile[1] = wm.ProjectTile(mapKey, c.LockTile[0], c.LockTile[1])
 	}
 	ms.Telegraph = ms.Telegraph.MapTiles(func(x, y int) (int, int) {
 		return wm.ProjectTile(mapKey, x, y)

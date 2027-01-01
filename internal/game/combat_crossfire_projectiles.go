@@ -64,7 +64,7 @@ func (cs *CombatSystem) resolveReflectedMonsterProjectile(
 		shot.Active = false
 		critical = shot.Crit
 		parts = damagecalc.Parts{Normal: shot.Damage, True: shot.TrueDamage}
-		damageTypeStr = spellDamageTypeStr(shot.SpellType)
+		damageTypeStr = shot.Challenge.school(spellDamageTypeStr(shot.SpellType))
 		fxX, fxY := cs.monsterVisualPos(target)
 		cs.game.CreateSpellHitEffectFromSpell(fxX, fxY, shot, visualAnchorFor(target))
 	case *Arrow:
@@ -74,7 +74,7 @@ func (cs *CombatSystem) resolveReflectedMonsterProjectile(
 		shot.Active = false
 		critical = shot.Crit
 		parts = damagecalc.Parts{Normal: shot.Damage, True: shot.TrueDamage}
-		damageTypeStr = normalizeDamageTypeStr(shot.DamageType)
+		damageTypeStr = shot.Challenge.school(normalizeDamageTypeStr(shot.DamageType))
 		weaponDef = lookupWeaponConfigByKey(shot.BowKey)
 		cs.spawnRangedHitEffect(target, weaponDef, parts.Total())
 	default:
@@ -94,7 +94,7 @@ func (cs *CombatSystem) resolveReflectedMonsterProjectile(
 	}
 	cs.game.reportDamage(logToneGood, damageLog{
 		Source: logSchoolWord(damageTypeStr, "The reflected bolt"),
-		Target: monsterLogTarget(target),
+		Target: monsterLogTarget(target, hit),
 		Amount: dealt,
 		School: damageTypeStr,
 		Shares: dealtShares(hit),

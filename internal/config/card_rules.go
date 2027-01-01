@@ -90,11 +90,7 @@ var (
 			return d.CardKnockoutDebtRounds >= 1 && d.CardKnockoutDebtRounds <= MaxDebtRounds && d.CardKnockoutDebtUses >= 1
 		},
 		Lines: func(d *ItemDefinitionConfig) []string {
-			due := DurationText(d.CardKnockoutDebtRounds * CombatRoundSeconds)
-			if d.CardKnockoutDebtUses == 1 {
-				return []string{uitext.Text("item.card_knockout_debt_once", due)}
-			}
-			return []string{uitext.Text("item.card_knockout_debt", d.CardKnockoutDebtUses, due)}
+			return []string{uitext.Text("item.card_knockout_debt", d.CardKnockoutDebtUses, RoundsText(d.CardKnockoutDebtRounds))}
 		},
 	}
 	CardLowestHPGuard = CardRule{

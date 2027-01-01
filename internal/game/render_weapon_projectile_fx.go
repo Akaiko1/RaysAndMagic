@@ -40,6 +40,7 @@ var weaponProjectileFxStyles = map[string]weaponProjectileFxStyle{
 	"sunbough":                branchArrowFX([3]int{255, 205, 56}, [3]int{106, 236, 68}),
 	"solstice_sun_crucible":   {side: (*Renderer).drawSunCrucibleCorona, headOn: (*Renderer).drawSunCrucibleCoronaHeadOn},
 	"solstice_returning_gale": thrownWeaponFX(relicReturningGale),
+	"throwing_knife":          thrownWeaponFX(relicThrowingKnife),
 	"scale_song":              thrownWeaponFX(relicScaleSong),
 	"red_quill":               thrownWeaponFX(relicRedQuill),
 	"windgate_recurve":        flightAccent((*Renderer).windgateFlight),

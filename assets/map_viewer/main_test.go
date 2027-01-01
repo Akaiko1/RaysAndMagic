@@ -1,8 +1,8 @@
 package main
 
 import (
-	"image/color"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -96,11 +96,7 @@ func TestBuildSpellCards_BySchoolByCost(t *testing.T) {
 
 // mobSheetText is the editor stat sheet as one whitespace-normalized string.
 func mobSheetText(key string, def monster.MonsterDefinition) string {
-	var rows []string
-	for _, line := range buildMobInfo(key, def) {
-		rows = append(rows, line.text)
-	}
-	return strings.Join(strings.Fields(strings.Join(rows, " ")), " ")
+	return mobRowsText(buildMobInfo(key, def))
 }
 
 // The sheet describes the stun the MONSTER applies: its own stun wins over the
@@ -118,11 +114,11 @@ func TestMobInfoShowsOnlyMonsterFacingStun(t *testing.T) {
 		want, absent []string
 	}{
 		{"own stun wins", monster.MonsterDefinition{ProjectileSpell: "fixture_bolt", Abilities: monster.Abilities{Stun: monster.TimedStatusAbility{Chance: .1, Seconds: 6}}},
-			[]string{"Ranged spell: Fixture Bolt (air)", "Stun: 10% for 6s / 2 TB turns", "Projectile stun: 10% on hit, 6s / 2 TB turns"},
+			[]string{"Ranged spell: Fixture Bolt (air)", "Stun: 10% For 6s / 2 TB turns", "Projectile stun: 10% On hit, 6s / 2 TB turns"},
 			[]string{"20%"}},
 		{"spell stun rides the projectile", monster.MonsterDefinition{ProjectileSpell: "fixture_bolt"},
-			[]string{"Ranged spell: Fixture Bolt (air)", "Projectile stun: 20% on hit, 3s / 1 TB turn"},
-			[]string{"Stun: "}},
+			[]string{"Ranged spell: Fixture Bolt (air)", "Projectile stun: 20% On hit, 3s / 1 TB turn"},
+			[]string{" Stun: "}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.def.Name = "Fixture"
@@ -141,54 +137,55 @@ func TestMobInfoShowsOnlyMonsterFacingStun(t *testing.T) {
 	}
 }
 
-// The ABILITIES section is exactly CombatEffectLines, in order and school tint,
-// for every shipped monster.
+// The Abilities tab lays CombatEffectLines out in columns. For every shipped
+// monster no word or number of a line may get lost on the way, and the line
+// keeps its school tint.
 func TestMobInfo_UsesMonsterCombatEffectLines(t *testing.T) {
 	if _, err := config.LoadSpellConfig(filepath.Join("..", "..", "assets", "spells.yaml")); err != nil {
 		t.Fatalf("load spells: %v", err)
 	}
 	monster.MustLoadMonsterConfig(filepath.Join("..", "..", "assets", "monsters.yaml"))
+	words := func(text string) []string {
+		return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return strings.ContainsRune(" :,;()", r) })
+	}
 	withAbilities := 0
 	for key, def := range monster.MonsterConfig.Monsters {
 		t.Run(key, func(t *testing.T) {
-			rows := buildMobInfo(key, def)
-			// Each formatter's rows open their own section, in order.
-			for _, section := range []struct {
-				header string
-				lines  []monster.EffectLine
-			}{
-				{"ATTACK", def.AttackLines()},
-				{"ABILITIES", def.AbilityLines()},
-				{"BEHAVIOR", def.BehaviorLines()},
+			sections := map[string][]infoLine{}
+			header := ""
+			for _, row := range buildMobInfo(key, def) {
+				if row.header {
+					header = row.text
+				}
+				sections[header] = append(sections[header], row)
+			}
+			for header, lines := range map[string][]monster.EffectLine{
+				"NORMAL":   append(def.AttackLines(), def.AbilityLines()...),
+				"BEHAVIOR": def.BehaviorLines(),
 			} {
-				header := -1
-				for i, row := range rows {
-					if row.header && row.text == section.header {
-						header = i
+				rows := sections[header]
+				left := map[string]int{}
+				for _, w := range words(mobRowsText(rows)) {
+					left[w]++
+				}
+				for _, line := range lines {
+					for _, w := range words(line.Text) {
+						if left[w]--; left[w] < 0 {
+							t.Fatalf("%s lost %q of %q: %s", header, w, line.Text, mobRowsText(rows))
+						}
 					}
-				}
-				if len(section.lines) == 0 {
-					if header >= 0 && section.header != "BEHAVIOR" {
-						t.Fatalf("%s header without its lines", section.header)
+					if line.School == "" || strings.HasPrefix(line.Text, " ") {
+						continue
 					}
-					continue
-				}
-				if section.header == "ABILITIES" {
-					withAbilities++
-				}
-				if header < 0 || len(rows) < header+1+len(section.lines) {
-					t.Fatalf("%s section missing or short: %d rows after header %d, want %d", section.header, len(rows), header, len(section.lines))
-				}
-				for i, line := range section.lines {
-					var col color.Color = mobStatDefault
-					if line.School != "" {
-						col = game.SchoolTextColor(line.School)
-					}
-					if got := rows[header+1+i]; got.text != strings.TrimSpace(line.Text) || got.col != col {
-						t.Fatalf("%s row %d = %q %v, want %q %v", section.header, i, got.text, got.col, line.Text, col)
+					tint := game.SchoolTextColor(line.School)
+					if !slices.ContainsFunc(rows, func(r infoLine) bool {
+						return r.ability != nil && r.text != "" && strings.HasPrefix(line.Text, r.text) && (r.col == tint || r.ability.tint == tint)
+					}) {
+						t.Fatalf("%s: %q lost its %s tint", header, line.Text, line.School)
 					}
 				}
 			}
+			withAbilities += len(def.AbilityLines())
 		})
 	}
 	if withAbilities == 0 {
@@ -204,22 +201,22 @@ func TestMobInfo_ShowsEffectiveCadenceAndAuthoredAbilities(t *testing.T) {
 	}{
 		// TB swings are fractional and accumulate; the sheet plays the first five
 		// rounds from a fresh carry (expected sequences worked out by hand).
-		{"default cadence", monster.MonsterDefinition{}, []string{"TB attacks/round: 1.00", "First 5 rounds: 1 1 1 1 1 = 5 (avg 1.00)"}, []string{"RT attack cooldown", "Enraged TB attacks"}},
-		{"0.6 cooldown averages 1.67 swings", monster.MonsterDefinition{AttackCooldownMult: .6}, []string{"TB attacks/round: 1.67", "First 5 rounds: 2 1 2 2 1 = 8 (avg 1.60)", "RT attack cooldown: x0.60"}, nil},
-		{"0.7 cooldown alternates", monster.MonsterDefinition{AttackCooldownMult: .7}, []string{"TB attacks/round: 1.43", "First 5 rounds: 1 2 1 2 1 = 7 (avg 1.40)"}, nil},
-		{"slow cooldown keeps one swing", monster.MonsterDefinition{AttackCooldownMult: 1.8}, []string{"TB attacks/round: 1.00", "First 5 rounds: 1 1 1 1 1 = 5"}, nil},
-		{"very fast cooldown is capped", monster.MonsterDefinition{AttackCooldownMult: .1}, []string{"TB attacks/round: 8.00"}, nil},
+		{"default cadence", monster.MonsterDefinition{}, []string{"Attacks: every 1s / 1 per TB turn", "First 5 TB turns: 1 1 1 1 1 = 5 (avg 1.00)"}, []string{"Enraged attacks"}},
+		{"0.6 cooldown averages 1.67 swings", monster.MonsterDefinition{AttackCooldownMult: .6}, []string{"First 5 TB turns: 2 1 2 2 1 = 8 (avg 1.60)", "Attacks: every 0.6s / 1.67 per TB turn"}, nil},
+		{"0.7 cooldown alternates", monster.MonsterDefinition{AttackCooldownMult: .7}, []string{"Attacks: every 0.7s / 1.43 per TB turn", "First 5 TB turns: 1 2 1 2 1 = 7 (avg 1.40)"}, nil},
+		{"slow cooldown keeps one swing", monster.MonsterDefinition{AttackCooldownMult: 1.8}, []string{"Attacks: every 1.8s / 1 per TB turn", "First 5 TB turns: 1 1 1 1 1 = 5"}, nil},
+		{"very fast cooldown is capped", monster.MonsterDefinition{AttackCooldownMult: .1}, []string{"Attacks: every 0.1s / 8 per TB turn"}, nil},
 		{"enraged cadence and summons", monster.MonsterDefinition{
 			Abilities: monster.Abilities{Summon: monster.SummonAbility{Monsters: []string{"goblin"}, Chance: .18, FirstGuaranteed: true}, Enrage: monster.EnrageAbility{AtHP: 50, CooldownMult: .7}},
-		}, []string{"TB attacks/round: 1.00", "Enraged TB attacks/round: 1.43", "First 5 rounds: 1 2 1 2 1 = 7 (avg 1.40)", "first guaranteed, then 18%"}, nil},
-		{"capped aggro rally", monster.MonsterDefinition{AttackCooldownMult: .5, RallyOnAggroTiles: 15, RallyMaxTargets: 4}, []string{"TB attacks/round: 2.00", "Aggro rally: up to 4 mobs within 15 tiles"}, nil},
-		{"uncapped aggro rally", monster.MonsterDefinition{RallyOnAggroTiles: 15}, []string{"Aggro rally: every mob within 15 tiles"}, []string{"up to"}},
+		}, []string{"Attacks: every 1s / 1 per TB turn", "Enraged attacks: every 0.7s / 1.43 per TB turn", "First 5 TB turns: 1 2 1 2 1 = 7 (avg 1.40)", "first guaranteed, then 18%"}, nil},
+		{"capped aggro rally", monster.MonsterDefinition{AttackCooldownMult: .5, RallyOnAggroTiles: 15, RallyMaxTargets: 4}, []string{"Attacks: every 0.5s / 2 per TB turn", "Aggro rally: up to 4 mobs Within 15 tiles"}, nil},
+		{"uncapped aggro rally", monster.MonsterDefinition{RallyOnAggroTiles: 15}, []string{"Aggro rally: every mob Within 15 tiles"}, []string{"up to"}},
 		// Movement uses the same rule: speed / turn_step_speed (2.0), one tile
 		// minimum; the calm walk goes at the patrol pace (x0.5) with no minimum.
-		{"step speed walks one tile", monster.MonsterDefinition{Speed: 2}, []string{"TB moves/round: 1.00", "TB patrol moves/round: 0.50"}, nil},
-		{"fast walker banks an extra tile", monster.MonsterDefinition{Speed: 2.4}, []string{"TB moves/round: 1.20", "First 5 rounds: 1 1 2 1 1 = 6 (avg 1.20)", "TB patrol moves/round: 0.60", "First 5 rounds: 1 0 1 0 1 = 3 (avg 0.60)"}, nil},
-		{"stationary", monster.MonsterDefinition{Speed: 0}, []string{"TB moves/round: 0 (stationary)"}, []string{"TB moves/round: 1", "patrol moves"}},
-		{"ambient stroller may idle", monster.MonsterDefinition{Speed: 0.7, Disposition: monster.DispositionCaravan}, []string{"TB moves/round: 0.35", "First 5 rounds: 0 1 0 0 1 = 2 (avg 0.40)", "TB patrol moves/round: 0.35"}, nil},
+		{"step speed walks one tile", monster.MonsterDefinition{Speed: 2}, []string{"Moves per TB turn: 1.00", "Patrol moves per TB turn: 0.50"}, nil},
+		{"fast walker banks an extra tile", monster.MonsterDefinition{Speed: 2.4}, []string{"Moves per TB turn: 1.20", "First 5 TB turns: 1 1 2 1 1 = 6 (avg 1.20)", "Patrol moves per TB turn: 0.60", "First 5 TB turns: 1 0 1 0 1 = 3 (avg 0.60)"}, nil},
+		{"stationary", monster.MonsterDefinition{Speed: 0}, []string{"Moves per TB turn: 0 (stationary)"}, []string{"Moves per TB turn: 1", "Patrol moves"}},
+		{"ambient stroller may idle", monster.MonsterDefinition{Speed: 0.7, Disposition: monster.DispositionCaravan}, []string{"Moves per TB turn: 0.35", "First 5 TB turns: 0 1 0 0 1 = 2 (avg 0.40)", "Patrol moves per TB turn: 0.35"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.def.Name = "Fixture"

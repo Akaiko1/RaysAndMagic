@@ -9,7 +9,7 @@ scenarios:
       - {name: Gwen, class: arms_master}
       - {name: Isolde, class: battle_mage}
       - {name: Celestine, class: cleric}
-      - {name: Silvelyn, class: archer}
+      - {name: Sora, class: monk}
   spells:
     level: 50
     skill_mastery: grandmaster

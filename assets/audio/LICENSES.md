@@ -92,8 +92,9 @@ The main menu theme, [The Road at Daybreak](https://suno.com/song/7d9ef36e-0d7b-
 was generated with Suno for Rays and Magic. The stereo WAV was mastered for
 the game and encoded as `music/main_menu.ogg`.
 
-The chain gun shots (`combat/chain_gun_shot_01.ogg` to `_03.ogg`) were
-synthesized for Rays and Magic; no recorded material was used.
+The chain gun shots (`combat/chain_gun_shot_01.ogg` to `_03.ogg`) and the
+thrown flasks (`combat/flask_throw_01.ogg` to `_03.ogg`, `combat/flask_burst_01.ogg`
+to `_03.ogg`) were synthesized for Rays and Magic; no recorded material was used.
 
 These location themes were generated with Suno for Rays and Magic and
 mastered from the original stereo WAVs for the game:

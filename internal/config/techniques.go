@@ -256,6 +256,7 @@ type TechniqueBook struct {
 	Panel string `yaml:"panel"`
 	Skill string `yaml:"skill"`
 	Hint  string `yaml:"hint"`
+	Metal []int  `yaml:"metal"` // RGB 0-255 of the frame around its icons
 }
 
 // Technique kinds: the closed set of behaviors the engine implements.
@@ -421,6 +422,9 @@ func LoadTechniques(filename string) error {
 	for class, b := range c.Books {
 		if b == nil || b.Title == "" || b.Panel == "" || b.Skill == "" || b.Hint == "" {
 			return fmt.Errorf("books.%s needs title, panel, skill and hint", class)
+		}
+		if !IsRGB(b.Metal) {
+			return fmt.Errorf("books.%s.metal: %v is not RGB in 0-255", class, b.Metal)
 		}
 		if !content[class].filled {
 			return fmt.Errorf("books.%s holds no technique", class)

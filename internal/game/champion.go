@@ -974,13 +974,11 @@ func (cs *CombatSystem) championCastSpell(m *monster.Monster3D, ch *character.MM
 		// hero's extra stat scaling, weapon true damage or dodge graze.
 		base := def.DamageFormula().Evaluate(character.EffectiveCombatStats(ch), character.SpellMasteryTier(ch, def))
 		parts, crit := cs.spellHitAt(def, ch, cs.spellDamageParts(def, ch, base), cs.game.bossMechanicValue(m, "critical_chance", -1))
-		x, y, owner := cs.monsterAttackAim(m, target)
 		cs.spawnMonsterSpellProjectileDamage(
 			m,
 			spellID,
-			x,
-			y,
-			owner,
+			target,
+			monsterShotOwner(m, target),
 			parts,
 			false,
 			crit,

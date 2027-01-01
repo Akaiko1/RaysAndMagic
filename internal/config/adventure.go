@@ -71,13 +71,11 @@ type EnvironmentEffect struct {
 	DamagePercent  int    `yaml:"damage_percent,omitempty"`
 	SustainPercent int    `yaml:"sustain_percent,omitempty"`
 	Destination    [2]int `yaml:"destination,omitempty"`
-	// Timer exception: warning and rearm are authored RT/TB pairs, not the
-	// 1 round = 3 s conversion; the warning is a reaction window.
+	// Timer exception: warning and rearm may be non-whole-round spans, their TB
+	// rounds round up; the warning is a reaction window.
 	WarningSeconds   float64 `yaml:"warning_seconds,omitempty"`
-	WarningRounds    int     `yaml:"warning_rounds,omitempty"`
 	DurationSeconds  int     `yaml:"duration_seconds,omitempty"` // a lane's lingering field: whole rounds, both modes
 	RearmSeconds     float64 `yaml:"rearm_seconds,omitempty"`
-	RearmRounds      int     `yaml:"rearm_rounds,omitempty"`
 	BossBelowPercent int     `yaml:"boss_below_percent,omitempty"`
 }
 type EnvironmentControl struct {
@@ -325,8 +323,8 @@ func (c *MapConfigs) ValidateAdventures() error {
 			if e.Kind == EffectTransfer && (e.Destination[0] < 0 || e.Destination[1] < 0 || e.Contains(e.Destination[0], e.Destination[1])) {
 				return fail("invalid receiver")
 			}
-			if e.Kind == EffectLane && (e.WarningSeconds <= 0 || e.WarningRounds < 1) {
-				return fail("lanes require RT and TB warning")
+			if e.Kind == EffectLane && e.WarningSeconds <= 0 {
+				return fail("lanes require warning_seconds")
 			}
 			if e.Kind == EffectLane {
 				if err := ValidateEffectSeconds("lane "+e.ID+" duration_seconds", e.DurationSeconds); err != nil {
@@ -335,8 +333,8 @@ func (c *MapConfigs) ValidateAdventures() error {
 			} else if e.DurationSeconds != 0 {
 				return fail("duration_seconds is for lanes only")
 			}
-			if e.Kind == EffectTrap && (e.RearmSeconds <= 0 || e.RearmRounds < 1) {
-				return fail("traps require RT and TB rearm")
+			if e.Kind == EffectTrap && e.RearmSeconds <= 0 {
+				return fail("traps require rearm_seconds")
 			}
 			for _, n := range []float64{e.WarningSeconds, e.RearmSeconds} {
 				if n < 0 || math.IsNaN(n) || math.IsInf(n, 0) {
@@ -348,8 +346,8 @@ func (c *MapConfigs) ValidateAdventures() error {
 			}
 			// An HP-gated effect charges through its warning; a zero clock never
 			// counts down, so the effect would wait forever.
-			if e.BossBelowPercent > 0 && (a.Boss == nil || e.WarningSeconds <= 0 || e.WarningRounds < 1) {
-				return fail("boss HP threshold on " + e.ID + " requires a boss and RT and TB warning")
+			if e.BossBelowPercent > 0 && (a.Boss == nil || e.WarningSeconds <= 0) {
+				return fail("boss HP threshold on " + e.ID + " requires a boss and warning_seconds")
 			}
 		}
 		controls := map[string]bool{}
@@ -408,8 +406,8 @@ func (c *MapConfigs) ValidateAdventures() error {
 			if b.Monster == "" || b.ArmorFloor < 0 {
 				return fail("invalid boss policy")
 			}
-			if ValidateEffectSeconds("boss cooldown_seconds", b.CooldownSeconds) != nil || CombatRounds(b.CooldownSeconds) < 2 {
-				return fail("boss cooldown_seconds must be whole rounds, at least 2")
+			if ValidateEffectSeconds("boss cooldown_seconds", b.CooldownSeconds) != nil || CombatRounds(b.CooldownSeconds) < MinBossCooldownRounds {
+				return fail(fmt.Sprintf("boss cooldown_seconds must be whole rounds, at least %d", MinBossCooldownRounds))
 			}
 			if b.HealPercent < 0 || b.HealPercent > 100 || b.HealCeilingPercent < 0 || b.HealCeilingPercent > 100 || (b.HealPercent > 0 && b.HealCeilingPercent == 0) {
 				return fail("regeneration needs heal_percent 1..100 per round and heal_ceiling_percent 1..100")
