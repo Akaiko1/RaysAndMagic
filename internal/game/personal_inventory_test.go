@@ -802,7 +802,7 @@ func TestPersonalInventoryMapOpensWithEitherHUDLayout(t *testing.T) {
 				if personal {
 					owner = hero
 				}
-				g.party.Bag(owner).Add(items.Item{Name: "World Map", Type: items.ItemQuest, Attributes: map[string]int{"opens_map": 1}})
+				g.party.Bag(owner).Add(items.CreateItemFromYAML("world_map"))
 				l := computeInventoryContentLayout(computeTabbedMenuLayout(1024, gameplayViewportBottom(g)).content, 1)
 				grid := l.grid
 				if personal {

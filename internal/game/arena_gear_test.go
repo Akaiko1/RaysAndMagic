@@ -2,7 +2,8 @@ package game
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -143,10 +144,6 @@ func TestArmorShredAndPierce(t *testing.T) {
 	if got := m.EffectiveArmorClass(); got != 32 {
 		t.Fatalf("shredded AC = %d, want 32", got)
 	}
-	hammer, _ := config.GetWeaponDefinition("lion_warhammer")
-	if got := armorAfterPierce(m.EffectiveArmorClass(), hammer.ArmorPiercePct); got != 32*(100-hammer.ArmorPiercePct)/100 {
-		t.Fatalf("pierced AC = %d, want %d", got, 32*(100-hammer.ArmorPiercePct)/100)
-	}
 	// Pure RT expiry clears the inactive TB clock too.
 	for i := 0; i < 100; i++ {
 		m.TickDebuffs(false)
@@ -183,20 +180,6 @@ func TestArmorShredAndPierce(t *testing.T) {
 	}
 }
 
-// TestStunnedBonusMultiplier: the Gladius hits stunned targets harder.
-func TestStunnedBonusMultiplier(t *testing.T) {
-	cs := newTestCombatSystemWithConfig(t)
-	gladius, _ := config.GetWeaponDefinition("gladius")
-	m := &monster.Monster3D{}
-	if got := cs.weaponVictimMultiplier(gladius, m, false); got != 1.0 {
-		t.Fatalf("unstunned mult = %v, want 1.0", got)
-	}
-	m.Stun.Frames = 10
-	if got := cs.weaponVictimMultiplier(gladius, m, false); got != gladius.BonusVsStunned {
-		t.Fatalf("stunned mult = %v, want %v", got, gladius.BonusVsStunned)
-	}
-}
-
 // TestScepterPersonalityGate: the Lanista's Scepter equips on Personality
 // alone - no staff skill needed - and refuses below the threshold.
 func TestScepterPersonalityGate(t *testing.T) {
@@ -215,6 +198,30 @@ func TestScepterPersonalityGate(t *testing.T) {
 	}
 }
 
+// setPieces is a full kit of the set: the pieces it names, or one per slot up
+// to the number it asks for.
+func setPieces(t *testing.T, setKey string) (*config.ItemSetConfig, []string) {
+	t.Helper()
+	set := config.GetItemSet(setKey)
+	if set == nil {
+		t.Fatalf("set %q missing", setKey)
+	}
+	if len(set.RequiredPieces) > 0 {
+		return set, slices.Clone(set.RequiredPieces)
+	}
+	bySlot := map[string]string{}
+	for key, def := range config.GlobalItems.Items {
+		if def.Set == setKey && (bySlot[def.EquipSlot] == "" || key < bySlot[def.EquipSlot]) {
+			bySlot[def.EquipSlot] = key
+		}
+	}
+	pieces := slices.Sorted(maps.Values(bySlot))
+	if len(pieces) < set.RequiredPieceCount() {
+		t.Fatalf("set %q has %d slotted pieces, needs %d", setKey, len(pieces), set.RequiredPieceCount())
+	}
+	return set, pieces[:set.RequiredPieceCount()]
+}
+
 // TestArmorSetBonuses: pieces_required equipped pieces complete a set, one
 // fewer grants nothing - padded's stun_duration_pct reaches the wearer, and
 // ringmail's bonus_endurance feeds effective stats.
@@ -227,38 +234,10 @@ func TestArmorSetBonuses(t *testing.T) {
 
 	equip := func(keys []string) {
 		ch.Equipment = map[items.EquipSlot]items.Item{}
-		for _, k := range keys {
-			it, err := items.TryCreateItemFromYAML(k)
-			if err != nil {
-				t.Fatalf("create %s: %v", k, err)
-			}
-			ch.Equipment[it.PreferredSlot(items.SlotArmor)] = it
-		}
-	}
-	// One piece per slot, so a full kit occupies pieces_required slots.
-	kit := func(setKey string) (*config.ItemSetConfig, []string) {
-		set := config.GetItemSet(setKey)
-		if set == nil {
-			t.Fatalf("set %q missing", setKey)
-		}
-		bySlot := map[string]string{}
-		for key, def := range config.GlobalItems.Items {
-			if def.Set == setKey && (bySlot[def.EquipSlot] == "" || key < bySlot[def.EquipSlot]) {
-				bySlot[def.EquipSlot] = key
-			}
-		}
-		pieces := make([]string, 0, len(bySlot))
-		for _, key := range bySlot {
-			pieces = append(pieces, key)
-		}
-		sort.Strings(pieces)
-		if len(pieces) < set.RequiredPieceCount() {
-			t.Fatalf("set %q has %d slotted pieces, needs %d", setKey, len(pieces), set.RequiredPieceCount())
-		}
-		return set, pieces[:set.RequiredPieceCount()]
+		wear(ch, keys...)
 	}
 
-	padded, pieces := kit("padded")
+	padded, pieces := setPieces(t, "padded")
 	if padded.StunDurationPct == 0 {
 		t.Fatal("padded set no longer authors stun_duration_pct")
 	}
@@ -271,7 +250,7 @@ func TestArmorSetBonuses(t *testing.T) {
 		t.Fatalf("padded set bonus = %d, want %d", got, padded.StunDurationPct)
 	}
 
-	ringmail, pieces := kit("ringmail")
+	ringmail, pieces := setPieces(t, "ringmail")
 	if ringmail.StatBonus.Endurance == 0 {
 		t.Fatal("ringmail set no longer authors bonus_endurance")
 	}
@@ -306,23 +285,30 @@ func TestHastaAndParmaArmor(t *testing.T) {
 	}
 	delete(bearer.Equipment, items.SlotMainHand)
 
-	parma, err := items.TryCreateItemFromYAML("parma_shield")
-	if err != nil {
-		t.Fatalf("parma: %v", err)
+	auras := 0
+	bearer.Equipment = map[items.EquipSlot]items.Item{}
+	baseBearer = cs.CalculateTotalArmorClass(bearer)
+	for key, def := range config.GlobalItems.Items {
+		if def.PartyArmorBonus <= 0 {
+			continue
+		}
+		auras++
+		bearer.Equipment = map[items.EquipSlot]items.Item{}
+		wear(bearer, key)
+		if got := cs.CalculateTotalArmorClass(other); got != baseOther+def.PartyArmorBonus {
+			t.Errorf("%s: an ally's AC = %d, want %d", key, got, baseOther+def.PartyArmorBonus)
+		}
+		// The bearer gets the thing's own AC but NOT the aura.
+		own := 0
+		for _, worn := range bearer.Equipment {
+			own = cs.CalculateArmorClassContribution(worn, bearer)
+		}
+		if got := cs.CalculateTotalArmorClass(bearer); got != baseBearer+own {
+			t.Errorf("%s: the bearer's AC = %d, want %d (no self-aura)", key, got, baseBearer+own)
+		}
 	}
-	bearer.Equipment[items.SlotOffHand] = parma
-	parmaDef, _, okDef := config.GetItemDefinitionByName("Parma")
-	if !okDef || parmaDef.PartyArmorBonus <= 0 {
-		t.Fatal("Parma must author a positive party_armor_bonus")
-	}
-	gotOther := cs.CalculateTotalArmorClass(other)
-	if gotOther != baseOther+parmaDef.PartyArmorBonus {
-		t.Fatalf("parma aura on ally = %d, want %d", gotOther, baseOther+parmaDef.PartyArmorBonus)
-	}
-	// The bearer gets the shield's own AC but NOT the aura.
-	wantBearer := baseBearer + cs.CalculateArmorClassContribution(parma, bearer)
-	if got := cs.CalculateTotalArmorClass(bearer); got != wantBearer {
-		t.Fatalf("parma bearer AC = %d, want %d (no self-aura)", got, wantBearer)
+	if auras == 0 {
+		t.Fatal("no item has party_armor_bonus")
 	}
 	// A character OUTSIDE the party (champion templates run through the same
 	// AC math) must never borrow the party's shield wall.

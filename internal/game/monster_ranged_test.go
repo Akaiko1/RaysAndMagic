@@ -322,27 +322,17 @@ func TestMonsterProjectileHitsPlayer(t *testing.T) {
 	}
 }
 
-func equipGuaranteedBroodscaleReflection(t *testing.T, game *MMGame) {
+// equipSureReflection puts on the first hero a thing that sends every shot back.
+func equipSureReflection(t *testing.T, game *MMGame, key string) {
 	t.Helper()
-	def, ok := config.GetItemDefinition("broodscale_aegis")
-	if !ok || def == nil {
-		t.Fatal("broodscale_aegis is missing from items.yaml")
-	}
-	previousChance := def.ProjectileReflectPct
-	def.ProjectileReflectPct = 100
-	t.Cleanup(func() { def.ProjectileReflectPct = previousChance })
-
-	shield, err := items.TryCreateItemFromYAML("broodscale_aegis")
-	if err != nil {
-		t.Fatalf("create Broodscale Aegis: %v", err)
-	}
-	game.party.Members[0].Equipment[items.SlotOffHand] = shield
+	tuneCardDef(t, key, func(d *config.ItemDefinitionConfig) { d.ProjectileReflectPct = 100 })
+	wear(game.party.Members[0], key)
 }
 
 func TestBroodscaleAegisReturnsMagicBoltBeforeDamage(t *testing.T) {
 	cs := newTestCombatSystemWithConfig(t)
 	game := cs.game
-	equipGuaranteedBroodscaleReflection(t, game)
+	equipSureReflection(t, game, "broodscale_aegis")
 
 	tile := float64(game.config.GetTileSize())
 	shooter := mkTestMonster("Shooter", 100)
@@ -403,48 +393,61 @@ func TestBroodscaleAegisReturnsMagicBoltBeforeDamage(t *testing.T) {
 	}
 }
 
-func TestBroodscaleAegisReturnsWeaponBoltAsSameArrow(t *testing.T) {
-	cs := newTestCombatSystemWithConfig(t)
-	game := cs.game
-	equipGuaranteedBroodscaleReflection(t, game)
+func TestReflectingGearReturnsWeaponBoltAsSameArrow(t *testing.T) {
+	loadTestConfig(t)
+	reflecting := 0
+	for key, def := range config.GlobalItems.Items {
+		if def.ProjectileReflectPct <= 0 {
+			continue
+		}
+		reflecting++
+		t.Run(key, func(t *testing.T) {
+			cs := newTestCombatSystemWithConfig(t)
+			game := cs.game
+			equipSureReflection(t, game, key)
 
-	tile := float64(game.config.GetTileSize())
-	shooter := mkTestMonster("Archer", 100)
-	shooter.ID, shooter.X, shooter.Y = "reflect_archer", 2*tile, 0
-	game.world.Monsters = []*monsterPkg.Monster3D{shooter}
-	game.collisionSystem.RegisterEntity(collision.NewEntity(shooter.ID, shooter.X, shooter.Y, 32, 32, collision.CollisionTypeMonster, false))
+			tile := float64(game.config.GetTileSize())
+			shooter := mkTestMonster("Archer", 100)
+			shooter.ID, shooter.X, shooter.Y = "reflect_archer", 2*tile, 0
+			game.world.Monsters = []*monsterPkg.Monster3D{shooter}
+			game.collisionSystem.RegisterEntity(collision.NewEntity(shooter.ID, shooter.X, shooter.Y, 32, 32, collision.CollisionTypeMonster, false))
 
-	arrow := Arrow{
-		ID:            "reflected_weapon_bolt",
-		X:             game.camera.X,
-		Y:             game.camera.Y,
-		VelX:          -10,
-		Damage:        20,
-		LifeTime:      30,
-		Active:        true,
-		BowKey:        "throwing_knife",
-		DamageType:    monsterPkg.DamagePhysical.String(),
-		Owner:         ProjectileOwnerMonster,
-		SourceName:    shooter.Name,
-		SourceMonster: shooter,
-	}
-	game.arrows = append(game.arrows, arrow)
-	game.collisionSystem.RegisterEntity(collision.NewEntity(arrow.ID, arrow.X, arrow.Y, 8, 8, collision.CollisionTypeProjectile, false))
+			arrow := Arrow{
+				ID:            "reflected_weapon_bolt",
+				X:             game.camera.X,
+				Y:             game.camera.Y,
+				VelX:          -10,
+				Damage:        20,
+				LifeTime:      30,
+				Active:        true,
+				BowKey:        "throwing_knife",
+				DamageType:    monsterPkg.DamagePhysical.String(),
+				Owner:         ProjectileOwnerMonster,
+				SourceName:    shooter.Name,
+				SourceMonster: shooter,
+			}
+			game.arrows = append(game.arrows, arrow)
+			game.collisionSystem.RegisterEntity(collision.NewEntity(arrow.ID, arrow.X, arrow.Y, 8, 8, collision.CollisionTypeProjectile, false))
 
-	cs.CheckProjectilePlayerCollisions()
-	reflected := &game.arrows[0]
-	if !reflected.Active || reflected.Owner != ProjectileOwnerReflected || reflected.ID != arrow.ID || reflected.BowKey != arrow.BowKey {
-		t.Fatalf("weapon bolt was replaced or lost its visual identity: %+v", *reflected)
+			cs.CheckProjectilePlayerCollisions()
+			reflected := &game.arrows[0]
+			if !reflected.Active || reflected.Owner != ProjectileOwnerReflected || reflected.ID != arrow.ID || reflected.BowKey != arrow.BowKey {
+				t.Fatalf("weapon bolt was replaced or lost its visual identity: %+v", *reflected)
+			}
+			for reflected.Active && reflected.LifeTime > 0 {
+				reflected.X += reflected.VelX
+				reflected.Y += reflected.VelY
+				reflected.LifeTime--
+				game.collisionSystem.UpdateEntity(reflected.ID, reflected.X, reflected.Y)
+				cs.CheckProjectileMonsterCollisions()
+			}
+			if shooter.HitPoints >= shooter.MaxHitPoints {
+				t.Fatal("reflected weapon bolt did not damage its shooter on impact")
+			}
+		})
 	}
-	for reflected.Active && reflected.LifeTime > 0 {
-		reflected.X += reflected.VelX
-		reflected.Y += reflected.VelY
-		reflected.LifeTime--
-		game.collisionSystem.UpdateEntity(reflected.ID, reflected.X, reflected.Y)
-		cs.CheckProjectileMonsterCollisions()
-	}
-	if shooter.HitPoints >= shooter.MaxHitPoints {
-		t.Fatal("reflected weapon bolt did not damage its shooter on impact")
+	if reflecting == 0 {
+		t.Fatal("no item has projectile_reflect_pct")
 	}
 }
 

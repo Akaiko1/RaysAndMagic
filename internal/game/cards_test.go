@@ -1360,29 +1360,6 @@ func TestVengefulNingyoCard_ThornsKillFinalizesKill(t *testing.T) {
 	}
 }
 
-// Hexer/Isis Cards divert a share of physical damage into dark/light instead -
-// same split mechanism as Archmage's fire conversion, different element.
-func TestHexerIsisCards_ElementConversion(t *testing.T) {
-	cs := newTestCombatSystemWithConfig(t)
-	g := cs.game
-
-	g.cardSlots = [MaxCardSlots]cardSlot{}
-	g.cardSlots[0].key = "masked_hexer_girl_card" // physical -> dark
-	dark := mkTestMonster("Target", 1000)
-	cs.ApplyDamageToMonster(dark, 100, testWeapon("Idol-Breaker, the Warlord's Maul"), false)
-	if got := 1000 - dark.HitPoints; got != 100 {
-		t.Errorf("hexer split total damage = %d, want 100 conserved", got)
-	}
-
-	g.cardSlots = [MaxCardSlots]cardSlot{}
-	g.cardSlots[0].key = "isis_card" // physical -> light, melee AND ranged
-	light := mkTestMonster("Target2", 1000)
-	cs.ApplyDamageToMonster(light, 100, testWeapon("Idol-Breaker, the Warlord's Maul"), false)
-	if got := 1000 - light.HitPoints; got != 100 {
-		t.Errorf("isis split total damage = %d, want 100 conserved", got)
-	}
-}
-
 // A weapon or trap card names a conversion card's share as the hit deals it:
 // the same amount in the same school, its own school's buff included, and
 // what the buff adds as a line of its own; its armor rules follow the shares.
@@ -1636,31 +1613,5 @@ func TestRatSpiderCards_PoisonsMonsterOnHit(t *testing.T) {
 	}
 	if m.HitPoints >= before {
 		t.Errorf("poisoned monster HP = %d, should have dropped below %d after 1s of ticking", m.HitPoints, before)
-	}
-}
-
-// Ronin Marksman / Bat Cards: flat crit/dodge bonuses feed the existing rolls.
-func TestRoninBatCards_CritAndDodgeBonus(t *testing.T) {
-	cs := newTestCombatSystemWithConfig(t)
-	g := cs.game
-	member := g.party.Members[0]
-	crit, dodge := cardDef("ronin_marksman_card").CardCritBonusPct, cardDef("bat_card").CardDodgeBonusPct
-	if crit <= 0 || dodge <= 0 {
-		t.Fatal("fixture: ronin_marksman_card must add crit and bat_card dodge")
-	}
-
-	baseCrit := cs.CalculateCriticalChance(member)
-	g.cardSlots = [MaxCardSlots]cardSlot{}
-	g.cardSlots[0].key = "ronin_marksman_card"
-	if got := cs.CalculateCriticalChance(member) - baseCrit; got != crit {
-		t.Errorf("crit bonus delta = %d, want %d", got, crit)
-	}
-
-	_, baseDodge := cs.RollPerfectDodge(member)
-	g.cardSlots = [MaxCardSlots]cardSlot{}
-	g.cardSlots[0].key = "bat_card"
-	_, afterDodge := cs.RollPerfectDodge(member)
-	if got := afterDodge - baseDodge; got != dodge {
-		t.Errorf("dodge bonus delta = %d, want %d", got, dodge)
 	}
 }

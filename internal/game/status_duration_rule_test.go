@@ -99,18 +99,22 @@ func TestStatusSourcesLastTheSameSpanInBothModes(t *testing.T) {
 			m := mkTestMonster("Target", 100000)
 			cs.tryApplyWeaponHitRiders(m, &def, nil)
 			for _, r := range []struct {
-				what    string
-				seconds int
-				got     landed
+				what         string
+				seconds      int
+				got          landed
+				pct, landPct int
 			}{
-				{"stun", def.StunSeconds, landed{m.Stun.Frames, m.Stun.Turns}},
-				{"root", def.RootSeconds, landed{m.Root.Frames, m.Root.Turns}},
-				{"armor shred", def.ArmorShredSeconds, landed{m.ArmorShred.Frames, m.ArmorShred.Turns}},
-				{"slow", def.SlowSeconds, landed{m.Slow.Frames, m.Slow.Turns}},
-				{"weaken", def.WeakenSeconds, landed{m.Weaken.Frames, m.Weaken.Turns}},
+				{"stun", def.StunSeconds, landed{m.Stun.Frames, m.Stun.Turns}, 0, 0},
+				{"root", def.RootSeconds, landed{m.Root.Frames, m.Root.Turns}, 0, 0},
+				{"armor shred", def.ArmorShredSeconds, landed{m.ArmorShred.Frames, m.ArmorShred.Turns}, def.ArmorShredPct, m.ArmorShredPct},
+				{"slow", def.SlowSeconds, landed{m.Slow.Frames, m.Slow.Turns}, def.SlowPct, m.SlowPct},
+				{"weaken", def.WeakenSeconds, landed{m.Weaken.Frames, m.Weaken.Turns}, def.WeakenPct, m.WeakenPct},
 			} {
 				if r.seconds > 0 {
 					expect(t, cs, key+" "+r.what, r.got, r.seconds)
+				}
+				if r.landPct != r.pct {
+					t.Errorf("%s %s landed at %d%%, want %d%%", key, r.what, r.landPct, r.pct)
 				}
 			}
 			if def.SlowSeconds > 0 && m.Slow.Turns%config.SlowSkipEveryTurns() != 0 {
