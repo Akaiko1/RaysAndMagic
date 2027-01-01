@@ -321,8 +321,10 @@ func (cs *CombatSystem) announceChallenge(m *monster.Monster3D, id string) bool 
 	return true
 }
 
-// Announcements are free. Only the release consumes the first eligible
-// attack after the response period.
+// campaignOpeners announces the move that opens a foe's fight, before anyone
+// acts. It waits for no attack and draws no swings, yet the caster stands until
+// the release, so in turn-based play it loses this turn and the next
+// (docs/telegraphs.md).
 func (g *MMGame) campaignOpeners() {
 	if g.Difficulty.Tier() == nil || g.world == nil || g.combat == nil {
 		return

@@ -148,7 +148,8 @@ The signature is outside this group. The example grants no new spell.
    normalize the survivors or repeat a native roll. A stunned caster
    or vanished target cannot create an illegal fallback hit.
 6. Commit once. Quick spends one swing or one approach. Cast spends the
-   whole attack to warn and another to release. Never start a full cast
+   whole attack to warn and another to release
+   ([telegraphs and turns](telegraphs.md)). Never start a full cast
    midway through a burst. Keep the [attack ledger](../internal/game/monster_attack_commit.go),
    fractional swing credit, real-time recovery and reactions. Pay
    personal cooldowns at commitment, including canceled casts. Quick
@@ -348,8 +349,10 @@ the first hit gets Ambush.
   within 5 tiles, announce its signature or boss opener, if legal. Respect
   hostility, combat activation, scripted phases and the shared limits.
   No detection through walls, hidden casting or free hit on aggro. An
-  opening warning is free to announce. Its release replaces the first
-  eligible attack after the response window. Spend the opener on announcement,
+  opening warning waits for no attack roll and spends no swings. In turn-based
+  play it comes before the enemies act, and the caster stands that turn out.
+  Its release replaces the whole next turn, as with any
+  [telegraph](telegraphs.md). Spend the opener on announcement,
   even if canceled. If blocked, keep fighting normally and defer the opener.
   Until announced, an elite uses ordinary weights for its difficulty.
 - Give a full player turn after control returns, or `combat.telegraph_seconds`

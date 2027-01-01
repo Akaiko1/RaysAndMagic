@@ -27,6 +27,9 @@ import (
 // once and every approach or flight steps at least once per action; caps keep
 // a single action bounded.
 //
+// A turn spent on an announced campaign move draws its swings all the same: they
+// are lost, the remainder is kept (docs/telegraphs.md).
+//
 // Two documented differences, both explicit:
 //   - Champions are hero builds and swing ChampionTurnBasedSwings times.
 //   - Calm walks and ambient monsters (wildlife, caravans) stroll: their steps

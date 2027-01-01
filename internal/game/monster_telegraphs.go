@@ -147,7 +147,8 @@ func (g *MMGame) telegraphTiles(m *monster.Monster3D, a *monster.TelegraphedAtta
 
 // Called from both combat schedulers after faction/disable gates. Starting a
 // warning and releasing it each consume an action; normal attacks never leak
-// through a wind-up, including extra TB passes or an RT state transition.
+// through a wind-up, including extra TB passes or an RT state transition
+// (docs/telegraphs.md, which also names where a campaign move differs).
 func (cs *CombatSystem) runTelegraphedAction(m *monster.Monster3D, ready bool) bool {
 	g := cs.game
 	a := monsterTelegraph(m)

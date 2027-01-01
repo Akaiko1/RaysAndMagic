@@ -139,7 +139,8 @@ combat:
   crit_damage_multiplier: 2
   # How long a foe announces a strike before it lands, standing still: every
   # marked strike in monsters.yaml and every campaign warning. Turn-based play
-  # rounds it up to whole turns.
+  # rounds it up to whole turns; the strike then takes the foe's next turn
+  # (docs/telegraphs.md).
   telegraph_seconds: 1.25
   # Armor: physical % = min(physical_cap_pct, 100 x AC / (AC + mitigation_k));
   # elemental % is the same curve scaled to elemental_cap_pct.
