@@ -1701,8 +1701,8 @@ func (ui *UISystem) invalidateCompassTileLayer() {
 
 // drawCompassMinimap renders the nearby tiles on the compass as a minimap.
 // The tile layer is cached (see rebuildCompassTileLayer) and only rebuilt when
-// the player crosses a tile boundary or the world changes; NPC dots move
-// smoothly relative to the player, so they stay live (few per map).
+// the player crosses a tile boundary or the world changes; NPC dots stay live
+// (few per map).
 func (ui *UISystem) drawCompassMinimap(screen *ebiten.Image, centerX, centerY, radius int) {
 	if ui.game.world == nil {
 		return
@@ -1711,8 +1711,6 @@ func (ui *UISystem) drawCompassMinimap(screen *ebiten.Image, centerX, centerY, r
 	tileSize := ui.game.config.GetTileSize()
 	playerTileX := TileIndex(ui.game.camera.X, tileSize)
 	playerTileY := TileIndex(ui.game.camera.Y, tileSize)
-
-	const miniTileSize = float32(compassMapTilePixels)
 
 	if !uiLayerFits(ui.compassTileLayer, radius*2, radius*2) ||
 		ui.compassCacheWorld != ui.game.world ||
@@ -1735,19 +1733,10 @@ func (ui *UISystem) drawCompassMinimap(screen *ebiten.Image, centerX, centerY, r
 			if ui.game.npcPropSpent(npc) != spent || !ui.game.npcMapMarkerVisible(npc) {
 				continue
 			}
-			npcTileX := TileIndex(npc.X, tileSize)
-			npcTileY := TileIndex(npc.Y, tileSize)
-			dx := npcTileX - playerTileX
-			dy := npcTileY - playerTileY
-
-			// Keep the entire live marker inside the same circular map viewport.
-			dotRadius := max(float32(2), miniTileSize/2)
-			markerLimit := float32(radius) - dotRadius - 1
-			if float32(dx*dx+dy*dy)*miniTileSize*miniTileSize <= markerLimit*markerLimit {
-				screenX := float32(centerX) + float32(dx)*miniTileSize
-				screenY := float32(centerY) + float32(dy)*miniTileSize
-				uiFillCircle(screen, screenX, screenY, dotRadius+1, color.RGBA{8, 10, 14, 235}, true)
-				uiFillCircle(screen, screenX, screenY, dotRadius, dot, true)
+			if dx, dy, onMap := ui.compassMarker(npc.X, npc.Y); onMap {
+				screenX, screenY := float32(centerX+dx), float32(centerY+dy)
+				uiFillCircle(screen, screenX, screenY, compassMarkerRadius+1, color.RGBA{8, 10, 14, 235}, true)
+				uiFillCircle(screen, screenX, screenY, compassMarkerRadius, dot, true)
 			}
 		}
 	}
@@ -1755,7 +1744,21 @@ func (ui *UISystem) drawCompassMinimap(screen *ebiten.Image, centerX, centerY, r
 
 // Fixed pixel scale: a larger circle reveals more tiles rather than enlarging
 // the same six-tile field and leaving a dark annulus around it.
-const compassMapTilePixels = 6
+const (
+	compassMapTilePixels = 6
+	compassMarkerRadius  = compassMapTilePixels / 2 // a marker fills its tile
+)
+
+// compassMarker is where the minimap shows a point of the world: the middle of
+// its tile, in pixels from the compass centre. onMap is false where the marker
+// would reach over the rim.
+func (ui *UISystem) compassMarker(x, y float64) (dx, dy int, onMap bool) {
+	tileSize := ui.game.config.GetTileSize()
+	dx = (TileIndex(x, tileSize) - TileIndex(ui.game.camera.X, tileSize)) * compassMapTilePixels
+	dy = (TileIndex(y, tileSize) - TileIndex(ui.game.camera.Y, tileSize)) * compassMapTilePixels
+	limit := ui.compassRadius() - compassMarkerRadius - 1
+	return dx, dy, dx*dx+dy*dy <= limit*limit
+}
 
 // rebuildCompassTileLayer bakes the compass minimap's floor backgrounds and
 // environment thumbnails into a circular viewport centered on the player's
@@ -1921,15 +1924,18 @@ func (g *MMGame) wizardEyeRange() float64 {
 	return tiles * float64(g.config.GetTileSize())
 }
 
-func (g *MMGame) wizardEyeContact(m *monster.Monster3D, radius float64) (dx, dy, distSq float64, visible bool) {
+func (g *MMGame) wizardEyeContact(m *monster.Monster3D, radius float64) (distSq float64, visible bool) {
 	if radius <= 0 || !m.IsAlive() {
-		return
+		return 0, false
 	}
-	dx, dy = m.X-g.camera.X, m.Y-g.camera.Y
+	dx, dy := m.X-g.camera.X, m.Y-g.camera.Y
 	distSq = dx*dx + dy*dy
-	return dx, dy, distSq, distSq <= radius*radius
+	return distSq, distSq <= radius*radius
 }
 
+// drawWizardEyeRadar marks the revealed monsters on their tiles of the minimap.
+// The eye sees farther than the minimap reaches: a monster beyond it sits on
+// the rim, in its direction.
 func (ui *UISystem) drawWizardEyeRadar(screen *ebiten.Image) {
 	g := ui.game
 	radius := g.wizardEyeRange()
@@ -1937,16 +1943,20 @@ func (ui *UISystem) drawWizardEyeRadar(screen *ebiten.Image) {
 		return
 	}
 	compassX, compassY := ui.getCompassCenter()
-	scale := float64(ui.compassRadius()-8) / radius
+	rim := float64(ui.compassRadius())
 	tileSize := float64(g.config.GetTileSize())
 	for _, m := range g.world.Monsters {
-		dx, dy, dist, visible := g.wizardEyeContact(m, radius)
+		dist, visible := g.wizardEyeContact(m, radius)
 		if !visible {
 			continue
 		}
-		dotX, dotY := compassX+int(dx*scale), compassY+int(dy*scale)
+		dx, dy, onMap := ui.compassMarker(m.X, m.Y)
+		if !onMap {
+			out := rim / math.Hypot(float64(dx), float64(dy))
+			dx, dy = int(math.Round(float64(dx)*out)), int(math.Round(float64(dy)*out))
+		}
 		opts := &ebiten.DrawImageOptions{}
-		opts.GeoM.Translate(float64(dotX-3), float64(dotY-3))
+		opts.GeoM.Translate(float64(compassX+dx-compassMarkerRadius), float64(compassY+dy-compassMarkerRadius))
 		uiDrawImage(screen, ui.radarDot(m, dist, tileSize), opts)
 	}
 }
