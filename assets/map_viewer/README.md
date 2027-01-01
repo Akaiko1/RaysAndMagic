@@ -52,9 +52,10 @@ for Show Desktop; click the tab there):
    - Hero cards are what the party strip shows on a hero, Monster cards the
      powers of collected cards. `Not in the game yet` are hero states that
      nothing applies (`party_unused` in `assets/statuses.yaml`).
-   - Monsters - Attacks shows the bell's attacks, Arc in each caster school
-     and Life Tap. The bolt flies first. Arc jumps between two portraits and
-     Life Tap draws the stolen health back to the caster.
+   - Monsters - Attacks shows the bell, Arc in each caster school, Life Tap,
+     Shockwave, Rend, Shield Breaker, Follow Through and Hunting Cry. Rend
+     alternates between a healthy and a wounded target. Two companions
+     answer the call. Watch the portraits for the mark, wounds and Arc's leap.
    - Monsters - Glow stages every monster that can become an elite. An ordinary
      copy stands on the left. On the right, a reflection runs across the
      promoted copy and lights spiral around it until it dies;

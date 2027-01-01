@@ -1,0 +1,64 @@
+//kage:unit pixels
+package main
+
+//include curtain.kageinc
+//include field_math.kageinc
+//include glow_band.kageinc
+//include premul_over.kageinc
+
+// Cross section of the wake. The hard compression lip curls back at
+// both tips. Long fine shreds run along it towards the striking end.
+func shear(p vec2, px, span, shift, t float, ice vec3) vec4 {
+	u := p.x/span
+	if abs(u) >= 1. { return vec4(.0) }
+	bend := 1.-u*u
+	d := p.y-shift+.154*bend
+	if d < -.043 || d > .152 { return vec4(.0) }
+	thick := .148*bend
+	w := min(.0032,px*1.12)*bend
+	hot := soft((u-.93+1.97*t)/.241)
+	edge := strip(d,w,px)
+	black := strip(d+.0049,.0034,px)
+	heel := strip(d-.151*thick,.75*w,px)
+	tail := d/max(.001,thick)
+	push := life(tail,-.081,.04,.123,.98)
+	// Unlike a held blade this has no pivot anchored to the viewport.
+	// Rolls of air peel off along the whole back of the sheet.
+	rail := d-.067*bend+.009*sin(4.*u+8.*t)
+	roll := life(u,-.96,-.42,.43,.92)
+	hair := strip(rail,w*.49,px)*roll
+	hair += strip(rail-.043*bend,.34*w,px)*roll
+	row := floor(tail*9.)
+	if row > 1. && row <= 8. {
+		h := cellHash(vec2(row,span))
+		thread := (fract(tail*9.)-.5)*thick/9.
+		run := 1.51*u-.83*h+2.57*t
+		hair += strip(thread,.32*w,px)*soft((fract(run)-.5)/.213)*push
+	}
+	haze := .39*soft(d/(.005+1.26*px))
+	silver := vec3(.961,.992,1.)
+	body := vec3(.071,.146,.211)*black+ice*(.54*push+haze+.74*hair)
+	body += silver*((1.07+.52*hot)*edge+.52*heel)+vec3(.31,.42,.51)*hot*push
+	a := min(1.,black*.72+.48*push+haze+edge+.56*heel+.66*hair)*smoothstep(.0,.34,bend)
+	return vec4(body,1.)*a
+}
+
+func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
+	x,y,du,dv,fade := curtainFrame(raw,src,q)
+	t := color.a-1.
+	// The heel falls across the attacker, the point leads to the left.
+	p := vec2(.951*x+.309*y,-.309*x+.951*y)
+	drive := smoothstep(-.144,.782,t)
+	centre := -.535+1.175*drive
+	front := .294-.421*drive
+	p.x -= centre
+	if abs(p.y-front) > .42 || abs(y) > .492 { return vec4(.0) }
+	px := min(.018,.63*(dv+.68*du))
+	first := shear(p,px,.588,front,t,color.rgb)*life(t,-.071,.053,.351,.672)
+	delay := .225*(1.-smoothstep(.143,.532,t))
+	second := shear(p+vec2(.165-.36*t,.0),px,.839,front+delay,t+.139,color.rgb)*life(t,.102,.232,.531,.91)
+	wake := overPremul(first,second)
+	if wake.a <= .0 { return vec4(.0) }
+	end := (1.-smoothstep(.392,.492,abs(y)))*(1.-smoothstep(.79,.919,abs(x)))
+	return vec4(wake.rgb/wake.a,wake.a*end*smoothstep(.0,.59,fade))
+}

@@ -39,7 +39,7 @@ func (g *MMGame) clearTransientCombatState() {
 	g.buffFxAnims = slices.DeleteFunc(g.buffFxAnims, func(a buffFxAnim) bool { return castOverlayStyles[a.overlay].wave.rings > 0 })
 	g.spellWorldVisuals = nil
 	g.castImpacts = nil
-	clear(g.crossings[:])
+	g.crossings = nil
 	g.hitEffectsMu.Lock()
 	g.spellHitEffects = g.spellHitEffects[:0]
 	g.impactLights = g.impactLights[:0]

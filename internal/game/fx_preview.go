@@ -80,7 +80,8 @@ type FxItem struct {
 	source   *config.ItemDefinitionConfig
 	actor    string
 	bell     int
-	shot     string // a flying campaign move with a picture on contact
+	move     string // campaign attack without a warning
+	wounded  bool   // the second play of a blow that preys on wounds
 	campaign bool   // a cast of Hard and Impossible, staged on any actor
 	// reflection stages the actor for its shining paint, an elite beside an
 	// ordinary copy.
@@ -865,6 +866,9 @@ func (p *FxPreview) Step() {
 	p.tick++
 	if p.sel.combatExhibit() {
 		if !p.advanceCombatExhibit() {
+			if picturedMoves[p.sel.move].woundedHero {
+				p.sel.wounded = !p.sel.wounded
+			}
 			p.Select(p.sel)
 		}
 		return
@@ -967,7 +971,7 @@ func (p *FxPreview) Scene() *ebiten.Image {
 			}
 		}
 	}
-	if d := p.sel.source; p.sel.shot != "" || d != nil && relicCrosses(d) {
+	if d := p.sel.source; p.sel.move != "" || d != nil && relicCrosses(d) {
 		p.g.gameLoop.ui.drawPartyUI(p.scene)
 	} else if d != nil && relicPictured(d) || p.sel.onHero && p.sel.combatExhibit() {
 		p.drawPortraitExhibit()

@@ -1,0 +1,92 @@
+//kage:unit pixels
+package main
+
+//include field_math.kageinc
+//include glow_band.kageinc
+//include arc_kink.kageinc
+//include premul_over.kageinc
+
+var Unit float
+var Half vec2
+var Seed float
+
+// One fan of flying steel. Work in its falling frame, then each splinter
+// stays on its own spoke through the turn from bright face to dark flank.
+func splinters(p vec2, t, px, key float, cold vec3) vec4 {
+	f := (t-.031)*1.29
+	if f <= .0 || f > 1. { return vec4(.0) }
+	p.y += f*(.48-.85*f)
+	a := atan2(p.y,p.x+.00001)/tau
+	u := a*13.+.17
+	i := floor(u)
+	h := cellHash(vec2(mod(i,13.),key+.36))
+	j := fract(h*23.11)
+	r := (.125+.56*f)*(.57+.51*j)
+	size := (.019+.035*h)*(1.-.74*f)
+	if abs(length(p)-r) > 1.6*size+px { return vec4(.0) }
+	b := turn(-tau*(i+.32+.36*j-.17)/13.)*p-vec2(r,.0)
+	b = turn(8.4*f*(.48+h)+j)*b
+	b.x += .32*b.y
+	width := min(size*.63,r*.12)*(.23+.77*abs(cos(11.*f+4.*j)))
+	d := max(abs(b.x)-size,abs(b.y)-width+.37*max(.0,b.x))
+	glint := soft((b.x/size+.39-1.4*j+1.77*f)/.184)
+	metal := vec3(.08,.133,.21)+cold*(.29+glint+.48*step(.0,b.y+.24*b.x))
+	metal += vec3(.84,.95,1.)*strip(b.y+width,.003,px)
+	return vec4(metal,1.)*(1.-smoothstep(-px,px,d))*life(f,.0,.08,.62,1.)
+}
+
+func Fragment(dst vec4, src vec2, color vec4, q vec4) vec4 {
+	t := q.x
+	broken := q.y
+	if broken < .5 && t > .45 { return vec4(.0) }
+	px := .73/max(1.,Unit)
+	p := src+vec2(.11*Half.x,.043)
+	r := length(p)
+	a := atan2(p.y,p.x+.00001)/tau
+	h := a*23.+Seed
+	seed := cellHash(vec2(mod(floor(h),23.),Seed))
+	j := fract(seed*18.47)
+	dotAge := .021+.039*j+(.33+1.05*seed)*t
+	lateral := (fract(h)-.18-.64*j)*r*.273
+	dash := r-dotAge
+	width := (.002+.004*j)*(1.-smoothstep(-.044,.044,dash))
+	stars := strip(lateral,width,px)*strip(dash,.009+.039*seed,px)
+	stars += strip(lateral,.005,px)*strip(dash+.032*seed,.008,px)
+	stars = min(1.,stars)*life(t,-.036,.041,.093+.094*j,.23+.173*seed)
+	white := vec3(.962,.986,1.)
+	ice := color.rgb
+	flare := (1.-smoothstep(.018,.19,t))*soft(r/(.063+3.*px))
+	point := (strip(p.y,.004,px)*soft(p.x/.214)+strip(p.x,.004,px)*soft(p.y/.164))*(1.-smoothstep(.0,.212,t))
+	glow := min(1.,point+stars+flare)
+	picture := vec4(mix(white,ice,stars*.54),1.)*glow
+	if broken > .5 {
+		// A split has a black gap, a blue wall and one polished arris.
+		u := a*8.+.37
+		i := floor(u+.5)
+		key := mod(i,8.)+.47*Seed
+		v := cellHash(vec2(key,7.19))
+		walk := (u-i)*r*.7854
+		front := min(1.,.13+5.73*t)*(.217+.391*v)
+		k := kink(11.*r,key)
+		tear := walk+r*(.191*k+.32*(v-.5))+.021*kink(43.*r,key)
+		at := r-(.088+.092*v)
+		fork := tear-max(.0,at)*(.46+.29*v)*sign(.5-v)+.018*kink(24.*r,key+.37)
+		branch := life(at,.0,.023,.071,.122+.064*v)
+		width := (.005+.013*(1.-smoothstep(.03,.46,r))+.006*k)*(1.-smoothstep(.47,.93,t))
+		bevel := min(.009,px+.0017)
+		live := (1.-smoothstep(front-.108,front,r))*(1.-smoothstep(.63,.99,t+.31*r))
+		d := abs(tear)-width
+		fissure := min(d,abs(fork)-width*.51+.073*(1.-branch)+.26*abs(walk))
+		av := .5+.5*cos(tau*i/8.-.42)
+		face := strip(d-.011,.012,px)*(.18+.33*av)
+		shadow := 1.-smoothstep(.0,.013+px,fissure)
+		bright := strip(fissure-.003,bevel,px)*mix(.086,1.,step(.0,tear)*av+step(tear,.0)*(1.-av))
+		heat := soft((front-r-.086)/.078)+1.-smoothstep(.061,.527,t)
+		metal := vec3(.024,.039,.071)+ice*face
+		metal += bright*(ice*(.33+.51*heat)+white*(.37+.77*heat))
+		cover := min(1.,shadow+face+bright)*live
+		picture = overPremul(picture,vec4(metal,1.)*cover)
+		picture = overPremul(splinters(p,t,px,Seed,ice),picture)
+	}
+	return picture*color.a*smoothstep(.0,.037,min(Half.x-abs(src.x),Half.y-abs(src.y)))
+}

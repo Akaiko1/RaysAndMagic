@@ -12,6 +12,8 @@ var Step vec2
 // Tint is the rim colour and its opacity. Zero opacity selects the blur pass.
 var Tint vec4
 var Condensation vec4 // projected center, base, size and phase
+var Answer vec4
+var Call vec3
 
 func blurAlpha(srcPos vec2) float {
 	const taps = 25
@@ -59,6 +61,16 @@ func Fragment(dstPos vec4, srcPos vec2, color vec4) vec4 {
 		return vec4(c, 1.) * strength * Tint.a
 	}
 	rim = rim * rim * (3.0 - 2.0*rim)
+	if Answer.y > 0. && rim > 0. {
+		// The echo runs from the paws to the ears. Keep a hovered
+		// companion picked out on either side of the moving glint.
+		row := paniniSourcePoint(dstPos.xy-imageDstOrigin()).y
+		d := (row-Answer.x)/Answer.y - (1.34-1.68*Answer.z)
+		hot := 1.-smoothstep(.0,.082,abs(d))
+		gold := 1.-smoothstep(.04,.32,abs(d-.054))
+		sheen := gold+hot+.23*sin(3.14159*Answer.z)
+		return vec4(mix(Tint.rgb,Call+vec3(.43,.68,.38)*hot,min(1.,sheen)),1.) * rim * max(Answer.w,min(1.,sheen))
+	}
 	return vec4(Tint.rgb*rim, rim) * Tint.a
 }
 

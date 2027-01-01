@@ -13,6 +13,20 @@ import (
 
 const fxWarningRetreat = 2 // tiles to back away from a warning
 
+// Only moves with their own picture. The stage supplies the circumstances
+// for the real attack, including a second play against a wounded party.
+var picturedMoves = map[string]struct {
+	contact, wave, pack, bySchool, hurtCaster, woundedHero bool
+}{
+	"arc":            {bySchool: true},
+	"life_tap":       {hurtCaster: true},
+	"rend":           {contact: true, woundedHero: true},
+	"shield_breaker": {contact: true},
+	"follow_through": {contact: true},
+	"shockwave":      {wave: true},
+	"hunting_cry":    {pack: true},
+}
+
 // The lab selects the result of the roll. Actors, timings and materials still
 // come from the same definitions and painters as an encounter.
 func (g *MMGame) combatExhibits() []FxItem {
@@ -48,7 +62,7 @@ func (g *MMGame) combatExhibits() []FxItem {
 	seen := make(map[cardImpact]bool)
 	// One real caster per look. Prefer the shortest name, then the first
 	// key, so duplicate schools keep the same example across reloads.
-	shots := make(map[string]FxItem)
+	attacks := make(map[string]FxItem)
 	for key, d := range monster.MonsterConfig.Monsters {
 		for _, a := range d.Abilities.PartyAttacks {
 			hit := g.cardImpactFor(a.Key, a.School)
@@ -72,21 +86,19 @@ func (g *MMGame) combatExhibits() []FxItem {
 		if a := d.Abilities.Telegraph; a != nil {
 			out = append(out, FxItem{Kind: FxTelegraph, Group: fxGroupOwn, Key: key + "_telegraph", Label: a.Name + " (" + d.Name + ")", actor: key})
 		}
-		if d.HasProjectile() {
-			for move := range d.Challenge {
-				look := move
-				switch move {
-				case "arc":
-					look += "_" + shotSchool(d.ProjectileSpell, d.ProjectileWeapon)
-				case "life_tap":
-				default:
-					continue
-				}
-				label := humanizeKey(move) + " (" + d.Name + ")"
-				old, ok := shots[look]
-				if !ok || len(label) < len(old.Label) || len(label) == len(old.Label) && key < old.actor {
-					shots[look] = FxItem{Kind: FxMonster, Group: fxGroupAttacks, Key: key + "_" + move, Label: label, actor: key, shot: move}
-				}
+		for move := range d.Challenge {
+			needs, show := picturedMoves[move]
+			if !show || needs.contact && !d.MeleesAdjacent() {
+				continue
+			}
+			look := move
+			if needs.bySchool {
+				look += "_" + shotSchool(d.ProjectileSpell, d.ProjectileWeapon)
+			}
+			label := humanizeKey(move) + " (" + d.Name + ")"
+			old, ok := attacks[look]
+			if !ok || len(label) < len(old.Label) || len(label) == len(old.Label) && key < old.actor {
+				attacks[look] = FxItem{Kind: FxMonster, Group: fxGroupAttacks, Key: key + "_" + move, Label: label, actor: key, move: move}
 			}
 		}
 		b := d.Abilities.BellActions
@@ -100,8 +112,8 @@ func (g *MMGame) combatExhibits() []FxItem {
 		add(bellFXWhisper, b.BoltName)
 		add(bellFXDrain, b.Drain.Name)
 	}
-	for _, shot := range shots {
-		out = append(out, shot)
+	for _, attack := range attacks {
+		out = append(out, attack)
 	}
 	// Two species may share a name.
 	sort.Slice(out, func(i, j int) bool {
@@ -191,36 +203,81 @@ func (p *FxPreview) stageCombatExhibit(hero *character.MMCharacter) {
 			p.stageReflection(def)
 			return
 		}
-		distance := previewStageDistanceTiles(def)
-		if it.shot != "" {
-			// Room to see the spell separate from the caster.
-			distance = 4
-			if def.ProjectileSpell != "" {
-				if bolt, err := g.config.GetSpellConfig(def.ProjectileSpell); err == nil {
-					distance = min(distance, bolt.RangeTiles)
-				}
-			} else if weapon, ok := config.GetWeaponDefinition(def.ProjectileWeapon); ok {
-				distance = min(distance, weapon.Physics.RangeTiles)
-			}
+		if it.move != "" {
+			p.stageMove(def)
+			return
 		}
+		distance := previewStageDistanceTiles(def)
 		p.stageTargets(it.actor, [][2]float64{{distance, 0}})
 		m := g.world.Monsters[0]
 		m.IsEngagingPlayer = true
 		g.armMonsterAttackAnimation(m)
-		if it.shot != "" {
-			g.Difficulty = config.Impossible
-			m.Challenge.Initialized = true
-			if it.shot == "life_tap" {
-				m.HitPoints /= 2
-			}
-			g.combat.tryChallengeMove(m, it.shot, false)
-			return
-		}
 		g.cueBellFX(m, it.bell)
 		if it.bell == bellFXWhisper {
 			p.incomingBolt(spells.SpellID(m.ProjectileSpell), m.X, m.Y)
 		}
 	}
+}
+
+// The first actor leads the attack. Any others must be in the fight
+// for the call or the warning to find them.
+func (p *FxPreview) stageChallengeActors(offsets [][2]float64) *monster.Monster3D {
+	p.stageTargets(p.sel.actor, offsets)
+	actors := p.g.world.Monsters
+	if len(actors) == 0 {
+		return nil
+	}
+	for _, m := range actors {
+		m.IsEngagingPlayer, m.Challenge.Initialized = true, true
+	}
+	return actors[0]
+}
+
+func (p *FxPreview) stageMove(def *monster.MonsterDefinition) {
+	g, it := p.g, p.sel
+	g.Difficulty = config.Impossible
+	needs := picturedMoves[it.move]
+	distance := 1.
+	var others [][2]float64
+	switch {
+	case needs.wave:
+		distance = min(2., float64(g.Difficulty.Tier().WaveRange))
+	case needs.pack:
+		distance = min(2.5, float64(config.Balance().Campaign.PackRadius))
+		// Both answer from neighbours of the party, within the view.
+		others = [][2]float64{{1.38, -.68}, {1.38, .68}}
+	case challengeFlies(it.move, needs.contact):
+		// Room to see the spell separate from the caster.
+		distance = 4
+		if def.ProjectileSpell != "" {
+			if bolt, err := g.config.GetSpellConfig(def.ProjectileSpell); err == nil {
+				distance = min(distance, bolt.RangeTiles)
+			}
+		} else if weapon, ok := config.GetWeaponDefinition(def.ProjectileWeapon); ok {
+			distance = min(distance, weapon.Physics.RangeTiles)
+		}
+	}
+	m := p.stageChallengeActors(append([][2]float64{{distance, 0}}, others...))
+	if m == nil {
+		return
+	}
+	if needs.hurtCaster {
+		m.HitPoints /= 2
+	}
+	if needs.contact {
+		// A dodged swing has no wound to show. Leave the sandbox heroes
+		// as they were once the real contact roll is over.
+		for _, h := range g.party.Members {
+			luck := h.Luck
+			h.Luck -= h.GetEffectiveLuck()
+			defer func() { h.Luck = luck }()
+			if it.wounded {
+				h.HitPoints = max(1, (h.MaxHitPoints-1)/2)
+			}
+		}
+	}
+	g.armMonsterAttackAnimation(m)
+	g.combat.tryChallengeMove(m, it.move, (needs.pack || needs.wave) && !g.combat.partyInStrikeReach(m, false))
 }
 
 // The shade stands for a moment, then takes a bolt.
@@ -282,9 +339,8 @@ func (p *FxPreview) advanceCombatExhibit() bool {
 			return p.advanceReflection()
 		}
 		g.UpdateMonsterHitTintTimers()
-		if p.sel.shot != "" {
-			_, leaping := g.crossingAge(arcCrossing)
-			return leaping || len(g.castImpacts) > 0 || p.attackVisualsActive() || p.tick < g.framesForSeconds(fxRespawnSeconds)
+		if p.sel.move != "" {
+			return len(g.crossings) > 0 || len(g.castImpacts) > 0 || p.attackVisualsActive() || p.tick < g.framesForSeconds(fxRespawnSeconds)
 		}
 		return p.tick < g.framesForSeconds(bellFXSeconds[p.sel.bell]+fxRespawnSeconds) || p.attackVisualsActive()
 	}
@@ -353,14 +409,10 @@ func (p *FxPreview) stageCampaignCast() {
 	} else if id == "war_cry" {
 		offsets = append(offsets, [2]float64{3.6, -1.26}, [2]float64{3.6, 1.26})
 	}
-	p.stageTargets(p.sel.actor, offsets)
-	if len(g.world.Monsters) == 0 {
+	m := p.stageChallengeActors(offsets)
+	if m == nil {
 		return
 	}
-	for _, m := range g.world.Monsters {
-		m.IsEngagingPlayer, m.Challenge.Initialized = true, true
-	}
-	m := g.world.Monsters[0]
 	if len(g.challengeTiles(m, id)) != 0 {
 		p.retreatFromWarning(1)
 	}

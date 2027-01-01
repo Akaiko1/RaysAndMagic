@@ -1,29 +1,40 @@
 package game
 
 import (
+	"slices"
+
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 )
 
-// A crossing follows the two heroes, even if a blow fells either of them.
+// A crossing follows the heroes even if a blow fells either of them.
+// With both ends on one hero it stays inside the portrait.
 type partyCrossing struct {
 	from, to *character.MMCharacter
 	born     int64
 	ink      [3]int
+	look     int
+	strong   bool
 }
 
+const relicCrossingSeconds = 1.3
+
 const (
-	relicCrossingSeconds = 1.3
-	arcCrossing          = 0
+	arcCrossing = iota
+	rendCrossing
+	breakerCrossing
+	huntCrossing
 )
 
-// One slot per look. A hostile leap can play over either relic's crossing.
 var crossingLooks = [...]struct {
 	kind    config.PowerKind
 	program string
 	seconds float64
 }{
-	arcCrossing: {program: "arc_leap.kage", seconds: .52},
+	arcCrossing:     {program: "arc_leap.kage", seconds: .52},
+	rendCrossing:    {program: "rend.kage", seconds: .63},
+	breakerCrossing: {program: "shield_breaker.kage", seconds: .59},
+	huntCrossing:    {program: "hunt_mark.kage", seconds: blowSeconds},
 	{config.PackCall, "pack_call.kage", relicCrossingSeconds},
 	{config.ShareLife, "share_life.kage", relicCrossingSeconds},
 }
@@ -54,12 +65,33 @@ func (g *MMGame) crossingPairStanding() bool {
 	return false
 }
 
-func (g *MMGame) startCrossing(i int, from, to *character.MMCharacter, ink [3]int) {
-	g.crossings[i] = partyCrossing{from: from, to: to, born: g.frameCount, ink: ink}
+// Two monsters can strike different portraits with the same move in one turn.
+func (g *MMGame) startCrossing(i int, from, to *character.MMCharacter, ink [3]int) *partyCrossing {
+	next := partyCrossing{from: from, to: to, born: g.frameCount, ink: ink, look: i}
+	for j := range g.crossings {
+		c := &g.crossings[j]
+		if c.look > i {
+			// The same painter order even when the blows land in reverse.
+			g.crossings = slices.Insert(g.crossings, j, next)
+			return &g.crossings[j]
+		}
+		if c.look == i && (from != to || c.from == from) {
+			*c = next
+			return c
+		}
+	}
+	g.crossings = append(g.crossings, next)
+	return &g.crossings[len(g.crossings)-1]
 }
 
-func (g *MMGame) crossingAge(i int) (age float64, ok bool) {
-	c := &g.crossings[i]
+func (g *MMGame) crossingAge(c partyCrossing) (age float64, ok bool) {
 	age = float64(g.frameCount-c.born) / float64(g.tickRate())
-	return age, c.from != nil && age >= 0 && age < crossingLooks[i].seconds
+	return age, age >= 0 && age < crossingLooks[c.look].seconds
+}
+
+func (g *MMGame) expireCrossings() {
+	g.crossings = slices.DeleteFunc(g.crossings, func(c partyCrossing) bool {
+		_, live := g.crossingAge(c)
+		return !live
+	})
 }

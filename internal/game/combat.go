@@ -2325,8 +2325,9 @@ func hitFromMonster(monster *monsterPkg.Monster3D, normalDamage int, damageType 
 // member: strikes, shots, casts and fields alike, each member of a whole-party
 // attack with its own hit and its own dodge roll. The hit snapshots normal/true
 // components and its dodge rider before resolution, so an in-flight champion
-// projectile cannot inherit a later hand or spell's mutable state.
-func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit) {
+// projectile cannot inherit a later hand or spell's mutable state. Returns true
+// for contact, even when armor or a guard stops all the damage.
+func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit) bool {
 	cs.recordMonsterPartyAttack(monster)
 	// An action on a foe that catches the party (a crossfire sweep): its
 	// party hits take the action's cut; an action on the party cut its
@@ -2338,7 +2339,7 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 	// A hero out of reach takes no hit: one that fell or died earlier in the
 	// same attack (a shared Feather excess) is still on its target list.
 	if !cs.game.canBeHit(target) {
-		return
+		return false
 	}
 	if sourceName == "" {
 		sourceName = "Monster"
@@ -2347,7 +2348,7 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 	// Ward eligibility deliberately exceeds hit.Spell; see magicWardBlocks.
 	// Melee and Hazard describe delivery, not immunity to the ward.
 	if cs.magicWardBlocks(hit.DamageType, hit.Spell, true) {
-		return
+		return false
 	}
 	if hit.rangedWeaponShot() {
 		if b := cs.game.advancedBuff(config.MechanicShield); b != nil {
@@ -2357,7 +2358,7 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 	// Spell Absorption preempts everything - an absorbed spell has nothing left
 	// to dodge, disintegrate with, or ride a status on.
 	if cs.tryAbsorbSpellHit(target, hit.Parts, hit.Spell, sourceName) {
-		return
+		return false
 	}
 
 	defense := heroMitigation{
@@ -2400,14 +2401,14 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 				line = uitext.Text("combat.perfect_dodge_evades", logSlot, logSlot)
 			}
 			cs.game.logCombatLine(logToneNone, line, logHeroName(target), logMonsterAs(monster, sourceName))
-			return
+			return false
 		}
 		school := "" // only true damage got through
 		if through.Normal > 0 {
 			school = normalizeDamageTypeStr(hit.DamageType)
 		}
 		cs.landHeroDamage(monster, target, sourceName, hit, mitigated, school, damageLogHeroDodge, false)
-		return
+		return false
 	}
 
 	if hit.DisintegrateChance > 0 && rand.Float64() < hit.DisintegrateChance {
@@ -2423,25 +2424,26 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 			})
 			cs.game.TriggerDamageHit(targetIndex, lost)
 			cs.reflectMonsterDamage(monster, target, lost, hit.Melee, hit.Hazard)
-			return
+			return true
 		}
 		target.Eradicate()
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.is_by", logSlot, logSlot, logSlot), logHeroName(target), logColored("eradicated", logDyingHP), logMonsterAs(monster, sourceName))
 		cs.game.TriggerDamageHit(targetIndex, damage)
-		return
+		return true
 	}
 
 	if hit.Parts == (damagecalc.Parts{}) {
 		switch {
 		case hit.StunRounds > 0:
 			heroHitTarget{cs: cs, hero: target, summary: hit.StunSummary}.stun(hit.StunRounds)
-			return
+			return true
 		case hit.DisintegrateChance > 0:
 			cs.game.logCombatLine(logToneNone, uitext.Text("combat.instakill.withstands", logSlot, logSlot), logHeroName(target), uitext.Text("combat.instakill.disintegration"))
-			return
+			return true
 		}
 	}
 	cs.landHeroDamage(monster, target, sourceName, hit, mitigate(hit.Parts), hit.DamageType, hit.LogKind, true)
+	return true
 }
 
 // landHeroDamage settles a monster hit's mitigated damage on a hero: hit

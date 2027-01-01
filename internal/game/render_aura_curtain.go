@@ -18,6 +18,12 @@ func curtainShader(p fieldProgram) *ebiten.Shader {
 		return shaderProgram("campaign_current.kage")
 	case lifeCurtain:
 		return shaderProgram("life_cord.kage")
+	case waveCurtain:
+		return shaderProgram("shockwave.kage")
+	case swingCurtain:
+		return shaderProgram("follow_through.kage")
+	case huntCurtain:
+		return shaderProgram("hunting_cry.kage")
 	case campaignImpact:
 		return shaderProgram("campaign_impact.kage")
 	case materialCurtain:
@@ -43,8 +49,8 @@ type auraCurtainEdge struct {
 	density                                 float32
 	rgb                                     [3]int
 	coverageBlend                           bool
-	lip, lipStep                            float64 // signed facing along U for a round flame
-	axis, axisStep                          float64 // a cord's height along U, in curtain heights
+	lip, lipStep                            float64 // signed facing along U for a round curtain
+	axis, axisStep                          float64 // cord height along U, or origin of a blow in tiles
 	program                                 fieldProgram
 	material                                int
 	fixed                                   float32 // fixed axis relative to the cast origin
@@ -210,6 +216,15 @@ func (r *Renderer) appendAuraCurtain(screen *ebiten.Image, s UnifiedSpriteRender
 		case classicCurtain:
 		case lifeCurtain:
 			v.Custom2 = float32(edge.axis + (edge.uq0+(x-edge.left)*edge.uqStep)/inv*edge.axisStep)
+		case huntCurtain, swingCurtain, waveCurtain:
+			// One unit up is a tile. Keep the phase at the attacker's
+			// height even where a near edge is cut by the view.
+			v.SrcX = float32(bottom - floorRise*edge.axis/eyeHeightTiles)
+			v.SrcY = float32(floorRise / eyeHeightTiles)
+			v.Custom2 = float32(edge.axis)
+			if edge.program == waveCurtain {
+				v.Custom2 = float32(r.shownBottom())
+			}
 		default:
 			v.Custom2 = float32(edge.material)
 		}

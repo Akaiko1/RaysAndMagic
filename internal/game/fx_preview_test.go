@@ -107,6 +107,38 @@ func TestFxPreview_CatalogAndSpawnCycle(t *testing.T) {
 		t.Errorf("%d telegraphs on the shelf, %d in the data", len(warned), len(announced))
 	}
 
+	// A bad distance or a missing pack can silently turn an exhibit into
+	// a plain attack animation. Exercise the real contact and the replay.
+	for _, it := range items {
+		needs, ok := picturedMoves[it.move]
+		if !ok || challengeFlies(it.move, needs.contact) {
+			continue
+		}
+		p.Select(it)
+		g := p.g
+		if len(g.castImpacts)+len(g.crossings) == 0 {
+			t.Errorf("%s staged no blow", it.Label)
+		}
+		if needs.pack && (len(g.castImpacts) != 1 || len(g.castImpacts[0].pack) != 2 ||
+			len(g.crossings) != 1 || relicActorID(g.crossings[0].to) != g.pressure.Hunt.Target) {
+			t.Errorf("%s needs two replies and the marked portrait", it.Label)
+		}
+		if needs.woundedHero {
+			if len(g.crossings) != 1 || g.crossings[0].strong {
+				t.Errorf("%s did not open with an ordinary wound", it.Label)
+			}
+			for range 2 * cfg.GetTPS() {
+				p.Step()
+				if p.tick == 0 {
+					break
+				}
+			}
+			if len(g.crossings) != 1 || !g.crossings[0].strong {
+				t.Errorf("%s never replayed against a wounded hero", it.Label)
+			}
+		}
+	}
+
 	// A projectile spell must actually put a projectile or a hit burst in play.
 	for _, it := range items {
 		if it.Kind == FxSpell && it.Key == "fireball" {
@@ -530,14 +562,12 @@ func TestFxPreview_RelicPictures(t *testing.T) {
 	g := p.g
 	last := len(g.party.Members) - 1
 	crossing := func(kind config.PowerKind) bool {
-		shown := false
-		for i, look := range crossingLooks {
-			if _, ok := g.crossingAge(i); ok {
-				c := g.crossings[i]
-				shown = look.kind == kind && c.from == g.party.Members[fxHeroIdx] && c.to == g.party.Members[last]
-			}
+		if len(g.crossings) != 1 {
+			return false
 		}
-		return shown
+		c := g.crossings[0]
+		_, live := g.crossingAge(c)
+		return live && crossingLooks[c.look].kind == kind && c.from == g.party.Members[fxHeroIdx] && c.to == g.party.Members[last]
 	}
 	pictures := map[config.PowerKind]func() bool{
 		config.StormReturn: func() bool { return g.relicGear.Storm.Delay.Active() },

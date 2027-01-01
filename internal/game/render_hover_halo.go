@@ -26,6 +26,7 @@ const (
 
 type hoverHaloPass struct {
 	condensation [4]float32
+	answer       [4]float32 // top, height, progress and any underlying hover
 	mask, blur   *ebiten.Image
 	opts         ebiten.DrawTrianglesShaderOptions
 	step         [2]float32
@@ -313,7 +314,8 @@ func (r *Renderer) drawHoverHalo(screen *ebiten.Image, cfg config.HoverHaloConfi
 	}
 	halo := &r.hoverHalo
 	if halo.opts.Uniforms == nil {
-		halo.opts.Uniforms = map[string]any{"Step": halo.step[:], "Tint": halo.tint[:], "Condensation": halo.condensation[:]}
+		halo.opts.Uniforms = map[string]any{"Step": halo.step[:], "Tint": halo.tint[:], "Condensation": halo.condensation[:], "Answer": halo.answer[:],
+			"Call": []float32{float32(huntInk[0]) / 255, float32(huntInk[1]) / 255, float32(huntInk[2]) / 255}}
 	}
 	bounds := screen.Bounds()
 	raster := worldRaster(screen)

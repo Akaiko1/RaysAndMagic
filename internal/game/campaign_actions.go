@@ -145,7 +145,11 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 		}
 		pct = 100 + min(b.VolleyPartners, len(g.challengeAllies(m, b.VolleyRadius, id)))*t.Volley
 	case "hunting_cry":
-		if !close || g.pressure.Hunt.Clock.Active() || !slices.ContainsFunc(g.challengeAllies(m, b.PackRadius, id), func(a *monster.Monster3D) bool {
+		if !close || g.pressure.Hunt.Clock.Active() {
+			return false
+		}
+		pack := g.challengeAllies(m, b.PackRadius, id)
+		if !slices.ContainsFunc(pack, func(a *monster.Monster3D) bool {
 			return cs.monsterMeleeAdjacentToParty(a) && !monsterInAttackTransit(a)
 		}) {
 			return false
@@ -155,6 +159,8 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 			return false
 		}
 		g.pressure.Hunt = campaignMark{Clock: g.campaignClock(b.MarkRounds), Target: relicActorID(h), Charges: t.HuntHits, Percent: t.HuntPct}
+		g.castBlow(m, huntCurtain).pack = pack
+		g.startCrossing(huntCrossing, h, h, huntInk)
 		g.AddCombatMessage(uitext.Text("combat.telegraph.prepare_on", m.Name, humanizeKey(id), h.Name))
 	case "shield_breaker", "rend":
 		if !melee {
@@ -167,7 +173,7 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 		contact = true
 		if id == "shield_breaker" {
 			pct, rider = t.Breaker, "poison"
-		} else if primary.HitPoints*2 < primary.MaxHitPoints {
+		} else if rendWounded(primary) {
 			pct = t.Wounded
 		} else {
 			pct = t.Rend
@@ -237,6 +243,8 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 		return true
 	}
 	if id == "shockwave" {
+		// One front for the whole action, even if every hero dodges.
+		g.castBlow(m, waveCurtain).power = float64(t.WaveRange)
 		defer cs.partyDamageEvent()()
 	}
 	cs.challengeHit(m, primary, id, pct, school, contact, spell, rider)
@@ -339,6 +347,9 @@ func challengeBlow(m *monster.Monster3D, id string, pct int, school string, cont
 }
 
 func (cs *CombatSystem) challengeHit(m *monster.Monster3D, h *character.MMCharacter, id string, pct int, school string, contact, spell bool, rider string) {
+	if id == "follow_through" && contact {
+		cs.game.castBlow(m, swingCurtain)
+	}
 	if id == "entangle" {
 		// The tether strikes when it catches and again if broken, never on timeout.
 		cs.game.castAtParty(m, id, false, 0)
@@ -346,14 +357,27 @@ func (cs *CombatSystem) challengeHit(m *monster.Monster3D, h *character.MMCharac
 	cs.landChallenge(m, h, id, challengeBlow(m, id, pct, school, contact, spell, rider))
 }
 
+func rendWounded(h *character.MMCharacter) bool { return h.HitPoints*2 < h.MaxHitPoints }
+
 // landChallenge lands one blow of a move and what follows from a wound.
 func (cs *CombatSystem) landChallenge(m *monster.Monster3D, h *character.MMCharacter, id string, hit monsterCharacterHit) {
 	g := cs.game
 	b := &config.Balance().Campaign
 	t := g.Difficulty.Tier()
 	before := h.HitPoints
-	cs.monsterHitCharacter(m, h, uitext.Text("combat.party_attack.source", m.Name, humanizeKey(id)), hit)
+	deep := id == "rend" && rendWounded(h)
+	struck := cs.monsterHitCharacter(m, h, uitext.Text("combat.party_attack.source", m.Name, humanizeKey(id)), hit)
 	lost := hpLost(before, h.HitPoints)
+	if struck {
+		switch id {
+		case "rend":
+			if h.HitPoints < before || h.IsGone() {
+				g.startCrossing(rendCrossing, h, h, [3]int{207, 12, 32}).strong = deep
+			}
+		case "shield_breaker":
+			g.startCrossing(breakerCrossing, h, h, [3]int{143, 206, 255}).strong = lost > 0
+		}
+	}
 	if lost <= 0 {
 		return
 	}

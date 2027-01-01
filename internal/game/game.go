@@ -676,7 +676,7 @@ type MMGame struct {
 	// a load) shows none of its last hero's overlays.
 	cardFxTimers  [cardFxCount][4]int
 	relicFlashes  [4][]string
-	crossings     [len(crossingLooks)]partyCrossing
+	crossings     []partyCrossing
 	cardImpacts   [4]cardImpact
 	cardFxOwners  [4]*character.MMCharacter
 	portraitSlots []heroPortraitMotion
@@ -2503,7 +2503,7 @@ func (g *MMGame) triggerCardFx(fx cardFx, characterIndex, frames int) {
 
 func (g *MMGame) clearCardFx() {
 	g.cardImpacts = [4]cardImpact{}
-	g.relicFlashes, g.crossings = [4][]string{}, [len(crossingLooks)]partyCrossing{}
+	g.relicFlashes, g.crossings = [4][]string{}, nil
 	g.cardFxTimers, g.cardFxOwners = [cardFxCount][4]int{}, [4]*character.MMCharacter{}
 }
 

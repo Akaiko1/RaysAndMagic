@@ -14,18 +14,6 @@ func (g *MMGame) returnLife(m *monster.Monster3D) {
 
 var lifeInk = [3]int{96, 255, 184}
 
-// One short pulse in the existing silhouette pass as the last twist sinks in.
-func (r *Renderer) lifeGlow(m *monster.Monster3D) float64 {
-	var glow float64
-	for _, v := range r.game.castImpacts {
-		if v.recipient == m {
-			t := v.age(r.game.frameCount)
-			glow = max(glow, spellStep(.54, .71, t)*spellStep(.99, .73, t))
-		}
-	}
-	return glow
-}
-
 // lifeTether ties the caster to its bolt where the bolt is drawn.
 func (r *Renderer) lifeTether(m *monster.Monster3D, shot projectileLaunch, x, y, ts, reach float64) {
 	bx, by, _, _ := shot.renderMotion(r.game.combat, x, y, 0, 0)

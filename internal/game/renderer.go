@@ -4350,9 +4350,18 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 	// follows its faces (hoveredPropRim).
 	halo := r.game.config.Graphics.Monster.HoverHalo
 	show := s.monster == r.hover.monster
-	if !show && h.model == 0 && len(r.game.castImpacts) != 0 {
-		if glow := r.lifeGlow(s.monster); glow > 0 {
-			halo.Color, halo.Strength = lifeInk, glow
+	if h.model == 0 && len(r.game.castImpacts) != 0 {
+		if strength, answer := r.castGlow(s.monster); answer > 0 {
+			r.hoverHalo.answer = [4]float32{float32(h.top), float32(h.size), float32(answer)}
+			if show {
+				r.hoverHalo.answer[3] = float32(halo.Strength)
+			} else {
+				halo.Color = huntInk
+			}
+			halo.Strength = 1
+			show = true
+		} else if !show && strength > 0 {
+			halo.Color, halo.Strength = lifeInk, strength
 			show = true
 		}
 	}
@@ -4366,6 +4375,7 @@ func (r *Renderer) drawUnifiedMonsterSprite(screen *ebiten.Image, s UnifiedSprit
 		r.drawHoverHalo(screen, halo, s.monster, flat, hoverHaloColumns{}, func(mask *ebiten.Image) {
 			r.drawMob(mask, s, silhouette)
 		})
+		r.hoverHalo.answer = [4]float32{}
 	}
 	r.drawMonsterStatusFX(screen, s, &h)
 	r.drawBellFX(screen, s, &h)

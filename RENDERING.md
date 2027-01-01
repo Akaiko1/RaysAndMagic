@@ -401,6 +401,12 @@ the bolt and its caster in the curtain pass. Only actual healing sends
 light back along it. The caster's silhouette briefly uses the hover
 pass, with an actual hover taking priority.
 
+Shockwave travels in sections stopped by attack lines from the caster.
+It shares the curtain pass and the release clock with Follow Through
+and Hunting Cry. The pack answers along each companion's silhouette.
+A crossing with both ends on one hero draws on that portrait below the
+frame and seals. Rend, Shield Breaker and the cry use this path.
+
 Panini projects geometry on the CPU. A column-material quad (vertical sides,
 attributes constant along each) is cut once per X knot it crosses, two shared
 vertices per cut; other geometry goes through the triangle clipper, which

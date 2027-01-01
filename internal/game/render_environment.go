@@ -36,6 +36,9 @@ const (
 	campaignImpact
 	campaignCurrent
 	lifeCurtain
+	waveCurtain
+	swingCurtain
+	huntCurtain
 )
 
 func (r *Renderer) fieldClock() float32 {

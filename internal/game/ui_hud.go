@@ -817,41 +817,63 @@ func (ui *UISystem) drawRelicFlashes(screen *ebiten.Image, slot int, box layoutR
 // The room a crossing takes around the two portraits, in portrait heights.
 const crossingSide, crossingRise, crossingFoot = .9, 1.7, .62
 
-// drawPartyCrossings draws one strip between the portraits of each pair.
-func (ui *UISystem) drawPartyCrossings(screen *ebiten.Image) {
+// A hit on one portrait lies under its frame and seals. The longer
+// crossings span completed cards and draw together at the end.
+func (ui *UISystem) drawPartyCrossings(screen *ebiten.Image, portrait *character.MMCharacter) {
 	g := ui.game
 	place := func(i int) (x, y float64, box layoutRect) {
 		left, top, w, _ := partyCardPanelAt(g, i)
 		box = partyPortraitRect(w)
 		return float64(left+box.x) + float64(box.w)*.5, float64(top+box.y) + float64(box.h)*.5, box
 	}
-	for i, c := range g.crossings {
-		age, ok := g.crossingAge(i)
+	for _, c := range g.crossings {
+		single := c.from == c.to
+		if single != (portrait != nil) || single && c.from != portrait {
+			continue
+		}
+		age, ok := g.crossingAge(c)
 		if !ok {
 			continue
 		}
-		from, to := g.partyIndex(c.from), g.partyIndex(c.to)
-		if from < 0 || to < 0 {
+		from := g.partyIndex(c.from)
+		if from < 0 {
 			continue
 		}
 		x, y, box := place(from)
-		ex, _, _ := place(to)
+		to, ex := from, x
+		if !single {
+			to = g.partyIndex(c.to)
+			if to < 0 {
+				continue
+			}
+			ex, _, _ = place(to)
+		}
 		unit, scale := float64(box.h), uiScaleOf(screen)
 		_, _, _, strip := partyPortraitLayout(g)
 		end := (ex - x) / unit
+		half := float64(box.w) / unit * .5
 		x0, x1 := min(0, end)-crossingSide, max(0, end)+crossingSide
+		y0, y1 := -crossingRise, crossingFoot
+		if single {
+			x0, x1, y0, y1 = -half, half, -.5, .5
+		}
+		strong := float32(0)
+		if c.strong {
+			strong = 1
+		}
+		look := crossingLooks[c.look]
 		vertices := make([]ebiten.Vertex, 0, 4)
-		for _, p := range [4][2]float64{{x0, -crossingRise}, {x1, -crossingRise}, {x0, crossingFoot}, {x1, crossingFoot}} {
+		for _, p := range [4][2]float64{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}} {
 			vertices = append(vertices, ebiten.Vertex{
 				DstX: float32((x + p[0]*unit) * scale), DstY: float32((y + p[1]*unit) * scale),
-				SrcX: float32(p[0]), SrcY: float32(p[1]), Custom0: float32(age / crossingLooks[i].seconds),
+				SrcX: float32(p[0]), SrcY: float32(p[1]), Custom0: float32(age / look.seconds), Custom1: strong,
 				ColorR: float32(c.ink[0]) / 255, ColorG: float32(c.ink[1]) / 255, ColorB: float32(c.ink[2]) / 255, ColorA: 1,
 			})
 		}
-		screen.DrawTrianglesShader(vertices, quadIndices, shaderProgram(crossingLooks[i].program), &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{
+		screen.DrawTrianglesShader(vertices, quadIndices, shaderProgram(look.program), &ebiten.DrawTrianglesShaderOptions{Uniforms: map[string]any{
 			"Age":  float32(age),
 			"End":  []float32{float32(end), 0},
-			"Half": []float32{float32(float64(box.w) / unit * .5), .5},
+			"Half": []float32{float32(half), .5},
 			"Top":  float32((float64(strip) - y) / unit),
 			"Unit": float32(unit * scale),
 			"Seed": float32(from*5 + to),
@@ -1154,6 +1176,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		}
 
 		ui.drawPortraitElementalAttackFX(screen, member, px, py, pw, ph)
+		ui.drawPartyCrossings(screen, member)
 		ui.drawPartyPortraitFrame(screen, panelX, panelY, portrait)
 
 		content := makePartyCardContentLayout(panelX, panelY, panelW, meterW)
@@ -1246,7 +1269,7 @@ func (ui *UISystem) drawPartyUI(screen *ebiten.Image) {
 		}
 	}
 
-	ui.drawPartyCrossings(screen)
+	ui.drawPartyCrossings(screen, nil)
 
 	// The exposed party strip is UI even while the character hub is open.
 	// Register it after its badges so those controls retain first claim, and
