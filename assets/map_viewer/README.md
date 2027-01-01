@@ -48,7 +48,9 @@ for Show Desktop; click the tab there):
    shelves.
    - Telegraphs holds every announced attack, the warning and the strike:
      `Monster abilities` are the attacks of `assets/monsters.yaml` with their
-     owner, `Hard and Impossible` the casts of `assets/balance.yaml`.
+     owner, `Hard and Impossible` the casts of `assets/balance.yaml` with
+     the seal each one puts over its caster (`cast_<move>` in
+     `assets/stack_badges.yaml`).
    - Hero cards are what the party strip shows on a hero, Monster cards the
      powers of collected cards. `Not in the game yet` are hero states that
      nothing applies (`party_unused` in `assets/statuses.yaml`).

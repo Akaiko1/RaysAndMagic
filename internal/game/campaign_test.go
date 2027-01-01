@@ -166,7 +166,7 @@ func TestCampaignBadgeRoles(t *testing.T) {
 	g.pressure.Warning = challengeWarning{Caster: m.ID, Move: "crossfire", Field: monster.TelegraphState{Warning: g.campaignClock(1)}}
 	g.party.Members[0].RareClass.Prediction.Set(m.ID, 23, 3, g.config.GetTPS())
 	for _, tc := range []struct{ badge, want string }{
-		{config.StackBadgeWarning, "77% Air"},
+		{config.CastBadge("crossfire"), "77% Air"},
 		{config.StackBadgePrediction, "23%"},
 	} {
 		h := headBadgeHover{mob: m, key: worldBadgeKey{kind: tc.badge}}

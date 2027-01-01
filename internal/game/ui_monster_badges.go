@@ -95,7 +95,7 @@ func (g *MMGame) headBadgeLines(h headBadgeHover) []string {
 			add(uitext.Text("challenge.locked_on", t.LockOn))
 		}
 		clock(c.Cooldowns["tracking"])
-	case config.StackBadgeWarning:
+	case config.CastBadge(g.pressure.Warning.Move):
 		w := g.pressure.Warning
 		name = humanizeKey(w.Move)
 		if caster := g.monsterByID(w.Caster); caster != nil && caster != m {

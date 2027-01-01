@@ -135,7 +135,7 @@ func (r *Renderer) drawMonsterHeadBadges(screen *ebiten.Image, s UnifiedSpriteRe
 			mark(config.StackBadgeLockOn, 0)
 		}
 		if w := &r.game.pressure.Warning; w.Move != "" && (w.Caster == s.monster.ID || slices.Contains(w.Allies, s.monster.ID)) {
-			mark(config.StackBadgeWarning, 0)
+			mark(config.CastBadge(w.Move), 0)
 		}
 	}
 	if designated {

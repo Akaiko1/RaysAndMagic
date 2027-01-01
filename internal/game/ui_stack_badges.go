@@ -120,7 +120,7 @@ func (g *MMGame) heroStackBadges(dst []stackBadge, c *character.MMCharacter, jud
 		if w.Caster != "" && w.Move != "war_cry" && g.canBeHit(c) && (len(w.Heroes) == 0 || slices.Contains(w.Heroes, c.ActorID)) {
 			onTiles := slices.Contains(w.Field.Tiles, g.campaignTile())
 			if onTiles || len(w.Field.Tiles) == 0 {
-				mark(config.StackBadgeWarning, w.Move, 0, 0, w.Field.Warning)
+				mark(config.CastBadge(w.Move), w.Move, 0, 0, w.Field.Warning)
 				out[len(out)-1].onTiles = onTiles
 			}
 		}

@@ -50,6 +50,12 @@ if you break the tether. Set each style and color in
 `campaign.warning_visuals` in `assets/balance.yaml`. The impact picture
 lasts `campaign.release_seconds` and does not delay damage.
 
+Each of these moves has its own badge, `cast_<move>` in
+`assets/stack_badges.yaml`. It stands over the caster, over the allies War Cry
+strengthens and beside the portrait of every hero the move is aimed at. Its rim
+has the color of the marked tiles. What a move leaves behind, such as broken
+armor or the healing cut, has a badge of its own.
+
 Each difficulty has a separate top ten. The stash remains shared.
 Difficulty affects which relics can drop. Existing equipment and card
 rules still apply when withdrawing gear from the collection.

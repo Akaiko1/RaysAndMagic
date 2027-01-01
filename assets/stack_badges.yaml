@@ -32,8 +32,10 @@
 #     and after the bell charges), silence (cannot cast or shoot),
 #     storm_return (lightning strikes this tile again), bodyguard (an ally
 #     takes the next hit), empowered (a stronger next attack), lock_on (its
-#     next shot follows the party's tile), foe_warning (it prepares a special
-#     attack; the same seal marks the heroes it is aimed at).
+#     next shot follows the party's tile);
+#   - a warning: cast_<move> for each move of campaign.warning_visuals in
+#     balance.yaml. It stands over the foe that prepares the move, over the
+#     allies the move strengthens and beside the heroes it is aimed at.
 # Every such stack needs a row; a row for anything else fails the boot.
 #
 # One picture has one meaning: a new stack takes a new badge_<key>.png. The
@@ -45,6 +47,8 @@
 # rim_school: a damage school; the rim takes its colour (marks must name the
 #   school of their kind). rim: [r, g, b] instead, for a stack without one.
 # Notes and ward use their technique's target_cursor, so author only the rim.
+# A warning takes its rim from the colour of its move in balance.yaml, so author
+# only the sprite.
 # Personal spell seals take the spell's own target cursor and school.
 
 stack_badges:
@@ -93,4 +97,16 @@ stack_badges:
   bodyguard: {sprite: badge_bodyguard, rim: [176, 182, 190]}
   empowered: {sprite: badge_empowered, rim: [214, 72, 48]}
   lock_on: {sprite: badge_lock_on, rim: [206, 160, 92]}
-  foe_warning: {sprite: badge_foe_warning, rim: [232, 62, 40]}
+
+  cast_rupture: {sprite: badge_cast_rupture}
+  cast_blood_tithe: {sprite: badge_cast_blood_tithe}
+  cast_crossfire: {sprite: badge_cast_crossfire}
+  cast_sunder: {sprite: badge_cast_sunder}
+  cast_reprisal: {sprite: badge_cast_reprisal}
+  cast_blackout: {sprite: badge_cast_blackout}
+  cast_soul_chain: {sprite: badge_cast_soul_chain}
+  cast_war_cry: {sprite: badge_cast_war_cry}
+  cast_crushing_blow: {sprite: badge_cast_crushing_blow}
+  cast_take_aim: {sprite: badge_cast_take_aim}
+  cast_ground_break: {sprite: badge_cast_ground_break}
+  cast_entangle: {sprite: badge_cast_entangle}
