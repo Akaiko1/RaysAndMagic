@@ -66,9 +66,10 @@ func tinted(c vec4, brightness float, shade float) vec4 {
 	return vec4(c.rgb*brightness*shade, c.a)
 }
 
-// grounded is a layer's colour c at source position p, faded into the ground.
-func grounded(c vec4, p vec2, rowsPerPixel float) vec4 {
-	return c * standeeGroundCoverage(p.y-imageSrc0Origin().y, imageSrc0Size().y, rowsPerPixel)
+// edged is a layer's colour c at source position p, faded at the art's first
+// and last rows.
+func edged(c vec4, p vec2, rowsPerPixel float) vec4 {
+	return c * standeeRowCoverage(p.y-imageSrc0Origin().y, imageSrc0Size().y, rowsPerPixel)
 }
 
 func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
@@ -99,7 +100,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 
 	if nearDepth < wallDepth || dstY < wallTop {
 		if p, ok := sourcePosition(dstY, nearDepth, nearU, half, projection.x, projection.y); ok {
-			acc = overPremul(acc, grounded(tinted(goldReflection(nearStickerAt(p, filtered, mipBlend, footprint, scale, false), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, 1.0), p, scale.y))
+			acc = overPremul(acc, edged(tinted(goldReflection(nearStickerAt(p, filtered, mipBlend, footprint, scale, false), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, 1.0), p, scale.y))
 		}
 	}
 	if acc.a >= 0.999 {
@@ -116,7 +117,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 		if depth < wallDepth || dstY < wallTop {
 			if p, ok := sourcePosition(dstY, depth, u, half, projection.x, projection.y); ok {
 				shade := standeeCoreShadeFar + (standeeCoreShade-standeeCoreShadeFar)*f
-				acc = overPremul(acc, grounded(tinted(sampleLinear3(p), color.r, shade), p, rowsPerDepth*depth))
+				acc = overPremul(acc, edged(tinted(sampleLinear3(p), color.r, shade), p, rowsPerDepth*depth))
 			}
 		}
 	}
@@ -126,7 +127,7 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 
 	if farDepth < wallDepth || dstY < wallTop {
 		if p, ok := sourcePosition(dstY, farDepth, farU, half, projection.x, projection.y); ok {
-			acc = overPremul(acc, grounded(tinted(goldReflection(stickerAt(p, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, standeeCoreShadeFar), p, rowsPerDepth*farDepth))
+			acc = overPremul(acc, edged(tinted(goldReflection(stickerAt(p, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), standeeFrameUV(p).y), color.r, standeeCoreShadeFar), p, rowsPerDepth*farDepth))
 		}
 	}
 	return acc * (1.0 - Fade)

@@ -10,6 +10,63 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+// softEdge is a vertical edge on screen that glides: whole up to screen X
+// solid and gone one displayed pixel farther on. It never passes reach: a nearer
+// wall stands there.
+type softEdge struct {
+	step               int // the way out: 1 to the right, -1 to the left, 0 for none
+	solid, gone, reach float64
+}
+
+// softEdgePast is the edge of a thing that ends at screen X x. It stands half a
+// ray column farther out. A ray column that misses the thing by its centre shows
+// what stands beside it; one that meets it may show what lies behind, so that
+// one has to be covered whole.
+func (r *Renderer) softEdgePast(screen *ebiten.Image, x float64, step int) softEdge {
+	e := softEdge{step: step, solid: x + .5*float64(step*r.game.config.Graphics.ColumnsPerRay())}
+	gx, _ := worldPixelScale(screen, e.solid, r.game.viewHorizon(), false)
+	e.gone = e.solid + float64(step)/gx
+	e.reach = e.gone
+	return e
+}
+
+// stopBefore sets the edge's reach: where it is gone, or the near side of the
+// first column from i outward that blocked reports. The columns are width wide.
+func (e *softEdge) stopBefore(i int, width float64, blocked func(i int) bool) {
+	e.reach = e.gone
+	for ; ; i += e.step {
+		side := float64(i+(1-e.step)/2) * width
+		if (e.gone-side)*float64(e.step) <= 0 {
+			return
+		}
+		if blocked(i) {
+			e.reach = side
+			return
+		}
+	}
+}
+
+// share is how much of the thing is there at screen X.
+func (e *softEdge) share(x float64) float64 {
+	return max(0, min(1, (e.gone-x)/(e.gone-e.solid)))
+}
+
+// until is screen X x held within the edge's reach.
+func (e *softEdge) until(x float64) float64 {
+	return float64(e.step) * min(x*float64(e.step), e.reach*float64(e.step))
+}
+
+// thinned is vertex v at a share of its light and coverage. A standee sheet's
+// vertex may keep the level's sizes in green, then negative, and blue
+// (standee_sheet.kage).
+func thinned(v ebiten.Vertex, share float32) ebiten.Vertex {
+	v.ColorR, v.ColorA = v.ColorR*share, v.ColorA*share
+	if v.ColorG >= 0 {
+		v.ColorG, v.ColorB = v.ColorG*share, v.ColorB*share
+	}
+	return v
+}
+
 // wallEnd is a vertical edge of a wall, drawn past the last whole column.
 //
 // A ray column shows one face, so a wall alone ends on a column's side and
@@ -24,12 +81,10 @@ import (
 // finds the wall, nor when a second face turns up round the corner, however
 // steeply it runs.
 type wallEnd struct {
-	hit          RaycastHit // the face it shows, at the depth it stands at
-	joined       bool       // two faces meet there, and hit goes straight on
-	column, step int        // the first ray column past the wall, and the way on
-	// Screen X up to which the end is whole, where it is gone, and which it
-	// never passes: a nearer wall stands there.
-	solid, gone, reach float64
+	softEdge
+	hit    RaycastHit // the face it shows, at the depth it stands at
+	joined bool       // two faces meet there, and hit goes straight on
+	column int        // the first ray column past the wall
 }
 
 // wallChainFaces bounds the faces followed to a wall's end: they all lie
@@ -86,7 +141,10 @@ func (r *Renderer) addWallEnds(screen *ebiten.Image, results []rendering.Raycast
 	if !ok {
 		return
 	}
-	end := wallEnd{step: step, column: b + (step-1)/2}
+	// The next ray finds the wall when it ends half a column farther on, where
+	// its soft edge stands: that ray takes over without a jump.
+	rayWidth := float64(r.game.config.Graphics.ColumnsPerRay())
+	end := wallEnd{softEdge: r.softEdgePast(screen, column*rayWidth, step), column: b + (step-1)/2}
 	whole := end.column - step
 	end.hit = r.endFace(results, hit, last, whole, step, column-.5*float64(step))
 	if behind.hides(&end) {
@@ -94,13 +152,7 @@ func (r *Renderer) addWallEnds(screen *ebiten.Image, results []rendering.Raycast
 	}
 	r.aimEnd(&end)
 	r.wallSides[whole][(1+step)/2] = end.hit.Distance
-	// The next ray finds the wall when it ends half a column farther on. Half
-	// a column is added everywhere, so that ray takes over without a jump.
-	rayWidth := float64(r.game.config.Graphics.ColumnsPerRay())
-	end.solid = (column + .5*float64(step)) * rayWidth
-	gx, _ := worldPixelScale(screen, end.solid, r.game.viewHorizon(), false)
-	end.gone = end.solid + float64(step)/gx
-	end.reach = end.clearReach(results, nil, rayWidth)
+	end.stopAtWalls(results, nil, rayWidth)
 	r.wallEnds = append(r.wallEnds, end)
 }
 
@@ -137,21 +189,17 @@ func (h *RaycastHit) hides(e *wallEnd) bool {
 	return h != nil && h.Course != seaHorizon && h.Distance < e.hit.Distance
 }
 
-// clearReach is where the end's way ends: where it is gone, or before that at
-// the first column that shows a nearer wall. At the picture's sides Panini packs
-// several columns into the final pixel of the ramp. A join blends into the face
-// other and lies on that one alone.
-func (e *wallEnd) clearReach(results []rendering.RaycastResult, other *RaycastHit, rayWidth float64) float64 {
-	for i := e.column + e.step; ; i += e.step {
-		side := float64(i+(1-e.step)/2) * rayWidth
-		if (e.gone-side)*float64(e.step) <= 0 {
-			return e.gone
-		}
+// stopAtWalls ends the end's way at the first ray column that shows a nearer
+// wall. At the picture's sides Panini packs several columns into the final pixel
+// of the ramp. A join blends into the face other and lies on that one alone.
+func (e *wallEnd) stopAtWalls(results []rendering.RaycastResult, other *RaycastHit, rayWidth float64) {
+	e.stopBefore(e.column+e.step, rayWidth, func(i int) bool {
 		past := nearestWall(results, i)
-		if other != nil && !onOnePlane(past, other) || other == nil && past.hides(e) {
-			return side
+		if other != nil {
+			return !onOnePlane(past, other)
 		}
-	}
+		return past.hides(e)
+	})
 }
 
 // joinWalls lets each of the two faces beside b go on to the corner they share.
@@ -167,9 +215,9 @@ func (r *Renderer) joinWalls(screen *ebiten.Image, results []rendering.RaycastRe
 			continue
 		}
 		hit, other := nearestWall(results, b-1+i), nearestWall(results, b-i)
-		end := wallEnd{hit: *hit, joined: true, step: step, column: b - i, solid: x - half, gone: x + half}
+		end := wallEnd{softEdge: softEdge{step: step, solid: x - half, gone: x + half}, hit: *hit, joined: true, column: b - i}
 		r.aimEnd(&end)
-		end.reach = end.clearReach(results, other, rayWidth)
+		end.stopAtWalls(results, other, rayWidth)
 		r.wallJoins = append(r.wallJoins, end)
 	}
 }
@@ -274,11 +322,6 @@ func (r *Renderer) wallEndHidden(end *wallEnd, place int) bool {
 	return r.treeCover.hides(left, right, top, bottom, uint16(place))
 }
 
-// share is how much of the end is there at screen X.
-func (e *wallEnd) share(x float64) float64 {
-	return max(0, min(1, (e.gone-x)/(e.gone-e.solid)))
-}
-
 // wallEndPieces is how many strips fade makes of one at most: whole and two
 // halves of the ramp, in the end's column and past it.
 const wallEndPieces = 6
@@ -305,9 +348,7 @@ func (e *wallEnd) fade(v []ebiten.Vertex, base int, side float64) (out []ebiten.
 			for row := 0; row < count; row += 2 {
 				for _, x := range [2]float64{min(from, to), max(from, to)} {
 					p := vertexBetween(strip[row+n], strip[row+f], float32((x-near)/(far-near)))
-					c := float32(e.share(x))
-					p.ColorR, p.ColorG, p.ColorB, p.ColorA = p.ColorR*c, p.ColorG*c, p.ColorB*c, p.ColorA*c
-					v = append(v, p)
+					v = append(v, thinned(p, float32(e.share(x))))
 				}
 			}
 			strips++

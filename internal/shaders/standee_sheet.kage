@@ -107,9 +107,11 @@ func Fragment(rawDstPos vec4, srcPos vec2, color vec4, custom vec4) vec4 {
 	top := Horizon + (custom.z-1.0)*height
 	v := (dstPos.y - imageDstOrigin().y - top) / height
 	p := standeeTexelAt(middle, v, size0)
-	// Art rows per screen pixel, taken before the surface branches return.
-	rowsPerPixel := length(vec2(dfdx(p.y), dfdy(p.y)))
-	tint *= share * standeeGroundCoverage(p.y, size0.y, rowsPerPixel)
+	// Art rows per screen pixel, taken before the surface branches return. Not
+	// from p.y: beside a soft edge the next pixel's tint may pass zero, which
+	// reads as another size.
+	rowsPerPixel := (size0.y - 1.0) * length(vec2(dfdx(v), dfdy(v)))
+	tint *= share * standeeRowCoverage(p.y, size0.y, rowsPerPixel)
 
 	if surface == standeeLayerFarSticker {
 		return goldReflection(sheetSticker(p, sticker, size, next, size0, mipBlend), goldSide(dstPos.x-imageDstOrigin().x), p.y/size0.y) * tint

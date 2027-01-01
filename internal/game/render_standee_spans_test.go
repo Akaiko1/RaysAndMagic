@@ -47,6 +47,8 @@ func TestStandeeSpansPreserveColumnRendering(t *testing.T) {
 	sprite.WritePixels(pixels.Pix)
 	key := makeStandeeCoreKey("span-parity", sprite, false)
 	r.standeeCoreSilhouetteFromCPU(key, sprite, pixels)
+	// Single columns have no soft edges (TestStandeeGroundContact looks at them).
+	r.standeeMipCache[standeeMipKey{frame: key, layer: standeeMipSticker}].rows[0].framed = [2]bool{}
 	spanImage, columnImage := ebiten.NewImage(w, h), ebiten.NewImage(w, h)
 	defer spanImage.Deallocate()
 	defer columnImage.Deallocate()
@@ -248,6 +250,11 @@ func TestStandeeSpansPreserveColumnRendering(t *testing.T) {
 				// spans sample continuously. Panini magnifies that subpixel
 				// reference error, so permit one colour level in the mean.
 				coverageLimit, colorLimit = 0.007, 1
+			} else if tc.yaw < 0.01 {
+				// Near edge-on the frame's top and foot climb many rows a column.
+				// The share of its first and last rows follows that slope in a
+				// span; a column by itself has none.
+				colorLimit = 1
 			}
 			if mismatch > coverageLimit || meanDelta > colorLimit {
 				t.Fatalf("span rendering changed coverage or sampling: mismatch %.5f delta %.3f", mismatch, meanDelta)
@@ -330,7 +337,7 @@ func TestStandeeSpansPreserveColumnRendering(t *testing.T) {
 				material := ebiten.Vertex{ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: tc.blend, Custom1: tc.layer, Custom2: tc.filtered}
 				slab := standeeSlab{centerDepth: 100, centerSize: 300, bottomY: 400}
 				surface := standeeSurface{p0x: 100, p0y: -100, dy: 200}
-				vertices, indices, ok := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, 200, 440, material, image.Point{}, false, standeeTrim{})
+				vertices, indices, ok := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, 200, 440, material, image.Point{}, false, standeeTrim{}, standeeSides{})
 				if !ok || len(vertices) == 0 {
 					t.Fatal("flag fixture did not project")
 				}
@@ -393,7 +400,7 @@ func TestStandeeEndsWhereItEntersTheWall(t *testing.T) {
 				}
 				slab := standeeSlab{centerDepth: meetX - g.camera.X, centerSize: 60, bottomY: 300}
 				lo, hi := int(screenX(meetX-60, wallY-60))-2, int(screenX(meetX+60, wallY+60))+2
-				vertices, _, ok := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, lo, hi, ebiten.Vertex{}, image.Point{}, false, standeeTrim{})
+				vertices, _, ok := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, lo, hi, ebiten.Vertex{}, image.Point{}, false, standeeTrim{}, standeeSides{})
 				if !ok || len(vertices) == 0 {
 					t.Fatalf("step %d: no strips", step)
 				}
@@ -412,8 +419,8 @@ func TestStandeeEndsWhereItEntersTheWall(t *testing.T) {
 					// Two parts of a prop that share the columns right there
 					// must still meet: neither knows how the other ends.
 					for split := int(want) - 1; split <= int(want)+2; split++ {
-						before, _, ok := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, lo, split-1, ebiten.Vertex{}, image.Point{}, false, standeeTrim{})
-						after, _, okAfter := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, split, hi, ebiten.Vertex{}, image.Point{}, false, standeeTrim{})
+						before, _, ok := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, lo, split-1, ebiten.Vertex{}, image.Point{}, false, standeeTrim{}, standeeSides{})
+						after, _, okAfter := r.appendStandeeSurfaceSpans(nil, nil, slab, surface, split, hi, ebiten.Vertex{}, image.Point{}, false, standeeTrim{}, standeeSides{})
 						if !ok || !okAfter {
 							t.Fatalf("step %d: no strips either side of column %d", step, split)
 						}

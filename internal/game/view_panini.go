@@ -101,10 +101,11 @@ func (p paniniProjection) sourceColumns(left, right float64) (float64, float64) 
 	return l, r
 }
 
-// coveredColumns are the first and last perspective columns drawn under the
-// displayed pixels that the stretch left..right covers any part of, and width
-// is how many of those pixels it takes: a Panini pixel near the sides of the
-// view is wider than a column.
+// coveredColumns are the first and last perspective columns that the stretch
+// left..right shows in: those drawn under the displayed pixels it covers any
+// part of, and those whose centres it covers. width is how many of those pixels
+// it takes: a Panini pixel near the sides of the view is wider than a column, so
+// the stretch's last column may lie under none.
 func (p paniniProjection) coveredColumns(left, right float64) (first, last int, width float64) {
 	if p.distance == 0 {
 		return int(math.Floor(left)), int(math.Ceil(right)) - 1, right - left
@@ -113,7 +114,8 @@ func (p paniniProjection) coveredColumns(left, right float64) (first, last int, 
 	const rounding = 0.01
 	from, to := p.framePoint(left), p.framePoint(right)
 	a, b := p.sourceColumns(math.Floor(from)+0.5, math.Ceil(to)-0.5)
-	return int(math.Floor(a - rounding)), int(math.Floor(b + rounding)), to - from
+	first, last = int(math.Floor(a-rounding)), int(math.Floor(b+rounding))
+	return min(first, int(math.Ceil(left-0.5))), max(last, int(math.Floor(right-0.5))), to - from
 }
 
 // framePoint is the displayed X of perspective column x. Past the frame's

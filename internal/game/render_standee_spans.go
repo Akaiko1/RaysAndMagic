@@ -139,14 +139,15 @@ func (r *Renderer) standeeColumnEdges(sf standeeSurface, x, lo, hi int, depth fl
 // Reciprocal depth, U/depth and projected vertical edges are affine in screen X;
 // the fragment shader reconstructs the same pixel-centre sample from them.
 // Near-plane crossings and clips narrower than three columns use the fallback.
-// A strip that ends at a wall ends where the surface meets it (standeeWallCut);
-// the ends of minX..maxX, the columns the surface covers a part of
-// (standeeRaisedColumns), stay whole (standeeColumnEdges).
+// A strip that ends at a wall ends where the surface meets it (standeeWallCut).
+// The ends of minX..maxX, the columns whose centres the surface covers
+// (standeeRaisedColumns), go on to their soft edges (sides) or stay whole
+// (standeeColumnEdges).
 //
 // sheet selects the standee_sheet.kage layout: material already addresses the
 // level block, and the strip carries its projected height and U times height.
 // trim cuts each strip down to the rows its art can colour.
-func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices []uint32, slab standeeSlab, sf standeeSurface, minX, maxX int, material ebiten.Vertex, sourceOrigin image.Point, sheet bool, trim standeeTrim) ([]ebiten.Vertex, []uint32, bool) {
+func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices []uint32, slab standeeSlab, sf standeeSurface, minX, maxX int, material ebiten.Vertex, sourceOrigin image.Point, sheet bool, trim standeeTrim, sides standeeSides) ([]ebiten.Vertex, []uint32, bool) {
 	if maxX-minX < 2 {
 		return vertices, indices, false
 	}
@@ -229,8 +230,19 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 		}
 		return (uq0 + uqStep*(xa-float64(minX))) / invA, (uq0 + uqStep*(xb-float64(minX))) / invB
 	}
+	// A nearer wall beside an end stops its soft edge.
+	for i := range sides {
+		if side := &sides[i]; side.step != 0 {
+			side.stopBefore([2]int{minX - 1, maxX + 1}[i], 1, func(x int) bool {
+				return r.game.tokenBehindWall(side.beside, x, 1/(inv0+invStep*(float64(x-minX)+0.5)))
+			})
+		}
+	}
 	run, runEnd := standeeClipRun{start: minX, first: column(minX)}, minX
 	runLeft, runRight := float64(minX), 0.0
+	if sides[0].step != 0 {
+		runLeft = sides[0].until(sides[0].solid)
+	}
 	emit := func(start, end int, left, right standeeClipSample) bool {
 		if left.state == standeeClipHidden {
 			return true
@@ -245,6 +257,32 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 		if end == runEnd && runRight != to {
 			right.top += slope * (runRight - to)
 			to = runRight
+		}
+		// Past the whole part of a soft edge the surface thins out to nothing.
+		for i, at := range [2]standeeClipSample{left, right} {
+			side := &sides[i]
+			if side.step == 0 || i == 0 && start != minX || i == 1 && end != maxX+1 {
+				continue
+			}
+			inner, outer := side.until(side.solid), side.until(side.gone)
+			if inner == outer {
+				continue
+			}
+			past := at
+			past.top += slope * (outer - inner)
+			var quad [4]ebiten.Vertex
+			for j, edge := range [2]struct {
+				x    float64
+				clip standeeClipSample
+			}{{inner, at}, {outer, past}} {
+				hi, lo, _ := endpoint(edge.x, edge.clip)
+				corner, share := j, float32(side.share(edge.x))
+				if i == 0 {
+					corner = 1 - j
+				}
+				quad[corner], quad[corner+2] = thinned(hi, share), thinned(lo, share)
+			}
+			vertices, indices = r.treeCover.appendStrip(vertices, indices, &quad)
 		}
 		pieces := trim.pieces(end-start, left, right)
 		trimmed := pieces > 0
@@ -302,6 +340,9 @@ func (r *Renderer) appendStandeeSurfaceSpans(vertices []ebiten.Vertex, indices [
 		}
 	}
 	runEnd, runRight = maxX+1, float64(maxX+1)
+	if sides[1].step != 0 {
+		runRight = sides[1].until(sides[1].solid)
+	}
 	run.emit(runEnd, emit)
 	return vertices, indices, true
 }

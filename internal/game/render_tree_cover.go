@@ -359,12 +359,13 @@ func (c *treeCover) cover(a *coverArm, column int) (found int) {
 	left := a.art.column(max(int(x0), 0))
 	right := a.art.column(min(int(x1)+1, a.art.columns))
 
-	// The rows of cells inside the art. Its last ones fade into the ground
-	// (standeeGroundCoverage).
-	end := (a.height - 1 - max(stepY, 1)) / (a.height - 1)
-	top, bottom := -a.rowOffset/slow, (end-a.rowOffset)/slow
+	// The rows of cells inside the art. Its first and last ones fade out
+	// (standeeRowCoverage).
+	start := max(stepY, 1) / (a.height - 1)
+	end := 1 - start
+	top, bottom := (start-a.rowOffset)/slow, (end-a.rowOffset)/slow
 	if top < 0 {
-		top = -a.rowOffset / fast
+		top = (start - a.rowOffset) / fast
 	}
 	if bottom > 0 {
 		bottom = (end - a.rowOffset) / fast

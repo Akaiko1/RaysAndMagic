@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"image"
 	"math/bits"
+	"slices"
 )
 
 // A token is drawn as strips that span its art from top to bottom, yet most
@@ -70,6 +71,8 @@ type standeeLevelRows struct {
 	solid    *solidArt
 	endWalls [2][]standeeEndWall
 	endTone  [4]float32
+	// Level 0 only: solid art reaches the frame's first (0) and last (1) column.
+	framed [2]bool
 }
 
 // standeeEndWall is where a stretch of the art's rows, v0..v1 (0 at its top,
@@ -161,6 +164,7 @@ func standeeArtRows(levels []*image.RGBA) []standeeLevelRows {
 	}
 	rows := make([]standeeLevelRows, len(levels))
 	rows[0].occupied = new([standeeRowBands]uint64)
+	rows[0].framed = [2]bool{slices.Contains(solidFirst, 0), slices.Contains(solidLast, w0-1)}
 	group := max(1, w0/standeeEndWallGroup)
 	rows[0].endWalls = [2][]standeeEndWall{
 		standeeEndWalls(solidFirst, w0, group, false),

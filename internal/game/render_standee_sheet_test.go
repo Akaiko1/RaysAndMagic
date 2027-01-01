@@ -1000,8 +1000,8 @@ func TestStandeeVolumeFilteredGap(t *testing.T) {
 	}
 }
 
-// A single opaque face against transparency isolates the last row. Check
-// both the packed and loose materials through the production slab draw.
+// A single opaque face against transparency isolates its borders. Check both
+// the packed and loose materials through the production slab draw.
 func TestStandeeGroundContact(t *testing.T) {
 	if os.Getenv("RAM_DEBUG_SIM") == "" {
 		t.Skip("requires live Draw frames")
@@ -1057,13 +1057,21 @@ func TestStandeeGroundContact(t *testing.T) {
 					slab.centerDepth = 400 - g.standeeHalfThickness()
 					dst.Clear()
 					r.drawStandeeSlabColumns(dst, slab, math.MinInt, math.MaxInt)
-					_, _, _, a := dst.At(w/2, 144).RGBA()
-					if math.Abs(float64(a)/65535-step) > .025 {
-						t.Errorf("%s packed=%t spins=%t step=%.2f alpha=%.3f want %.3f", prefix, packed, at.spins, step, float64(a)/65535, step)
+					// The face is 32 pixels tall: its first row leaves pixel 113
+					// by the share its last row takes of pixel 144.
+					for _, row := range []struct {
+						y    int
+						want float64
+					}{{113, 1 - step}, {144, step}} {
+						_, _, _, a := dst.At(w/2, row.y).RGBA()
+						if math.Abs(float64(a)/65535-row.want) > .025 {
+							t.Errorf("%s packed=%t spins=%t step=%.2f row %d: alpha=%.3f want %.3f", prefix, packed, at.spins, step, row.y, float64(a)/65535, row.want)
+						}
 					}
-					// The sides of spinning art share their pixels the same way:
-					// a row of the face adds up to its projected width. Other
-					// art keeps the columns whose centres it covers, whole.
+					// The sides share their pixels the same way: a row of the face
+					// adds up to its projected width. Art that does not spin and is
+					// solid up to its frame goes on for half a ray column and the
+					// middle of a one pixel ramp at each side.
 					covered := 0.0
 					for x := range w {
 						_, _, _, a := dst.At(x, 135).RGBA()
@@ -1071,13 +1079,7 @@ func TestStandeeGroundContact(t *testing.T) {
 					}
 					want := slab.nearExtent.width
 					if !at.spins {
-						half := want / 2
-						want = 0
-						for x := range w {
-							if math.Abs(float64(x)+.5-w/2) < half {
-								want++
-							}
-						}
+						want += float64(cfg.Graphics.ColumnsPerRay()) + 1
 					}
 					if covered == 0 || math.Abs(covered-want) > .05 {
 						t.Errorf("%s packed=%t spins=%t step=%.2f: a row covers %.3f pixels, want %.3f", prefix, packed, at.spins, step, covered, want)

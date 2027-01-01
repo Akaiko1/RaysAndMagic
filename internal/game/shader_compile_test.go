@@ -457,11 +457,11 @@ func TestStandeeTrilinearShaderFillsOriginalQuad(t *testing.T) {
 	level2.Fill(color.RGBA{B: 0xff, A: 0xff})
 	coreLevel.Fill(color.RGBA{G: 0xff, A: 0xff})
 
-	// The quad ends a row below the image: its last row meets the ground by its
-	// share (TestStandeeGroundContact).
+	// The quad ends a row past the image both ways: its first and last rows
+	// take a share of their pixels (TestStandeeGroundContact).
 	vertices := []ebiten.Vertex{
-		{DstX: 0, DstY: 0, SrcX: 0.5, SrcY: 0.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
-		{DstX: 8, DstY: 0, SrcX: 7.5, SrcY: 0.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
+		{DstX: 0, DstY: -1, SrcX: 0.5, SrcY: 0.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
+		{DstX: 8, DstY: -1, SrcX: 7.5, SrcY: 0.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
 		{DstX: 0, DstY: 9, SrcX: 0.5, SrcY: 7.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
 		{DstX: 8, DstY: 9, SrcX: 7.5, SrcY: 7.5, ColorR: 1, ColorG: 1, ColorB: 1, ColorA: 1, Custom0: 0.5, Custom2: 1},
 	}

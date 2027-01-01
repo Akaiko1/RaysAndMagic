@@ -693,19 +693,31 @@ walked, each in a moment of its own, and long walls seemed to shake.
 - **Scenery and ceilings** are cut where the ramp has become opaque
   (`standeeWallClip`, `ceilingStripBottom`).
 
-Transparent walls, vault courses and lintels keep whole columns at their sides.
+The front of a lintel over a door ends the same way, on the jambs. Transparent
+walls and vault courses keep whole columns at their sides.
 
 ## Standee edges and spinning art
 
-- **Ground.** Every standee's last row covers its pixel by its share
-  (`standeeGroundCoverage`): a whole row would come and go while the party
-  walks.
+- **Rows.** The first and last row of every standee's frame cover their pixels
+  by their share (`standeeRowCoverage`): a whole row would come and go while the
+  party walks.
+- **Framed art.** Art that is solid up to the left or right side of its frame
+  (`standeeLevelRows.framed`: doors, wall gates, stairs, paper screens,
+  pictures) shows the slab's own end as its border. Whole columns held that
+  border still and then let it jump, up to 4 pixels of a 4K screen in Panini,
+  while the picture inside glided: the door shook between its walls. Such an
+  end takes the walls' soft edge (`softEdgePast`, `standeeSidesOf`): whole for
+  half a column past the end, then gone within one displayed pixel. It lies on
+  the wall that stands square to the slab at that end (`jambAt`), however far
+  that wall comes out before it; any other nearer wall stops it. The joint of
+  two halves keeps its column, and a face under three columns wide is drawn by
+  whole columns.
 - **What spins.** `showcaseSpin` is the one owner of an idle spin and returns
   it with `standeePose.spins` set, so scenery, landmarks and ground loot whose
   data gives them a spin rate and no `no_spin` get the next two rules by
-  themselves. All other art (trees, built crosses, tiles, doors, monsters,
-  people) keeps whole columns, its own footprint and four taps: the same
-  treatment of the river's trees cost 0.6 ms of the frame and showed nothing.
+  themselves. Art that stands still keeps its own footprint and four taps, and
+  whole columns where it is not framed: the same treatment of the river's trees
+  cost 0.6 ms of the frame and showed nothing.
 - **Sides.** The two sides of a spinning face cover their pixels by their share
   too (`standeeSideCoverage`, `standeeRaisedColumns`), and a face narrower than
   `standeeNarrowFace` pixels is drawn by displayed pixels. The joint of a cross

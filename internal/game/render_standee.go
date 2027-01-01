@@ -920,6 +920,10 @@ func (r *Renderer) releaseStandeeLayers() {
 type standeeRaised struct {
 	first, last int
 	narrow      bool
+	// Where the part ends on screen, left and right, and whether the surface
+	// itself ends there: not at its joint, nor cut off before.
+	ends  [2]float64
+	whole [2]bool
 }
 
 // standeeFaceEnds is the stretch that the columns of surface sf show their
@@ -1025,8 +1029,44 @@ func (r *Renderer) standeeRaisedColumns(p paniniProjection, slab standeeSlab, sf
 		}
 		raised.narrow = width < standeeNarrowFace
 	}
+	raised.ends, raised.whole = [2]float64{left, right}, [2]bool{!jointLeft && first >= lo, !jointRight && last <= hi}
 	raised.first, raised.last = max(lo, first), min(hi, last)
 	return raised, raised.first <= raised.last
+}
+
+// standeeSides are the soft edges of a surface's left and right end on screen;
+// an end without a step keeps whole columns. beside is the wall rule past it.
+type standeeSides [2]struct {
+	softEdge
+	beside standeeWallOcclusion
+}
+
+// standeeSidesOf gives soft edges to the ends where the solid art reaches the
+// frame's side (framed: its first and last column). There the edge on screen is
+// the surface's own, and whole columns would hold it still and then let it jump
+// while the picture inside glides. Spinning art shares its pixels in the shader
+// (standeeSideCoverage), and a face under three columns wide is drawn by
+// columns.
+func (r *Renderer) standeeSidesOf(screen *ebiten.Image, slab standeeSlab, sf standeeSurface, raised standeeRaised, framed [2]bool) (sides standeeSides) {
+	if framed == [2]bool{} || slab.spins || raised.last-raised.first < 2 {
+		return sides
+	}
+	rising := sideOfLine(r.game.camera.X, r.game.camera.Y, sf.p0x, sf.p0y, sf.dx, sf.dy) > 0
+	if rising == sf.mirrored {
+		framed[0], framed[1] = framed[1], framed[0] // the art's last column is on the left
+	}
+	for i := range sides {
+		if !framed[i] || !raised.whole[i] {
+			continue
+		}
+		endX, endY := sf.p0x, sf.p0y
+		if rising == (i == 1) {
+			endX, endY = endX+sf.dx, endY+sf.dy
+		}
+		sides[i].softEdge = r.softEdgePast(screen, raised.ends[i], 2*i-1)
+		sides[i].beside = r.standeeWallOcclusion.jambAt(endX, endY, sf.dx, sf.dy)
+	}
+	return sides
 }
 
 // standeeWallOcclusion describes the exceptional wall relationship for the
@@ -1036,6 +1076,17 @@ type standeeWallOcclusion struct {
 	depthAllowance                 float64
 	backingX, backingY, backingYaw float64
 	hasBackingWall                 bool
+}
+
+// jambAt is the rule for the columns past a surface's end at (x, y), where the
+// surface runs along (dx, dy). What goes on there lies on the wall that stands
+// square to the surface at that end, a doorway's jamb and the whole corridor in
+// line with it. A mounted token goes on along its backing wall.
+func (o standeeWallOcclusion) jambAt(x, y, dx, dy float64) standeeWallOcclusion {
+	if !o.hasBackingWall {
+		o.backingX, o.backingY, o.backingYaw, o.hasBackingWall = x, y, math.Atan2(dx, -dy), true
+	}
+	return o
 }
 
 // matchesBackingWall reports whether wallDepth comes from the mounted token's
@@ -1135,8 +1186,9 @@ type standeeSlab struct {
 	volumeComposite bool
 	joinEnds        bool // natural crosses have a stepped outline when seen end-on
 	// spins is standeePose.spins: art that spins gets soft sides, a steady
-	// footprint and more taps. All other art keeps whole columns, its own
-	// footprint and the fewest taps.
+	// footprint and more taps. Art that stands still keeps its own footprint,
+	// the fewest taps, and whole columns but for its framed ends
+	// (standeeSidesOf).
 	spins bool
 	// Float billboard metrics: the per-column scaling multiplies them by
 	// centerDepth/t, so any int quantization here would make the whole token
@@ -2216,8 +2268,10 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 	var endWalls []standeeEndWall
 	endWallOpacity := (1 - slab.sideFade) * (1 - slab.fade) * standeeEndWallOpacity(slab.faceWidth, slab.thicknessWidth, screenW, len(slab.surfaces) > 2)
 	var endRows *standeeLevelRows
+	var framed [2]bool
 	if len(stickerMips.rows) > 0 {
 		endRows = &stickerMips.rows[0]
+		framed = endRows.framed
 	}
 	if endWallOpacity > 0 && endRows != nil && endRows.endTone[3] > 0 {
 		endWalls = r.visibleStandeeEndWalls(slab, endRows, cam.X, cam.Y)
@@ -2375,7 +2429,8 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 				cells = presented
 			} else {
 				var spanned bool
-				verts, idx, spanned = r.appendStandeeSurfaceSpans(verts, idx, slab, sf, lo, hi, material, stickerMips.levels[0].Bounds().Min, sheet != nil, trim)
+				sides := r.standeeSidesOf(screen, slab, sf, raised, framed)
+				verts, idx, spanned = r.appendStandeeSurfaceSpans(verts, idx, slab, sf, lo, hi, material, stickerMips.levels[0].Bounds().Min, sheet != nil, trim, sides)
 				if spanned {
 					return
 				}
@@ -2406,13 +2461,8 @@ func (r *Renderer) drawStandeeSlabColumns(screen *ebiten.Image, slab standeeSlab
 			if drawBottom <= runTop {
 				return
 			}
-			part := float32(share)
-			v := material
-			v.ColorR, v.ColorA = v.ColorR*part, v.ColorA*part
-			if v.ColorG >= 0 { // negative: the sheet's level sizes
-				v.ColorG, v.ColorB = v.ColorG*part, v.ColorB*part
-			}
-			v.Custom3 *= part
+			v := thinned(material, float32(share))
+			v.Custom3 *= float32(share)
 			srcYtop, srcYbot := v.SrcY, v.SrcY
 			if sheet != nil {
 				// One column of the span layout: constant height and U.

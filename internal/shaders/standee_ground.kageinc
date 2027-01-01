@@ -1,16 +1,19 @@
-// standeeGroundCoverage is the share of its pixel that art standing on the
-// ground fills at its last row. Whole rows would step while the ground beside
-// them glides. row is measured from the art's top edge, height rows tall; use
-// the full frame, never a strip bound, an interior cut or an occluding wall.
-func standeeGroundCoverage(row float, height float, rowsPerPixel float) float {
-	return clamp((height-0.5-row)/max(rowsPerPixel, 0.0001), 0.0, 1.0)
+// standeeRowCoverage is the share of its pixel that art fills at its first and
+// last rows. Whole rows would step while the ground at its foot and what shows
+// over its head glide. row is measured from the art's top edge, height rows
+// tall; use the full frame, never a strip bound, an interior cut or an
+// occluding wall.
+func standeeRowCoverage(row float, height float, rowsPerPixel float) float {
+	return clamp((min(row, height-row)-0.5)/max(rowsPerPixel, 0.0001), 0.0, 1.0)
 }
 
 // standeeSideCoverage is what a pixel shows of a face at its two sides: the
 // middle of the part of the face inside the pixel, and that part's share of
 // it. u runs 0 to 1 along the face and changes by change over the pixel.
 // Whole columns would come and go while the token spins. Any other art is
-// whole; between walls a share would let the background through.
+// whole here: where it reaches its frame's side its vertices carry a soft edge
+// that lies past the side (standeeSidesOf), since between walls a share of the
+// pixel itself would let the background through.
 func standeeSideCoverage(u float, change float, spins bool) (float, float) {
 	if !spins {
 		return clamp(u, 0.0, 1.0), 1.0

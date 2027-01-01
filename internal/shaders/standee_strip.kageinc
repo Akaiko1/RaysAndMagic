@@ -36,6 +36,6 @@ func standeeSurfaceAt(dst vec2, src vec2, custom vec4) (p vec2, data vec4, rows 
 		data = vec4(blend, layer, filtered, data.w*side)
 	}
 	rows = length(vec2(dfdx(p.y), dfdy(p.y)))
-	share = side * standeeGroundCoverage(p.y-imageSrc0Origin().y, imageSrc0Size().y, rows)
+	share = side * standeeRowCoverage(p.y-imageSrc0Origin().y, imageSrc0Size().y, rows)
 	return p, data, rows, share
 }
