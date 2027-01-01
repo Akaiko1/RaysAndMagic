@@ -1307,8 +1307,9 @@ func (ih *InputHandler) movePlayer(dx, dy float64) {
 // applyLandingTileEffects runs whatever the tile under the party does on arrival:
 // loot bags on and next to it are picked up, an auto-teleporter fires, deep
 // water drops them to the underwater map. Every arrival (a step, a TB move, a
-// Jump) must go through it. A teleporter takes only a party that has entered its
-// tile: one that stands there, as after riding it, moves off freely.
+// Jump, a Pilgrim teleport) must go through it. A teleporter takes only a party
+// that has entered its tile (leaveTile): one that stands there, as after riding
+// it, moves off freely.
 func (ih *InputHandler) applyLandingTileEffects(entered bool) {
 	if entered {
 		ih.game.payRelicStep(ih.game.GetPlayerTilePosition())
@@ -1331,9 +1332,8 @@ func (ih *InputHandler) finishStep(x, y float64) {
 	shade := g.readyShade() // the fight as the step begins: a retreat counts
 	g.movePartyPosition(x, y)
 	g.partyMoved(oldX, oldY)
-	entered := g.leftTile(fromX, fromY)
+	entered := g.leaveTile(fromX, fromY)
 	if entered {
-		g.breakTether()
 		if shade != nil {
 			g.leaveShade(shade, fromX, fromY)
 		}

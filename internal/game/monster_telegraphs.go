@@ -79,7 +79,7 @@ func monsterTelegraph(m *monster.Monster3D) *monster.TelegraphedAttack {
 
 // telegraphAllowed: every telegraph is elemental, so silence stops it.
 func (g *MMGame) telegraphAllowed(m *monster.Monster3D) bool {
-	return m != nil && !m.IsSilenced() && m.IsAlive() && !m.IsPartyControlled() && !m.Pacified && !m.BossDormant && m.CurrentAIBehavior().Caps().MayAttack && !g.monsterActionHeld(m, g.turnBasedMode)
+	return m != nil && !m.IsSilenced() && m.IsAlive() && !m.IsPartyControlled() && !m.BossDormant && m.CurrentAIBehavior().Caps().MayAttack && !g.monsterActionHeld(m, g.turnBasedMode)
 }
 
 // telegraphLOS: a telegraph is an attack, so its footprint and its release
@@ -92,7 +92,7 @@ func (g *MMGame) telegraphLOS(m *monster.Monster3D, x, y float64) bool {
 // at the pick and again at the release: a living fellow monster that can be
 // hurt, without a shield, in range on a clear line.
 func (g *MMGame) telegraphShieldReaches(m *monster.Monster3D, a *monster.TelegraphedAttack, other *monster.Monster3D) bool {
-	if other == m || !other.IsAlive() || other.IsPartyControlled() || other.Pacified || other.IsDamageInvulnerable() || m.CanAttackActor(other) || other.SoakDamage > 0 {
+	if other == m || !other.IsAlive() || other.IsPartyControlled() || other.IsDamageInvulnerable() || m.CanAttackActor(other) || other.SoakDamage > 0 {
 		return false
 	}
 	return Distance(m.X, m.Y, other.X, other.Y) <= float64(a.Range)*g.config.GetTileSize() && g.telegraphLOS(m, other.X, other.Y)
@@ -346,7 +346,7 @@ func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.Telegr
 	// field on the party keeps Read the Signs, and a prediction's cut only
 	// when the release struck the party and so spent the prediction.
 	raw := damagecalc.Parts{Normal: attackShare(m, a.DamagePercent), True: m.TrueDamage}
-	if s.TargetID == "" && hasMove(m, "channel") {
+	if telegraphOnParty(m) && hasMove(m, "channel") {
 		raw.Normal = challengeScale(raw.Normal, g.Difficulty.Tier().Channel)
 	}
 	s.Cut = 0

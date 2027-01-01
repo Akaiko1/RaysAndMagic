@@ -77,7 +77,8 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 	case config.MechanicBerserk, config.MechanicDestroyUndead:
 		// Berserk takes the living, Destroy Undead the undead.
 		undead := a.Kind == config.MechanicDestroyUndead
-		m := cs.advancedSpellTarget(radius, a.ConeDegrees, func(m *monster.Monster3D) bool { return (m.MonsterType == monster.TypeUndead) == undead })
+		takes := func(m *monster.Monster3D) bool { return (m.MonsterType == monster.TypeUndead) == undead }
+		m := cs.advancedSpellTarget(radius, a.ConeDegrees, takes)
 		if m == nil {
 			return castNoEffect
 		}
@@ -88,9 +89,7 @@ func (cs *CombatSystem) tryCastAdvancedOffense(id spells.SpellID, def spells.Spe
 			cs.refreshMonsterAITarget(m)
 			cs.game.startMonsterSpellVisual(def, m)
 		} else {
-			if guard := cs.game.guardOf(m); guard == nil || guard.MonsterType == monster.TypeUndead {
-				m = cs.game.directRecipient(m, cs.claim)
-			}
+			m = cs.game.directRecipient(m, cs.claim, takes)
 			cs.game.startMonsterSpellVisual(def, m)
 			// This is an undead-only execution, not Disintegrate (which undead
 			// resist). A successful roll replaces damage rather than adding to

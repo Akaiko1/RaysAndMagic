@@ -140,19 +140,36 @@ func (d *overlayDocument) uniqueID(prefix string) string {
 	}
 }
 
+// What a zone starts with, drawn anew or turned into another behavior.
+const (
+	newZoneDamage  = 25
+	newZoneSchool  = "earth"
+	newTrapRearm   = 6.
+	newLaneWarning = 1.25
+	newLaneLinger  = 6
+)
+
+// leastBossCooldown, in seconds, is also what a new boss starts with.
+const leastBossCooldown = config.MinBossCooldownRounds * config.CombatRoundSeconds
+
+// startZone gives e, whose area is set, the starting values of its kind.
+func (d *overlayDocument) startZone(e *config.EnvironmentEffect) {
+	switch e.Kind {
+	case config.EffectTrap:
+		e.RearmSeconds = newTrapRearm
+	case config.EffectLane:
+		e.WarningSeconds, e.DurationSeconds = newLaneWarning, newLaneLinger
+	case config.EffectTransfer:
+		e.Damage, e.SustainDamage, e.DamagePercent, e.SustainPercent = 0, 0, 0, 0
+		e.School, e.SecondarySchool = "", ""
+		e.Destination = [2]int{min(d.state.Data.Width-1, e.Rect[2]+1), e.Rect[1]}
+	}
+}
+
 func (d *overlayDocument) addEffect(kind config.EffectKind, box [4]int) int {
 	d.checkpoint()
-	e := config.EnvironmentEffect{ID: d.uniqueID(string(kind)), Name: map[config.EffectKind]string{config.EffectTrap: "Pressure plate", config.EffectOccupation: "Hazardous ground", config.EffectTransfer: "Transfer", config.EffectLane: "Attack lane"}[kind], Kind: kind, Rect: box, School: "earth", Damage: 25}
-	switch kind {
-	case config.EffectTrap:
-		e.RearmSeconds = 6
-	case config.EffectLane:
-		e.WarningSeconds, e.DurationSeconds = 1.25, 6
-	case config.EffectTransfer:
-		e.Damage, e.DamagePercent = 0, 0
-		e.School = ""
-		e.Destination = [2]int{min(d.state.Data.Width-1, box[2]+1), box[1]}
-	}
+	e := config.EnvironmentEffect{ID: d.uniqueID(string(kind)), Name: map[config.EffectKind]string{config.EffectTrap: "Pressure plate", config.EffectOccupation: "Hazardous ground", config.EffectTransfer: "Transfer", config.EffectLane: "Attack lane"}[kind], Kind: kind, Rect: box, School: newZoneSchool, Damage: newZoneDamage}
+	d.startZone(&e)
 	d.state.Adventure.Effects = append(d.state.Adventure.Effects, e)
 	return len(d.state.Adventure.Effects) - 1
 }
@@ -701,22 +718,13 @@ func (d *overlayDocument) changeKind(index int, kind config.EffectKind) error {
 	if kind != config.EffectTransfer {
 		e.TriggerLane = ""
 		if e.Damage <= 0 && e.DamagePercent <= 0 {
-			e.Damage = 25
+			e.Damage = newZoneDamage
 		}
 		if e.School == "" {
-			e.School = "earth"
+			e.School = newZoneSchool
 		}
 	}
-	switch kind {
-	case config.EffectTrap:
-		e.RearmSeconds = 6
-	case config.EffectLane:
-		e.WarningSeconds, e.DurationSeconds = 1.25, 6
-	case config.EffectTransfer:
-		e.Damage, e.SustainDamage, e.DamagePercent, e.SustainPercent = 0, 0, 0, 0
-		e.School, e.SecondarySchool = "", ""
-		e.Destination = [2]int{min(d.state.Data.Width-1, e.Rect[2]+1), e.Rect[1]}
-	}
+	d.startZone(e)
 	return nil
 }
 

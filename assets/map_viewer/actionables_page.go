@@ -195,7 +195,7 @@ func (v *viewer) drawActionablesPage(screen *ebiten.Image) {
 		game.DrawEditorText(screen, clipText("Click a row or Up / Down: every map at that visit level   |   Wheel: scroll the maps   |   Tab, 1, 2: switch view", w-32), 16, h-20, overlayMuted)
 		return
 	}
-	game.DrawEditorText(screen, clipText("Statuses come from assets/statuses.yaml. Each source authors its duration in seconds of whole 3 s rounds: the same span in RT and TB.", w-32), 16, pageBarHeight+40, overlayMuted)
+	game.DrawEditorText(screen, clipText("Statuses come from assets/statuses.yaml. Each source authors its duration in seconds of "+wholeRounds+": the same span in RT and TB.", w-32), 16, pageBarHeight+40, overlayMuted)
 	v.drawActionableStatuses(screen, g)
 	game.DrawEditorText(screen, clipText("Wheel or arrow keys: scroll   |   Durations per monster: Mobs > Abilities   |   Tab, 1, 2: switch view", w-32), 16, h-20, overlayMuted)
 }

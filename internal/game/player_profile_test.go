@@ -212,15 +212,17 @@ func TestProfileDoesNotCountAlliesOrRepeatedCorpseCleanup(t *testing.T) {
 	attachTestProfile(t, g)
 	enemy := &monster.Monster3D{ID: "enemy", Key: "goblin"}
 	called := &monster.Monster3D{ID: "called", Key: "goblin", QuestProgressIgnored: true}
-	for _, m := range []*monster.Monster3D{enemy, enemy, called, {ID: "ally", Key: "goblin", Bound: true}, {ID: "charmed", Key: "goblin", CharmedByParty: true}} {
+	charmed := &monster.Monster3D{ID: "charmed", Key: "goblin", Pacified: true, CharmedByParty: true}
+	brokeFree := &monster.Monster3D{ID: "broke free", Key: "goblin", CharmedByParty: true}
+	for _, m := range []*monster.Monster3D{enemy, enemy, called, {ID: "ally", Key: "goblin", Bound: true}, charmed, brokeFree} {
 		g.combat.finishMonsterKill(m)
 	}
 	// A called-in foe is a kill of the lifetime, never of the difficulty: a
 	// call can be repeated for ever.
-	if got := g.playerProfile.Data.Counters[config.Normal.Metric("kills")]; got != 1 {
+	if got := g.playerProfile.Data.Counters[config.Normal.Metric("kills")]; got != 2 {
 		t.Fatalf("kills on this difficulty=%d", got)
 	}
-	if got := g.playerProfile.Data.Counters["kills"]; got != 2 {
+	if got := g.playerProfile.Data.Counters["kills"]; got != 3 {
 		t.Fatalf("kills=%d", got)
 	}
 	if _, ok := g.playerProfile.Data.Unlocked["warlord_slayer"]; ok {

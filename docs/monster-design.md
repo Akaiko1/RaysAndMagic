@@ -199,14 +199,16 @@ ability needs both a log line and a row in `balanceAbilities`
 
 The sweep sends every [bench party](test-scenarios.md#benchmark-parties)
 (levels 15, 20, 25 and 30) against every encounter within five levels of
-its own. The fights run through the real combat loop, turn-based by default:
+its own. The fights run through the real combat loop, by default in the Fast
+turn style:
 
     go test -tags balance ./internal/game -run TestBalanceSweep -v
 
-`BALANCE_MODE=rt` runs the same fights in real time. `BALANCE_LEVEL`,
+`BALANCE_MODE=classic` runs the same fights in the Classic turn style and `rt`
+in real time. `BALANCE_LEVEL`,
 `BALANCE_PARTY` and `BALANCE_KIND` narrow the run, and `BALANCE_TRIALS` sets
 the fights per cell (default 10). `BALANCE_OUT` writes every cell as JSON. A
-full turn-based sweep takes under a minute; real time takes longer.
+full turn-based sweep takes under a minute; real time and Classic take longer.
 
 The party plays like a sensible player:
 

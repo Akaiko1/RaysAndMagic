@@ -36,12 +36,17 @@ var EliteSignatures = [...]string{"rupture", "blood_tithe", "crossfire", "sunder
 
 var campaignCasts = slices.Concat(EliteSignatures[:], []string{"crushing_blow", "take_aim", "ground_break", "entangle"})
 
+// schooledMoves deal damage of the school campaign.schools gives them. Any other
+// move is physical, except a shot with the monster's own weapon or spell.
+var schooledMoves = []string{"rupture", "blood_tithe", "crossfire", "reprisal", "blackout", "soul_chain", "life_tap"}
+
 type CampaignBalance struct {
 	WarningVisuals map[string]TelegraphVisual `yaml:"warning_visuals"`
 	ReleaseSeconds float64                    `yaml:"release_seconds"`
 	Hard           ChallengeTier              `yaml:"hard"`
 	Impossible     ChallengeTier              `yaml:"impossible"`
 	Elite          EliteBalance               `yaml:"elite"`
+	Schools        map[string]string          `yaml:"schools"`
 	Weights        map[string]MoveWeights     `yaml:"weights"`
 	QuickRounds    int                        `yaml:"quick_rounds"`
 	CastRounds     int                        `yaml:"cast_rounds"`
@@ -59,32 +64,42 @@ type CampaignBalance struct {
 }
 
 type EliteRank struct {
-	MinLevel     int  `yaml:"min_level"`
-	Authored     bool `yaml:"authored"`
-	PowerPct     int  `yaml:"power_pct"`
-	Every        int  `yaml:"every"`
-	HPPct        int  `yaml:"hp_pct"`
-	ReservePct   int  `yaml:"reserve_pct"`
-	SharedPct    int  `yaml:"shared_pct"`
-	SignaturePct int  `yaml:"signature_pct"`
+	MinLevel     int   `yaml:"min_level"`
+	Authored     *bool `yaml:"authored"`
+	PowerPct     int   `yaml:"power_pct"`
+	Every        int   `yaml:"every"`
+	HPPct        int   `yaml:"hp_pct"`
+	ReservePct   int   `yaml:"reserve_pct"`
+	SharedPct    int   `yaml:"shared_pct"`
+	SignaturePct int   `yaml:"signature_pct"`
 }
 
 type EliteBalance struct {
-	Recovery      int `yaml:"recovery"`
-	Reach         int `yaml:"reach"`
-	Rupture       int `yaml:"rupture"`
-	BloodTithe    int `yaml:"blood_tithe"`
-	Crossfire     int `yaml:"crossfire"`
-	Sunder        int `yaml:"sunder"`
-	SunderHits    int `yaml:"sunder_hits"`
-	SunderArmor   int `yaml:"sunder_armor"`
-	Reprisal      int `yaml:"reprisal"`
-	ReprisalBonus int `yaml:"reprisal_bonus"`
-	ReprisalLimit int `yaml:"reprisal_limit"`
-	Blackout      int `yaml:"blackout"`
-	HealingPct    int `yaml:"healing_pct"`
-	SoulChain     int `yaml:"soul_chain"`
-	WarCry        int `yaml:"war_cry"`
+	Recovery        int `yaml:"recovery"`
+	Reach           int `yaml:"reach"`
+	Rupture         int `yaml:"rupture"`
+	BloodTithe      int `yaml:"blood_tithe"`
+	Crossfire       int `yaml:"crossfire"`
+	Sunder          int `yaml:"sunder"`
+	SunderHits      int `yaml:"sunder_hits"`
+	SunderArmor     int `yaml:"sunder_armor"`
+	Reprisal        int `yaml:"reprisal"`
+	ReprisalBonus   int `yaml:"reprisal_bonus"`
+	ReprisalLimit   int `yaml:"reprisal_limit"`
+	Blackout        int `yaml:"blackout"`
+	HealingPct      int `yaml:"healing_pct"`
+	SoulChain       int `yaml:"soul_chain"`
+	SoulChainHeroes int `yaml:"soul_chain_heroes"`
+	WarCry          int `yaml:"war_cry"`
+	WarCryAllies    int `yaml:"war_cry_allies"`
+}
+
+// School is the damage school of a move: campaign.schools, else physical.
+func (b *CampaignBalance) School(move string) string {
+	if school, ok := b.Schools[move]; ok {
+		return school
+	}
+	return "physical"
 }
 
 type MoveWeights struct {
@@ -146,6 +161,10 @@ func (d Difficulty) Tier() *ChallengeTier {
 	return nil
 }
 
+// BreakRepeats: a boss's Ground Break comes again after its rest. On an easier
+// difficulty it only opens the fight.
+func (d Difficulty) BreakRepeats() bool { return d == Impossible }
+
 // HeroHPFloor is how low a hero's HP goes: 0, or where a fallen hero can still
 // be hit, the first HP at which they are dead.
 func (d Difficulty) HeroHPFloor() int {
@@ -167,6 +186,19 @@ func (b *CampaignBalance) check() error {
 	for _, id := range campaignCasts {
 		if _, ok := b.WarningVisuals[id]; !ok {
 			return fmt.Errorf("missing campaign.warning_visuals.%s", id)
+		}
+	}
+	for id, school := range b.Schools {
+		if !slices.Contains(schooledMoves, id) {
+			return fmt.Errorf("campaign.schools.%s: this move has no school of its own (only %v do)", id, schooledMoves)
+		}
+		if !validDamageSchool(school) {
+			return fmt.Errorf("campaign.schools.%s: unknown damage school %q", id, school)
+		}
+	}
+	for _, id := range schooledMoves {
+		if b.Schools[id] == "" {
+			return fmt.Errorf("missing campaign.schools.%s", id)
 		}
 	}
 	e := b.Elite

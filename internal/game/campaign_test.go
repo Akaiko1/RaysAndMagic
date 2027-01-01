@@ -388,18 +388,18 @@ func TestCampaignSwarmGuardAndSummons(t *testing.T) {
 		t.Fatal("healed on rejoin")
 	}
 	g.campaignOpeners()
-	if g.directRecipient(ally, nil) != guard || g.directRecipient(ally, nil) != ally {
+	if g.directRecipient(ally, nil, nil) != guard || g.directRecipient(ally, nil, nil) != ally {
 		t.Fatal("guard did not intercept exactly once")
 	}
 	g.tickCampaign(true)
 	g.campaignOpeners()
-	if g.directRecipient(ally, nil) != ally {
+	if g.directRecipient(ally, nil, nil) != ally {
 		t.Fatal("relinked guard")
 	}
 	guard.HitPoints = 0
 	ally.Challenge.Guard = guard.ID
 	ally.Challenge.Arm("cover", 2, g.config.GetTPS())
-	if g.directRecipient(ally, nil) != ally {
+	if g.directRecipient(ally, nil, nil) != ally {
 		t.Fatal("a fallen guard intercepted another hit before removal")
 	}
 	// Last: the ally lands on a random tile and draws the enemies near it.
@@ -580,7 +580,9 @@ func TestCampaignTrackingAndBlackout(t *testing.T) {
 	g.refreshMonsterAIState()
 	g.tickCampaign(true)
 	shot := func() int { return g.combat.campaignBasic(m, 100, true) }
-	if shot() != 100 || shot() != 100 {
+	first := shot()
+	m.Challenge.Used = 0 // the second belongs to a later round, the aim still being set
+	if first != 100 || shot() != 100 {
 		t.Fatal("unearned lock on")
 	}
 	g.tickCampaign(true)
@@ -600,10 +602,25 @@ func TestCampaignTrackingAndBlackout(t *testing.T) {
 	if h.HitPoints != 23 {
 		t.Fatalf("expected half healing with half-up rounding, got %d", h.HitPoints)
 	}
+	for _, ally := range g.party.Members {
+		ally.HitPoints, ally.MaxHitPoints = 50, 100
+	}
+	g.combat.sharePartyLife(40)
+	if h.HitPoints != 55 || g.party.Members[1].HitPoints != 60 {
+		t.Fatalf("Shared Life left %d HP under a blackout and %d beside it, want 55 and 60", h.HitPoints, g.party.Members[1].HitPoints)
+	}
+	for _, ally := range g.party.Members {
+		ally.HitPoints = 96
+	}
+	g.combat.sharePartyLife(120)
+	if h.HitPoints != 100 {
+		t.Fatalf("Shared Life with HP to spare left %d under a blackout, want 100", h.HitPoints)
+	}
+	h.HitPoints = 55
 	g.tickCampaign(true)
 	g.tickCampaign(true)
 	g.combat.healMember(0, 15)
-	if h.HitPoints != 38 {
+	if h.HitPoints != 70 {
 		t.Fatal("blackout did not expire")
 	}
 }
@@ -801,8 +818,15 @@ func TestCampaignMoves(t *testing.T) {
 			s.roll(m, tc.move)
 			if !tc.approach {
 				s.attack(m)
-			} else if m.State = monster.StatePursuing; !g.combat.challengeApproach(m, false) {
-				t.Fatal("nothing done on the approach")
+			} else {
+				m.State, m.Silence = monster.StatePursuing, g.campaignClock(1)
+				if g.combat.challengeApproach(m, false) {
+					t.Fatal("a silenced one used its move")
+				}
+				m.Silence, m.Challenge.Used = status.DualClock{}, 0
+				if !g.combat.challengeApproach(m, false) {
+					t.Fatal("nothing done on the approach")
+				}
 			}
 			if tc.flies {
 				if g.projectileCount() != 1 || len(s.lost(tc.hp)) != 0 {
@@ -999,7 +1023,7 @@ func TestCampaignSignatureRelease(t *testing.T) {
 			if tc.move == "reprisal" {
 				claim := &noteClaim{}
 				for range 3 {
-					g.directRecipient(m, claim)
+					g.directRecipient(m, claim, nil)
 				}
 				if g.pressure.Warning.Strikes != 1 {
 					t.Fatal("counted a volley more than once")
@@ -1029,5 +1053,67 @@ func TestCampaignSignatureRelease(t *testing.T) {
 				t.Fatalf("hurt %d heroes, want %d, caster at %d, empowered %v", hurt, tc.heroes, m.HitPoints, m.Challenge.Active("empowered"))
 			}
 		})
+	}
+}
+
+// A move through whole enemy turns of both turn styles: one blow of the same
+// strength. In Classic it follows its own swing, lands before the party's turn,
+// and dies with the one who swung.
+func TestCampaignTurnStyles(t *testing.T) {
+	const fast, classic, killed = "Fast", "Classic", "Classic, killed in the swing"
+	for _, tc := range []struct {
+		move, key string
+		turns     int // the enemy turn that strikes
+		lost      []int
+	}{
+		{"rupture", "vengeful_ningyo", 2, []int{105, 105, 105, 105}},
+		{"volley", "goblin", 1, []int{100}},
+		{"pounce", "wolf", 1, []int{125}},
+	} {
+		for _, style := range []string{fast, classic, killed} {
+			t.Run(tc.move+" in "+style, func(t *testing.T) {
+				s := newCampaignScene(t, tc.key, [2]int{4, 2})
+				g, m := s.g, s.ms[0]
+				m.Abilities = monster.MonsterDefinition{}.Abilities // its own riders and specials stay out
+				g.turnBasedMode, g.combatPreferences.ClassicTurnBased = true, style != fast
+				flyShotsFrame(t, g, s.gl)
+				if tc.turns > 1 {
+					m.Challenge.Signature = tc.move
+				} else {
+					s.roll(m, tc.move)
+				}
+				enemyTurn := func() {
+					g.forfeitPartyTurn()
+					s.gl.updateMonstersTurnBased()
+				}
+				for range tc.turns - 1 {
+					enemyTurn()
+					classicUntil(t, s.gl, func() bool { return g.currentTurn == 0 })
+				}
+				marked := g.pressure.Warning.Caster
+				if s.taken() != 0 || (marked == m.ID) != (tc.turns > 1) {
+					t.Fatalf("before the blow the party lost %d HP, marked by %q", s.taken(), marked)
+				}
+				m.AttackAnimFrames = 0
+				enemyTurn()
+				if style != fast {
+					classicUntil(t, s.gl, func() bool { return m.AttackAnimFrames > 0 })
+					if s.taken() != 0 || g.projectileCount() != 0 || g.currentTurn != 1 || g.pressure.Warning.Caster != marked {
+						t.Fatalf("no swing of its own: %d HP lost, %d shots, turn %d, warning %+v", s.taken(), g.projectileCount(), g.currentTurn, g.pressure.Warning)
+					}
+				}
+				want := tc.lost
+				if style == killed {
+					m.HitPoints, want = 0, []int{}
+				}
+				classicUntil(t, s.gl, func() bool { return g.currentTurn == 0 })
+				if style == fast {
+					flyShots(t, g, s.gl)
+				}
+				if got := s.lost(1000); !slices.Equal(got, want) || g.projectileCount() != 0 || g.classicBusy() || g.pressure.Warning.Caster != "" {
+					t.Fatalf("heroes lost %v, want %v; %d shots, busy %v, warning %+v", got, want, g.projectileCount(), g.classicBusy(), g.pressure.Warning)
+				}
+			})
+		}
 	}
 }

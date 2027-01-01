@@ -223,26 +223,26 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 		base = vec3(.78,.235,.039)
 	} else if fx == fxSplitMail {
 		z := knot(2.*u-.29*v+.043*sin(7.*v+3.*t))
-		crest := .39+.14*cos(2.*h-2.*t)+.078*sin(4.*h+3.*t)
+		plateTop := .39+.14*cos(2.*h-2.*t)+.078*sin(4.*h+3.*t)
 		split := z-.08-.097*periodic(9.*v-5.*t)
-		lip := max(-split,v-crest)
+		lip := max(-split,v-plateTop)
 		shine := soft((v-.26-.17*cos(3.*t+h))/.083)
 		body = .35*mist+(.21+.41*shine)*(1.-smoothstep(-.023,.023,lip))
 		light = .74*strip(lip,.013,du*2.+dv)+.53*soft(split/.082)*soft(v/.59)
 		if hit > .0 {
 			rip := abs(split)-.39*smoothstep(.0,.37,hit)
 			sear := strip(rip,.015,du*2.+dv)*strip(v-.39,.34,dv)
-			light += crest*sear
-			body += crest*soft(rip/.061)*soft((v-.31)/.27)
+			light += .39*crest*sear
+			body += .39*crest*soft(rip/.061)*soft((v-.31)/.27)
 		}
 		base = vec3(.77,.16,.061)
 	} else if fx == fxGarnetDrops {
-		crest := .186+.088*sin(2.*h-5.*t)+.049*cos(5.*h+4.*t)
+		waveTop := .186+.088*sin(2.*h-5.*t)+.049*cos(5.*h+4.*t)
 		w := dx-.117*sin(7.*v+2.*t+slot)
 		drop := length(vec2(.83*w,lift))+.29*lift
 		neck := soft(w/.079)*soft((lift+.137)/.216)
-		body = .7*soft((v-crest)/.12)+.52*mist+.69*neck*live
-		light = .76*strip(v-crest,.013,dv)+1.13*live*soft(drop/.105)
+		body = .7*soft((v-waveTop)/.12)+.52*mist+.69*neck*live
+		light = .76*strip(v-waveTop,.013,dv)+1.13*live*soft(drop/.105)
 		if hit > .0 {
 			vein := w+.29*v
 			bead := v-.58+hit*.94-.26*seed

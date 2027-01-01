@@ -129,6 +129,9 @@ func monsterIsPartyAlly(m *monsterPkg.Monster3D) bool {
 	return m != nil && (m.Bound || isPurePartySummon(m))
 }
 
+// onPartySide: m is no enemy now. It is the party's ally or held by its charm.
+func onPartySide(m *monsterPkg.Monster3D) bool { return monsterIsPartyAlly(m) || m.IsPartyControlled() }
+
 func logMonsterSide(m *monsterPkg.Monster3D) color.RGBA {
 	switch {
 	case monsterIsPartyAlly(m):

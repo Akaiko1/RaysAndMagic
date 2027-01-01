@@ -39,6 +39,10 @@ func cooldownMultLine(label string, mult float64) string {
 // RT and seconds/CombatRoundSeconds turns in TB (CombatRounds, RoundFrames).
 const CombatRoundSeconds = 3
 
+// MinBossCooldownRounds is the shortest rest of an adventure boss between its
+// volleys of attack lanes.
+const MinBossCooldownRounds = 2
+
 // InstakillSearMaxHPPct replaces an instakill on a boss: the hit adds this
 // share of its max HP as true damage instead.
 const InstakillSearMaxHPPct = 20
@@ -137,6 +141,12 @@ func DurationTextOf(seconds, turns string, oneTurn bool) string {
 	return uitext.Text("effect.duration", seconds, turns)
 }
 
+// HourStrikeText is the line of Strikes the Hour, on the weapon's card and on
+// the seal of its marks.
+func (w *WeaponDefinitionConfig) HourStrikeText() string {
+	return uitext.Text("weapon.hour_strike", w.HourStrikeMarks, NumberText(w.HourStrikeMultiplier))
+}
+
 // SpecialEffectLines excludes set membership, compared as a separate rule.
 func (w *WeaponDefinitionConfig) SpecialEffectLines() []string {
 	return w.effectLines(true)
@@ -229,7 +239,7 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 		lines = append(lines, uitext.Text("weapon.true_damage_share", w.TrueDamagePct))
 	}
 	if w.HourStrikeMarks > 0 {
-		lines = append(lines, uitext.Text("weapon.hour_strike", w.HourStrikeMarks, NumberText(w.HourStrikeMultiplier)))
+		lines = append(lines, w.HourStrikeText())
 	}
 	if w.TollEchoPct > 0 {
 		lines = append(lines, uitext.Text("weapon.toll_echo", w.TollEchoPct))

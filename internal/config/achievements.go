@@ -24,6 +24,13 @@ func (d Difficulty) Metrics(name string) []string {
 	return out
 }
 
+// SplitMetric parts a counter's name from the easiest difficulty it counts, if it
+// has one.
+func SplitMetric(metric string) (name string, from Difficulty, tiered bool) {
+	name, tier, tiered := strings.Cut(metric, metricTier)
+	return name, Difficulty(tier), tiered
+}
+
 // AchievementDef declares presentation and lifetime counter unlock rules.
 type AchievementDef struct {
 	Key         string `yaml:"key"`
@@ -62,7 +69,7 @@ func LoadAchievementConfig(filename string) (*AchievementsConfig, error) {
 			return nil, fmt.Errorf("invalid achievement rule: %q", def.Key)
 		}
 		for _, metric := range def.AnyOf {
-			if _, d, tiered := strings.Cut(metric, metricTier); tiered && !slices.Contains(Difficulties[:], Difficulty(d)) {
+			if _, from, tiered := SplitMetric(metric); tiered && !slices.Contains(Difficulties[:], from) {
 				return nil, fmt.Errorf("achievement %q: metric %q names an unknown difficulty (want one of %v)", def.Key, metric, Difficulties)
 			}
 		}

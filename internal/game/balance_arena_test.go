@@ -21,15 +21,19 @@ import (
 // spell, arms a trap or swings), heroes with nothing in reach let the others
 // act, and a party with nothing to do steps toward the enemy.
 type balanceArena struct {
-	t     *testing.T
-	g     *MMGame
-	bench *BenchCatalog
-	ts    float64
-	wm    *world.WorldManager
-	rt    bool // fights run in real time
+	t       *testing.T
+	g       *MMGame
+	bench   *BenchCatalog
+	ts      float64
+	wm      *world.WorldManager
+	rt      bool // fights run in real time
+	classic bool // turn-based fights run in the Classic style
 	// closing: the last real-time attack found nothing in reach, so the party
 	// walks in until an action lands.
 	closing bool
+	// underway notes a hero's Classic action once it is over: until then
+	// nothing tells what it was.
+	underway func()
 	// noSummons drops the pre-fight summons, to measure what they add.
 	noSummons   bool
 	actions     map[string]map[string]int // the running fight's action tally
@@ -125,7 +129,7 @@ func (a *balanceArena) stage(partyKey string, level int, foes []string) {
 	a.t.Helper()
 	g := a.g
 	a.reset()
-	a.closing = false
+	a.closing, a.underway = false, nil
 	p := a.bench.Parties[partyKey]
 	members, err := g.buildBenchMembers(p, level)
 	if err != nil {
@@ -148,6 +152,7 @@ func (a *balanceArena) stage(partyKey string, level int, foes []string) {
 		a.unseal(m)
 		g.registerSpawnedMonster(m)
 	}
+	g.combatPreferences.ClassicTurnBased = a.classic
 	if !a.rt {
 		g.ToggleTurnBasedMode()
 	}
@@ -177,6 +182,9 @@ func (a *balanceArena) fight(partyKey string, level int, foes []string) balanceF
 	a.techSeen = map[string]int{}
 	monsterTurn := false
 	frameCap := balanceFrameCap
+	if a.classic {
+		frameCap *= 4 // one actor at a time
+	}
 	if a.rt {
 		frameCap = balanceRoundCap*a.balanceRoundFrames() + 1 // one more pass to see the cap
 	}
@@ -284,7 +292,11 @@ func (a *balanceArena) partyAct() {
 		a.partyActRT()
 		return
 	}
-	if !g.turnBasedMode || g.currentTurn != 0 || g.viewTurnFramesLeft > 0 || g.actionInputStagger != 0 || g.partyAllExhausted() || g.gameplayPausedByOverlay() {
+	if a.underway != nil && g.classic == nil {
+		a.underway()
+		a.underway = nil
+	}
+	if !g.turnBasedMode || g.currentTurn != 0 || g.viewTurnFramesLeft > 0 || g.actionInputStagger != 0 || g.partyAllExhausted() || g.classicBusy() || g.gameplayPausedByOverlay() {
 		a.readyFrames = 0
 		return
 	}
@@ -323,8 +335,13 @@ func (a *balanceArena) partyAct() {
 		before := a.turnStamp()
 		probe := a.actionProbe(i)
 		ih.performMouseSmartAttack(target)
+		noteAction := func() { a.tally(g.party.Members[i].Name, probe.kind(a, i)) }
+		if g.classic != nil {
+			a.underway = noteAction
+			return
+		}
 		if a.turnStamp() != before {
-			a.tally(g.party.Members[i].Name, probe.kind(a, i))
+			noteAction()
 			return
 		}
 	}

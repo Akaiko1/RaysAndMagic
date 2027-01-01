@@ -166,7 +166,7 @@ func (g *MMGame) checkBossFireTraps() {
 		}
 		// The marked trap stays in view through the beat. The world loop may
 		// clear the whole field meanwhile, so it is dropped by value.
-		if g.classicBeat() && !g.monsterPresent(owner) {
+		if !g.classicBeatKeeps(owner) {
 			return
 		}
 		g.bossFireTraps = slices.DeleteFunc(g.bossFireTraps, func(o bossFireTrap) bool { return o == t })
@@ -186,7 +186,7 @@ func (g *MMGame) detonateBossFireTrap(owner *monsterPkg.Monster3D) {
 	g.logCombatLine(logToneBad, uitext.Text("combat.the_ground_erupts_in", logSlot), logSchoolWord(monsterPkg.DamageFire.String(), "brood-fire"))
 	g.CreateSpellHitEffect(g.camera.X, g.camera.Y, "fire", 26, 9, nil)
 	g.addScreenShake(3, 5)
-	if g.classicBeat() && !g.monsterPresent(owner) {
+	if !g.classicBeatKeeps(owner) {
 		return
 	}
 	// A trap carries its share of the owner's attack, not the owner's

@@ -298,6 +298,16 @@ func (c *MMCharacter) AnyWeaponHandReady() bool {
 	return c.IsDualWielding() && c.OffHandRTCooldown <= 0
 }
 
+// ActionWait is how many real-time frames the hero waits for the next action:
+// either hand of a dual wielder will do.
+func (c *MMCharacter) ActionWait() int {
+	wait := c.RTCooldown
+	if c.IsDualWielding() {
+		wait = min(wait, c.OffHandRTCooldown)
+	}
+	return max(0, wait)
+}
+
 // Recovering reports whether the hero is still recovering in real time: the
 // main cooldown (spells use it too), or the off-hand's while it holds a weapon.
 func (c *MMCharacter) Recovering() bool {
@@ -774,9 +784,9 @@ func (c *MMCharacter) RecalculateMaxStatsGrantingGain(cfg *config.Config) {
 // cadences in the game's endPartyTurn; real time ticks here, and a fight
 // spaces SP regen to the turn-based pace.
 type PartyClock struct {
-	AdjustHealing func(*MMCharacter, int) int
-	TurnBased     bool
-	InCombat      bool
+	Heal      func(c *MMCharacter, amount int) (given, gained int) // the game's rule for a heal; nil is GainHP
+	TurnBased bool
+	InCombat  bool
 }
 
 // UpdateWithMode advances the character one RT frame on the party clock.
@@ -867,6 +877,14 @@ func (c *MMCharacter) GainSP(n int) int {
 	before := c.SpellPoints
 	c.SpellPoints = min(c.SpellPoints+n, c.MaxSpellPoints)
 	return c.SpellPoints - before
+}
+
+// GainHP adds n HP, never above max HP, and returns the HP gained. In the game
+// a heal goes through MMGame.giveHP, which asks what cuts it.
+func (c *MMCharacter) GainHP(n int) int {
+	before := c.HitPoints
+	c.HitPoints = min(c.HitPoints+n, c.MaxHitPoints)
+	return c.HitPoints - before
 }
 
 // RestoreDoTTickTimers restores cadence only for active effects. Validation is
@@ -1014,13 +1032,11 @@ func (c *MMCharacter) ApplyCardRegenTick(clock PartyClock) {
 		return
 	}
 	amount := c.MaxHitPoints * percent / 100
-	if clock.AdjustHealing != nil {
-		amount = clock.AdjustHealing(c, amount)
+	if clock.Heal == nil {
+		c.GainHP(amount)
+		return
 	}
-	c.HitPoints += amount
-	if c.HitPoints > c.MaxHitPoints {
-		c.HitPoints = c.MaxHitPoints
-	}
+	clock.Heal(c, amount)
 }
 
 // ApplyPoison applies or refreshes a poison effect for the given duration in frames.

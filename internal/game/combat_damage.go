@@ -575,7 +575,7 @@ func (g *MMGame) settleVampiricHit(attacker *character.MMCharacter, percent, los
 	if attacker == nil || attacker.HitPoints <= 0 || percent <= 0 || lostHP <= 0 {
 		return
 	}
-	attacker.HitPoints = min(attacker.MaxHitPoints, attacker.HitPoints+g.campaignHeal(attacker, lostHP*percent/100))
+	g.giveHP(attacker, lostHP*percent/100)
 }
 
 // weaponDamagePreview is the source-side, unmitigated result shown by tooltips

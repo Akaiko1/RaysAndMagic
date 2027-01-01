@@ -837,7 +837,7 @@ graphics:
   # reflection_color (monsters.yaml). Shades of one paint share the ratio of
   # colour to lightness, and that is what is compared: a grey has a ratio of 0,
   # ivory about 0.08, a strong red about 0.4. Lightness runs from 0 to 1.
-  # Compare the copies under "Elite Glow" on the editor's FX page.
+  # Compare the copies under "Monsters - Glow" on the editor's FX page.
   elite_reflection:
     seconds_per_pass: 2.2    # one gleam after another crosses the body in this time (above 0)
     neutral_reach: 0.035     # how far a match reaches from the ratio of any paint; greys have only this (above 0, at most 1)

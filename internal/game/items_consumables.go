@@ -89,15 +89,10 @@ func (g *MMGame) applyFlatHeal(charIdx int, base, div int) {
 		return
 	}
 	heal := character.ConsumableRestore(ch, base, div, false, g.party.PotionSupport(ch, base, div, false))
-	heal = g.campaignHeal(ch, heal)
-	before := ch.HitPoints
-	ch.HitPoints += heal
-	if ch.HitPoints > ch.MaxHitPoints {
-		ch.HitPoints = ch.MaxHitPoints
-	}
-	g.potionOverflow(ch, heal-(ch.HitPoints-before))
+	given, gained := g.giveHP(ch, heal)
+	g.potionOverflow(ch, given-gained)
 	ch.RemoveCondition(character.ConditionUnconscious) // as healMember: a living member wakes
-	if ch.HitPoints > before {
+	if gained > 0 {
 		g.TriggerPartyHeal(charIdx) // rising green "+" overlay
 	}
 }

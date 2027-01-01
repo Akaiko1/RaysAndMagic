@@ -56,7 +56,7 @@ func (cs *CombatSystem) tryPartyJump(name string, tiles float64, onCommit func()
 	g.AddCombatMessage(uitext.Text("combat.carries_the_party_forward", name))
 	// Landing on a teleporter or in deep water must resolve like any other arrival.
 	if g.gameLoop != nil && g.gameLoop.inputHandler != nil {
-		g.gameLoop.inputHandler.applyLandingTileEffects(g.leftTile(fromX, fromY))
+		g.gameLoop.inputHandler.applyLandingTileEffects(g.leaveTile(fromX, fromY))
 	}
 	// A jump IS party movement: in TB it ends the turn like a step, so it cannot
 	// be used to reposition after attacking while keeping the others' actions.

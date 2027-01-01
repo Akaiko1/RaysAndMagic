@@ -142,7 +142,8 @@ The second arrow of a `fork_shot` bow (the Windgate Recurve) is a copy of the
 main arrow (`releaseFork`, `internal/game/encounter_gear.go`): `damage_pct` of
 its normal and true damage after steps 1 to 4, with the same crit. From step 5
 on it is a hero's shot like any other and brings every rider of its own, but it
-never rings a Second Toll (`secondToll.answeredBy`).
+never rings a Second Toll (`secondToll.answeredBy`) and never sets off a relic's
+power (`partyMonsterAttack.powerSource`).
 
 ## Victim side: once per victim
 
@@ -158,7 +159,7 @@ never rings a Second Toll (`secondToll.answeredBy`).
 | 13b | Armor percent, after weapon pierce, then Jeweler's Eye on the rest for a hero's direct hit (each share rounds down in turn), the projectile pierce roll and melted armor | `applyMonsterArmor`, `armorAfterPierce`, `partyMonsterAttack.armorPiercePcts` | `armor_pierce_pct`, `card_armor_pierce_pct`; skills.yaml `jewelers_eye.armor_pierce_pct` |
 | 14a | Weapon slayer bonus (not spells) | `weaponBonusMultiplier` | `bonus_vs` |
 | 14b | Weapon victim state (not spells): stunned, fresh target, target HP share, hour strike; a strike technique's power and missing-HP bonus on each clean primary blow on its foe (every blow of a pair, the missing HP measured before the first), in one product with the rest | `weaponVictimMultiplier`, `stunnedBonusMultiplier`, `strikeRider.multiplier` | `bonus_vs_stunned`, `fresh_target_*`, `target_hp_damage_pct`, `hour_strike_*`; techniques.yaml `power`, `strike.missing_hp_pct` |
-| 14c | Card victim bonus (spells too); a Field Study bonus on its foe for the studying hero's every hit and for a Marginalia carrier's own weapon hits, pages, spells and flasks (one charge per action, on the first normal damage that takes HP), in one product | `cardVictimMultiplier`, `stunnedBonusMultiplier`, `studyMultiplier`, `landPartyPacket` | `card_bonus_vs`, `card_bonus_vs_stunned`; techniques.yaml study `power`, notes `power` |
+| 14c | Card victim bonus (spells too); a Field Study bonus on its foe for the studying hero's every hit and for a Marginalia carrier's own weapon hits, pages, spells and flasks (one charge per action, on the first normal damage that hurts, a campaign shield included), in one product | `cardVictimMultiplier`, `stunnedBonusMultiplier`, `studyMultiplier`, `landPartyPacket` | `card_bonus_vs`, `card_bonus_vs_stunned`; techniques.yaml study `power`, notes `power` |
 | 14d | Melee cards, after armor | `weaponMeleeDamageAfterArmor` | `card_melee_dmg_pct` |
 | 14e | Primary weapon hit only. Apply another hero's guard mark once across normal shares, then append the stored Fire as a separate normal share. | `contactBonus.apply` | `expose_guard`, `banked_ember` |
 | 15 | Resistance per school with the chip floor, then Tinder Dust on the fire share, then flat soak once across eligible schools | `TakeDamagePacket`, `damage.Parts.Resisted`, `RelicState.TinderPct` | `resistances`, `card_tinder_pct`, Stone Skin |

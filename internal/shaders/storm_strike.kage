@@ -4,6 +4,7 @@ package main
 //include basics.kageinc
 //include glow_band.kageinc
 //include weapon_noise.kageinc
+//include broken_run.kageinc
 //include temple_materials.kageinc
 //include premul_over.kageinc
 
@@ -16,8 +17,7 @@ var Seed float
 // Straight runs between fixed fracture points. A new current can follow a
 // crack without moving its forks.
 func fissure(u, key float) float {
-	i := floor(u)
-	return mix(fxHash(vec2(i,key)),fxHash(vec2(i+1.0,key)),fract(u))-.5
+	return brokenRun(u,key,.0)
 }
 
 // Small discharges lift from opposite edges of the clock.

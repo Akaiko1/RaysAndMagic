@@ -529,7 +529,7 @@ func (g *MMGame) performSpatialStep(c *character.MMCharacter, d *config.Techniqu
 	g.spatialReuse = status.DualClock{}
 	g.spatialReuse.Arm(d.ReuseSeconds, g.config.GetTPS())
 	if g.gameLoop != nil && g.gameLoop.inputHandler != nil {
-		g.gameLoop.inputHandler.applyLandingTileEffects(g.leftTile(fromX, fromY))
+		g.gameLoop.inputHandler.applyLandingTileEffects(g.leaveTile(fromX, fromY))
 	}
 	return true
 }

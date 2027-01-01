@@ -138,13 +138,11 @@ func (g *MMGame) prepareCampaignRoster(roster []*monster.Monster3D) {
 			continue
 		}
 		d := challengeDefinition(m)
-		if len(d.Challenge) == 0 {
+		if !d.CampaignScaled() {
 			continue
 		}
 		m.Challenge.Initialized = true
-		if d.CampaignScaled() {
-			scaleCampaignMonster(m, tier)
-		}
+		scaleCampaignMonster(m, tier)
 		if d.CampaignRank(tier, m.Level) {
 			if batches == nil {
 				batches = make(map[string][]*monster.Monster3D)

@@ -278,14 +278,7 @@ func (g *MMGame) callPack(ch *character.MMCharacter, d *config.ItemDefinitionCon
 			}
 			continue
 		}
-		if !other.Recovering() {
-			continue
-		}
-		left := other.RTCooldown
-		if other.IsDualWielding() {
-			left = max(left, other.OffHandRTCooldown)
-		}
-		if left > longest {
+		if left := other.ActionWait(); left > longest {
 			longest, best = left, other
 		}
 	}
@@ -305,10 +298,27 @@ func (g *MMGame) windingUp(m *monster.Monster3D) bool {
 	return m.Telegraph.Warning.Active() || m.ID != "" && g.pressure.Warning.Caster == m.ID
 }
 
-// Ordinary melee still works through silence. Reserve the party's
-// interrupt for foes with a shot, spell or warning they can actually lose.
+// breakCast takes away the attack m is preparing: a marked strike, an elite's
+// cast, a tether. Its cooldown runs on. False when there is none.
+func (g *MMGame) breakCast(m *monster.Monster3D) bool {
+	if !g.windingUp(m) {
+		return false
+	}
+	if m.Telegraph.Warning.Active() {
+		m.Telegraph.Cancel()
+		g.logCombatLine(logToneGood, uitext.Text("combat.interrupted_cast", logSlot), logMonsterName(m))
+	}
+	if g.pressure.Warning.Caster == m.ID {
+		g.closeChallenge(true)
+	}
+	return true
+}
+
+// Plain blows still work through silence. Reserve the party's interrupt for
+// foes with a shot, a spell or a special attack to lose.
 func (g *MMGame) silenceMatters(m *monster.Monster3D) bool {
-	if g.windingUp(m) || m.HasRangedAttack() || monsterTelegraph(m) != nil || m.Challenge.Signature != "" || hasMove(m, "crushing_blow") || g.Difficulty == config.Impossible && hasMove(m, "ground_break") {
+	if g.windingUp(m) || m.HasRangedAttack() || monsterTelegraph(m) != nil ||
+		m.Challenge.Initialized && len(challengeDefinition(m).ActionShares(g.Difficulty, m.Challenge.Signature)) > 1 {
 		return true
 	}
 	if monsterCanHeal(m) || m.Abilities.BellActions.Authored() {
@@ -328,13 +338,7 @@ func (g *MMGame) swornSilence(ch *character.MMCharacter, m *monster.Monster3D, d
 	}
 	p := d.RelicPower
 	m.Silence.Arm(p.Duration, g.config.GetTPS())
-	if m.Telegraph.Warning.Active() {
-		m.Telegraph.Cancel()
-		g.settleSharedTelegraphs()
-	}
-	if m.ID != "" && g.pressure.Warning.Caster == m.ID {
-		g.closeChallenge(true)
-	}
+	g.breakCast(m)
 	g.rechargePower(ch, d)
 	g.AddCombatMessage(uitext.Text("combat.power.silence", d.Name, m.Name))
 }
@@ -393,13 +397,13 @@ func (cs *CombatSystem) tearFlame(ch *character.MMCharacter, m *monster.Monster3
 func (g *MMGame) relicBeforeHandoff() bool {
 	for i := range g.arrows {
 		a := &g.arrows[i]
-		if a.flying() && a.HeroBlow && !a.Continuation && a.SkipMonster == nil && g.relicShotPending(a.Attacker, a.claim, false, true) {
+		if a.ownBlow() && a.SkipMonster == nil && g.relicShotPending(a.Attacker, a.claim, false, true) {
 			return true
 		}
 	}
 	for i := range g.magicProjectiles {
 		p := &g.magicProjectiles[i]
-		if p.flying() && !p.NoCollide && !p.controls() && p.oneTarget() && g.relicShotPending(p.Attacker, p.claim, true, true) {
+		if p.strikes() && p.oneTarget() && g.relicShotPending(p.Attacker, p.claim, true, true) {
 			return true
 		}
 	}

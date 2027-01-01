@@ -194,6 +194,16 @@ campaign:
     take_aim:      {style: rangefinder, color: [255, 98, 64]}
     ground_break:  {style: megaliths, color: [243, 195, 135]}
     entangle:      {style: taproots, color: [153, 220, 71]}
+  # The damage school of each move that has one of its own. Its description
+  # names it too.
+  schools:
+    rupture: earth
+    blood_tithe: dark
+    crossfire: air
+    reprisal: fire
+    blackout: mind
+    soul_chain: spirit
+    life_tap: dark
   weights:
     lead: {hard: 5, impossible: 7, elite: 5}
     support: {hard: 3, impossible: 5, elite: 4}
@@ -314,4 +324,6 @@ campaign:
     blackout: 65
     healing_pct: 50
     soul_chain: 135
+    soul_chain_heroes: 2
     war_cry: 175
+    war_cry_allies: 2

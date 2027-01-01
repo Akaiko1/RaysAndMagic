@@ -52,10 +52,11 @@ func (g *MMGame) challengeAllies(m *monster.Monster3D, radius int, required stri
 
 // Both decisions use a single interval. A blocked interval resolves to the
 // unmodified movement or strike, even if another move could have worked. An
-// approach has looked for the party before it decides.
+// approach has looked for the party before it decides. A silenced monster has no
+// move, as it has no other special attack.
 func (cs *CombatSystem) rollChallenge(m *monster.Monster3D, approach bool) bool {
 	g := cs.game
-	if !challengeEngaged(m) || m.IsBoss() || m.AIFoe != nil || !approach && !g.telegraphLOS(m, g.camera.X, g.camera.Y) {
+	if !challengeEngaged(m) || m.IsSilenced() || m.IsBoss() || m.AIFoe != nil || !approach && !g.telegraphLOS(m, g.camera.X, g.camera.Y) {
 		return false
 	}
 	sig := ""
@@ -104,7 +105,6 @@ func (cs *CombatSystem) challengeApproach(m *monster.Monster3D, turn bool) bool 
 			return false
 		}
 		cs.armMonsterRTAttackCooldowns(m)
-		cs.game.armMonsterAttackAnimation(m)
 		return true
 	})
 }
@@ -130,7 +130,7 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 	}
 	var primary *character.MMCharacter
 	pct, extra := 0, 0
-	school, rider := "physical", ""
+	school, rider := b.School(id), ""
 	spell, contact := false, false
 	switch id {
 	case "pounce":
@@ -193,7 +193,7 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 		primary = g.campaignHero(g.pressure.Warning.Heroes[0])
 		pct, spell = b.TetherPct, true
 	case "split_shot", "arc":
-		if !ranged || (id == "arc" && m.IsSilenced()) || len(g.alivePartyIndices()) < 2 {
+		if !ranged || len(g.alivePartyIndices()) < 2 {
 			return false
 		}
 		school = challengeSchool(m)
@@ -203,12 +203,12 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 			pct, extra = t.Split, t.Split
 		}
 	case "life_tap":
-		if !ranged || m.IsSilenced() || m.HitPoints >= m.MaxHitPoints {
+		if !ranged || m.HitPoints >= m.MaxHitPoints {
 			return false
 		}
-		pct, school, spell = t.Tap, "dark", true
+		pct, spell = t.Tap, true
 	case "follow_through":
-		if approach || (ranged && m.ProjectileSpell != "" && m.IsSilenced()) {
+		if approach {
 			return false
 		}
 		pct, contact = t.Follow, melee
@@ -225,7 +225,10 @@ func (cs *CombatSystem) tryChallengeMove(m *monster.Monster3D, id string, approa
 		g.AddCombatMessage(uitext.Text("combat.party_attack.cast", m.Name, humanizeKey(id)))
 	}
 	m.Challenge.Reserve = 0
-	if pct == 0 {
+	if approach { // an attack in reach has shown its swing
+		g.armMonsterAttackAnimation(m)
+	}
+	if pct == 0 || approach && !g.classicBeatKeeps(m) {
 		return true
 	}
 	if challengeFlies(id, contact) {
@@ -366,12 +369,11 @@ func (cs *CombatSystem) landChallenge(m *monster.Monster3D, h *character.MMChara
 	t := g.Difficulty.Tier()
 	before := h.HitPoints
 	deep := id == "rend" && rendWounded(h)
-	struck := cs.monsterHitCharacter(m, h, uitext.Text("combat.party_attack.source", m.Name, humanizeKey(id)), hit)
-	lost := hpLost(before, h.HitPoints)
+	lost, struck := cs.monsterHitCharacter(m, h, uitext.Text("combat.party_attack.source", m.Name, humanizeKey(id)), hit)
 	if struck {
 		switch id {
 		case "rend":
-			if h.HitPoints < before || h.IsGone() {
+			if lost > 0 || h.HitPoints < before || h.IsGone() {
 				g.startCrossing(rendCrossing, h, h, [3]int{207, 12, 32}).strong = deep
 			}
 		case "shield_breaker":
@@ -431,7 +433,7 @@ func (cs *CombatSystem) releaseChallenge(m *monster.Monster3D, w challengeWarnin
 	}
 	id := w.Move
 	g.AddCombatMessage(uitext.Text("combat.telegraph.release", m.Name, humanizeKey(id)))
-	pct, school, spell := 0, "physical", true
+	pct, school, spell := 0, b.School(id), true
 	switch id {
 	case "war_cry":
 		for _, key := range w.Allies {
@@ -449,19 +451,19 @@ func (cs *CombatSystem) releaseChallenge(m *monster.Monster3D, w challengeWarnin
 	case "take_aim":
 		pct, school, spell = t.Aim, challengeSchool(m), m.ProjectileSpell != ""
 	case "crossfire":
-		pct, school = e.Crossfire, "air"
+		pct = e.Crossfire
 	case "rupture":
-		pct, school = e.Rupture, "earth"
+		pct = e.Rupture
 	case "sunder":
 		pct, spell = e.Sunder, false
 	case "soul_chain":
-		pct, school = e.SoulChain, "spirit"
+		pct = e.SoulChain
 	case "blackout":
-		pct, school = e.Blackout, "mind"
+		pct = e.Blackout
 	case "blood_tithe":
-		pct, school = e.BloodTithe, "dark"
+		pct = e.BloodTithe
 	case "reprisal":
-		pct, school = e.Reprisal+e.ReprisalBonus*min(e.ReprisalLimit, w.Strikes), "fire"
+		pct = e.Reprisal + e.ReprisalBonus*min(e.ReprisalLimit, w.Strikes)
 	default:
 		return
 	}

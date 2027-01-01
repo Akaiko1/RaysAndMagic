@@ -232,10 +232,8 @@ func (cs *CombatSystem) encounterContact(m *monster.Monster3D, a partyMonsterAtt
 		u.GuardBy, u.Guard = relicActorID(ch), *w.ExposeGuard
 		cs.game.logCombatLine(logToneGood, uitext.Text("combat.guard_exposed", logSlot), logMonsterName(m))
 	}
-	if w.BreakTelegraph && !u.Interrupted && !m.IsBoss() && m.Telegraph.Warning.Active() {
-		m.Telegraph.Cancel()
+	if w.BreakTelegraph && !u.Interrupted && !m.IsBoss() && cs.game.breakCast(m) {
 		u.Interrupted = true
-		cs.game.logCombatLine(logToneGood, uitext.Text("combat.interrupted_cast", logSlot), logMonsterName(m))
 	}
 	if w.ReachPinSeconds > 0 && !u.Pinned && !m.IsBoss() && !m.IsStationary() {
 		x, y := cs.game.partyPos()

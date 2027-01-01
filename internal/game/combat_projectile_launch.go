@@ -272,7 +272,7 @@ type burstRound struct {
 // takesRound: a round may strike m - any fair automatic victim, and the foe it
 // is aimed at for as long as that one has not come over to the party.
 func takesRound(m, aimed *monster.Monster3D) bool {
-	return burstVictim(m) || m != nil && m == aimed && m.IsAlive() && !m.IsPartyControlled() && !isPurePartySummon(m)
+	return burstVictim(m) || m != nil && m == aimed && m.IsAlive() && !onPartySide(m)
 }
 
 // burstLaunch aims one round as it leaves the muzzle: at a living foe a

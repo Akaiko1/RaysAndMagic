@@ -194,7 +194,7 @@ critical rolls, random elemental conversion or chained attacks.
 Keep native payloads on native upgrades. A move's legality follows the
 current [delivery rules](../internal/monster/monster_ai.go). An
 adjacent knife thrower uses melee. A point-blank ship guard can shoot.
-Silence blocks replacement spells. Round new amounts to nearest,
+A silenced actor makes no special move at all. Round new amounts to nearest,
 halves up. When two new bonuses compete on a hit, use the larger and
 consume the applicable charges. Duplicate marks, links and tethers
 never stack. A reaction may arm once per actor per round.
@@ -355,6 +355,9 @@ the first hit gets Ambush.
   Disable, interrupt, kill or convert the caster to cancel. No retarget,
   catch-up shot or fresh attack on a missed release. Cancel if the caster
   cannot release on its next eligible action after the warning.
+  In the Classic turn style a release and a move on the approach show their
+  swing first, as every attack does. An enemy that falls in the swing does
+  not strike.
 - Across all enemies fighting this party, allow **two new moves on Hard
   or three on Impossible per round**, with at most one or two respectively
   using the same new move. Charge on commitment, including openings, never on
@@ -490,8 +493,8 @@ vanish on death. A ward dims them and keeps its own sparks in front.
 | [Miyabi Ningyo](../assets/sprites/mobs/ningyo_walking_r.png) | Warm ivory kimono panels, with a pale champagne glint | Skin, hair, red leaves, lining, belt and fan |
 
 **Visual checks.** Preview through the production renderer
-in the existing FX monster group. Make "Elite Glow" and each
-appearance searchable there. Compare ordinary and promoted copies,
+on the editor's FX page, under "Monsters - Glow". Each
+appearance is searchable there. Compare ordinary and promoted copies,
 authored elites and the [Golden Thief Bug](../assets/sprites/mobs/golden_thief_bug_walking_l.png).
 Check walk, [firing](../assets/sprites/mobs/ashigaru_firelock_attacking_r.png),
 [fan movement](../assets/sprites/mobs/ningyo_attacking_r.png), camera turns,

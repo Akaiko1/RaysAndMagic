@@ -21,17 +21,19 @@ import (
 //
 //	go test -tags balance ./internal/game -run TestBalanceSweep -v
 //
-// BALANCE_MODE=rt fights in real time (default tb). BALANCE_TRIALS (default
-// 10), BALANCE_PARTY, BALANCE_LEVEL and BALANCE_KIND narrow the sweep;
-// BALANCE_OUT writes every cell as JSON.
+// BALANCE_MODE is tb (the Fast turn style, the default), classic or rt.
+// BALANCE_TRIALS (default 10), BALANCE_PARTY, BALANCE_LEVEL and BALANCE_KIND
+// narrow the sweep; BALANCE_OUT writes every cell as JSON.
 func TestBalanceSweep(t *testing.T) {
 	a := newBalanceArena(t)
 	switch mode := os.Getenv("BALANCE_MODE"); mode {
 	case "", "tb":
+	case "classic":
+		a.classic = true
 	case "rt":
 		a.rt = true
 	default:
-		t.Fatalf("BALANCE_MODE=%q: want tb or rt", mode)
+		t.Fatalf("BALANCE_MODE=%q: want tb, classic or rt", mode)
 	}
 	trials := balanceEnvInt("BALANCE_TRIALS", 10)
 	encounters := balanceEncounters(a, a.wm)

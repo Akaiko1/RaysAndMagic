@@ -190,8 +190,7 @@ func (cs *CombatSystem) detonateFlask(p *FlaskProjectile, x, y float64) {
 	attack.Packet, _ = cs.flaskDamagePacket(p.Damage, d.Flask.Element, nil)
 	attack.byHero(p.Attacker)
 	// One burst is one action: its victims share one note charge.
-	defer cs.beginNoteClaim()()
-	cs.claim.paid = true
+	defer cs.beginNoteClaim(true)()
 	attack.claim = cs.claim
 	// A flask is a consumable, not a weapon, spell or trap hit: the Dark Elf
 	// binding never replaces it (skill.dark_elf_binding), and each victim's

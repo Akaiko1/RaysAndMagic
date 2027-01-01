@@ -370,13 +370,15 @@ func (cs *CombatSystem) distributePartyHealing(pool int) {
 	}
 }
 
+// sharePartyLife evens out the HP of the living and heals them by bonus. Only
+// the bonus is healing: what a hero had already is theirs to give and take.
 func (cs *CombatSystem) sharePartyLife(bonus int) []*character.MMCharacter {
 	var living []*character.MMCharacter
-	pool := bonus
+	own := 0
 	for _, c := range cs.game.party.Members {
 		if c.IsLiving() {
 			living = append(living, c)
-			pool += c.HitPoints
+			own += c.HitPoints
 		}
 	}
 	if len(living) == 0 {
@@ -389,17 +391,22 @@ func (cs *CombatSystem) sharePartyLife(bonus int) []*character.MMCharacter {
 	// Water filling caps small heroes without discarding the overflow owed to
 	// larger ones. Sorting affects only the local view, never party order.
 	sort.SliceStable(living, func(i, j int) bool { return living[i].MaxHitPoints < living[j].MaxHitPoints })
+	pool := own + bonus
+	heals := make([]int, len(living))
 	for i, c := range living {
-		hp := min(c.MaxHitPoints, pool/(len(living)-i))
-		c.HitPoints = hp
-		pool -= hp
+		left := len(living) - i
+		share, hp := min(c.MaxHitPoints, own/left), min(c.MaxHitPoints, pool/left)
+		c.HitPoints, heals[i] = share, hp-share
+		own, pool = own-share, pool-hp
 	}
-	// Redistribution uses all available HP before any healing is wasted. Only
-	// the remaining pool is excess healing, shared among the living recipients.
+	// Redistribution uses all available HP before any healing is wasted. What
+	// remains is shared among the living too: it fills whom a Blackout left
+	// short, and the rest overflows.
 	for i, c := range living {
 		excess := max(0, pool) / (len(living) - i)
-		cs.queueOverflow(c, excess)
 		pool -= excess
+		given, gained := cs.game.giveHP(c, heals[i]+excess)
+		cs.queueOverflow(c, given-gained)
 	}
 	return living
 }

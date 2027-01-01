@@ -65,7 +65,7 @@ func (d MonsterDefinition) CampaignRank(t *config.ChallengeTier, level int) bool
 		return false
 	}
 	if d.Elite {
-		return t.Rank.Authored
+		return *t.Rank.Authored
 	}
 	return d.CampaignRegular() && level >= t.Rank.MinLevel
 }

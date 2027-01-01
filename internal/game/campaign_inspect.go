@@ -22,9 +22,18 @@ func challengeNativeBonus(d monster.MonsterDefinition, t *config.ChallengeTier, 
 	return 0
 }
 
-// nativeChance is a native attack's chance with a campaign bonus added.
-func nativeChance(a *monster.PartyAttack, bonus int) float64 {
-	return min(1, a.Chance+float64(bonus)/100)
+// nativeChance is the chance of a native attack of m. The campaign's bonus goes
+// to the first attack of a round that can use it.
+func nativeChance(m *monster.Monster3D, d monster.MonsterDefinition, t *config.ChallengeTier, a *monster.PartyAttack) float64 {
+	if bonus := challengeNativeBonus(d, t, a); bonus > 0 && campaignFirst(m, usedShot) {
+		return min(1, a.Chance+float64(bonus)/100)
+	}
+	return a.Chance
+}
+
+// restedMonster has used nothing this round, as a description sees it.
+func restedMonster() *monster.Monster3D {
+	return &monster.Monster3D{Challenge: monster.ChallengeState{Initialized: true}}
 }
 
 // CampaignAbility separates the name from its effect so the bestiary need
@@ -69,7 +78,7 @@ func traitEffect(d monster.MonsterDefinition, level config.Difficulty, id string
 				continue
 			}
 			if bonus := challengeNativeBonus(d, t, a); bonus > 0 {
-				return uitext.Text("challenge.shot_detail", a.Name, config.NumberText(nativeChance(a, bonus)*100), round, bonus)
+				return uitext.Text("challenge.shot_detail", a.Name, config.NumberText(nativeChance(restedMonster(), d, t, a)*100), round, bonus)
 			}
 		}
 	case "channel":
@@ -88,7 +97,7 @@ func traitEffect(d monster.MonsterDefinition, level config.Difficulty, id string
 		return uitext.Text("challenge.reinforce_detail", t.Reinforce)
 	case "ground_break":
 		effect := uitext.Text("challenge.break_detail", config.RoundsText(b.ResponseRounds), b.BreakPct)
-		if level == config.Impossible {
+		if level.BreakRepeats() {
 			effect += " " + uitext.Text("challenge.again", config.RoundsText(challengeRest(id)))
 		}
 		return effect
@@ -122,18 +131,13 @@ func FirstOpenAttackPercent(d monster.MonsterDefinition, t *config.ChallengeTier
 		take(reserved)
 		return open
 	}
-	raised := false
+	rested := restedMonster()
 	for i := range d.Abilities.PartyAttacks {
 		a := &d.Abilities.PartyAttacks[i]
 		if a.Trigger != monster.PartyAttackOnAttack {
 			continue
 		}
-		bonus := 0
-		if !raised {
-			bonus = challengeNativeBonus(d, t, a)
-			raised = bonus > 0
-		}
-		take(nativeChance(a, bonus))
+		take(nativeChance(rested, d, t, a))
 	}
 	return open
 }
@@ -227,7 +231,7 @@ func CampaignMove(id string, t *config.ChallengeTier) CampaignAbility {
 	if _, cast := b.WarningVisuals[id]; cast && id != "entangle" { // the tether bites at once
 		move.Effect += " " + uitext.Text("challenge.lands", config.RoundsText(b.ResponseRounds))
 	}
-	if id != "pounce" { // once a fight
+	if id != "pounce" { // once for good
 		move.Effect += " " + uitext.Text("challenge.again", config.RoundsText(challengeRest(id)))
 	}
 	return move
@@ -245,6 +249,7 @@ func challengeEffect(id string, t *config.ChallengeTier) string {
 	b := &config.Balance().Campaign
 	mark := config.RoundsText(b.MarkRounds)
 	e := signaturePower(t)
+	school := uitext.Capitalize(b.School(id))
 	switch id {
 	case "pounce":
 		return uitext.Text("challenge.pounce", t.Pounce)
@@ -270,25 +275,25 @@ func challengeEffect(id string, t *config.ChallengeTier) string {
 	case "arc":
 		return uitext.Text("challenge.arc", t.Arc, t.Bounce)
 	case "life_tap":
-		return uitext.Text("challenge.life_tap", t.Tap, t.Leech)
+		return uitext.Text("challenge.life_tap", t.Tap, school, t.Leech)
 	case "follow_through":
 		return uitext.Text("challenge.follow_through", t.Follow)
 	case "rupture":
-		return uitext.Text("challenge.rupture", e.Rupture)
+		return uitext.Text("challenge.rupture", e.Rupture, school)
 	case "blood_tithe":
-		return uitext.Text("challenge.blood_tithe", e.BloodTithe)
+		return uitext.Text("challenge.blood_tithe", e.BloodTithe, school)
 	case "crossfire":
-		return uitext.Text("challenge.crossfire", e.Crossfire)
+		return uitext.Text("challenge.crossfire", e.Crossfire, school)
 	case "sunder":
 		return uitext.Text("challenge.sunder", e.Sunder, e.SunderHits, mark, e.SunderArmor)
 	case "reprisal":
-		return uitext.Text("challenge.reprisal", e.Reprisal, e.ReprisalBonus, e.ReprisalLimit)
+		return uitext.Text("challenge.reprisal", e.Reprisal, school, e.ReprisalBonus, e.ReprisalLimit)
 	case "blackout":
-		return uitext.Text("challenge.blackout_cast", e.Blackout, e.HealingPct, mark)
+		return uitext.Text("challenge.blackout_cast", e.Blackout, school, e.HealingPct, mark)
 	case "soul_chain":
-		return uitext.Text("challenge.soul_chain", e.SoulChain)
+		return uitext.Text("challenge.soul_chain", e.SoulChain, school, e.SoulChainHeroes)
 	case "war_cry":
-		return uitext.Text("challenge.war_cry", e.WarCry, mark)
+		return uitext.Text("challenge.war_cry", e.WarCryAllies, e.WarCry, mark)
 	}
 	return ""
 }

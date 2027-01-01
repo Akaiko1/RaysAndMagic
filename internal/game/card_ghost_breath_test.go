@@ -403,9 +403,8 @@ func TestDragonBreathFreeSpellKeepsOnlyNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cs.beginNoteClaim()()
+	defer cs.beginNoteClaim(true)()
 	parent := cs.claim
-	parent.paid = true
 	if !cs.castResolvedSpell(def.ID, def, hero, 0, false, false) || len(cs.game.magicProjectiles) == 0 {
 		t.Fatal("no bolt")
 	}

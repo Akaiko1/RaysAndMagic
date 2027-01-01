@@ -406,8 +406,8 @@ func (c *MapConfigs) ValidateAdventures() error {
 			if b.Monster == "" || b.ArmorFloor < 0 {
 				return fail("invalid boss policy")
 			}
-			if ValidateEffectSeconds("boss cooldown_seconds", b.CooldownSeconds) != nil || CombatRounds(b.CooldownSeconds) < 2 {
-				return fail("boss cooldown_seconds must be whole rounds, at least 2")
+			if ValidateEffectSeconds("boss cooldown_seconds", b.CooldownSeconds) != nil || CombatRounds(b.CooldownSeconds) < MinBossCooldownRounds {
+				return fail(fmt.Sprintf("boss cooldown_seconds must be whole rounds, at least %d", MinBossCooldownRounds))
 			}
 			if b.HealPercent < 0 || b.HealPercent > 100 || b.HealCeilingPercent < 0 || b.HealCeilingPercent > 100 || (b.HealPercent > 0 && b.HealCeilingPercent == 0) {
 				return fail("regeneration needs heal_percent 1..100 per round and heal_ceiling_percent 1..100")

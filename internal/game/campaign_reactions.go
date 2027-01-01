@@ -40,14 +40,18 @@ func (g *MMGame) linkGuard(guard *monster.Monster3D) {
 	}
 }
 
-// Resolve before any dodge, reduction, execute, hit feedback or kill credit.
-func (g *MMGame) directRecipient(m *monster.Monster3D, claim *noteClaim) *monster.Monster3D {
+// directRecipient is who takes an attack meant for m alone: its guard steps in
+// once, if the attack can hurt them (reaches; nil is anyone). Whoever takes it is
+// attacked directly. Resolve before any dodge, reduction, execute, hit feedback
+// or kill credit.
+func (g *MMGame) directRecipient(m *monster.Monster3D, claim *noteClaim, reaches func(*monster.Monster3D) bool) *monster.Monster3D {
 	if m == nil || !m.Challenge.Initialized {
 		return m
 	}
-	guard := g.guardOf(m)
-	m.Challenge.Guard = ""
-	if guard != nil {
+	if guard := g.guardOf(m); guard == nil {
+		m.Challenge.Guard = ""
+	} else if reaches == nil || reaches(guard) {
+		m.Challenge.Guard = ""
 		g.AddCombatMessage(uitext.Text("combat.challenge.intercept", guard.Name, m.Name))
 		m = guard
 	}
@@ -138,8 +142,9 @@ func (cs *CombatSystem) campaignBasic(m *monster.Monster3D, damage int, shot boo
 		if hasMove(m, "deep_toll") {
 			pct = max(pct, t.Whisper)
 		}
-		if hasMove(m, "lock_on") && !g.partyRooted() && (a == nil || !a.companion) && campaignFirst(m, usedLock) {
-			if c.Tracking && !c.Active("tracking") && c.LockTile == g.campaignTile() {
+		// A shot while the aim is still being set leaves it alone.
+		if hasMove(m, "lock_on") && !c.Active("tracking") && !g.partyRooted() && (a == nil || !a.companion) && campaignFirst(m, usedLock) {
+			if c.Tracking && c.LockTile == g.campaignTile() {
 				pct = max(pct, t.LockOn)
 			}
 			c.Tracking = true
@@ -174,9 +179,13 @@ func (g *MMGame) consumeBreach(h *character.MMCharacter) int {
 	return mark.Percent
 }
 
-func (g *MMGame) campaignHeal(h *character.MMCharacter, amount int) int {
+// giveHP is the one way a hero is healed, whatever heals: given is the heal
+// they receive, which a Blackout cuts, gained the HP it added. The rest was
+// above their maximum.
+func (g *MMGame) giveHP(h *character.MMCharacter, amount int) (given, gained int) {
+	given = amount
 	if amount > 0 && g.pressure.Blackout[h.ActorID].Active() {
-		return challengeScale(amount, config.Balance().Campaign.Elite.HealingPct)
+		given = challengeScale(amount, config.Balance().Campaign.Elite.HealingPct)
 	}
-	return amount
+	return given, h.GainHP(given)
 }

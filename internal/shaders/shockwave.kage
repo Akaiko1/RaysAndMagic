@@ -6,14 +6,12 @@ package main
 //include glow_band.kageinc
 //include premul_over.kageinc
 //include weapon_noise.kageinc
+//include broken_run.kageinc
 
 // The longer lumps of sod tear along shorter ones. Interpolate around
 // the turn so the two ends of the moving bank meet.
 func torn(u, count, seed float) float {
-	i := floor(u*count)
-	a := fxHash(vec2(mod(i,count),seed))
-	b := fxHash(vec2(mod(i+1.,count),seed))
-	return mix(a,b,fract(u*count))-.5
+	return brokenRun(u*count,seed,count)
 }
 
 // The leading chips turn above the break. The lower shower of sharp grit

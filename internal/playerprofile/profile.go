@@ -190,11 +190,11 @@ func (d *Data) ObserveRun(id string, won, lost bool) {
 	d.Runs[id] = r
 }
 
-// RankVictory adds a won run to metrics, the victory counters its difficulty
-// raises, once. Call it after ObserveRun.
-func (d *Data) RankVictory(id string, metrics []string) {
+// RankVictory adds a won run to the victory counters of its difficulty, which
+// metrics names, once. Call it after ObserveRun.
+func (d *Data) RankVictory(id string, metrics func(name string) []string) {
 	if r := d.Runs[id]; r.Won && !r.Ranked {
-		for _, metric := range metrics {
+		for _, metric := range metrics("victories") {
 			d.Add(metric, 1)
 		}
 		r.Ranked = true

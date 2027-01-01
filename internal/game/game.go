@@ -1219,6 +1219,9 @@ func newMMGame(cfg *config.Config, preview bool) *MMGame {
 		if err := game.validateCampaignPlacements(); err != nil {
 			panic(err)
 		}
+		if err := validateAchievementTargets(); err != nil {
+			panic(err)
+		}
 	}
 
 	// Fail fast on buff_fx_sprite / slash_fx / projectile_fx typos (sprite
@@ -1708,6 +1711,17 @@ func (g *MMGame) settleAshore(message string) {
 	if g.leftTile(fromX, fromY) {
 		g.AddCombatMessage(message)
 	}
+}
+
+// leaveTile ends the party's own move (a step, a Jump, a Pilgrim teleport) from
+// the tile (tx, ty) and reports whether they left it. Leaving breaks a tether
+// before anything else the move sets off.
+func (g *MMGame) leaveTile(tx, ty int) bool {
+	left := g.leftTile(tx, ty)
+	if left {
+		g.breakTether()
+	}
+	return left
 }
 
 // leftTile reports that the party no longer stands on the tile (tx, ty).
@@ -2917,7 +2931,7 @@ func (g *MMGame) rtCharReady(idx int) bool {
 		return false
 	}
 	m := g.party.Members[idx]
-	return m.CanUseCombatAction() && (m.AnyWeaponHandReady() || m.RTCooldown <= 0)
+	return m.CanUseCombatAction() && m.ActionWait() == 0
 }
 
 // rtActionKind is the real-time action a held key performs. The party cycle is
@@ -3208,7 +3222,7 @@ func (g *MMGame) updatePartyClocks() {
 	}
 	// Turn-based frames tick no regen (endPartyTurn does), so only real time
 	// asks whether the party fights.
-	clock := character.PartyClock{TurnBased: g.turnBasedMode, AdjustHealing: g.campaignHeal}
+	clock := character.PartyClock{TurnBased: g.turnBasedMode, Heal: g.giveHP}
 	if !clock.TurnBased {
 		clock.InCombat = g.partyInCombat()
 	}
@@ -3355,7 +3369,7 @@ func (g *MMGame) endPartyTurn() {
 	g.tickShade(true)
 	inCombat := g.partyInCombat()
 	for _, member := range g.party.Members {
-		member.TickRegen(character.PartyClock{TurnBased: true, InCombat: inCombat, AdjustHealing: g.campaignHeal})
+		member.TickRegen(character.PartyClock{TurnBased: true, InCombat: inCombat, Heal: g.giveHP})
 		member.SpendStunTurn()
 	}
 

@@ -127,14 +127,14 @@ func (g *MMGame) partyTurnUnsettled() bool {
 	toll, breath := g.wraithGear.Toll, g.hasBreathCard()
 	for i := range g.arrows {
 		a := &g.arrows[i]
-		if a.flying() && a.HeroBlow && !a.Continuation &&
+		if a.ownBlow() &&
 			(a.SkipMonster == nil && g.relicShotPending(a.Attacker, a.claim, false, false) || breath && a.claim.canBreathe() || toll.Life.Active() && toll.answeredBy(a.Attacker, a)) {
 			return true
 		}
 	}
 	for i := range g.magicProjectiles {
 		p := &g.magicProjectiles[i]
-		if p.flying() && !p.NoCollide && !p.controls() &&
+		if p.strikes() &&
 			(breath && p.claim.canBreathe() || p.oneTarget() && (g.heldToll(p.Attacker, p.claim) != nil || g.relicShotPending(p.Attacker, p.claim, true, false))) {
 			return true
 		}
@@ -489,10 +489,8 @@ func (gl *GameLoop) monsterCombatStepTB(m *monster.Monster3D) {
 	if m.CanPounce() {
 		if gl.game.combat.monsterPouncePointInReachTB(m, playerX, playerY, m.PounceCD.Turns) {
 			if gl.game.combat.executePounce(m, playerX, playerY) {
-				m.Challenge.Landing = hasMove(m, "ambush")
 				gl.game.AddCombatMessage(uitext.Text("combat.pounces_at_the_party", m.Name))
-				gl.monsterAttackTurnBased(m)
-				m.Challenge.Landing = false
+				gl.strikeFromLeapTB(m)
 				m.ArmPounceCooldown()
 				return
 			}
@@ -568,6 +566,13 @@ func (cs *CombatSystem) pounceGridReach(m *monster.Monster3D, x, y float64) bool
 // monsterAttackTurnBased handles a monster attack in turn-based mode.
 func (gl *GameLoop) monsterAttackTurnBased(m *monster.Monster3D) {
 	gl.game.combat.commitMonsterAttack(m, monsterAttackDestination{}, monsterAttackTurn)
+}
+
+// strikeFromLeapTB is the attack of a monster whose leap has just landed.
+func (gl *GameLoop) strikeFromLeapTB(m *monster.Monster3D) {
+	m.Challenge.Landing = hasMove(m, "ambush")
+	defer func() { m.Challenge.Landing = false }() // a timeline dropped in the pause unwinds here
+	gl.monsterAttackTurnBased(m)
 }
 
 // tryMonsterAttackFoeTurnBased applies the same logical-post gate used for

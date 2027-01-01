@@ -117,7 +117,7 @@ func campaignBonus(d monster.MonsterDefinition, hp, attack int) string {
 // ordinary rolls together makes the same monster easy to compare by tier.
 // called adds the line of the copies a boss brings into its fight.
 func appendCampaignAbilities(out []infoLine, d monster.MonsterDefinition, called bool) []infoLine {
-	if !d.Boss && !called && len(d.Challenge) == 0 {
+	if !d.Boss && !called && !d.CampaignScaled() {
 		return out
 	}
 	for _, level := range config.Difficulties[1:] {

@@ -1,0 +1,7 @@
+// Straight runs between fixed broken tips, one for each whole x. A period above
+// zero joins the ends of a ring. Needs weapon_noise.kageinc.
+func brokenRun(x, key, period float) float {
+	tips := floor(x)+vec2(.0,1.)
+	if period > .0 { tips = mod(tips,vec2(period)) }
+	return mix(fxHash(vec2(tips.x,key)),fxHash(vec2(tips.y,key)),fract(x))-.5
+}

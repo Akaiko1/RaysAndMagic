@@ -68,7 +68,8 @@ func IsProbability(p float64) bool { return p >= 0 && p <= 1 }
 // requirePositive fails on the first key that is missing, zero, negative or
 // not finite: every rule number is required and positive, every list and map
 // non-empty. A mastery ladder (Tiers) has four values that never fall, start
-// at zero or more and end above zero.
+// at zero or more and end above zero. A switch is a *bool: false is a value, a
+// missing key is not.
 func requirePositive(path string, v reflect.Value) error {
 	bad := func() error { return fmt.Errorf("%s must be set and positive", path) }
 	if t, ok := v.Interface().(Tiers); ok {
@@ -78,6 +79,15 @@ func requirePositive(path string, v reflect.Value) error {
 		return nil
 	}
 	switch v.Kind() {
+	case reflect.Bool:
+		return fmt.Errorf("%s must be a *bool, or a missing key reads as false", path)
+	case reflect.Pointer:
+		if v.IsNil() {
+			return fmt.Errorf("%s must be set", path)
+		}
+		if v.Elem().Kind() != reflect.Bool {
+			return requirePositive(path, v.Elem())
+		}
 	case reflect.Map:
 		if v.Len() == 0 {
 			return bad()

@@ -285,6 +285,14 @@ func (g *MMGame) startSecondToll(caster *character.MMCharacter, m *monsterPkg.Mo
 // charged: the mark's charge_seconds are over.
 func (mark secondToll) charged() bool { return mark.Life.Active() && !mark.Charge.Active() }
 
+// damage is what the mark deals if it rings now.
+func (mark secondToll) damage() int {
+	if mark.charged() {
+		return mark.Rule.ChargedDamage
+	}
+	return mark.Rule.Damage
+}
+
 // answeredBy: a direct hit of hero, by shot if it was one, rings the mark. Not
 // its caster's own, and a fork's second arrow is no hit of its own.
 func (mark secondToll) answeredBy(hero *character.MMCharacter, shot *Arrow) bool {
@@ -301,11 +309,7 @@ func (cs *CombatSystem) ringSecondToll(m *monsterPkg.Monster3D, landed partyMons
 		return
 	}
 	cs.game.wraithGear.Toll = secondToll{}
-	amount := mark.Rule.Damage
-	if mark.charged() {
-		amount = mark.Rule.ChargedDamage
-	}
-	cs.elementalWeaponBonus(m, landed.Attacker, amount, mark.Rule.School, uitext.Text("combat.second_toll"))
+	cs.elementalWeaponBonus(m, landed.Attacker, mark.damage(), mark.Rule.School, uitext.Text("combat.second_toll"))
 }
 
 // endTollTurn drops the mark in its last round as the enemies' turn begins: it

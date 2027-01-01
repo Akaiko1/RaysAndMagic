@@ -577,11 +577,11 @@ func (cs *CombatSystem) applyProjectileDamage(projectile interface{}, monster *m
 		switch shot := projectile.(type) {
 		case *MagicProjectile:
 			if shot.oneTarget() && (shot.Damage > 0 || shot.TrueDamage > 0 || disintegrateChance > 0) {
-				monster = cs.game.directRecipient(monster, shot.claim)
+				monster = cs.game.directRecipient(monster, shot.claim, nil)
 			}
 		case *Arrow:
 			if !shot.Continuation && (shot.Damage > 0 || shot.TrueDamage > 0) {
-				monster = cs.game.directRecipient(monster, shot.claim)
+				monster = cs.game.directRecipient(monster, shot.claim, nil)
 			}
 		}
 	}

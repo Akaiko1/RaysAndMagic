@@ -156,7 +156,7 @@ func (g *MMGame) headBadgeLines(h headBadgeHover) []string {
 		add(uitext.Text("head.opening"))
 	case config.StackBadgeExposeGuard:
 		u := g.encounterGear.Foes[m.ID]
-		add(uitext.Text("head.watcher", hero(u.GuardBy), uitext.Text("weapon.expose_guard", u.Guard.BonusPct, u.Guard.Limit)))
+		add(uitext.Text("head.watcher", hero(u.GuardBy), u.Guard.Text()))
 	case config.StackBadgeJam:
 		add(uitext.Text("head.jam"))
 	case config.StackBadgeStudy:
@@ -181,11 +181,7 @@ func (g *MMGame) headBadgeLines(h headBadgeHover) []string {
 		}
 	case config.StackBadgeSecondToll, config.StackBadgeSecondTollCharged:
 		mark := g.wraithGear.Toll
-		amount := mark.Rule.Damage
-		if mark.charged() {
-			amount = mark.Rule.ChargedDamage
-		}
-		add(uitext.Text("head.watcher", hero(mark.Caster), uitext.Text("head.toll", amount, mark.Rule.School)))
+		add(uitext.Text("head.watcher", hero(mark.Caster), uitext.Text("head.toll", mark.damage(), mark.Rule.School)))
 		if mark.Charge.Active() {
 			add(uitext.Text("head.charge", mark.Rule.ChargedDamage, g.badgeDuration(mark.Charge)))
 		}
@@ -227,11 +223,11 @@ func (g *MMGame) badgeWeaponRule(h headBadgeHover) string {
 			switch h.key.kind {
 			case config.StackBadgeBellStun:
 				if b := w.BellStun; b != nil {
-					return uitext.Text("weapon.bell_stun", b.Hits, config.DurationText(b.Seconds))
+					return b.Text()
 				}
 			case config.StackBadgeHourStrike:
 				if w.HourStrikeMarks > 0 {
-					return uitext.Text("weapon.hour_strike", w.HourStrikeMarks, config.NumberText(w.HourStrikeMultiplier))
+					return w.HourStrikeText()
 				}
 			case "mark":
 				if a := w.ElementalAbility; a != nil && a.Kind == h.key.mark {

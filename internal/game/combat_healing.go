@@ -10,57 +10,56 @@ import (
 	"ugataima/internal/spells"
 )
 
-// healMember is the single source for applying a heal to ONE party member: add
-// HP, clamp to max, clear Unconscious when revived above 0, and flash the green
-// "+" overlay. Every single-target heal path funnels through here so the clamp /
-// revive / VFX behaviour can't drift between them.
-func (cs *CombatSystem) healMember(idx, amount int) *character.MMCharacter {
+// healMember is a healing spell's or a card's heal of ONE party member: the HP
+// (giveHP), its overflow, waking them above 0 HP and the green "+" overlay. It
+// returns the member and the heal they were given.
+func (cs *CombatSystem) healMember(idx, amount int) (*character.MMCharacter, int) {
 	if idx < 0 || idx >= len(cs.game.party.Members) {
-		return nil
+		return nil, 0
 	}
 	m := cs.game.party.Members[idx]
 	if m == nil {
-		return nil
+		return nil, 0
 	}
-	amount = cs.game.campaignHeal(m, amount)
-	before := m.HitPoints
-	m.HitPoints += amount
-	if m.HitPoints > m.MaxHitPoints {
-		m.HitPoints = m.MaxHitPoints
-	}
-	cs.queueOverflow(m, amount-(m.HitPoints-before))
+	given, gained := cs.game.giveHP(m, amount)
+	cs.queueOverflow(m, given-gained)
 	if m.HitPoints > 0 {
 		m.RemoveCondition(character.ConditionUnconscious)
 	}
 	cs.game.TriggerPartyHeal(idx) // rising green "+" overlay on the healed card
-	return m
+	return m, given
 }
 
-func (cs *CombatSystem) healWholeParty(amount int) []*character.MMCharacter {
-	var healed []*character.MMCharacter
+// healWholeParty heals every living member, and returns them with the smallest
+// and the largest heal given.
+func (cs *CombatSystem) healWholeParty(amount int) (healed []*character.MMCharacter, least, most int) {
+	least = amount
 	for i, m := range cs.game.party.Members {
 		if !m.IsLiving() {
 			continue
 		}
-		healed = append(healed, cs.healMember(i, amount))
+		member, given := cs.healMember(i, amount)
+		healed = append(healed, member)
+		least, most = min(least, given), max(most, given)
 	}
-	return healed
+	return healed, least, most
 }
 
 // Direct heals from the book, quick slot and triage use the same recipients
 // for HP and portrait effects. The caller has already resolved a single target.
-func (cs *CombatSystem) applyDirectHeal(id spells.SpellID, def spells.SpellDefinition, caster *character.MMCharacter, target int) (amount, count int) {
-	_, _, amount = cs.CalculateSpellHealing(id, caster)
+// It returns how many were healed and the smallest and the largest heal given.
+func (cs *CombatSystem) applyDirectHeal(id spells.SpellID, def spells.SpellDefinition, caster *character.MMCharacter, target int) (count, least, most int) {
+	_, _, amount := cs.CalculateSpellHealing(id, caster)
 	var healed []*character.MMCharacter
 	if def.HealParty {
-		healed = cs.healWholeParty(amount)
-	} else if member := cs.healMember(target, amount); member != nil {
-		healed = []*character.MMCharacter{member}
+		healed, least, most = cs.healWholeParty(amount)
+	} else if member, given := cs.healMember(target, amount); member != nil {
+		healed, least, most = []*character.MMCharacter{member}, given, given
 	}
 	if len(healed) > 0 {
 		cs.playSpellBuffFx(id, healed...)
 	}
-	return amount, len(healed)
+	return len(healed), least, most
 }
 
 // CastEquippedHeal casts the slotted heal (F) on handHealTarget's hero.
@@ -281,11 +280,15 @@ func (cs *CombatSystem) castKnownHealOn(spellID spells.SpellID, def spells.Spell
 		if def.Mechanic != nil {
 			return cs.applySpellEffect(spellID, def, caster, true)
 		}
-		healAmount, n := cs.applyDirectHeal(spellID, def, caster, targetIndex)
+		n, least, healAmount := cs.applyDirectHeal(spellID, def, caster, targetIndex)
 
 		// Party heal: restore everyone, ignore the single target.
 		if def.HealParty {
-			cs.game.logCombatLine(logToneGood, uitext.Text("combat.casts_healing_allies_for_hp", logSlot, logSlot, n, logSlot), logHeroName(caster), logKeyword("heal", def.Name), logHealed(healAmount))
+			line := uitext.Text("combat.casts_healing_allies_for_hp", logSlot, logSlot, n, logSlot)
+			if least < healAmount {
+				line = uitext.Text("combat.casts_healing_allies_for_up_to_hp", logSlot, logSlot, n, logSlot)
+			}
+			cs.game.logCombatLine(logToneGood, line, logHeroName(caster), logKeyword("heal", def.Name), logHealed(healAmount))
 			return castCommitted
 		}
 

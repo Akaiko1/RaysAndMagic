@@ -184,6 +184,13 @@ func (p *Arrow) flying() bool                  { return p.Active && p.LifeTime >
 func (p *FlaskProjectile) collisionID() string { return p.ID }
 func (p *FlaskProjectile) flying() bool        { return p.Active && p.LifeTime > 0 }
 
+// ownBlow: an arrow in flight as a hero loosed it, not a later part of the shot
+// (a burst, a ricochet).
+func (p *Arrow) ownBlow() bool { return p.flying() && p.HeroBlow && !p.Continuation }
+
+// strikes: a bolt in flight that will hurt what it meets.
+func (p *MagicProjectile) strikes() bool { return p.flying() && !p.NoCollide && !p.controls() }
+
 // keepFlying filters shots in place, unregistering each one that landed or
 // expired.
 func keepFlying[T any, P interface {

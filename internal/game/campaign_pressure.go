@@ -201,7 +201,7 @@ func (g *MMGame) groundBreakDue(m *monster.Monster3D) bool {
 		return false
 	}
 	if m.Challenge.Opener {
-		return g.Difficulty == config.Impossible
+		return g.Difficulty.BreakRepeats()
 	}
 	return m.SummonFirstDone
 }
@@ -264,17 +264,15 @@ func (cs *CombatSystem) announceChallenge(m *monster.Monster3D, id string) bool 
 	case "war_cry":
 		w.Allies = append(w.Allies, m.ID)
 		names = append(names, m.Name)
-		for _, a := range g.challengeAllies(m, b.PackRadius, "") {
+		allies := g.challengeAllies(m, b.PackRadius, "")
+		for _, a := range allies[:min(len(allies), b.Elite.WarCryAllies)] {
 			w.Allies = append(w.Allies, a.ID)
 			names = append(names, a.Name)
-			if len(w.Allies) == 3 {
-				break
-			}
 		}
 	case "crushing_blow", "take_aim", "entangle", "sunder", "blood_tithe", "reprisal", "soul_chain":
 		n := 1
 		if id == "soul_chain" {
-			n = 2
+			n = b.Elite.SoulChainHeroes
 		}
 		for _, h := range cs.randomLivingMembers(n) {
 			w.Heroes = append(w.Heroes, relicActorID(h))
@@ -307,6 +305,16 @@ func (g *MMGame) campaignOpeners() {
 	if g.Difficulty.Tier() == nil || g.world == nil || g.combat == nil {
 		return
 	}
+	opener := func(m *monster.Monster3D) string {
+		switch {
+		case m.Challenge.Opener:
+			return ""
+		case g.groundBreakDue(m):
+			return "ground_break"
+		}
+		return m.Challenge.Signature
+	}
+	waiting := false
 	for _, m := range g.world.Monsters {
 		if !challengeEngaged(m) {
 			continue
@@ -315,19 +323,16 @@ func (g *MMGame) campaignOpeners() {
 		if hasMove(m, "sacrifice") {
 			g.linkGuard(m)
 		}
+		waiting = waiting || opener(m) != ""
 	}
-	if !g.canAnnounce() {
+	if !waiting || !g.canAnnounce() {
 		return
 	}
 	for _, m := range g.world.Monsters {
-		if !challengeEngaged(m) || m.Challenge.Opener {
+		if !challengeEngaged(m) {
 			continue
 		}
-		move := m.Challenge.Signature
-		if g.groundBreakDue(m) {
-			move = "ground_break"
-		}
-		if move != "" && g.combat.announceChallenge(m, move) {
+		if move := opener(m); move != "" && g.combat.announceChallenge(m, move) {
 			return
 		}
 	}
@@ -362,6 +367,13 @@ func (cs *CombatSystem) runChallengeCast(m *monster.Monster3D, turn bool) bool {
 	if turn && m.PeekTurnBasedSwings() == 0 {
 		valid = false
 	}
+	if valid {
+		// In Classic the swing shows first, with the marks still on the floor.
+		g.armMonsterAttackAnimation(m)
+		if g.classicBeat() && (g.pressure.Warning.Caster != m.ID || g.dropLostWarning()) {
+			return true
+		}
+	}
 	g.closeChallenge(!valid)
 	cs.payChallengeCast(m, turn)
 	if valid {
@@ -372,7 +384,6 @@ func (cs *CombatSystem) runChallengeCast(m *monster.Monster3D, turn bool) bool {
 
 func (cs *CombatSystem) landChallengeCast(m *monster.Monster3D, w challengeWarning) {
 	m.Challenge.Reserve = 0
-	cs.game.armMonsterAttackAnimation(m)
 	cs.monsterActionScope(m, nil, func() bool { cs.releaseChallenge(m, w); return true })
 }
 
@@ -394,7 +405,7 @@ func (g *MMGame) breakTether() {
 	if valid {
 		if h := g.campaignHero(w.Heroes[0]); h != nil {
 			g.combat.monsterActionScope(m, nil, func() bool {
-				g.combat.challengeHit(m, h, "entangle", g.Difficulty.Tier().Exit, "physical", false, false, "")
+				g.combat.challengeHit(m, h, "entangle", g.Difficulty.Tier().Exit, config.Balance().Campaign.School(w.Move), false, false, "")
 				return true
 			})
 		}

@@ -148,7 +148,7 @@ func (cs *CombatSystem) tryCardHealOnAttack() {
 		return
 	}
 	if m := cs.game.party.Members[idx]; m != nil && m.HitPoints > 0 {
-		cs.healMember(idx, amt)
+		_, amt = cs.healMember(idx, amt)
 		cs.game.logCombatLine(logToneGood, uitext.Text("combat.s_ningyo_card_mends_hp", logSlot, logSlot), logHeroName(m), logHealed(amt))
 	}
 }
@@ -803,8 +803,7 @@ func (cs *CombatSystem) equipmentAttackAtAngle(angle float64, explicitAim bool) 
 	// Ranged dispatch by `range` (config.RangedWeaponMinRangeTiles); validation
 	// rejects a bow/throwing/blaster category authored with melee reach.
 	// For ranged: roll crit and apply doubling inside createArrowAttack only.
-	defer cs.beginNoteClaim()()
-	cs.claim.paid = true
+	defer cs.beginNoteClaim(true)()
 	acted := false
 	summonRolled := false
 	if weaponDef.IsRanged() {
@@ -1290,7 +1289,7 @@ func (cs *CombatSystem) performMeleeHitDetection(weapon items.Item, damage int, 
 	struck := func(c meleeHitCandidate) bool { return slices.Contains(victims, c.m) }
 	cs.swingTarget = cs.meleePrimary(cands, struck, playerX, playerY)
 	if len(victims) == 1 && damage > 0 && weaponAoeRadius(weaponDef) <= 0 {
-		if guard := cs.game.directRecipient(victims[0], cs.claim); guard != victims[0] {
+		if guard := cs.game.directRecipient(victims[0], cs.claim, nil); guard != victims[0] {
 			victims[0], cs.swingTarget = guard, guard
 		}
 	}
@@ -2325,9 +2324,10 @@ func hitFromMonster(monster *monsterPkg.Monster3D, normalDamage int, damageType 
 // member: strikes, shots, casts and fields alike, each member of a whole-party
 // attack with its own hit and its own dodge roll. The hit snapshots normal/true
 // components and its dodge rider before resolution, so an in-flight champion
-// projectile cannot inherit a later hand or spell's mutable state. Returns true
-// for contact, even when armor or a guard stops all the damage.
-func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit) bool {
+// projectile cannot inherit a later hand or spell's mutable state. It returns
+// the HP the target lost, a save from death included, and whether the hit met
+// them, even when armor or a guard stopped all the damage.
+func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit) (lost int, struck bool) {
 	cs.recordMonsterPartyAttack(monster)
 	// An action on a foe that catches the party (a crossfire sweep): its
 	// party hits take the action's cut; an action on the party cut its
@@ -2339,7 +2339,7 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 	// A hero out of reach takes no hit: one that fell or died earlier in the
 	// same attack (a shared Feather excess) is still on its target list.
 	if !cs.game.canBeHit(target) {
-		return false
+		return 0, false
 	}
 	if sourceName == "" {
 		sourceName = "Monster"
@@ -2348,7 +2348,7 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 	// Ward eligibility deliberately exceeds hit.Spell; see magicWardBlocks.
 	// Melee and Hazard describe delivery, not immunity to the ward.
 	if cs.magicWardBlocks(hit.DamageType, hit.Spell, true) {
-		return false
+		return 0, false
 	}
 	if hit.rangedWeaponShot() {
 		if b := cs.game.advancedBuff(config.MechanicShield); b != nil {
@@ -2358,7 +2358,7 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 	// Spell Absorption preempts everything - an absorbed spell has nothing left
 	// to dodge, disintegrate with, or ride a status on.
 	if cs.tryAbsorbSpellHit(target, hit.Parts, hit.Spell, sourceName) {
-		return false
+		return 0, false
 	}
 
 	defense := heroMitigation{
@@ -2401,14 +2401,13 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 				line = uitext.Text("combat.perfect_dodge_evades", logSlot, logSlot)
 			}
 			cs.game.logCombatLine(logToneNone, line, logHeroName(target), logMonsterAs(monster, sourceName))
-			return false
+			return 0, false
 		}
 		school := "" // only true damage got through
 		if through.Normal > 0 {
 			school = normalizeDamageTypeStr(hit.DamageType)
 		}
-		cs.landHeroDamage(monster, target, sourceName, hit, mitigated, school, damageLogHeroDodge, false)
-		return false
+		return cs.landHeroDamage(monster, target, sourceName, hit, mitigated, school, damageLogHeroDodge, false), false
 	}
 
 	if hit.DisintegrateChance > 0 && rand.Float64() < hit.DisintegrateChance {
@@ -2417,41 +2416,40 @@ func (cs *CombatSystem) monsterHitCharacter(monster *monsterPkg.Monster3D, targe
 		if protected := cs.game.preserveFromLethal(target, damage); protected < damage {
 			// Preservation held the hero at 1 HP: what it lost is a hit like
 			// any other - a line, a scale, reflection.
-			lost := cs.heroLosesHP(target, protected, hostileName(monster, sourceName), &damageLog{
+			lost = cs.heroLosesHP(target, protected, hostileName(monster, sourceName), &damageLog{
 				Source: logMonsterAs(monster, sourceName),
 				Amount: protected,
 				Kind:   hit.LogKind,
 			})
 			cs.game.TriggerDamageHit(targetIndex, lost)
 			cs.reflectMonsterDamage(monster, target, lost, hit.Melee, hit.Hazard)
-			return true
+			return lost, true
 		}
 		target.Eradicate()
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.is_by", logSlot, logSlot, logSlot), logHeroName(target), logColored("eradicated", logDyingHP), logMonsterAs(monster, sourceName))
 		cs.game.TriggerDamageHit(targetIndex, damage)
-		return true
+		return damage, true
 	}
 
 	if hit.Parts == (damagecalc.Parts{}) {
 		switch {
 		case hit.StunRounds > 0:
 			heroHitTarget{cs: cs, hero: target, summary: hit.StunSummary}.stun(hit.StunRounds)
-			return true
+			return 0, true
 		case hit.DisintegrateChance > 0:
 			cs.game.logCombatLine(logToneNone, uitext.Text("combat.instakill.withstands", logSlot, logSlot), logHeroName(target), uitext.Text("combat.instakill.disintegration"))
-			return true
+			return 0, true
 		}
 	}
-	cs.landHeroDamage(monster, target, sourceName, hit, mitigate(hit.Parts), hit.DamageType, hit.LogKind, true)
-	return true
+	return cs.landHeroDamage(monster, target, sourceName, hit, mitigate(hit.Parts), hit.DamageType, hit.LogKind, true), true
 }
 
 // landHeroDamage settles a monster hit's mitigated damage on a hero: hit
 // triggers (resolveIncomingDamage), the HP loss with its line, knockout and
 // Drakehide scale (heroLosesHP), the damage flash; a struck (undodged) hit
 // adds its FX and the attacker's riders; every landing answers with
-// reflection, by the HP it took.
-func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit, mitigated damagecalc.Parts, school string, kind damageLogKind, struck bool) {
+// reflection, by the HP it took, which it returns.
+func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *character.MMCharacter, sourceName string, hit monsterCharacterHit, mitigated damagecalc.Parts, school string, kind damageLogKind, struck bool) int {
 	resolved := cs.resolveIncomingDamage(monster, target, mitigated.Total(), !hit.Hazard, cs.directHeroHit(hit))
 	lost := cs.heroLosesHP(target, resolved, hostileName(monster, sourceName), &damageLog{
 		Source:   logMonsterAs(monster, sourceName),
@@ -2482,6 +2480,7 @@ func (cs *CombatSystem) landHeroDamage(monster *monsterPkg.Monster3D, target *ch
 		cs.applyMonsterHitRiders(monster, hit.SpellID, heroHitTarget{cs: cs, hero: target, direct: cs.directHeroHit(hit)}, hit.Melee || hit.Projectile)
 	}
 	cs.reflectMonsterDamage(monster, target, lost, hit.Melee, hit.Hazard)
+	return lost
 }
 
 // reflectMonsterDamage answers damage actually received, including a typed true
@@ -3004,9 +3003,7 @@ func (cs *CombatSystem) tryAbsorbSpellHit(member *character.MMCharacter, parts d
 		return false
 	}
 	raw := parts.Total()
-	hpBefore := member.HitPoints
-	member.HitPoints = min(member.HitPoints+cs.game.campaignHeal(member, raw*absorption.RestoreHPPct/100), member.MaxHitPoints)
-	hpRestored := member.HitPoints - hpBefore
+	_, hpRestored := cs.game.giveHP(member, raw*absorption.RestoreHPPct/100)
 	spRestored := member.GainSP(raw * absorption.RestoreSPPct / 100)
 	if sourceName == "" {
 		sourceName = "the hostile"
@@ -3027,9 +3024,10 @@ func (cs *CombatSystem) damagePartyMemberElement(idx int, member *character.MMCh
 
 // damagePartyMemberParts applies an undodgeable damage packet through the shared
 // party pipeline and returns the resolved damage the caller's line names:
-// mitigate (armor%/resist/buffs), subtract, clamp at 0, knock out at 0 (the
-// Lich Card cheat-death chokepoint), and flash the damage-blink. Callers supply their
-// own flavor line, hostility, and any extra VFX (e.g. party flame).
+// mitigate (armor%/resist/buffs), subtract down to the difficulty's floor
+// (HeroHPFloor), knock out at 0 (the Lich Card cheat-death chokepoint), and
+// flash the damage-blink. Callers supply their own flavor line, hostility, and
+// any extra VFX (e.g. party flame).
 func (cs *CombatSystem) damagePartyMemberParts(idx int, member *character.MMCharacter, parts damagecalc.Parts, school string, hostileSpell bool) int {
 	dealt, _ := cs.damagePartyMemberPartsFromSource(idx, member, parts, school, hostileSpell, nil)
 	return dealt

@@ -12,7 +12,6 @@ import (
 	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
-	"ugataima/internal/mathutil"
 	monsterPkg "ugataima/internal/monster"
 	"ugataima/internal/spells"
 	"ugataima/internal/status"
@@ -352,8 +351,7 @@ func (b *stackBadge) lines(g *MMGame) []string {
 	case badgeGhostForm:
 		detail = uitext.Text("badge.ghost_form")
 	case badgeDebt:
-		seconds := mathutil.CeilDiv(b.frames, g.config.GetTPS())
-		due := config.DurationTextOf(strconv.Itoa(seconds), strconv.Itoa(b.turns), b.turns == 1)
+		due := g.badgeDuration(status.DualClock{Frames: b.frames, Turns: b.turns})
 		detail = uitext.Text("badge.debt", b.least, due)
 		if b.down {
 			detail = uitext.Text("badge.debt_down", b.least, due)

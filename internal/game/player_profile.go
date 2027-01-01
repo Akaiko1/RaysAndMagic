@@ -156,7 +156,7 @@ func (g *MMGame) updatePlayerProfile(now time.Time) {
 			won = won || g.questManager.VictoryCompleted()
 		}
 		d.ObserveRun(g.playthroughID, won, g.gameOver)
-		d.RankVictory(g.playthroughID, g.CampaignDifficulty().Metrics("victories"))
+		d.RankVictory(g.playthroughID, g.CampaignDifficulty().Metrics)
 		active, captives, reserve := character.StartingRoster(g.config)
 		rosterSize := len(active) + len(captives) + len(reserve)
 		if rosterSize > 0 && len(g.party.Captive) == 0 && len(g.party.Members)+len(g.party.Reserve) >= rosterSize {
@@ -255,8 +255,32 @@ func (g *MMGame) recordProfileActiveHeroes() {
 	}
 }
 
+// validateAchievementTargets: an achievement for the death of one enemy names an
+// enemy there is.
+func validateAchievementTargets() error {
+	for _, def := range config.GetAchievements() {
+		for _, metric := range def.AnyOf {
+			name, _, _ := config.SplitMetric(metric)
+			key, ok := strings.CutPrefix(name, killsOf)
+			if _, known := monster.MonsterConfig.Monsters[key]; ok && !known {
+				return fmt.Errorf("assets/achievements.yaml %q: any_of %q: no monster %q", def.Key, metric, key)
+			}
+		}
+	}
+	return nil
+}
+
+// killsOf and elitesOf name the counter of one monster's deaths and of the elites
+// with one signature, its key following.
+const (
+	killsOf  = "kills:"
+	elitesOf = "elites:"
+)
+
+// recordProfileKill counts a credited death. An enemy under the party's charm or
+// bind is not one. One that broke free is.
 func (g *MMGame) recordProfileKill(m *monster.Monster3D) {
-	if g.playerProfile == nil || m == nil || monsterIsPartyAlly(m) || m.CharmedByParty {
+	if g.playerProfile == nil || m == nil || onPartySide(m) {
 		return
 	}
 	// This transient guard belongs to the loaded world: a kill replayed after
@@ -280,7 +304,7 @@ func (g *MMGame) recordProfileKill(m *monster.Monster3D) {
 		tally = func(metric string) { g.profileTally(metric, 1) }
 	}
 	tally("kills")
-	tally("kills:" + m.Key)
+	tally(killsOf + m.Key)
 	if g.dayNightIsNight {
 		tally("night_kills")
 	}
@@ -305,12 +329,12 @@ func (g *MMGame) recordProfileKill(m *monster.Monster3D) {
 // different signatures have fallen on this difficulty and on each easier one.
 func (g *MMGame) recordProfileElite(signature string) {
 	g.profileTally("elites", 1)
-	g.profileTally("elites:"+signature, 1)
+	g.profileTally(elitesOf+signature, 1)
 	d := &g.playerProfile.Data
 	for _, from := range g.CampaignDifficulty().AndEasier() {
 		seen := int64(0)
 		for _, s := range monster.Signatures {
-			if d.Counters[from.Metric("elites:"+s)] > 0 {
+			if d.Counters[from.Metric(elitesOf+s)] > 0 {
 				seen++
 			}
 		}

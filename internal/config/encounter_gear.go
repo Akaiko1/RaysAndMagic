@@ -27,6 +27,15 @@ type ExposeGuardConfig struct {
 	Limit    int `yaml:"limit"`
 }
 
+// Text is the effect's line, on the weapon's card and on the seal it leaves.
+func (b BellStunConfig) Text() string {
+	return uitext.Text("weapon.bell_stun", b.Hits, DurationText(b.Seconds))
+}
+
+func (e ExposeGuardConfig) Text() string {
+	return uitext.Text("weapon.expose_guard", e.BonusPct, e.Limit)
+}
+
 func (w *WeaponDefinitionConfig) validateEncounterEffects() error {
 	if w.FirstHitSP < 0 {
 		return fmt.Errorf("first_hit_sp cannot be negative")
@@ -74,10 +83,10 @@ func (w *WeaponDefinitionConfig) encounterEffectLines() []string {
 		out = append(out, uitext.Text("weapon.first_hit_sp", w.FirstHitSP))
 	}
 	if b := w.BellStun; b != nil {
-		out = append(out, uitext.Text("weapon.bell_stun", b.Hits, DurationText(b.Seconds)))
+		out = append(out, b.Text())
 	}
 	if e := w.ExposeGuard; e != nil {
-		out = append(out, uitext.Text("weapon.expose_guard", e.BonusPct, e.Limit))
+		out = append(out, e.Text())
 	}
 	if w.BreakTelegraph {
 		out = append(out, uitext.Text("weapon.break_telegraph"))

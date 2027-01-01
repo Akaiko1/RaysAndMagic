@@ -442,6 +442,7 @@ func (p *FxPreview) advanceCampaignCast() bool {
 		if w.Caster != "" && !w.Field.Warning.Active() {
 			m, cast := g.monsterByID(w.Caster), *w
 			g.closeChallenge(false)
+			g.armMonsterAttackAnimation(m)
 			g.combat.landChallengeCast(m, cast)
 		}
 	}

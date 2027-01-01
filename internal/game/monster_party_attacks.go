@@ -34,9 +34,7 @@ func (cs *CombatSystem) tryMonsterPartyAttack(m *monsterPkg.Monster3D, trigger m
 		}
 		chance := a.Chance
 		if m.Challenge.Initialized && m.TargetsParty() {
-			if bonus := challengeNativeBonus(challengeDefinition(m), cs.game.Difficulty.Tier(), a); bonus > 0 && campaignFirst(m, usedShot) {
-				chance = nativeChance(a, bonus)
-			}
+			chance = nativeChance(m, challengeDefinition(m), cs.game.Difficulty.Tier(), a)
 		}
 		if rand.Float64() < chance && cs.castMonsterPartyAttack(m, a) {
 			cs.game.countNative(m)
@@ -77,7 +75,7 @@ func (cs *CombatSystem) castMonsterPartyAttack(m *monsterPkg.Monster3D, a *monst
 func (cs *CombatSystem) monsterPartyAction(m *monsterPkg.Monster3D, announce func() logPart, land func()) {
 	cs.monsterActionScope(m, nil, func() bool {
 		cs.game.logCombatLine(logToneBad, uitext.Text("combat.party_attack.cast", logSlot, logSlot), logMonsterName(m), announce())
-		if cs.game.classicBeat() && !cs.game.monsterPresent(m) {
+		if !cs.game.classicBeatKeeps(m) {
 			return false
 		}
 		land()
