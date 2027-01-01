@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/game"
 )
 
@@ -83,9 +84,9 @@ func blockSummary(loot game.EditorLoot) string {
 	for _, block := range loot.Blocks {
 		switch block.Kind {
 		case game.EditorWeighted:
-			labels = append(labels, game.PluralizeCount(block.Rolls, "roll", "rolls"))
+			labels = append(labels, uitext.Count(block.Rolls, "roll", "rolls"))
 		case game.EditorPacks:
-			labels = append(labels, game.PluralizeCount(block.Rolls, "pack roll", "pack rolls"))
+			labels = append(labels, uitext.Count(block.Rolls, "pack roll", "pack rolls"))
 		default:
 			labels = append(labels, block.Groups[0].Label)
 		}
@@ -94,7 +95,7 @@ func blockSummary(loot game.EditorLoot) string {
 }
 
 func blockTitle(block game.EditorRollBlock, shown int) string {
-	rolls := game.PluralizeCount(block.Rolls, "roll", "rolls")
+	rolls := uitext.Count(block.Rolls, "roll", "rolls")
 	switch block.Kind {
 	case game.EditorGold, game.EditorSupplies:
 		g := block.Groups[0]

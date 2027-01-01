@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/monster"
@@ -102,7 +103,7 @@ func (e spellCardEnv) stunSpan() string {
 func (e spellCardEnv) duration() string {
 	seconds := character.SpellDurationSeconds(e.def, e.char)
 	rounds := config.CombatRounds(seconds)
-	return fmt.Sprintf("Current Duration: %ds / %s", seconds, PluralizeCount(rounds, "TB turn", "TB turns"))
+	return fmt.Sprintf("Current Duration: %ds / %s", seconds, uitext.Count(rounds, "TB turn", "TB turns"))
 }
 
 // Every spell card states the mechanics the 2026-09-30 audit checked against
@@ -172,7 +173,7 @@ func TestSpellCardsStateAuditedMechanics(t *testing.T) {
 			"A monster that walks in is hit at once"}, mustNot: []string{"Beside the wall", "scalds", "Ignores armor"},
 			derive: func(e spellCardEnv) ([]string, []string) {
 				return []string{
-					fmt.Sprintf("Around the wall (%s): %d%% damage", PluralizeCount(e.def.ZoneEdgeTiles, "tile", "tiles"), e.def.ZoneEdgeDamagePercent),
+					fmt.Sprintf("Around the wall (%s): %d%% damage", uitext.Count(e.def.ZoneEdgeTiles, "tile", "tiles"), e.def.ZoneEdgeDamagePercent),
 					fmt.Sprintf("Sets monsters it touches burning for %.0fs", e.def.ZoneBurnSeconds),
 				}, nil
 			}},

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
@@ -671,8 +672,8 @@ func (v *viewer) overlayOverviewFields(d *overlayDocument) []overlayField {
 		overlayHeading("Encounter"),
 		overlayNavigate("Boss encounter", boss, "Placement, movement area, mechanics and attack patterns.", func() { v.overlaySelect("boss", 0) }),
 		overlayHeading("Interactions"),
-		overlayInfo("On this map", fmt.Sprintf("%d areas  |  %d switches  |  %d objects", len(a.Effects), len(a.Controls), len(d.state.Data.NPCSpawns)), "Area triggers activate on entry, occupation or a boss action."),
-		overlayNavigate("Guardian wards", fmt.Sprintf("%d linked objects", len(a.Wards)), "Select a ward below Guardian wards in the scene tree, or add one.", func() {
+		overlayInfo("On this map", strings.Join([]string{uitext.Count(len(a.Effects), "area", "areas"), uitext.Count(len(a.Controls), "switch", "switches"), uitext.Count(len(d.state.Data.NPCSpawns), "object", "objects")}, "  |  "), "Area triggers activate on entry, occupation or a boss action."),
+		overlayNavigate("Guardian wards", uitext.Count(len(a.Wards), "linked object", "linked objects"), "Select a ward below Guardian wards in the scene tree, or add one.", func() {
 			if len(a.Wards) == 0 {
 				v.overlayPickWard(d, -1)
 			} else {

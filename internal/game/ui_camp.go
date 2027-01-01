@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"image/color"
 	"strconv"
 
@@ -129,7 +128,7 @@ func (ui *UISystem) drawAutoStatsHUD(screen *ebiten.Image) {
 				points += m.FreeStatPoints
 			}
 		}
-		ui.queueTooltip([]string{"Auto-assign party stats", fmt.Sprintf("Spend %d points by each hero's build", points), "Builds: Settings > Gameplay"}, mouseX+12, mouseY+8)
+		ui.queueTooltip([]string{"Auto-assign party stats", "Spend " + uitext.Count(points, "point", "points") + " by each hero's build", "Builds: Settings > Gameplay"}, mouseX+12, mouseY+8)
 	}
 	ui.onGatedClick(r, func() bool { return !ui.hudClicksBlocked() }, func() { g.autoDistributePartyStatPoints() })
 }

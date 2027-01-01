@@ -125,7 +125,7 @@ func ScaledRoundsText(pct int) string {
 // DurationText writes compact status durations through the catalog templates.
 func DurationText[T int | float64](seconds T) string {
 	rounds := CombatRounds(seconds)
-	return DurationTextOf(NumberText(float64(seconds)), strconv.Itoa(rounds), rounds == 1)
+	return DurationTextOf(NumberText(float64(seconds)), strconv.Itoa(rounds))
 }
 
 // RoundsText is DurationText of a span counted in rounds.
@@ -133,11 +133,8 @@ func RoundsText(rounds int) string { return DurationText(rounds * CombatRoundSec
 
 // DurationTextOf writes already formatted seconds and TB turns, such as the
 // per-tier ladders "300/360/420/480" and "100/120/140/160", in the same
-// wording; oneTurn picks the singular.
-func DurationTextOf(seconds, turns string, oneTurn bool) string {
-	if oneTurn {
-		return uitext.Text("effect.duration_one", seconds, turns)
-	}
+// wording.
+func DurationTextOf(seconds, turns string) string {
 	return uitext.Text("effect.duration", seconds, turns)
 }
 
@@ -272,14 +269,9 @@ func (w *WeaponDefinitionConfig) effectLines(includeStructured bool) []string {
 		))
 	}
 	if w.RicochetTargets > 0 {
-		targetLabel := uitext.Text("weapon.enemies")
-		if w.RicochetTargets == 1 {
-			targetLabel = uitext.Text("weapon.enemy")
-		}
 		lines = append(lines, uitext.Text(
 			"weapon.ricochet_the_bolt_leaps_to_further_within",
 			w.RicochetTargets,
-			targetLabel,
 			w.RicochetRangeTiles,
 		))
 	}

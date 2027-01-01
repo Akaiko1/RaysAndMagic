@@ -60,7 +60,7 @@ func (g *MMGame) remainingLine(c status.DualClock) string {
 
 // clockText is what a running clock has left, in seconds and turns.
 func clockText(c status.DualClock, tps int) string {
-	return config.DurationTextOf(strconv.Itoa(mathutil.CeilDiv(c.Frames, tps)), strconv.Itoa(c.Turns), c.Turns == 1)
+	return config.DurationTextOf(strconv.Itoa(mathutil.CeilDiv(c.Frames, tps)), strconv.Itoa(c.Turns))
 }
 
 // Read the same live mark, actor or pending attack as the painted cell.

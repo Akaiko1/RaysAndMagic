@@ -254,7 +254,7 @@ func challengeEffect(id string, t *config.ChallengeTier) string {
 	case "pounce":
 		return uitext.Text("challenge.pounce", t.Pounce)
 	case "hunting_cry":
-		return uitext.Text("challenge.hunting_cry", PluralizeCount(t.HuntHits, uitext.Text("challenge.attack_one"), uitext.Text("challenge.attack_many")), t.HuntPct, mark)
+		return uitext.Text("challenge.hunting_cry", t.HuntHits, t.HuntPct, mark)
 	case "volley":
 		thrown, _ := config.GetWeaponDefinition(b.VolleyWeapon)
 		return uitext.Text("challenge.volley", thrown.Name, b.PackRadius, t.Volley, b.VolleyPartners)

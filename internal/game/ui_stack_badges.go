@@ -307,7 +307,7 @@ func (b *stackBadge) lines(g *MMGame) []string {
 		detail = uitext.Text("ui.overwatch_chances", config.NumberText(approach), config.NumberText(attack))
 	case badgeFlowingStaff:
 		detail = uitext.Text("advanced.flowing_staff_effect", b.value)
-		count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+		count = uitext.Text("badge.charges", b.count)
 	case badgeWeaponCharge:
 		switch {
 		case b.weapon.HasSignature(config.SignatureSolarFlare):
@@ -317,7 +317,7 @@ func (b *stackBadge) lines(g *MMGame) []string {
 		case b.weapon.HasSignature(config.SignatureWindUp):
 			detail = uitext.Text("weapon.wind_up_ready")
 		}
-		count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+		count = uitext.Text("badge.charges", b.count)
 	case badgeShadeEcho:
 		detail = uitext.Text("badge.shade_echo", b.power.Percent, uitext.Capitalize(b.power.School))
 	case badgeHoard:
@@ -327,19 +327,19 @@ func (b *stackBadge) lines(g *MMGame) []string {
 	case badgePersonalSpell:
 		detail = b.spell.Mechanic.SummaryText(b.effect.Tier, b.spell.DurationByMastery)
 		if b.count > 0 {
-			count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+			count = uitext.Text("badge.charges", b.count)
 		}
 	case badgeDodgeCharge:
 		detail = uitext.Text("badge.dodge_charge", b.value)
-		count = PluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
+		count = uitext.Text("badge.stacks", b.count)
 	case badgeHitShell:
 		detail = uitext.Text("badge.shell", b.value)
 	case badgeScales:
 		detail = uitext.Text("badge.scales", b.value)
-		count = PluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
+		count = uitext.Text("badge.stacks", b.count)
 	case badgeRepeatedHit:
 		detail = uitext.Text("badge.repeated_hit", b.value)
-		count = PluralizeCount(b.count, uitext.Text("badge.stack"), uitext.Text("badge.stacks"))
+		count = uitext.Text("badge.stacks", b.count)
 	case badgeNotes:
 		switch {
 		case b.value <= 0:
@@ -349,7 +349,7 @@ func (b *stackBadge) lines(g *MMGame) []string {
 		default:
 			detail = uitext.Text("badge.notes", b.value)
 		}
-		count = PluralizeCount(b.count, uitext.Text("advanced.charge"), uitext.Text("advanced.charges"))
+		count = uitext.Text("badge.charges", b.count)
 	case badgeWard:
 		detail = uitext.Text("technique.ward_power", strconv.Itoa(b.value))
 	case badgeGhostForm:

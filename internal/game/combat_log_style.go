@@ -284,10 +284,8 @@ func logCrit(crit bool) logPart {
 func (g *MMGame) logStatusLength(turns, frames int) logPart {
 	text := ""
 	switch {
-	case g.turnBasedMode && turns == 1:
-		text = " (1 turn)"
-	case g.turnBasedMode && turns > 1:
-		text = fmt.Sprintf(" (%d turns)", turns)
+	case g.turnBasedMode && turns > 0:
+		text = " (" + uitext.Count(turns, "turn", "turns") + ")"
 	case !g.turnBasedMode && frames > 0:
 		text = fmt.Sprintf(" (%ds)", int(math.Ceil(float64(frames)/float64(g.config.GetTPS()))))
 	}

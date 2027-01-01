@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/boot"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
@@ -1660,7 +1661,7 @@ func buildMapInfoLines(m mapInfo, currentBrush brush) []infoLine {
 			add("Town Portal destination")
 		}
 		if m.Config.RespawnDays > 0 {
-			add("Respawn: every %d days", m.Config.RespawnDays)
+			add("Respawn: every %s", uitext.Count(m.Config.RespawnDays, "day", "days"))
 		}
 		if m.Config.WholeMapClear() != nil {
 			add("Clear encounter: map-wide")

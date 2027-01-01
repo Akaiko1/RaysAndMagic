@@ -1,7 +1,6 @@
 package game
 
 import (
-	"fmt"
 	"math"
 	"math/rand"
 
@@ -118,7 +117,7 @@ func (cs *CombatSystem) topplePropsInRadius(cx, cy, radius, chance float64) {
 	if len(toppled) == 0 {
 		return
 	}
-	g.AddCombatMessage(uitext.Text("combat.the_shaking_topples", PluralizeCount(len(toppled), "standing thing", "standing things")))
+	g.AddCombatMessage(uitext.Text("combat.the_shaking_topples", len(toppled)))
 	// Props were only REMOVED, so the caches need filtering, not a world rescan.
 	g.dropPropTilesFromRenderCaches(toppled)
 }
@@ -151,14 +150,6 @@ func (g *MMGame) biomeAt(x, y float64) config.BiomeConfig {
 	}
 	ts := g.config.GetTileSize()
 	return world.GlobalWorldManager.Biomes[g.biomeAtTile(TileIndex(x, ts), TileIndex(y, ts))]
-}
-
-// PluralizeCount renders "1 tree" / "3 trees".
-func PluralizeCount(n int, one, many string) string {
-	if n == 1 {
-		return fmt.Sprintf("%d %s", n, one)
-	}
-	return fmt.Sprintf("%d %s", n, many)
 }
 
 // masteryLadderValue picks a per-tier authored value, or 0 when unauthored.

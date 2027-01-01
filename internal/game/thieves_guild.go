@@ -40,17 +40,9 @@ func guildTimeRemaining(at, now float64) string {
 		return uitext.Text("guild.ready")
 	}
 	if remaining < 1 {
-		hours := max(1, int(math.Ceil(remaining*24)))
-		if hours == 1 {
-			return uitext.Text("guild.hour_left")
-		}
-		return uitext.Text("guild.hours_left", hours)
+		return uitext.Text("guild.hours_left", max(1, int(math.Ceil(remaining*24))))
 	}
-	days := int(math.Ceil(remaining))
-	if days == 1 {
-		return uitext.Text("guild.day_left")
-	}
-	return uitext.Text("guild.days_left", days)
+	return uitext.Text("guild.days_left", int(math.Ceil(remaining)))
 }
 
 func (g *MMGame) guildNextPhase(night bool) float64 {

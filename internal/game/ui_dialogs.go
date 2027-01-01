@@ -1702,7 +1702,7 @@ func (ui *UISystem) drawMerchantDialog(screen *ebiten.Image, dialogX, dialogY, d
 			tip.Add(character.CardRowSpacer, "")
 			tip.Add(character.CardRowResult, uitext.Text("dialog.barter_price"))
 			for _, c := range tooltipEntry.Barter {
-				tip.Add(character.CardRowDetail, uitext.Text("dialog.barter_good", c.Count, c.Item.Name, ui.game.party.CountItemsByName(c.Item.Name)))
+				tip.Add(character.CardRowDetail, uitext.Text("dialog.barter_good", goodsLabel(c.Count, c.Item.Name), ui.game.party.CountItemsByName(c.Item.Name)))
 			}
 		}
 		if len(tip) > 0 {

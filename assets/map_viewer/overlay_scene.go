@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
 	"ugataima/internal/world"
@@ -295,7 +296,7 @@ func (v *viewer) waterFields(d *overlayDocument) []overlayField {
 			w.Kind = config.WaterBodyKind(value)
 			return nil
 		}
-		out = append(out, overlayHeading(fmt.Sprintf("%s  %s  /  %d tiles  %v", n, w.Kind, wmap.size(w.At), w.At)), kind,
+		out = append(out, overlayHeading(fmt.Sprintf("%s  %s  /  %s  %v", n, w.Kind, uitext.Count(wmap.size(w.At), "tile", "tiles"), w.At)), kind,
 			overlayField{kind: "water-preview", help: "Surface sample at the marker. Inland water inherits the biome material above. Seas use their own surface."},
 			overlayBool(n+" original art", &w.OriginalSurface, "Use this body's floor art instead of animated water. Floor bridges are separate."))
 		if w.OriginalSurface {

@@ -377,8 +377,7 @@ func spellSchoolForChar(char *character.MMCharacter, def spells.SpellDefinition)
 // TB turns").
 func tierDurationText(hero bool, tier int, seconds [4]int) string {
 	rounds := character.MasteryTiers(func(t int) int { return config.CombatRounds(seconds[t]) })
-	turns := tierValueText(hero, tier, rounds)
-	return config.DurationTextOf(tierValueText(hero, tier, seconds), turns, turns == "1")
+	return config.DurationTextOf(tierValueText(hero, tier, seconds), tierValueText(hero, tier, rounds))
 }
 
 // spellSchoolsLabel names EVERY school a spell belongs to ("Earth / Air"), so a

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
 	"ugataima/internal/quests"
@@ -1208,7 +1209,7 @@ func (v *viewer) drawOverlayPage(screen *ebiten.Image) {
 				if n := w.entries[id]; n > 0 {
 					name = fmt.Sprintf("Water %d: %s", n, d.state.Settings.WaterBodies[n-1].Kind)
 				}
-				hoverTile += fmt.Sprintf("  |  %s (%d tiles)", name, w.sizes[id])
+				hoverTile += fmt.Sprintf("  |  %s (%s)", name, uitext.Count(w.sizes[id], "tile", "tiles"))
 			}
 		}
 		if i := d.state.Adventure.NoticeIndexAt(tile); i >= 0 {

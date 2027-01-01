@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
 	"ugataima/internal/world"
@@ -287,7 +288,7 @@ func (v *viewer) crossingFields(d *overlayDocument) []overlayField {
 		span := spans[key]
 		var details []string
 		if span.river+span.lake == 0 {
-			details = append(details, fmt.Sprintf("Deck area: %d tiles", len(span.cells)))
+			details = append(details, "Deck area: "+uitext.Count(len(span.cells), "tile", "tiles"))
 		}
 		if span.river > 0 {
 			details = append(details, fmt.Sprintf("River ford: %d", span.river))

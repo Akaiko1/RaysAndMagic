@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
@@ -347,7 +348,7 @@ func (v *viewer) drawOverlayModal(screen *ebiten.Image) {
 				game.DrawEditorText(screen, clipText(label, 496), r.x+8, r.y+7, ink)
 			})
 			list.drawBar(screen, scroll)
-			hint := fmt.Sprintf("%d matches   Up/Down: focus   Enter: apply", len(opts))
+			hint := uitext.Count(len(opts), "match", "matches") + "   Up/Down: focus   Enter: apply"
 			if m.ordered {
 				hint = "Click or Tab to append"
 				if len(m.selected) > 0 {

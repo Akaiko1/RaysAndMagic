@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	uitext "ugataima/assets/text"
 	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
@@ -276,7 +277,7 @@ func (v *viewer) sharedLink(d *overlayDocument, label, section, id string) overl
 func (v *viewer) catalogFields(d *overlayDocument) []overlayField {
 	out := []overlayField{overlayNote("Shared edits affect every map. Save and Undo belong to the current map draft.")}
 	pick := func(label, section string, ids []string) {
-		out = append(out, overlayNavigate(label, fmt.Sprintf("%d definitions", len(ids)), "Search by key. Changes affect all maps.", func() {
+		out = append(out, overlayNavigate(label, uitext.Count(len(ids), "definition", "definitions"), "Search by key. Changes affect all maps.", func() {
 			v.overlayChoose(label, "Shared across all maps. Filter by key.", ids, func(id string) error { return v.openShared(d, section, id, false) })
 		}))
 	}

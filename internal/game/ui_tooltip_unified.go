@@ -887,7 +887,7 @@ func addReadyIn(sec *ttSection, rest status.DualClock) {
 		return
 	}
 	seconds := strconv.FormatFloat(math.Ceil(10*float64(rest.Frames)/float64(config.GetTargetTPS()))/10, 'f', 1, 64)
-	sec.Add("%s", uitext.Text("item.device_cooldown", config.DurationTextOf(seconds, strconv.Itoa(rest.Turns), rest.Turns == 1)))
+	sec.Add("%s", uitext.Text("item.device_cooldown", config.DurationTextOf(seconds, strconv.Itoa(rest.Turns))))
 }
 
 func buildSimpleItemTooltipWithPartyRows(item items.Item, full bool, bearer *character.MMCharacter, party *character.Party, cs *CombatSystem, usage itemUsage) character.CardRows {
