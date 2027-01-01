@@ -354,6 +354,8 @@ the first hit gets Ambush.
   Until announced, an elite uses ordinary weights for its difficulty.
 - Give a full player turn after control returns or 3 seconds in real time
   to answer any new warning. Freeze the target or marked cells on announcement.
+  The caster neither walks nor strikes until the release; a tether binds only
+  its hero.
   Recheck life, hostility, range, sight and cast legality at release.
   Disable, interrupt, kill or convert the caster to cancel. No retarget,
   catch-up shot or fresh attack on a missed release. Cancel if the caster

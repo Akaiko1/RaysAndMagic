@@ -45,8 +45,12 @@ tile. The strip above the party panel shows the pattern only when you
 stand in danger and none of that warning's tiles is in view. A round sign under a caster or its allies
 marks an action you cannot dodge by leaving the tile. Interrupting a cast
 extinguishes the sign. A released strike hits the marked ground even
-when you have moved clear. Entangle strikes when it catches and again
-if you break the tether. Set each style and color in
+when you have moved clear. Whoever announces a move neither walks nor
+strikes until it lands or is interrupted, in real time and in turns, and
+cannot be pushed meanwhile. The same holds for a native marked strike. A
+boss's own script, such as a summon or a blink, still comes first. Entangle
+strikes when it catches and again if you break the tether, so its caster
+keeps walking and fighting. Set each style and color in
 `campaign.warning_visuals` in `assets/balance.yaml`. The impact picture
 lasts `campaign.release_seconds` and does not delay damage.
 

@@ -186,6 +186,7 @@ func (g *MMGame) closeChallenge(cancel bool) {
 	}
 	p.Recovery = g.campaignClock(rest)
 	if m := g.monsterByID(w.Caster); m != nil {
+		m.Challenge.Casting = false
 		if w.Move == "ground_break" {
 			m.Challenge.Arm(w.Move, b.BreakRounds, g.config.GetTPS())
 		}
@@ -304,6 +305,7 @@ func (cs *CombatSystem) announceChallenge(m *monster.Monster3D, id string) bool 
 	}
 	g.bookChallenge(m, id)
 	g.pressure.Warning = w
+	m.Challenge.Casting = g.castHolds(m)
 	if openerCast(m, id) {
 		m.Challenge.Opener = true
 	}
@@ -358,6 +360,13 @@ func (g *MMGame) campaignOpeners() {
 	}
 }
 
+// castHolds: m has announced a campaign move, which takes its blows and its
+// steps until it lands. A tether has bitten already: its caster fights on.
+func (g *MMGame) castHolds(m *monster.Monster3D) bool {
+	w := &g.pressure.Warning
+	return w.Caster != "" && w.Caster == m.ID && w.Move != "entangle"
+}
+
 // runChallengeCast runs behind native scripted actions in both schedulers.
 func (cs *CombatSystem) runChallengeCast(m *monster.Monster3D, turn bool) bool {
 	g := cs.game
@@ -365,7 +374,7 @@ func (cs *CombatSystem) runChallengeCast(m *monster.Monster3D, turn bool) bool {
 		return false
 	}
 	w := g.pressure.Warning
-	if w.Caster != m.ID || w.Move == "entangle" {
+	if !g.castHolds(m) {
 		if m.Challenge.Opener && g.groundBreakDue(m) && (turn || m.AttackCDFrames == 0) && cs.announceChallenge(m, "ground_break") {
 			cs.payChallengeCast(m, turn)
 			return true

@@ -1071,6 +1071,47 @@ func TestCampaignSignatureRelease(t *testing.T) {
 	}
 }
 
+// In real time too whoever has announced a move stands until it lands, then walks
+// on. A tether has bitten already, and its caster comes closer with it.
+func TestCampaignCasterStands(t *testing.T) {
+	for _, tc := range []struct {
+		move   string
+		stands bool
+	}{
+		{"rupture", true},
+		{"entangle", false},
+	} {
+		t.Run(tc.move, func(t *testing.T) {
+			s := newCampaignScene(t, "goblin", [2]int{6, 2})
+			g, m := s.g, s.ms[0]
+			m.IsEngagingPlayer, m.WasAttacked, m.Challenge.Opener = true, true, true
+			if !g.combat.announceChallenge(m, tc.move) {
+				t.Fatal("not announced")
+			}
+			walked := func(frames int, on func() bool) bool {
+				x, y := m.X, m.Y
+				for range frames {
+					if !on() {
+						break
+					}
+					g.frameCount++
+					monsterFrame(t, g, s.gl)
+					g.tickPartyRoot(false)
+				}
+				return m.X != x || m.Y != y
+			}
+			second := g.config.GetTPS()
+			up := func() bool { return g.pressure.Warning.Caster == m.ID }
+			if moved := walked(10*second, up); moved == tc.stands || up() {
+				t.Fatalf("moved %v with the warning up, still up %v", moved, up())
+			}
+			if tc.stands && (s.taken() == 0 || !walked(second, func() bool { return true })) {
+				t.Fatalf("the party lost %d HP to the strike, and its caster never walked on", s.taken())
+			}
+		})
+	}
+}
+
 // A move through whole enemy turns of both turn styles: one blow of the same
 // strength. In Classic it follows its own swing, lands before the party's turn,
 // and dies with the one who swung.
@@ -1104,6 +1145,7 @@ func TestCampaignTurnStyles(t *testing.T) {
 					g.forfeitPartyTurn()
 					s.gl.updateMonstersTurnBased()
 				}
+				stood := [2]float64{m.X, m.Y}
 				for range tc.turns - 1 {
 					enemyTurn()
 					classicUntil(t, s.gl, func() bool { return g.currentTurn == 0 })
@@ -1127,6 +1169,9 @@ func TestCampaignTurnStyles(t *testing.T) {
 				classicUntil(t, s.gl, func() bool { return g.currentTurn == 0 })
 				if style == fast {
 					flyShots(t, g, s.gl)
+				}
+				if tc.turns > 1 && stood != [2]float64{m.X, m.Y} {
+					t.Fatal("the caster walked instead of waiting for its strike")
 				}
 				if got := s.lost(1000); !slices.Equal(got, want) || g.projectileCount() != 0 || g.classicBusy() || g.pressure.Warning.Caster != "" {
 					t.Fatalf("heroes lost %v, want %v; %d shots, busy %v, warning %+v", got, want, g.projectileCount(), g.classicBusy(), g.pressure.Warning)

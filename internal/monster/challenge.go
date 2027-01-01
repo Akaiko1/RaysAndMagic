@@ -23,6 +23,7 @@ type ChallengeState struct {
 	Opener      bool
 	Pounced     bool
 	Landing     bool `json:"-"`
+	Casting     bool `json:"-"` // an announced move holds it in place (MMGame.castHolds, each frame and at both ends of the move)
 	Linked      bool
 	Guard       string
 	Tracking    bool

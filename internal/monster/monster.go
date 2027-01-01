@@ -1647,10 +1647,12 @@ func (m *Monster3D) IsStationary() bool {
 	return m.Speed <= 0
 }
 
-// MovementHeld is the shared non-random movement gate. Slow percentages below
-// 100 are applied by RT speed or one TB roll per attempted movement action.
+// MovementHeld is the shared non-random movement gate. Whoever has announced an
+// attack, a marked strike of its own or a campaign move, stands until it lands.
+// Slow percentages below 100 are applied by RT speed or one TB roll per
+// attempted movement action.
 func (m *Monster3D) MovementHeld(turnBased bool) bool {
-	if m == nil || !m.IsAlive() || m.IsStationary() || m.Telegraph.Warning.Active() {
+	if m == nil || !m.IsAlive() || m.IsStationary() || m.Telegraph.Warning.Active() || m.Challenge.Casting {
 		return true
 	}
 	// Charm may wander on the ground, but cannot hand an unfinished canopy

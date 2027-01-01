@@ -2642,6 +2642,7 @@ func (g *MMGame) refreshMonsterAIState() {
 		// Without this hold an aggressive boss beelines across the whole map to the
 		// party at the landing the instant the map loads.
 		m.BossWarded = m.IsBoss() && m.WardedByIdols && liveIdols > 0
+		m.Challenge.Casting = g.castHolds(m)
 		// Quest-gated evasive bosses remain ambient walkers, but cannot enter the
 		// generic combat state machine. The flag is the runtime bridge between the
 		// quest-aware CombatSystem predicate and Monster3D's mode-independent AI.
