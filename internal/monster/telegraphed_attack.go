@@ -22,9 +22,11 @@ type TelegraphedAttack struct {
 	School        damagecalc.Type         `yaml:"school"`
 	Shape         TelegraphShape          `yaml:"shape"`
 	Range         int                     `yaml:"range"`
-	WarningVisual *config.TelegraphVisual `yaml:"warning_visual,omitempty"`
-	// Timer exception: cooldown and warning may be non-whole-round spans, their
-	// TB rounds round up; the warning is a reaction window.
+	WarningVisual *config.TelegraphVisual `yaml:"warning_visual"`
+	// FieldVisual draws the field the caster leaves burning (LeavesField).
+	FieldVisual *config.GroundVisual `yaml:"field_visual,omitempty"`
+	// Timer exception: the cooldown may be a non-whole-round span, its TB rounds
+	// round up; so does the warning, a reaction window (config.TelegraphSeconds).
 	CooldownSeconds float64 `yaml:"cooldown_seconds"`
 	DurationSeconds int     `yaml:"duration_seconds,omitempty"` // whole rounds, both modes: no exception
 	DamagePercent   int     `yaml:"damage_percent"`
@@ -81,6 +83,10 @@ func TelegraphShieldAbsorption(damageMin, damageMax int) int {
 	return max(1, (damageMin+damageMax)/4)
 }
 
+// LeavesField: the strike leaves a field of the caster's own on its tiles. A
+// shared one belongs to the map and keeps the warning's look.
+func (a *TelegraphedAttack) LeavesField() bool { return a.SustainPercent > 0 && !a.SharedCooldown }
+
 func (a *TelegraphedAttack) validate() error {
 	if a == nil {
 		return nil
@@ -106,14 +112,28 @@ func (a *TelegraphedAttack) validate() error {
 	if a.DurationSeconds < 0 {
 		return fmt.Errorf("invalid telegraphed duration")
 	}
+	if a.Kind == TelegraphShield && (a.DamagePercent > 0 || a.SustainPercent > 0) {
+		return fmt.Errorf("a shield strikes nobody: remove damage_percent and sustain_percent")
+	}
 	if (a.DamagePercent > 0) != a.Riders.Authored() {
-		return fmt.Errorf("a damaging telegraph needs riders: true or false (a shield has none)")
+		return fmt.Errorf("riders: true or false belongs to a damaging telegraph, and only to one")
 	}
 	if (a.Kind == TelegraphShield || a.Kind.Hinders() || a.SustainPercent > 0) && a.DurationSeconds <= 0 {
 		return fmt.Errorf("shield, slow, root and sustained fields need duration_seconds")
 	}
 	if a.SharedCooldown && (a.Kind != TelegraphStrike || a.Shape != TelegraphTarget || a.SustainPercent <= 0) {
 		return fmt.Errorf("shared_cooldown needs kind strike, shape target and sustain_percent")
+	}
+	if a.LeavesField() != (a.FieldVisual != nil) {
+		return fmt.Errorf("field_visual draws the field sustain_percent leaves behind: required with it, unused without it or with shared_cooldown")
+	}
+	if a.LeavesField() {
+		if a.Shape != TelegraphLane {
+			return fmt.Errorf("sustain_percent without shared_cooldown needs shape lane: field_visual draws a strip")
+		}
+		if err := a.FieldVisual.Validate(config.EffectLane); err != nil {
+			return fmt.Errorf("field_visual: %w", err)
+		}
 	}
 	if a.DurationSeconds > 0 {
 		check := config.ValidateEffectSeconds
@@ -219,7 +239,7 @@ func (a *TelegraphedAttack) lines(d MonsterDefinition) []EffectLine {
 	}
 	if a.DurationSeconds > 0 {
 		text := uitext.Text("monster.telegraph_duration", config.DurationText(a.DurationSeconds))
-		if a.Kind != TelegraphShield && a.SustainPercent > 0 {
+		if a.SustainPercent > 0 {
 			text += uitext.Text("monster.telegraph_sustain", a.SustainPercent, a.SustainPercent*config.CombatRoundSeconds)
 		}
 		add(text)

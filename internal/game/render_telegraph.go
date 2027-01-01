@@ -80,9 +80,6 @@ type warningPaint struct {
 }
 
 func warningInk(v *config.TelegraphVisual) warningPaint {
-	if v == nil {
-		return warningPaint{ink: classicWarningColor}
-	}
 	return warningPaint{material: v.Material(), ink: v.Color}
 }
 
@@ -107,8 +104,10 @@ func (fx *warningMask) setMask(s *monster.TelegraphState) [4]int {
 	return rect
 }
 
-func (r *Renderer) prepareTelegraphs(ts, limit float64) {
-	fx := &r.telegraphFX
+// prepareTelegraphs collects the marks of this frame, and the fields that
+// strikes have left as grounds like ground.
+func (r *Renderer) prepareTelegraphs(ts float64, ground groundField) {
+	fx, limit := &r.telegraphFX, ground.maxDepth
 	px, py := r.game.GetPlayerTilePosition()
 	add := func(w warningDraw, onParty bool, seconds float64) {
 		s := w.state
@@ -122,38 +121,13 @@ func (r *Renderer) prepareTelegraphs(ts, limit float64) {
 			}
 			fx.rims = append(fx.rims, rim)
 		}
-		if w.material != 0 {
-			var ok bool
-			w.span, ok = r.groundSpan(rect, 0, ts, limit)
-			if !ok {
-				return
-			}
-		} else if s.Remaining.Active() {
-			w.ink = [3]int{255, 90, 30}
+		if span, ok := r.groundSpan(rect, 0, ts, limit); ok {
+			w.span = span
+			fx.warnings = append(fx.warnings, w)
 		}
-		fx.warnings = append(fx.warnings, w)
 	}
-	native := func(s *monster.TelegraphState, a *monster.TelegraphedAttack, styled, onParty bool) {
-		if len(s.Tiles) == 0 || !s.Announced() && !s.Remaining.Active() {
-			return
-		}
-		w := warningDraw{state: s, warningPaint: warningInk(nil)}
-		seconds := 0.
-		if a != nil {
-			seconds = config.TelegraphSeconds()
-			if styled {
-				w.warningPaint = warningInk(a.WarningVisual)
-			}
-			switch {
-			case !s.Announced():
-				w.mode = castToll
-			case a.Shape == monster.TelegraphBurst, a.Shape == monster.TelegraphCone:
-				w.mode = castRadial
-			case a.Shape == monster.TelegraphTarget:
-				w.mode = castTarget
-			}
-		}
-		add(w, onParty, seconds)
+	native := func(s *monster.TelegraphState, a *monster.TelegraphedAttack, mode int, onParty bool) {
+		add(warningDraw{state: s, warningPaint: warningInk(a.WarningVisual), mode: mode}, onParty, config.TelegraphSeconds())
 	}
 	// A release runs the original mask or circle through the same two
 	// passes. Motion.z is charge in 0..1, then 2 plus the age of the hit.
@@ -222,15 +196,38 @@ func (r *Renderer) prepareTelegraphs(ts, limit float64) {
 			continue
 		}
 		a := monsterTelegraph(m)
+		if a == nil {
+			continue
+		}
+		if m.Telegraph.Remaining.Active() && a.LeavesField() {
+			f := ground.dressed(a.FieldVisual)
+			eachStrip(m.Telegraph.Tiles, func(rect [4]int) {
+				f.rect = rect
+				r.addGroundField(ts, f)
+			})
+		}
 		threat := telegraphThreatensParty(m)
-		native(&m.Telegraph, a, m.Telegraph.Announced(), threat)
-		if threat && a != nil {
+		if m.Telegraph.Announced() {
+			mode := castLane
+			switch a.Shape {
+			case monster.TelegraphBurst, monster.TelegraphCone:
+				mode = castRadial
+			case monster.TelegraphTarget:
+				mode = castTarget
+			}
+			native(&m.Telegraph, a, mode, threat)
+		}
+		if threat {
 			if age, ok := r.game.knellFading(m, px, py); ok {
 				fx.rims = append(fx.rims, warningRim{tiles: m.Telegraph.Tiles, age: age, span: config.TelegraphSeconds(), warningPaint: warningInk(a.WarningVisual)})
 			}
 		}
 	}
-	r.game.eachSharedTelegraph(func(t *sharedTelegraph, a *monster.TelegraphedAttack) { native(&t.Field, a, true, true) })
+	r.game.eachSharedTelegraph(func(t *sharedTelegraph, a *monster.TelegraphedAttack) {
+		if t.Field.Remaining.Active() {
+			native(&t.Field, a, castToll, true)
+		}
+	})
 }
 
 // strikeAge is the seconds from the strike a clock counts down to, negative
@@ -307,7 +304,7 @@ func (r *Renderer) drawTelegraphFloor(dst *ebiten.Image, view floorViewport, ver
 	limit := r.groundReach()
 	for i := range fx.warnings {
 		w := &fx.warnings[i]
-		if w.material == 0 || !view.clip(w.span, limit, vertices) {
+		if !view.clip(w.span, limit, vertices) {
 			continue
 		}
 		fx.warningMask, fx.motion = w.mask, w.motion

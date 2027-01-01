@@ -296,7 +296,7 @@ func (c *MapConfigs) ValidateAdventures() error {
 				return fail("invalid or duplicate effect " + e.ID)
 			}
 			ids[e.ID] = true
-			if err := e.Visual.validate(e.Kind); err != nil {
+			if err := e.Visual.Validate(e.Kind); err != nil {
 				return fail(fmt.Sprintf("effect %q: %v", e.ID, err))
 			}
 			if !slices.Contains(EffectKinds, e.Kind) {

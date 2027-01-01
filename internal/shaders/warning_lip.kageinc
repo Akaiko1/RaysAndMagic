@@ -20,13 +20,10 @@ func Fragment(raw vec4, src vec2, color vec4) vec4 {
 	if cover <= 0. {
 		return vec4(0.)
 	}
-	base := Ink * .22
-	if Style > 0. {
-		if dot(Along, Along) > .5 {
-			p = vec2(dot(p, Along),dot(p, vec2(-Along.y, Along.x)))
-		}
-		base = warningPattern(p, p, vec2(1., 0.), 0., Style, Clock, aa, beat, active, 0., Ink)
+	if dot(Along, Along) > .5 {
+		p = vec2(dot(p, Along),dot(p, vec2(-Along.y, Along.x)))
 	}
+	base := warningPattern(p, p, vec2(1., 0.), 0., Style, Clock, aa, beat, active, 0., Ink)
 	// Two brass arrowheads point in from the shoulders of the strip.
 	tip := abs(at.x)-.32+.072*active-abs(at.y+.073)*.81
 	chevron := max(abs(abs(tip)-.022)-.009, abs(at.y+.073)-.061)

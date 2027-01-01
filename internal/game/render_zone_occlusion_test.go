@@ -39,7 +39,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 		if panini {
 			g.camera.Y += 24
 		}
-		for _, effectKind := range []string{"firewall", "trap-flames", "thief-trap", "telegraph-warning", "telegraph-styled", "telegraph-active", "impassable", "spawn", "hit-burst", "elemental-hit"} {
+		for _, effectKind := range []string{"firewall", "trap-flames", "thief-trap", "telegraph-warning", "telegraph-field", "impassable", "spawn", "hit-burst", "elemental-hit"} {
 			for _, key := range []string{"fern_patch", "tree"} {
 				if effectKind == "elemental-hit" && key == "fern_patch" {
 					continue // the glyph hangs at eye level, above the fern
@@ -47,7 +47,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 				t.Run(fmt.Sprintf("panini=%v/%s/%s", panini, effectKind, key), func(t *testing.T) {
 					// The low telegraph sits entirely behind the trunk at the
 					// centerline. Show both trunk and openings in either projection.
-					if key == "tree" && (effectKind == "telegraph-warning" || effectKind == "telegraph-styled" || effectKind == "telegraph-active") {
+					if key == "tree" && (effectKind == "telegraph-warning" || effectKind == "telegraph-field") {
 						previous := g.camera.Y
 						defer func() { g.camera.Y = previous }()
 						g.camera.Y = p.homeY + 48
@@ -113,16 +113,17 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 									g.bossFireTraps = []bossFireTrap{{TX: tx, TY: ty}}
 								case "thief-trap":
 									g.traps = []PlacedTrap{{Key: "stasis_trap", MapKey: fxStageMapKey, TileX: tx, TileY: ty}}
-								case "telegraph-warning", "telegraph-styled", "telegraph-active":
-									m := &monster.Monster3D{HitPoints: 1, Telegraph: monster.TelegraphState{Tiles: [][2]int{{tx, ty}}}}
+								case "telegraph-warning", "telegraph-field":
+									m := &monster.Monster3D{HitPoints: 1, Telegraph: monster.TelegraphState{Tiles: [][2]int{{tx, ty}}, Origin: [2]int{tx - 1, ty}}}
 									if floor { // a hole at (tx, ty+1), inside the footprint's floor quad
 										m.Telegraph.Tiles = append(m.Telegraph.Tiles, [2]int{tx, ty + 2})
 									}
-									if effectKind == "telegraph-styled" {
-										m.Telegraph.Origin = [2]int{tx - 1, ty}
-										m.Abilities.Telegraph = &monster.TelegraphedAttack{WarningVisual: &config.TelegraphVisual{Style: "flame_strip", Color: [3]int{255, 88, 25}}}
+									m.Abilities.Telegraph = &monster.TelegraphedAttack{
+										WarningVisual:  flameSign,
+										FieldVisual:    &config.GroundVisual{Style: "flame_trench", Color: &[3]int{255, 88, 25}},
+										SustainPercent: 17,
 									}
-									if effectKind != "telegraph-active" {
+									if effectKind == "telegraph-warning" {
 										m.Telegraph.Warning = roundClock()
 									} else {
 										m.Telegraph.Remaining = roundClock()
@@ -168,7 +169,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 						}
 						base := render(true, 0, false)
 						fire := render(false, 5, false)
-						if effectKind == "telegraph-styled" || effectKind == "spawn" {
+						if effectKind == "telegraph-warning" || effectKind == "telegraph-field" || effectKind == "spawn" {
 							plain, ground := render(false, 0, true), render(false, 5, true)
 							changed := func(tx, ty int) bool {
 								sx, depth, ok := g.renderHelper.projectToScreenXF((float64(tx)+.5)*64, (float64(ty)+.5)*64)
@@ -179,7 +180,7 @@ func TestWorldFieldOcclusionWithScenery(t *testing.T) {
 							if !changed(8, 8) {
 								t.Error("the marked tile lacks its floor layer")
 							}
-							if effectKind == "telegraph-styled" && (!changed(8, 10) || changed(8, 9)) {
+							if effectKind != "spawn" && (!changed(8, 10) || changed(8, 9)) {
 								t.Errorf("footprint with a hole: far cell changed=%v, hole changed=%v", changed(8, 10), changed(8, 9))
 							}
 						}

@@ -598,8 +598,8 @@ func TestFailedMapKeepsOnlyVisibleRecoveryControls(t *testing.T) {
 func TestMobAbilityInspectorIncludesTelegraphAndEncounter(t *testing.T) {
 	old, loaded := mobsPage, monster.MonsterConfig
 	t.Cleanup(func() { mobsPage, monster.MonsterConfig = old, loaded })
-	d := monster.MonsterDefinition{Name: "Sentinel", Abilities: monster.Abilities{Telegraph: &monster.TelegraphedAttack{Name: "Ground slam", Kind: "strike", School: "earth", Shape: "burst", Range: 3, CooldownSeconds: 6, DamagePercent: 150, Riders: monster.CarryRiders(false), DurationSeconds: 6, SustainPercent: 7, BelowHPPercent: 60,
-		WarningVisual: &config.TelegraphVisual{Style: "flame_strip", Color: [3]int{255, 88, 25}}}}}
+	d := monster.MonsterDefinition{Name: "Sentinel", Abilities: monster.Abilities{Telegraph: &monster.TelegraphedAttack{Name: "Ground slam", Kind: "strike", School: "earth", Shape: "lane", Range: 3, CooldownSeconds: 6, DamagePercent: 150, Riders: monster.CarryRiders(false), DurationSeconds: 6, SustainPercent: 7, BelowHPPercent: 60,
+		WarningVisual: &config.TelegraphVisual{Style: "flame_strip", Color: [3]int{255, 88, 25}}, FieldVisual: &config.GroundVisual{Style: "basalt"}}}}
 	v := &viewer{monsterCfg: &monster.MonsterYAMLConfig{Monsters: map[string]monster.MonsterDefinition{"sentinel": d}}, maps: []mapInfo{{Key: "test_arena", Config: &config.MapConfig{Adventure: &config.AdventureConfig{Boss: &config.AdventureBoss{Monster: "sentinel", CooldownSeconds: 9, Lanes: []string{"north"}}}}}}}
 	monster.MonsterConfig = v.monsterCfg
 	mobsPage.keys = []string{"sentinel"}

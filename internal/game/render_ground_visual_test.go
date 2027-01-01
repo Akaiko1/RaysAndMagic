@@ -106,6 +106,9 @@ func TestGroundSpanCoversFloorRays(t *testing.T) {
 	}
 }
 
+// flameSign is the look of a marked strike for any fixture that needs one.
+var flameSign = &config.TelegraphVisual{Style: "flame_strip", Color: [3]int{255, 88, 25}}
+
 // A shared edge inside one field or footprint is drawn once, or not at all
 // where the material has no interior edges. A neighbouring field or caster
 // keeps its own outline. Both pair orientations, compared edge by edge.
@@ -120,18 +123,15 @@ func TestFieldInteriorEdgesDrawOnce(t *testing.T) {
 	r := &Renderer{game: g}
 	radius := r.groundReachTiles()
 	a, east, south := [2]int{11, 10}, [2]int{12, 10}, [2]int{11, 11}
-	caster := func(visual *config.TelegraphVisual, tiles ...[2]int) *monster.Monster3D {
+	caster := func(tiles ...[2]int) *monster.Monster3D {
 		m := &monster.Monster3D{HitPoints: 1, Telegraph: monster.TelegraphState{Origin: [2]int{10, 10}, Tiles: tiles, Warning: roundClock()}}
-		if visual != nil {
-			m.Abilities.Telegraph = &monster.TelegraphedAttack{WarningVisual: visual}
-		}
+		m.Abilities.Telegraph = &monster.TelegraphedAttack{WarningVisual: flameSign}
 		return m
 	}
 	field := func(style int, cells ...[2]int) groundField {
 		lo, hi := cells[0], cells[len(cells)-1]
 		return groundField{rect: [4]int{lo[0], lo[1], hi[0], hi[1]}, style: style}
 	}
-	flame := &config.TelegraphVisual{Style: "flame_strip", Color: [3]int{255, 88, 25}}
 	for _, tc := range []struct {
 		name     string
 		groups   [][][2]int // the cells of each field or caster
@@ -143,9 +143,8 @@ func TestFieldInteriorEdgesDrawOnce(t *testing.T) {
 		{"whitecaps field", [][][2]int{{a, south}}, []groundField{field(config.GroundWhitecaps, a, south)}, nil, true},
 		{"styled field", [][][2]int{{a, east}}, []groundField{field(config.GroundHeatFissures, a, east)}, nil, false},
 		{"adjacent fields", [][][2]int{{a}, {east}}, []groundField{field(0, a), field(0, east)}, nil, true},
-		{"classic footprint", [][][2]int{{a, east}}, nil, []*monster.Monster3D{caster(nil, a, east)}, true},
-		{"styled footprint", [][][2]int{{a, south}}, nil, []*monster.Monster3D{caster(flame, a, south)}, false},
-		{"adjacent casters", [][][2]int{{a}, {east}}, nil, []*monster.Monster3D{caster(nil, a), caster(flame, east)}, true},
+		{"styled footprint", [][][2]int{{a, south}}, nil, []*monster.Monster3D{caster(a, south)}, false},
+		{"adjacent casters", [][][2]int{{a}, {east}}, nil, []*monster.Monster3D{caster(a), caster(east)}, true},
 	} {
 		want := map[[4]int]int{}
 		for _, cells := range tc.groups {

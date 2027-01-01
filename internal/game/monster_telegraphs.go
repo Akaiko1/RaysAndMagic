@@ -396,7 +396,7 @@ func (g *MMGame) resolveMonsterTelegraph(m *monster.Monster3D, a *monster.Telegr
 	}
 	if a.SharedCooldown {
 		g.releaseSharedTelegraph(m, a)
-	} else if a.SustainPercent > 0 {
+	} else if a.LeavesField() {
 		s.Remaining = status.DualClock{}
 		s.Remaining.Arm(a.DurationSeconds, g.config.GetTPS())
 	}
@@ -479,7 +479,7 @@ func (g *MMGame) monsterFieldExposures(turn bool) []environmentExposure {
 	x, y := g.GetPlayerTilePosition()
 	for _, m := range g.world.Monsters {
 		a := monsterTelegraph(m)
-		if a == nil || a.SustainPercent <= 0 || !m.Telegraph.Remaining.Active() {
+		if a == nil || !a.LeavesField() || !m.Telegraph.Remaining.Active() {
 			continue
 		}
 		s := &m.Telegraph
@@ -513,22 +513,9 @@ func (r *Renderer) collectMonsterTelegraphs() {
 	if g.world == nil {
 		return
 	}
-	alpha, density := r.auraEdgeParams()
 	ts, reach := g.config.GetTileSize(), r.groundReach()
 	r.collectCastImpacts(ts, reach)
 	for i := range r.telegraphFX.warnings {
-		w := &r.telegraphFX.warnings[i]
-		if w.material != 0 {
-			r.collectWarningEdges(w, ts, reach)
-			continue
-		}
-		rgb := w.ink
-		for _, tile := range w.state.Tiles {
-			for _, d := range auraCardinalDirections {
-				if !fieldEdgeSkipped(d, w.mask.has(w.state, tile[0]+d[0], tile[1]+d[1]), true) {
-					r.collectAuraEdge(tile[0], tile[1], d, ts, auraRiseFraction, density, alpha, reach, rgb)
-				}
-			}
-		}
+		r.collectWarningEdges(&r.telegraphFX.warnings[i], ts, reach)
 	}
 }

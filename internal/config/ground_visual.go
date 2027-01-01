@@ -5,8 +5,9 @@ import (
 	"slices"
 )
 
-// Both visual families use stable material codes checked against Kage.
-// Zero is the classic curtain for an effect with no authored style.
+// Both visual families use stable material codes checked against Kage. Zero is
+// the classic curtain of a ground effect with no authored style; a telegraph
+// always names one.
 const (
 	fxFlameStrip = iota + 1
 	fxCinderClaws
@@ -127,10 +128,11 @@ func (v *TelegraphVisual) Material() int {
 	return telegraphStyles[v.Style]
 }
 
-// Validate: every warning style tints its floor, so the color is required.
+// Validate: every warning is drawn, and its style tints the floor, so both the
+// style and the color are required.
 func (v *TelegraphVisual) Validate() error {
 	if v == nil {
-		return nil
+		return fmt.Errorf("warning_visual is required")
 	}
 	return checkVisual("warning_visual", v.Style, v.Material(), &v.Color, true)
 }
@@ -184,7 +186,7 @@ type GroundTraits struct {
 	Surface       bool    // a floor layer inside the rect
 	Edges         bool    // a curtain on the rect outline
 	InteriorEdges bool    // also on edges between the rect's own cells
-	Bank          bool    // edges only across the flow (top and bottom), the far one signed
+	Bank          bool    // edges only on the two banks beside the flow, which runs along the longer side; the far one signed
 	Landing       bool    // can mark a transfer's receiving tile (signed code)
 	Pad           float64 // floor light outside the rect, in tiles
 }
@@ -248,7 +250,8 @@ func (v *GroundVisual) Material() int {
 	return groundStyles[v.Style]
 }
 
-func (v *GroundVisual) validate(kind EffectKind) error {
+// Validate: a known style that can draw an effect of kind; nil is the classic curtain.
+func (v *GroundVisual) Validate(kind EffectKind) error {
 	if v == nil {
 		return nil
 	}

@@ -13,10 +13,15 @@ func TestTelegraphedAttackValidation(t *testing.T) {
 	if err := good.validate(); err != nil {
 		t.Fatal(err)
 	}
-	// Positive controls: a root lasts any whole rounds; a strike needs no duration.
+	lava := &config.GroundVisual{Style: "basalt"}
+	// Positive controls: a root lasts any whole rounds; a strike needs no duration,
+	// and along a lane it may leave a field.
 	for _, ok := range []func(*TelegraphedAttack){
 		func(a *TelegraphedAttack) { a.Kind, a.DurationSeconds = "root", 6 },
 		func(a *TelegraphedAttack) { a.Kind, a.DurationSeconds = "strike", 0 },
+		func(a *TelegraphedAttack) {
+			a.Kind, a.Shape, a.SustainPercent, a.FieldVisual = "strike", "lane", 17, lava
+		},
 	} {
 		a := good
 		ok(&a)
@@ -49,8 +54,19 @@ func TestTelegraphedAttackValidation(t *testing.T) {
 		{"root-without-duration", func(a *TelegraphedAttack) { a.Kind, a.DurationSeconds = "root", 0 }},
 		{"damage", func(a *TelegraphedAttack) { a.DamagePercent = 201 }},
 		{"threshold", func(a *TelegraphedAttack) { a.BelowHPPercent = 101 }},
-		{"sustain-duration", func(a *TelegraphedAttack) { a.Kind, a.DurationSeconds, a.SustainPercent = "strike", 0, 17 }},
-		{"shield-duration", func(a *TelegraphedAttack) { a.Kind, a.DurationSeconds = "shield", 0 }},
+		{"sustain-duration", func(a *TelegraphedAttack) {
+			a.Kind, a.Shape, a.DurationSeconds, a.SustainPercent = "strike", "lane", 0, 17
+			a.FieldVisual = lava
+		}},
+		{"shield-duration", func(a *TelegraphedAttack) {
+			a.Kind, a.DamagePercent, a.Riders, a.DurationSeconds = "shield", 0, Riders{}, 0
+		}},
+		{"shield-with-a-blow", func(a *TelegraphedAttack) { a.Kind = "shield" }},
+		{"shield-with-a-field", func(a *TelegraphedAttack) {
+			a.Kind, a.Shape, a.DamagePercent, a.Riders, a.SustainPercent, a.FieldVisual = "shield", "lane", 0, Riders{}, 17, lava
+		}},
+		{"field-without-a-look", func(a *TelegraphedAttack) { a.Kind, a.Shape, a.SustainPercent = "strike", "lane", 17 }},
+		{"field-not-a-lane", func(a *TelegraphedAttack) { a.Kind, a.SustainPercent, a.FieldVisual = "strike", 17, lava }},
 		{"damage-without-riders", func(a *TelegraphedAttack) { a.Riders = Riders{} }},
 		{"riders-without-damage", func(a *TelegraphedAttack) { a.DamagePercent = 0 }},
 	} {

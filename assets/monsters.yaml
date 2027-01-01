@@ -31,6 +31,7 @@ monsters:
       telegraph:
         name: "Burning Strip"
         warning_visual: {style: flame_strip, color: [255, 88, 25]}
+        field_visual: {style: basalt}
         kind: "strike"
         school: "fire"
         shape: "lane"

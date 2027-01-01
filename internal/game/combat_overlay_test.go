@@ -310,7 +310,8 @@ func TestCombatOverlayInformation(t *testing.T) {
 	}
 	r.teleporterTiles = nil
 	// Existing warnings must replace tactical edges, not blend with them.
-	m.Telegraph = monster.TelegraphState{Warning: roundClock(), Tiles: [][2]int{{5, 8}}}
+	m.Abilities.Telegraph = &monster.TelegraphedAttack{WarningVisual: flameSign}
+	m.Telegraph = monster.TelegraphState{Warning: roundClock(), Origin: [2]int{5, 8}, Tiles: [][2]int{{5, 8}}}
 	collect()
 	for _, edge := range tileEdges(5, 8) {
 		if r.combatAura.priorityStrength(edge, .5) != 1 {

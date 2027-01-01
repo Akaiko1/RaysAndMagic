@@ -101,9 +101,15 @@ func riverNoise(p vec2, period float) float {
 		mix(floorHash(vec2(a, b.y+1.)), floorHash(vec2(c, b.y+1.)), f.x), f.y)
 }
 
-func basalt(q vec2, edge float) vec4 {
+// lengthwise turns p so that x runs along a tall field (groundField.tall).
+func lengthwise(p vec2, tall float) vec2 {
+	return mix(p, p.yx, tall)
+}
+
+func basalt(q vec2, edge, tall float) vec4 {
 	t := Clock
-	p := q - Bounds.xy
+	p := lengthwise(q-Bounds.xy, tall)
+	q = lengthwise(q, tall)
 	bank := floorNoise(vec2(p.x*5.3, p.y*2.75))*.042 + floorNoise(p*29.)*.018
 	edge -= bank
 	hotLight := vec3(.43, .107, .015) * (.72 + .13*sin(p.x*4.-t*3.) + .1*cos(q.x*10.+t*2.))
@@ -156,7 +162,7 @@ func Fragment(raw vec4, src vec2, color vec4) vec4 {
 		return vec4(0.)
 	}
 	if style == GroundBasalt {
-		return fade * basalt(q, edge)
+		return fade * basalt(q, edge, color.r)
 	}
 	if style == GroundSteel {
 		return fade * steelPlate(q, aa)
@@ -167,15 +173,10 @@ func Fragment(raw vec4, src vec2, color vec4) vec4 {
 	slim := min(f.x, f.y)
 	t := Clock
 	r := length(p)
-	e := q - Bounds.xy
 	delta := q - (Bounds.xy+Bounds.zw)*.5
 	R := length(delta)
-	u := e.x
-	v := delta.y
-	if Bounds.z-Bounds.x < Bounds.w-Bounds.y {
-		u = e.y
-		v = delta.x
-	}
+	u := lengthwise(q-Bounds.xy, color.r).x
+	v := lengthwise(delta, color.r).y
 	if style == GroundWarning {
 		rim := strip(edge-.046, .014, aa)
 		dash := strip(knot(4.*(q.x+q.y)), .258, aa*4.)
