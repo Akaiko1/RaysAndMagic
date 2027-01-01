@@ -340,16 +340,6 @@ func (r *Renderer) collectWarningEdges(w *warningDraw, ts, maxDepth float64) {
 	s, color := w.state, w.ink
 	cam := r.game.camera
 	ox, oy := w.center[0], w.center[1]
-	rise := auraRiseFraction
-	if config.CampaignMaterial(w.material) {
-		// Inside the mark, bring the crest above the party panel. Keep a
-		// single height along the whole lane as the party crosses a seam.
-		d := 2.
-		for _, cell := range s.Tiles {
-			d = min(d, math.Hypot(cam.X/ts-float64(cell[0])-.5, cam.Y/ts-float64(cell[1])-.5))
-		}
-		rise += 1.18 * spellStep(1.48, .69, d)
-	}
 	for _, tile := range s.Tiles {
 		for i, side := range tileEdges(tile[0], tile[1]) {
 			n := auraCardinalDirections[i]
@@ -365,7 +355,7 @@ func (r *Renderer) collectWarningEdges(w *warningDraw, ts, maxDepth float64) {
 			if w.mode == castCross {
 				u -= fixed // both rails meet at the centre of the party tile
 			}
-			e := r.collectAuraSegmentUV(x0, y0, x1, y1, u, u+1, ts, rise, 0, 1, maxDepth, color)
+			e := r.collectAuraSegmentUV(x0, y0, x1, y1, u, u+1, ts, auraRiseFraction, 0, 1, maxDepth, color)
 			if e == nil {
 				continue
 			}

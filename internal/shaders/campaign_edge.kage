@@ -5,8 +5,6 @@ package main
 //include field_math.kageinc
 //include telegraph.kageinc
 //include warning_edge.kageinc
-//include arc_kink.kageinc
-//include campaign_crest.kageinc
 
 // The same hot foot, near lip and rising sparks as the Solstice fields.
 // A tile has a live crest through the wait. A sign hugs the caster's feet.
@@ -19,17 +17,6 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 	charge := color.a-1.
 	hit := releaseAge(charge)
 	if hit >= .87 { return vec4(.0) }
-	// A circle under a caster keeps its own scale. Only the six tile
-	// crests open onto the finer material at the foot of the view.
-	near := .0
-	fineEdge := vec4(.0)
-	if fx == fxFaultLine || fx == fxMegaliths || fx == fxPileDriver || fx == fxSlipstream || fx == fxShutters || fx == fxRangefinder {
-		near = smoothstep(.22,.59,src.y/max(1.,imageDstSize().y))
-		if near > .0 && fx != fxPileDriver {
-			fineEdge = closeCrest(u,v,du,dv,fx,Clock+.58*hit,hit,fade,color.rgb)
-			if near >= 1. {return fineEdge}
-		}
-	}
 	distanceCover := smoothstep(.0,.165,fade)
 	burn := smoothstep(.0,.094,hit)
 	crest := burn*(1.-smoothstep(.32,.76,hit))
@@ -41,7 +28,6 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 	k := clamp(charge,0.,1.)
 	h := tau*u
 	slot, seed, age, dx, lift, glint := warningSpark(u,v,t)
-	glint *= 1.-smoothstep(.0,.49,near)
 	live := pulse(age)
 	mist := soft(v/.28)
 	foot := warningFoot(v,dv)
@@ -89,9 +75,9 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 		w := dx+.39*v+.117*sin(10.*v+4.*t)
 		wake := soft((w-.137)/.176)*soft((y-.086)/.236)
 		trough := v-.318-.128*sin(12.*u-4.*t)-.056*sin(36.*u+5.*t)
-		body = .39*soft(trough/mix(.123,.036,near))+live*wake
+		body = .39*soft(trough/.123)+live*wake
 		light = .69*strip(trough,min(.012,1.34*dv),dv)+.55*live*soft(w/.093)*soft(y/.086)
-		glint = live*soft(w/.083)*soft(y/.064)*(1.-smoothstep(.0,.49,near))
+		glint = live*soft(w/.083)*soft(y/.064)
 		if hit > .0 {
 			// Scything leaves slide over the previous heel. A thin thread
 			// of trapped light runs down the polished edge into the slot.
@@ -125,8 +111,7 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 		grit := soft(dx/.165)*soft(dent/.097)*live
 		body = .43*mist+.63*soft(fall/.119)*pulse(beat)+.61*grit
 		light = pulse(beat)*(strip(fall,.017,dv)+.48*strip(fall-.083,.01,dv))+.71*grit
-		if near > .0 || hit > .0 {
-			if v > .717 && near >= 1. {return vec4(.0)}
+		if hit > .0 {
 			channel := u*19.
 			salt := fract(sin(floor(channel)*9.77+.23)*316.14)
 			groove := fract(channel)-.5
@@ -141,37 +126,34 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 			lip := strip(shoulder-.019,1.17*dv,dv)*strip(groove,.413,19.*du)
 			joint := strip(weight+.057,1.31*dv,dv)+strip(weight+.068,.72*dv,dv)
 			ridge := plate*(.36+.29*salt+.33*groove)+.46*plate*strip(groove,.029,19.*du)
-			dye := max(near,press)
-			body = mix(body,(ridge+.34*soft((weight+.06)/(6.*dv)))*(1.-press),dye)
-			light = mix(light,(.78*joint+lip+.43*plate*salt*step(.0,groove))*(1.-press),dye)
-			if hit > .0 {
-				// The outer shoulder blows down. The bank rebounds in front
-				// of it, shedding pieces with individually lit upper faces.
-				bounce := clamp((hit-.071)*2.17,.0,1.)
-				kick := pulse(bounce)
-				arc := v-.085-(.273+.127*near)*kick+.094*knot(u-.5)
-				bank := arc+.052*knot(7.*u+2.*bounce)+.022*knot(27.*u-1.7*bounce)
-				d := vec2((u-.092*bounce)*219.,bank*143.)
-				pit := cellHash(floor(d))
-				earth := 1.-smoothstep(-dv,dv,bank+.027*(pit-.5))
-				grain := smoothstep(.32,.98,pit)
-				loam := earth*soft(bank/.103)*kick
-				light += kick*strip(bank+.008,min(.007,1.13*dv),dv)
-				body += loam*(.73+.54*grain)
-				cut = loam*(.63+.32*grain)
-				blade = mix(vec3(.276,.164,.096),vec3(.88,.741,.549),grain)
-				f := min(1.,bounce*(.964+.64*salt))
-				hop := pulse(f)
-				y := v-.133-(.287+.159*salt)*hop
-				qp := turn(f*5.+floor(channel))*vec2(groove-.24*(salt-.5)*hop,16.*y)
-				size := (.137+.166*salt)*hop
-				rag := max(abs(qp.x)+.41*abs(qp.y)-size,abs(qp.y-.28*qp.x)-.67*size)
-				px := max(17.*du,14.*dv)
-				stone = (1.-smoothstep(-px,px,rag))*smoothstep(.0,.21,hop)
-				blade = mix(blade,mix(vec3(.184,.124,.086),vec3(.761,.63,.452),step(.21*size,qp.y+.31*qp.x)),stone)
-				cut *= 1.-stone
-				light += strip(weight,.015,dv)*soft((hit-.089)/.026)
-			}
+			body = mix(body,(ridge+.34*soft((weight+.06)/(6.*dv)))*(1.-press),press)
+			light = mix(light,(.78*joint+lip+.43*plate*salt*step(.0,groove))*(1.-press),press)
+			// The outer shoulder blows down. The bank rebounds in front
+			// of it, shedding pieces with individually lit upper faces.
+			bounce := clamp((hit-.071)*2.17,.0,1.)
+			kick := pulse(bounce)
+			arc := v-.085-.273*kick+.094*knot(u-.5)
+			bank := arc+.052*knot(7.*u+2.*bounce)+.022*knot(27.*u-1.7*bounce)
+			d := vec2((u-.092*bounce)*219.,bank*143.)
+			pit := cellHash(floor(d))
+			earth := 1.-smoothstep(-dv,dv,bank+.027*(pit-.5))
+			grain := smoothstep(.32,.98,pit)
+			loam := earth*soft(bank/.103)*kick
+			light += kick*strip(bank+.008,min(.007,1.13*dv),dv)
+			body += loam*(.73+.54*grain)
+			cut = loam*(.63+.32*grain)
+			blade = mix(vec3(.276,.164,.096),vec3(.88,.741,.549),grain)
+			f := min(1.,bounce*(.964+.64*salt))
+			hop := pulse(f)
+			y := v-.133-(.287+.159*salt)*hop
+			qp := turn(f*5.+floor(channel))*vec2(groove-.24*(salt-.5)*hop,16.*y)
+			size := (.137+.166*salt)*hop
+			rag := max(abs(qp.x)+.41*abs(qp.y)-size,abs(qp.y-.28*qp.x)-.67*size)
+			px := max(17.*du,14.*dv)
+			stone = (1.-smoothstep(-px,px,rag))*smoothstep(.0,.21,hop)
+			blade = mix(blade,mix(vec3(.184,.124,.086),vec3(.761,.63,.452),step(.21*size,qp.y+.31*qp.x)),stone)
+			cut *= 1.-stone
+			light += strip(weight,.015,dv)*soft((hit-.089)/.026)
 		}
 		base = vec3(.22,.42,.79)
 	} else if fx == fxRangefinder {
@@ -285,19 +267,13 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 	}
 	filing := .0
 	if hit > .0 {
-		// Quench the wide glints. Keep the spark narrow at eye height.
-		d := vec2(dx/max(.008*(1.-near),4.*du),lift/max(.003*(1.-near),dv))
+		// Quench the wide glints to narrow sparks.
+		d := vec2(dx/max(.008,4.*du),lift/max(.003,dv))
 		spark := strip(d.x,.98,.77)*strip(d.y,1.3+2.*seed,1.)*live
 		glint *= 1.-burn
 		filing = spark*burn
 		light *= 1.+.56*crest
 		fade *= 1.-smoothstep(.39,.87,hit)
-		// A close crest can cross the sight line. Keep the lower blade
-		// and the wings at full weight as the eye turns across them.
-		screen := (raw.xy-imageDstOrigin())/imageDstSize()
-		middle := 1.-smoothstep(.064,.32,abs(screen.x-.5))
-		close := smoothstep(.45,1.06,src.y/max(1.,imageDstSize().y))
-		fade *= 1.-.81*middle*close*burn*(1.-smoothstep(.51,.738,screen.y))
 	}
 	core := strip(v,.019,dv)
 	strength := .93+.07*smoothstep(.79,1.,k)
@@ -314,6 +290,5 @@ func Fragment(raw vec4, src vec2, color vec4, q vec4) vec4 {
 		out = mix(out,vec4(blade,1.),cut*fade*(1.-smoothstep(.81,1.,v)))
 	}
 	out = mix(out,vec4(mix(base,tint,.74)*1.24,1.),filing*fade*(1.-smoothstep(.81,1.,v)))
-	if fx == fxPileDriver { return out }
-	return mix(out,fineEdge,near)
+	return out
 }

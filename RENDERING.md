@@ -384,10 +384,11 @@ the same material as the floor, including the direction of a marked line.
 The two families use separate programs and
 share each pattern between its floor and strip. Round signs follow the
 casting actors and skip both arrows and strip. Both families share the
-foot, near lip and sparks in `warning_edge.kageinc`. A campaign crest
-rises near the party so the field remains visible above the panel.
-At release the same mask or circle and its crest burn out in place.
-The arrows withdraw. The paving and faults split under the spray at
+foot, near lip and sparks in `warning_edge.kageinc`, and every edge has
+one height and one drawing, seen from inside its mark or from outside.
+At the release of a campaign move the same mask or circle and its edge
+burn out in place, and the arrows withdraw; a native mark goes out with
+its strike. The paving and faults split under the spray at
 the mouths in `sprayBeds`. The curtain painter clips and sorts the spray
 and travelling currents at the same scene depths as ordinary edges.
 Take Aim keeps the shooter's launch point. Its tracer and forward spray

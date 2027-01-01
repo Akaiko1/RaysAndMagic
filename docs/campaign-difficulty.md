@@ -41,19 +41,18 @@ dead need a Revival Potion, Raise Dead or Resurrect, and both spells take
 the dead before the unconscious. The limit is `below_hp` of `dead` in
 [the status table](../assets/statuses.yaml).
 
-Arrows mark tiles to leave. The near crest rises as you approach a marked
-tile. The strip above the party panel shows the pattern only when you
-stand in danger and none of that warning's tiles is in view. A round sign under a caster or its allies
-marks an action you cannot dodge by leaving the tile. Interrupting a cast
-extinguishes the sign. A released strike hits the marked ground even
-when you have moved clear. Whoever announces a move neither walks nor
-strikes until it lands or is interrupted, in real time and in turns, and
-cannot be pushed meanwhile. The same holds for a native marked strike. A
-boss's own script, such as a summon or a blink, still comes first. Entangle
-strikes when it catches and again if you break the tether, so its caster
-keeps walking and fighting. Set each style and color in
-`campaign.warning_visuals` in `assets/balance.yaml`. The impact picture
-lasts `campaign.release_seconds` and does not delay damage.
+Arrows mark tiles to leave. The strip above the party panel shows the pattern
+only when you stand in danger and none of that warning's tiles is in view. A
+round sign under a caster or its allies marks an action you cannot dodge by
+leaving the tile. Interrupting a cast extinguishes the sign. A released strike
+hits the marked ground even when you have moved clear. Whoever announces a
+move neither walks nor strikes until it lands or is interrupted, in real time
+and in turns, and cannot be pushed meanwhile. The same holds for a native
+marked strike. A boss's own script, such as a summon or a blink, still comes
+first. Entangle strikes when it catches and again if you break the tether, so
+its caster keeps walking and fighting. Set each style and color in
+`campaign.warning_visuals` in `assets/balance.yaml`. The impact picture lasts
+`campaign.release_seconds` and does not delay damage.
 
 Each of these moves has its own badge, `cast_<move>` in
 `assets/stack_badges.yaml`. It stands over the caster, over the allies War Cry
