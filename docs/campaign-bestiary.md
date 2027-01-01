@@ -118,8 +118,10 @@ The signature is outside this group. The example grants no new spell.
 
 1. Check life, allegiance, legal targets, line of attack, action readiness,
    jam, scripts and a pending release at their current boundaries. An
-   opening announcement cannot displace a native action. An interrupted
-   or missed release never opens another roll.
+   opening announcement cannot displace a native action. An announced cast
+   comes first in its turn: its caster starts no native telegraph until the
+   cast is released or lost. An interrupted or missed release never opens
+   another roll.
 2. At a real decision, distinguish a normal approach from a strike.
    A voluntary approach within a move's reach can substitute Pounce,
    Hunting Cry, Volley, Entangle or Shockwave if assigned.

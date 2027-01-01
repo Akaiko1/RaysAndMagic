@@ -168,10 +168,11 @@ func (cs *CombatSystem) runTelegraphedAction(m *monster.Monster3D, ready bool) b
 }
 
 // beginTelegraph starts the warning when the telegraph is ready and has its
-// target in range on a clear line.
+// target in range on a clear line. A foe prepares one attack at a time: a
+// campaign cast it has announced goes first.
 func (cs *CombatSystem) beginTelegraph(m *monster.Monster3D, a *monster.TelegraphedAttack) bool {
 	g, s := cs.game, &m.Telegraph
-	if s.Cooldown.Active() || s.Remaining.Active() {
+	if s.Cooldown.Active() || s.Remaining.Active() || g.windingUp(m) {
 		return false
 	}
 	if a.BelowHPPercent > 0 && mathutil.PercentCmp(m.HitPoints, m.MaxHitPoints, a.BelowHPPercent) > 0 {

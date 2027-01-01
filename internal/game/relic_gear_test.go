@@ -199,25 +199,31 @@ func TestRelicPowerCombat(t *testing.T) {
 					if after := g.relicGear.Rest[config.ShareLife].Turns; before != 4 || after != 3 {
 						t.Fatalf("rests %d turns as the party's turn begins and %d after it, want 4 and 3", before, after)
 					}
-					// A shot that outlives the party's whole turn meets the buckle as
-					// that turn found it, a blow since meets it as it is now.
+					// A shot that outlives the party's whole turn, or two, meets the buckle
+					// as the first of them found it, a blow since meets it as it is now.
 					lethal := func(loosed int) (saved bool) {
 						h.HitPoints, ally.HitPoints, ally.Conditions = 100, 10, nil
 						cs.monsterHitCharacter(m, ally, "", monsterCharacterHit{Parts: damagecalc.Parts{True: 20}, DamageType: "physical", Loosed: loosed})
 						return h.HitPoints < 100
 					}
-					passTurn := func(rest int) {
+					shootOver := func(rest, turns int) (loosed int) {
 						g.relicGear.Rest[config.ShareLife] = g.campaignClock(rest)
-						g.startPartyTurn()
-						g.arrows = []Arrow{{ID: "late", Active: true, LifeTime: 60, Owner: ProjectileOwnerMonster, loosed: g.partyTurns}}
-						g.endPartyTurn()
+						loosed = g.releaseStamp()
+						g.arrows = []Arrow{{ID: "late", Active: true, LifeTime: 60, Owner: ProjectileOwnerMonster, loosed: loosed}}
+						for range turns {
+							g.startPartyTurn()
+							g.endPartyTurn()
+						}
+						return loosed
 					}
-					if passTurn(1); lethal(g.partyTurns) || !lethal(0) || lethal(g.partyTurns) {
-						t.Fatal("a late shot found the buckle a turn early, or a blow after it did not find it ready")
-					}
-					passTurn(0)
-					if !lethal(g.partyTurns) || lethal(g.partyTurns) || g.relicGear.Rest[config.ShareLife].Turns != 3 {
-						t.Fatalf("a late rescue rests %d turns, want the 3 of an early one", g.relicGear.Rest[config.ShareLife].Turns)
+					for turns := 1; turns <= 2; turns++ {
+						if shot := shootOver(1, turns); lethal(shot) || !lethal(0) || lethal(shot) {
+							t.Fatalf("a shot %d turns late found the buckle ready early, or a blow after it did not find it ready", turns)
+						}
+						shot := shootOver(0, turns)
+						if !lethal(shot) || lethal(shot) || g.relicGear.Rest[config.ShareLife].Turns != 4-turns {
+							t.Fatalf("a rescue %d turns late rests %d more, want %d", turns, g.relicGear.Rest[config.ShareLife].Turns, 4-turns)
+						}
 					}
 				}
 			})

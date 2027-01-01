@@ -1082,14 +1082,17 @@ func TestCampaignTurnStyles(t *testing.T) {
 		lost      []int
 	}{
 		{"rupture", "vengeful_ningyo", 2, []int{105, 105, 105, 105}},
+		{"rupture", "solstice_ember_elemental", 2, []int{105, 105, 105, 105}}, // with a marked strike of its own ready
 		{"volley", "goblin", 1, []int{100}},
 		{"pounce", "wolf", 1, []int{125}},
 	} {
 		for _, style := range []string{fast, classic, killed} {
-			t.Run(tc.move+" in "+style, func(t *testing.T) {
+			t.Run(tc.key+" "+tc.move+" in "+style, func(t *testing.T) {
 				s := newCampaignScene(t, tc.key, [2]int{4, 2})
 				g, m := s.g, s.ms[0]
+				strike := m.Abilities.Telegraph
 				m.Abilities = monster.MonsterDefinition{}.Abilities // its own riders and specials stay out
+				m.Abilities.Telegraph = strike
 				g.turnBasedMode, g.combatPreferences.ClassicTurnBased = true, style != fast
 				flyShotsFrame(t, g, s.gl)
 				if tc.turns > 1 {
@@ -1127,6 +1130,14 @@ func TestCampaignTurnStyles(t *testing.T) {
 				}
 				if got := s.lost(1000); !slices.Equal(got, want) || g.projectileCount() != 0 || g.classicBusy() || g.pressure.Warning.Caster != "" {
 					t.Fatalf("heroes lost %v, want %v; %d shots, busy %v, warning %+v", got, want, g.projectileCount(), g.classicBusy(), g.pressure.Warning)
+				}
+				if strike == nil || style == killed {
+					return
+				}
+				enemyTurn()
+				classicUntil(t, s.gl, func() bool { return g.currentTurn == 0 })
+				if !m.Telegraph.Warning.Active() {
+					t.Fatal("its own marked strike did not follow the cast")
 				}
 			})
 		}

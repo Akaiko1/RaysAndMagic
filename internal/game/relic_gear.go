@@ -17,7 +17,7 @@ import (
 type relicGear struct {
 	Rest  map[config.PowerKind]status.DualClock `json:"rest,omitempty"`
 	Storm stormMark                             `json:"storm,omitzero"`
-	Late  lateRescue                            `json:"-"`
+	Late  []lateRescue                          `json:"-"` // oldest first
 }
 
 // lateRescue is the recharge of the rescue from an enemy's blow before the party
@@ -37,7 +37,7 @@ type stormMark struct {
 }
 
 func (r relicGear) mapped(home string, tile func(string, int, int) (int, int)) relicGear {
-	r.Rest = maps.Clone(r.Rest)
+	r.Rest, r.Late = maps.Clone(r.Rest), slices.Clone(r.Late)
 	if s := &r.Storm; s.Delay.Active() {
 		s.Tile[0], s.Tile[1] = tile(home, s.Tile[0], s.Tile[1])
 	}
@@ -123,27 +123,34 @@ func (g *MMGame) stormVictim(tile [2]int) *monster.Monster3D {
 func (g *MMGame) endRescueTurn() {
 	r := &g.relicGear
 	rest := r.Rest[config.ShareLife]
-	r.Late = lateRescue{}
-	if g.enemyShotsBefore(g.partyTurns) {
-		r.Late = lateRescue{Turn: g.partyTurns, Rest: rest}
-	}
+	r.Late = slices.DeleteFunc(append(r.Late, lateRescue{Turn: g.partyTurns, Rest: rest}),
+		func(l lateRescue) bool { return !g.enemyShotsBefore(l.Turn) })
 	rest.Tick(true)
 	r.setRest(config.ShareLife, rest)
 }
 
-// meetLateRescue puts the rescue back to the turn hit was loosed before, unless it
-// has been spent since. The returned func ends the hit: a rescue spent on it has
-// that turn behind it.
+// meetLateRescue puts the rescue back to the turn hit was loosed before. One that
+// was ready then and has been spent since stays as it is now: each recharge pays
+// once. The returned func ends the hit: a rescue spent on it has that turn and the
+// later ones behind it.
 func (r *relicGear) meetLateRescue(hit monsterCharacterHit) func() {
-	now, late := r.Rest[config.ShareLife], &r.Late
-	if !hit.loosedBefore(late.Turn) || now.Frames > late.Rest.Frames {
+	now := r.Rest[config.ShareLife]
+	i := slices.IndexFunc(r.Late, func(l lateRescue) bool { return hit.loosedBefore(l.Turn) })
+	if i < 0 {
 		return func() {}
 	}
-	r.setRest(config.ShareLife, late.Rest)
+	found, late := r.Late[i].Rest, r.Late[i:]
+	if !found.Active() && (now.Active() || slices.ContainsFunc(late, func(l lateRescue) bool { return l.Rest.Active() })) {
+		return func() {}
+	}
+	r.setRest(config.ShareLife, found)
 	return func() {
-		if met := r.Rest[config.ShareLife]; met != late.Rest {
-			late.Rest, now = met, met
-			now.Tick(true)
+		if met := r.Rest[config.ShareLife]; met != found {
+			now = met
+			for j := range late {
+				late[j].Rest = now
+				now.Tick(true)
+			}
 		}
 		r.setRest(config.ShareLife, now)
 	}
