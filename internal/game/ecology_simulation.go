@@ -91,9 +91,10 @@ func (g *MMGame) simulateRemoteEcology(turn, tickStatuses bool) {
 }
 
 // followCampaign brings a detached view up to the party's campaign: the party,
-// the clocks, and the doors and buildings that stand on this map now.
+// its difficulty, the clocks, and the doors and buildings that stand on this map
+// now.
 func (v *MMGame) followCampaign(g *MMGame) {
-	v.party = g.party
+	v.party, v.Difficulty = g.party, g.Difficulty
 	v.turnBasedMonsterLost = g.turnBasedMonsterLost // one roll of lost turns, saved with the scheduler
 	v.ecology, v.frameCount = g.ecology, g.frameCount
 	v.calendarDay, v.calendarWeek, v.calendarMonth = g.calendarDay, g.calendarWeek, g.calendarMonth

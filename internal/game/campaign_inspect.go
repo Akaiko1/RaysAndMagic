@@ -158,7 +158,7 @@ func CampaignMonsterLines(d monster.MonsterDefinition, level config.Difficulty, 
 	}
 	var sig string
 	c := &m.Challenge
-	if c.Signature != "" {
+	if c.Elite() {
 		name := humanizeKey(c.Signature)
 		add(uitext.Text("challenge.elite", name))
 		add(CampaignMove(c.Signature, t).Effect)

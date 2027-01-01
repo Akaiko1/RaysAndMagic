@@ -318,7 +318,7 @@ func (g *MMGame) recordProfileKill(m *monster.Monster3D) {
 	if m.IsChampion() {
 		tally("champions")
 	}
-	if m.Challenge.Signature != "" {
+	if m.Challenge.Elite() {
 		g.recordProfileElite(m.Challenge.Signature)
 	}
 	d.Rank("kills", m.Key, m.Name, "monster:"+m.GetSpriteType(), 1)

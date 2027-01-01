@@ -4953,31 +4953,55 @@ func (cs *CombatSystem) monsterLootEntries(monster *monsterPkg.Monster3D) []conf
 	return config.GetLootTable(monster.Key, monster.IsBoss())
 }
 
-// rollMonsterLoot is what one monster gives up, killed or pickpocketed.
+// rollMonsterLoot is what one monster gives up, killed or pickpocketed. An
+// elite gets the second chances of its difficulty (rank.loot_rerolls).
 func (cs *CombatSystem) rollMonsterLoot(monster *monsterPkg.Monster3D) []items.Item {
-	return rollLootEntries(cs.monsterLootEntries(monster))
+	rerolls := 0
+	if t := cs.game.Difficulty.Tier(); t != nil && monster != nil && monster.Challenge.Elite() {
+		rerolls = t.Rank.LootRerolls
+	}
+	return rollLootEntries(cs.monsterLootEntries(monster), rerolls)
 }
 
 // rollLootEntries resolves independent loot chances into items. Both normal
 // monster loot and the global boss-death pool use this exact entry contract.
-// A first_of entry rolls its group in order and keeps the first success.
-func rollLootEntries(entries []config.LootEntry) []items.Item {
+// After that, rerolls of the entries that gave nothing, picked at random, roll
+// once more.
+func rollLootEntries(entries []config.LootEntry, rerolls int) []items.Item {
 	drops := make([]items.Item, 0, len(entries))
+	var missed []config.LootEntry
 	for _, e := range entries {
-		for range e.RollCount() {
-			if e.Type == "first_of" {
-				if first := rollLootEntries(firstLootSuccess(e.Of)); len(first) > 0 {
-					drops = append(drops, first...)
-				}
-				continue
+		landed := rollLootEntry(e)
+		if len(landed) == 0 && rerolls > 0 {
+			missed = append(missed, e)
+		}
+		drops = append(drops, landed...)
+	}
+	for range min(rerolls, len(missed)) {
+		i := rand.Intn(len(missed))
+		drops = append(drops, rollLootEntry(missed[i])...)
+		missed = slices.Delete(missed, i, i+1)
+	}
+	return drops
+}
+
+// rollLootEntry is one line of a table with all the rolls it has. A first_of
+// line rolls its group in order and keeps the first success.
+func rollLootEntry(e config.LootEntry) []items.Item {
+	var drops []items.Item
+	for range e.RollCount() {
+		if e.Type == "first_of" {
+			for _, won := range firstLootSuccess(e.Of) {
+				drops = append(drops, rollLootEntry(won)...)
 			}
-			if rand.Float64() < e.Chance {
-				landed, err := createLootDrops(e)
-				if err != nil {
-					fmt.Printf("[WARN] loot drop failed: %v\n", err)
-				}
-				drops = append(drops, landed...)
+			continue
+		}
+		if rand.Float64() < e.Chance {
+			landed, err := createLootDrops(e)
+			if err != nil {
+				fmt.Printf("[WARN] loot drop failed: %v\n", err)
 			}
+			drops = append(drops, landed...)
 		}
 	}
 	return drops

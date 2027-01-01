@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"strconv"
 	"strings"
 
 	uitext "ugataima/assets/text"
@@ -138,7 +139,8 @@ func appendCampaignAbilities(out []infoLine, d monster.MonsterDefinition, called
 				label = uitext.Text("challenge.opens", t.Rank.Every)
 			}
 			rows = append(rows, abilityRow(label, campaignBonus(d, t.Rank.HPPct, t.AttackPct)),
-				abilityRow(uitext.Text("challenge.shield_label"), uitext.Text("challenge.shield", t.Rank.ReservePct)))
+				abilityRow(uitext.Text("challenge.shield_label"), uitext.Text("challenge.shield", t.Rank.ReservePct)),
+				abilityRow(uitext.Text("challenge.loot_label"), strconv.Itoa(t.Rank.LootRerolls)))
 		} else if d.CampaignRegular() && d.Level < t.Rank.MinLevel {
 			rows = append(rows, abilityRow(uitext.Text("challenge.elite_label"), uitext.Text("challenge.level_gate", t.Rank.MinLevel)))
 		}

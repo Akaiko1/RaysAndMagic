@@ -33,6 +33,9 @@ type ChallengeState struct {
 	Cooldowns   map[string]status.DualClock `json:",omitempty"`
 }
 
+// Elite: this foe holds the rank. The draw of its signature is what gives it.
+func (s ChallengeState) Elite() bool { return s.Signature != "" }
+
 func (s ChallengeState) Snapshot() ChallengeState {
 	s.Cooldowns = maps.Clone(s.Cooldowns)
 	return s

@@ -11,6 +11,7 @@ import (
 	uitext "ugataima/assets/text"
 	"ugataima/internal/config"
 	"ugataima/internal/game"
+	"ugataima/internal/monster"
 )
 
 // A new saved Overlay document replaces GlobalLoots. Do not retain drop
@@ -30,14 +31,15 @@ func (v *viewer) mobDropTable(width int) dropTable {
 }
 
 func (v *viewer) buildMobDrops(key string, width int) dropTable {
-	b := v.dropCatalog()
-	entries := game.EditorMonsterDrops(key, v.monsterCfg.Monsters[key])
+	b, d := v.dropCatalog(), v.monsterCfg.Monsters[key]
+	entries := game.EditorMonsterDrops(key, d)
 	type group struct {
 		title   string
 		entries []game.MonsterDrop
 	}
 	groups := map[string]*group{}
 	var order []string
+	ordinary := false
 	for _, e := range entries {
 		if len(e.Items) == 0 {
 			continue
@@ -62,6 +64,7 @@ func (v *viewer) buildMobDrops(key string, width int) dropTable {
 		case e.Entry.Type == "set":
 			tag, title = "sets", "Set pieces"
 		}
+		ordinary = ordinary || e.Difficulty == "" // the others are relics
 		if groups[tag] == nil {
 			groups[tag] = &group{title: title}
 			order = append(order, tag)
@@ -69,6 +72,10 @@ func (v *viewer) buildMobDrops(key string, width int) dropTable {
 		groups[tag].entries = append(groups[tag].entries, e)
 	}
 	var t dropTable
+	if again := eliteRerolls(d); again != "" && ordinary {
+		lines := wrapTooltipLines(again, max(1, game.ShadedTextColumns(width-36)))
+		t.add(dropLine{label: lines[0], notes: lines[1:], h: 12 + 18*len(lines)})
+	}
 	for _, tag := range order {
 		g := groups[tag]
 		id := "drops/" + key + "/" + tag
@@ -123,6 +130,21 @@ func (v *viewer) buildMobDrops(key string, width int) dropTable {
 		}
 	}
 	return t
+}
+
+// eliteRerolls says how the chances of ordinary drops, worked out for a foe
+// without rank, differ for an elite of this kind.
+func eliteRerolls(d monster.MonsterDefinition) string {
+	var tiers []string
+	for _, level := range config.Difficulties[1:] {
+		if t := level.Tier(); d.CampaignRank(t, d.Level) && t.Rank.LootRerolls > 0 {
+			tiers = append(tiers, fmt.Sprintf("%s %d", level.Name(), t.Rank.LootRerolls))
+		}
+	}
+	if len(tiers) == 0 {
+		return ""
+	}
+	return uitext.Text("challenge.elite_label") + ": " + uitext.Text("challenge.loot_label") + " (" + strings.Join(tiers, ", ") + ")"
 }
 
 func (v *viewer) drawMobDrops(screen *ebiten.Image, r rect) {

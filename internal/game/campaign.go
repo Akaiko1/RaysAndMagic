@@ -107,7 +107,7 @@ func (g *MMGame) restoreCampaignStats(m *monster.Monster3D) {
 		if !c.Initialized || !challengeDefinition(m).CampaignScaled() {
 			return
 		}
-		if g.Difficulty == config.Hard && c.AttackPct == 0 && c.Signature == "" && !c.Contact && !m.IsPartyControlled() && !m.WasAttacked && m.HitPoints == m.MaxHitPoints {
+		if g.Difficulty == config.Hard && c.AttackPct == 0 && !c.Elite() && !c.Contact && !m.IsPartyControlled() && !m.WasAttacked && m.HitPoints == m.MaxHitPoints {
 			c.Initialized = false
 			return
 		}
@@ -169,7 +169,7 @@ func (g *MMGame) rankCampaignBatch(home string, batch, roster []*monster.Monster
 	rng := rand.New(rand.NewSource(int64(h.Sum64())))
 	var anchors, pool []*monster.Monster3D
 	for _, m := range roster {
-		if m != nil && m.HomeMap == home && m.IsAlive() && m.Challenge.Signature != "" {
+		if m != nil && m.HomeMap == home && m.IsAlive() && m.Challenge.Elite() {
 			anchors = append(anchors, m)
 		}
 	}

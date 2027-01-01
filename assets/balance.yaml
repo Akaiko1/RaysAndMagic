@@ -230,11 +230,13 @@ campaign:
   # largest of regular, rank and Swarm. The attack bonus applies to hostile
   # damage bands only, before skill power. rank.authored gives the enemies
   # marked elite in monsters.yaml the full rank of that difficulty: its HP,
-  # shield and elite attack.
+  # shield, elite attack and loot. rank.loot_rerolls: after the usual rolls of
+  # its table in loots.yaml, this many lines that gave nothing, picked at
+  # random, roll once more. Relics (difficulty_loot) never do.
   hard:
     regular_hp_pct: 20
     attack_pct: 10
-    rank: {every: 8, min_level: 5, authored: false, hp_pct: 25, reserve_pct: 25, shared_pct: 40, signature_pct: 15, power_pct: 85}
+    rank: {every: 8, min_level: 5, authored: false, hp_pct: 25, reserve_pct: 25, shared_pct: 40, signature_pct: 15, power_pct: 85, loot_rerolls: 1}
     boss_pct: 25
     starts: 2
     copies: 1
@@ -275,7 +277,7 @@ campaign:
   impossible:
     regular_hp_pct: 35
     attack_pct: 25
-    rank: {every: 5, min_level: 1, authored: true, hp_pct: 50, reserve_pct: 50, shared_pct: 45, signature_pct: 25, power_pct: 100}
+    rank: {every: 5, min_level: 1, authored: true, hp_pct: 50, reserve_pct: 50, shared_pct: 45, signature_pct: 25, power_pct: 100, loot_rerolls: 1}
     boss_pct: 50
     starts: 3
     copies: 2

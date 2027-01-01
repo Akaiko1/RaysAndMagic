@@ -284,7 +284,7 @@ func TestForestLootTablesAndDropWiring(t *testing.T) {
 				want[it.Name] += forced[i].RollCount()
 			}
 			got := map[string]int{}
-			for _, it := range rollLootEntries(forced) {
+			for _, it := range rollLootEntries(forced, 0) {
 				got[it.Name] += it.Count()
 			}
 			for key, n := range want {

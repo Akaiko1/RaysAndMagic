@@ -112,9 +112,10 @@ heroes: the Feather of the Weigher). Cards use `type: card` and supported
 `card_*` attributes; their bonuses apply through the collection system. A
 monster's card drops at `card_drop_chance` from `assets/loots.yaml` (bosses at
 `boss` or their `boss_overrides` rate, every other monster at `monster`, one
-roll). A card entry in a monster's table is `{type: item, key: <card>}` with
-no `chance`, `rolls`, `min` or `max`, listed once per table; the load
-rejects a card entry that carries a non-zero one, or the same card twice.
+roll; an elite's second chance may pick a card that missed). A card entry in a
+monster's table is `{type: item, key: <card>}` with no `chance`, `rolls`, `min`
+or `max`, listed once per table; the load rejects a card entry that carries a
+non-zero one, or the same card twice.
 A card proc comes with the number it acts with, and the load
 rejects one without the other: `card_lethal_save_pct` with
 `card_lethal_save_restore_pct` (share of max HP and SP restored),
@@ -213,7 +214,9 @@ Local drops (`pool: map`) skip the entire table of every monster marked
 kind contributes once, regardless of how many were placed or killed. Items
 shared with a boss keep only the weights from non-boss sources. Catalog groups
 and named rewards are independent of this rule. Killing and successful theft
-still roll the same monster table independently.
+still roll the same monster table independently. For an elite, `rank.loot_rerolls`
+of `assets/balance.yaml` (one as shipped) then picks that many random lines that
+gave nothing and rolls each of them again at its own chance.
 
 ### Catalog groups and chest weights
 
@@ -280,12 +283,13 @@ monster-only weapons stay outside catalog draws and take no `catalog_group`.
 Unique gear requires an exact `rarity: unique` in a catalog source. An explicit
 named grant can still give unique gear.
 
-Use `Mobs > Drops` to compare chances per kill. Its headings name the kind of
-thing, then the difficulty that adds a relic; the loot pool stands under the
-name on `Items`. Repeated trials show both
-the number of attempts and the chance of seeing at least one copy. For
-ordered drops, later sets only roll after earlier sets miss. The set heading
-shows the chance of that set winning and each piece has its own chance.
+Use `Mobs > Drops` to compare chances per kill. They are an ordinary foe's;
+the first line says how many missed lines an elite rolls again. Its headings
+name the kind of thing, then the difficulty that adds a relic; the loot pool
+stands under the name on `Items`. Repeated trials show both the number of
+attempts and the chance of seeing at least one copy. For ordered drops, later
+sets only roll after earlier sets miss. The set heading shows the chance of
+that set winning and each piece has its own chance.
 
 Use `Items > Containers` in the editor to inspect saved placements by map. Each
 heading is one independent block: weighted rolls, fixed supplies, gold or packs.

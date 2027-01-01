@@ -18,7 +18,8 @@ for each enemy's assignment.
 | Promotions | None | About 1 in 8 from monster level 5 | About 1 in 5 from level 1, plus the three authored elites |
 | Bosses | Current | +25% HP, three open with Ground Break after summoning | +50% HP, the same three can repeat Ground Break |
 | A hero at 0 HP | Unconscious, out of reach of any harm | Unconscious, but blows, fields, poison and fire still take HP. Dead below -120 HP | As on Hard |
-| XP, gold, food, ordinary drops and respawn times | Current | Current | Current |
+| XP, gold, food and respawn times | Current | Current | Current |
+| Ordinary drops | Current | Current; a promoted elite rolls one missed drop again | As on Hard, the authored three included |
 
 Give both bonuses to every independent campaign enemy, elites included: the
 promoted ones on both difficulties and the authored three, which hold no rank
@@ -69,7 +70,8 @@ rules still apply when withdrawing gear from the collection.
 Normal keeps the original loot tables. Hard adds
 [five Relic drops](../assets/loots.yaml). Impossible keeps those at the same
 chances and adds five more. Each has its own amethyst frame and showcase place.
-A credited kill rolls its relic separately from ordinary loot. Theft,
+A credited kill rolls its relic separately from ordinary loot, and the second
+chance an elite has at ordinary loot does not reach it. Theft,
 shop stock, summoned copies and chest rolls cannot generate these items.
 The [item catalog](../assets/items.yaml) defines their equipment effects.
 

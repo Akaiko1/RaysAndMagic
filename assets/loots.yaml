@@ -16,8 +16,9 @@
 # gear). A set gives one piece per roll; `rolls` gives it more chances.
 
 # The one drop rate of monster cards: a card entry in a monster's table
-# carries no chance of its own (the load rejects one) and rolls once at this
-# rate. Named boss overrides replace the ordinary boss rate.
+# carries no chance of its own (the load rejects one) and has one roll at this
+# rate. Named boss overrides replace the ordinary boss rate. An elite's second
+# chance (rank.loot_rerolls in balance.yaml) may pick a card that missed.
 card_drop_chance:
   boss: 0.03
   monster: 0.01

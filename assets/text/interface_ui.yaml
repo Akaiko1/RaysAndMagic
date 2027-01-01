@@ -294,8 +294,8 @@ ui.difficulty_hard_enemies: "New attacks and pack tactics. +%d%% HP, +%d%% damag
 ui.difficulty_impossible: "Few who swear this oath come home."
 ui.difficulty_impossible_enemies: "New attacks, used more often. +%d%% HP, +%d%% damage."
 ui.difficulty_elites_none: "No extra elites."
-ui.difficulty_elites_level: "From monster level %d, about 1 in %d is an elite: more HP and an extra attack."
-ui.difficulty_elites_some: "About 1 in %d is an elite: more HP and an extra attack."
+ui.difficulty_elites_level: "From monster level %d, about 1 in %d is an elite: more HP, an extra attack and a second chance at loot."
+ui.difficulty_elites_some: "About 1 in %d is an elite: more HP, an extra attack and a second chance at loot."
 ui.difficulty_bosses_hp: "%d%% more health."
 ui.difficulty_note: "Relics drop only on Hard and Impossible. There a fallen hero can still be hit, and dies below %d HP. An achievement counts on its difficulty and on any harder one. Each difficulty has its own scores. XP and gold are the same on all three. A campaign keeps its difficulty to the end."
 

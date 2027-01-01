@@ -9,12 +9,13 @@ import (
 )
 
 // rollDifficultyLoot rolls the relics a credited kill leaves on this campaign's
-// difficulty.
+// difficulty. They keep their own chance: an elite gets no second one here, or
+// it would pass relic_drop_cap.
 func (g *MMGame) rollDifficultyLoot(m *monster.Monster3D) []items.Item {
 	if !killOfCampaign(m) {
 		return nil
 	}
-	return rollLootEntries(config.DifficultyDrops(g.CampaignDifficulty(), m.Key))
+	return rollLootEntries(config.DifficultyDrops(g.CampaignDifficulty(), m.Key), 0)
 }
 
 // validateDifficultyDrops gives every difficulty relic a kill that leaves it: a

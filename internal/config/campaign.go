@@ -72,6 +72,7 @@ type EliteRank struct {
 	ReservePct   int   `yaml:"reserve_pct"`
 	SharedPct    int   `yaml:"shared_pct"`
 	SignaturePct int   `yaml:"signature_pct"`
+	LootRerolls  int   `yaml:"loot_rerolls"`
 }
 
 type EliteBalance struct {

@@ -1,6 +1,7 @@
 package game
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,9 +19,52 @@ func TestRollLootEntriesHonorsRollCount(t *testing.T) {
 		Key:    "black_dragon_scale",
 		Chance: 1,
 		Rolls:  3,
-	}})
+	}}, 0)
 	if len(drops) != 3 {
 		t.Fatalf("guaranteed three-roll entry dropped %d items, want 3", len(drops))
+	}
+}
+
+// An elite rolls its table like any foe, then one line that gave nothing, picked
+// at random, rolls once more. Two lines of 50% land in 11 of 16 kills each:
+// 1/2, and of the other half 3/4 picks times 1/2.
+func TestEliteLootSecondChance(t *testing.T) {
+	g := crateTestGame(t)
+	g.Difficulty = config.Hard
+	shipped := config.GlobalLoots
+	t.Cleanup(func() { config.GlobalLoots = shipped })
+	config.GlobalLoots = &config.LootTablesConfig{Loots: map[string][]config.LootEntry{"goblin": {
+		{Type: "item", Key: "black_dragon_scale", Chance: 1},
+		{Type: "item", Key: "health_potion", Chance: 0.5},
+		{Type: "weapon", Key: "iron_sword", Chance: 0.5},
+	}}}
+	const kills = 4000
+	for _, tc := range []struct {
+		signature string
+		want      float64
+	}{{"", 1. / 2}, {monster.Signatures[0], 11. / 16}} {
+		m := &monster.Monster3D{Key: "goblin"}
+		m.Challenge.Signature = tc.signature
+		total := map[string]int{}
+		for range kills {
+			once := map[string]bool{}
+			for _, it := range g.combat.rollMonsterLoot(m) {
+				key := config.CatalogKey(it)
+				if once[key] || it.Count() != 1 {
+					t.Fatalf("signature %q: one kill gave %s twice", tc.signature, key)
+				}
+				once[key] = true
+				total[key]++
+			}
+		}
+		if total["black_dragon_scale"] != kills {
+			t.Errorf("signature %q: the certain drop fell %d times in %d kills", tc.signature, total["black_dragon_scale"], kills)
+		}
+		for _, key := range []string{"health_potion", "iron_sword"} {
+			if got := float64(total[key]) / kills; math.Abs(got-tc.want) > 0.045 {
+				t.Errorf("signature %q: %s fell in %.3f of the kills, want %.3f", tc.signature, key, got, tc.want)
+			}
+		}
 	}
 }
 
@@ -128,7 +172,7 @@ func TestLootEntryQuantity(t *testing.T) {
 		{"gear as pieces", config.LootEntry{Type: "weapon", Key: "iron_sword", Chance: 1, Min: 2, Max: 2}, 2, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			drops := rollLootEntries([]config.LootEntry{tc.entry})
+			drops := rollLootEntries([]config.LootEntry{tc.entry}, 0)
 			units := 0
 			for _, it := range drops {
 				units += it.Count()
@@ -141,7 +185,7 @@ func TestLootEntryQuantity(t *testing.T) {
 	// The range is inclusive at both ends.
 	seen := map[int]bool{}
 	for range 400 {
-		seen[rollLootEntries([]config.LootEntry{{Type: "item", Key: "health_potion", Chance: 1, Min: 1, Max: 4}})[0].Count()] = true
+		seen[rollLootEntries([]config.LootEntry{{Type: "item", Key: "health_potion", Chance: 1, Min: 1, Max: 4}}, 0)[0].Count()] = true
 	}
 	for n := 1; n <= 4; n++ {
 		if !seen[n] {

@@ -399,7 +399,12 @@ monster. Both get the combat package once. Only a promoted monster
 gets the [color-matched reflection](#difficulty-elite-reflection).
 
 Keep the base name, monster key, faction, quest credit, original AI,
-XP and loot. Show the rank and signature on inspection. No extra bodies.
+XP and loot table. Show the rank and signature on inspection. No extra bodies.
+
+**Loot.** Roll every line of the table as for any enemy. Then pick one line
+that gave nothing at random and roll it once more at its own chance
+(`rank.loot_rerolls`). A certain drop never comes twice and a relic keeps its
+one roll. Theft from an elite follows the same rule.
 
 | Setting | Normal | Hard | Impossible |
 | --- | --- | --- | --- |

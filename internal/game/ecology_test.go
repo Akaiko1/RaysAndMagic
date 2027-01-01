@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"math"
 	"slices"
 	"testing"
 	"ugataima/internal/threading"
@@ -700,6 +701,7 @@ func TestCaravanWalksRoundTripAcrossWorlds(t *testing.T) {
 
 func TestEcologyOffscreenPartyKillKeepsLootAndMap(t *testing.T) {
 	g, wm, tile := ecologyTestGame(t)
+	g.Difficulty = config.Hard
 	w := g.world
 	rabbit := monster.NewMonster3DFromConfig(20.5*tile, 20.5*tile, "desert_rabbit", g.config)
 	rabbit.Gold = 11
@@ -713,6 +715,19 @@ func TestEcologyOffscreenPartyKillKeepsLootAndMap(t *testing.T) {
 	v.combat.finishMonsterKill(rabbit)
 	if len(g.groundContainers) != 1 || g.groundContainers[0].MapKey != "desert" || g.groundContainers[0].Gold != 11 {
 		t.Fatalf("lost/misattributed remote reward: %+v", g.groundContainers)
+	}
+	// The campaign's difficulty reaches that world: an elite's second chance turns
+	// one drop of 50% into 75%.
+	config.GlobalLoots = &config.LootTablesConfig{Loots: map[string][]config.LootEntry{"goblin": {{Type: "item", Key: "health_potion", Chance: 0.5}}}}
+	elite := &monster.Monster3D{Key: "goblin"}
+	elite.Challenge.Signature = monster.Signatures[0]
+	const kills = 4000
+	fell := 0
+	for range kills {
+		fell += len(v.combat.rollMonsterLoot(elite))
+	}
+	if got := float64(fell) / kills; math.Abs(got-0.75) > 0.045 {
+		t.Fatalf("an elite away from the party dropped it in %.3f of the kills, want 0.75", got)
 	}
 }
 
