@@ -95,17 +95,22 @@ func scaleCampaignMonster(m *monster.Monster3D, tier *config.ChallengeTier) {
 }
 
 // Old Hard saves had no promotion roll. Only untouched spawns join that
-// roll. Impossible and already rolled Hard spawns retain their ranks, and
-// elites saved without the attack bonus receive it.
+// roll. Impossible and already rolled Hard spawns retain their ranks.
+// Elites and a boss's adds saved without the bonuses receive them.
 func (g *MMGame) restoreCampaignStats(m *monster.Monster3D) {
 	t := g.Difficulty.Tier()
 	c := &m.Challenge
-	if t == nil || !c.Initialized || c.Excluded || !m.IsAlive() || !challengeDefinition(m).CampaignScaled() {
+	if t == nil || c.Excluded || !m.IsAlive() || isPurePartySummon(m) {
 		return
 	}
-	if g.Difficulty == config.Hard && c.AttackPct == 0 && c.Signature == "" && !c.Contact && !m.IsPartyControlled() && !m.WasAttacked && m.HitPoints == m.MaxHitPoints {
-		c.Initialized = false
-		return
+	if m.SummonedBy == "" {
+		if !c.Initialized || !challengeDefinition(m).CampaignScaled() {
+			return
+		}
+		if g.Difficulty == config.Hard && c.AttackPct == 0 && c.Signature == "" && !c.Contact && !m.IsPartyControlled() && !m.WasAttacked && m.HitPoints == m.MaxHitPoints {
+			c.Initialized = false
+			return
+		}
 	}
 	scaleCampaignMonster(m, t)
 }

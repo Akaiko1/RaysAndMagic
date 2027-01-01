@@ -105,10 +105,19 @@ func campaignStatsLabel(d monster.MonsterDefinition) string {
 	return uitext.Text("challenge.regular_label")
 }
 
+// campaignBonus words a tier's HP and attack; what deals no damage gains HP only.
+func campaignBonus(d monster.MonsterDefinition, hp, attack int) string {
+	if max(d.DamageMin, d.DamageMax) <= 0 {
+		return uitext.Text("challenge.boost", hp)
+	}
+	return uitext.Text("challenge.regular", hp, attack)
+}
+
 // Display the species' own abilities before either pool. Keeping the two
 // ordinary rolls together makes the same monster easy to compare by tier.
-func appendCampaignAbilities(out []infoLine, d monster.MonsterDefinition) []infoLine {
-	if !d.Boss && len(d.Challenge) == 0 {
+// called adds the line of the copies a boss brings into its fight.
+func appendCampaignAbilities(out []infoLine, d monster.MonsterDefinition, called bool) []infoLine {
+	if !d.Boss && !called && len(d.Challenge) == 0 {
 		return out
 	}
 	for _, level := range config.Difficulties[1:] {
@@ -118,14 +127,17 @@ func appendCampaignAbilities(out []infoLine, d monster.MonsterDefinition) []info
 		if d.Boss {
 			rows = append(rows, abilityRow(campaignStatsLabel(d), uitext.Text("challenge.boost", t.BossPct)))
 		} else if d.CampaignScaled() && !(ranked && d.Elite) {
-			rows = append(rows, abilityRow(campaignStatsLabel(d), uitext.Text("challenge.regular", t.RegularHPPct, t.AttackPct)))
+			rows = append(rows, abilityRow(campaignStatsLabel(d), campaignBonus(d, t.RegularHPPct, t.AttackPct)))
+		}
+		if called {
+			rows = append(rows, abilityRow(uitext.Text("challenge.called_label"), campaignBonus(d, t.RegularHPPct, t.AttackPct)))
 		}
 		if ranked {
 			label := uitext.Text("challenge.authored")
 			if !d.Elite {
 				label = uitext.Text("challenge.opens", t.Rank.Every)
 			}
-			rows = append(rows, abilityRow(label, uitext.Text("challenge.regular", t.Rank.HPPct, t.AttackPct)),
+			rows = append(rows, abilityRow(label, campaignBonus(d, t.Rank.HPPct, t.AttackPct)),
 				abilityRow(uitext.Text("challenge.shield_label"), uitext.Text("challenge.shield", t.Rank.ReservePct)))
 		} else if d.CampaignRegular() && d.Level < t.Rank.MinLevel {
 			rows = append(rows, abilityRow(uitext.Text("challenge.elite_label"), uitext.Text("challenge.level_gate", t.Rank.MinLevel)))

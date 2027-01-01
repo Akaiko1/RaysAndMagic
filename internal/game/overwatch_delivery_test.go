@@ -114,7 +114,7 @@ func TestOverwatchAnswersEachMonsterActionOnce(t *testing.T) {
 			ch.Luck = 0
 			m := spawnMonsterAtTile(g, "ningyo", 6, 10, ts)
 			m.BeginPlayerEngagement()
-			m.Abilities.TrapVolley = monster.TrapVolleyAbility{Count: 4, RadiusTiles: 2, IntervalSeconds: 9, IntervalTurns: 3}
+			m.Abilities.TrapVolley = monster.TrapVolleyAbility{Count: 4, RadiusTiles: 2, IntervalSeconds: 9}
 			armTestTrapVolley(m, 10)
 			want := 1
 			switch kind {

@@ -85,7 +85,7 @@ func (cs *CombatSystem) tryBossTrapVolley(m *monsterPkg.Monster3D) {
 	if cs.attackOriginBlocked(m.X, m.Y) {
 		return
 	}
-	m.ArmTrapVolleyCooldown()
+	m.TrapVolleyCD.Arm(m.Abilities.TrapVolley.IntervalSeconds, cs.game.config.GetTPS())
 	// Sowing the field is the attack Overwatch answers; a trap that later
 	// erupts under the party is not a new action.
 	cs.monsterActionScope(m, nil, func() bool {

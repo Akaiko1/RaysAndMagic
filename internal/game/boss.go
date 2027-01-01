@@ -292,12 +292,16 @@ func (cs *CombatSystem) bossAddSpot(m *monsterPkg.Monster3D, tiles float64) (flo
 }
 
 // spawnBossAdd brings one of the boss's adds into the world at (x, y): at the
-// boss's auto-level, owned by it (SummonedBy), outside map-clear quests and,
-// unless it is an inert prop, hostile on arrival.
+// boss's auto-level, with the difficulty's HP and attack but none of its moves
+// or ranks, owned by it (SummonedBy), outside map-clear quests and, unless it is
+// an inert prop, hostile on arrival.
 func (cs *CombatSystem) spawnBossAdd(m *monsterPkg.Monster3D, key string, x, y float64) *monsterPkg.Monster3D {
 	add := monsterPkg.NewMonster3DFromConfig(x, y, key, cs.game.config)
 	// An auto-levelled boss calls adds of its own level.
 	scaleAdventureMonster(cs.game.config.AdventureScaling, add, m.AdventureScaleLevel)
+	if tier := cs.game.Difficulty.Tier(); tier != nil {
+		scaleCampaignMonster(add, tier)
+	}
 	if !add.Inert {
 		add.WasAttacked = true
 		add.BeginPlayerEngagement() // summons wake hostile

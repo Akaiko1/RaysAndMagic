@@ -94,8 +94,9 @@ type MonsterDefinition struct {
 	// Boss is the explicit content classification. It drives boss AI, rewards,
 	// and exclusions from ambient systems; boss-only mechanics below require it.
 	Boss bool `yaml:"boss,omitempty"`
-	// Elite classifies a strong ordinary monster (no rule reads it: an
-	// instakill still erases it). A boss is not also elite.
+	// Elite marks a strong ordinary monster. Where the difficulty says so
+	// (rank.authored in balance.yaml) each one gets the full elite rank. An
+	// instakill still erases it. A boss or a fixed gun is not also elite.
 	Elite bool `yaml:"elite,omitempty"`
 	// Boss behaviour (data-driven; see the Golden Thief Bug). All optional.
 	PassiveUntilQuest string  `yaml:"passive_until_quest,omitempty"`   // while this quest is incomplete the boss does not attack: it evades (if evade_radius_tiles set) or just holds dormant; turns aggressive once complete
@@ -418,6 +419,8 @@ func (m MonsterDefinition) emplacementProblem() string {
 		return "point_blank needs a projectile_spell or projectile_weapon"
 	case m.Emplacement && (!ranged || m.Speed != 0 || m.Flying):
 		return "emplacement needs a projectile_spell or projectile_weapon, speed: 0 and no flying"
+	case m.Emplacement && m.Elite:
+		return "is both emplacement and elite: a fixed gun never takes a rank, remove elite"
 	}
 	return ""
 }
@@ -447,6 +450,17 @@ func (c *MonsterYAMLConfig) SummonableKeys() []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// CalledByBoss reports a monster some boss brings into its own fight. Such a
+// copy gets the HP and attack of Hard and Impossible, never a move or a rank.
+func (c *MonsterYAMLConfig) CalledByBoss(key string) bool {
+	for _, def := range c.Monsters {
+		if def.Boss && slices.Contains(def.Abilities.SpawnedMonsters(), key) {
+			return true
+		}
+	}
+	return false
 }
 
 // waveCycle is the chain of waves that calls the monster of key again as an add,
@@ -653,7 +667,7 @@ func ValidateCatalogReferences(monsters *MonsterYAMLConfig, gameConfig *config.C
 			}
 		}
 		if def.Challenge == nil && !def.Boss && !def.campaignUntouched() {
-			return fmt.Errorf("assets/monsters.yaml: monster %q: author challenge: its moves on Hard and Impossible, or {} for an enemy those difficulties leave alone", key)
+			return fmt.Errorf("assets/monsters.yaml: monster %q: author challenge: its moves on Hard and Impossible, or {} for an enemy that gets none", key)
 		}
 	}
 	return nil

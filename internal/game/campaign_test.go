@@ -48,10 +48,11 @@ func TestCampaignRegularStatsAndQuota(t *testing.T) {
 	for _, c := range []struct {
 		d                                   config.Difficulty
 		hp, lo, hi, elites, rankHP, reserve int
+		gunHP, gunLo, gunHi                 int
 	}{
-		{config.Normal, 720, 34, 48, 0, 0, 0},
-		{config.Hard, 864, 37, 53, 5, 900, 225},
-		{config.Impossible, 972, 43, 60, 8, 1080, 540},
+		{config.Normal, 720, 34, 48, 0, 0, 0, 900, 46, 68},
+		{config.Hard, 864, 37, 53, 5, 900, 225, 1080, 51, 75},
+		{config.Impossible, 972, 43, 60, 8, 1080, 540, 1215, 58, 85},
 	} {
 		g.Difficulty = c.d
 		var batch []*monster.Monster3D
@@ -84,6 +85,17 @@ func TestCampaignRegularStatsAndQuota(t *testing.T) {
 		}
 		if n != c.elites {
 			t.Fatalf("%s got %d promotions", c.d, n)
+		}
+		// A full quota of fixed guns takes both bonuses and no rank.
+		var guns []*monster.Monster3D
+		for i := range 8 {
+			guns = append(guns, monster.NewMonster3DFromConfig(float64(64*i), 64, "ship_turret", g.config))
+		}
+		g.prepareCampaignRoster(guns)
+		for _, m := range guns {
+			if lo, hi := m.AttackBand(); m.HitPoints != c.gunHP || m.MaxHitPoints != c.gunHP || lo != c.gunLo || hi != c.gunHi || m.Challenge.Signature != "" {
+				t.Fatalf("%s gun: HP %d/%d, attack %d-%d, rank %q", c.d, m.HitPoints, m.MaxHitPoints, lo, hi, m.Challenge.Signature)
+			}
 		}
 	}
 	g.Difficulty = config.Hard
@@ -352,15 +364,23 @@ func TestCampaignSwarmGuardAndSummons(t *testing.T) {
 	for i := range 3 {
 		pack = append(pack, spawnSpecialsMonster(g, "goblin", 5+i, 5))
 	}
-	add := spawnSpecialsMonster(g, "masked_huntress", 4, 4)
-	add.SummonedBy = "boss"
+	boss := monster.NewMonster3DFromConfig(6*64+32, 6*64+32, "orc_hero_boss", g.config)
+	called := map[*monster.Monster3D][3]int{ // max HP, attack band
+		g.combat.spawnBossAdd(boss, "masked_huntress", 4*64+32, 4*64+32):  {960, 48, 73},
+		g.combat.spawnBossAdd(boss, "deathbound_mummy", 2*64+32, 5*64+32): {2484, 53, 73},
+	}
 	guard := spawnSpecialsMonster(g, "elf_swordsman", 3, 2)
 	ally := spawnSpecialsMonster(g, "elf_archer", 4, 2)
 	g.prepareCampaignMonsters()
 	g.refreshMonsterAIState()
 	gl.game.grantSwarm(pack)
-	if pack[0].MaxHitPoints != 63 || add.Challenge.Initialized {
-		t.Fatal("swarm or summon eligibility")
+	if pack[0].MaxHitPoints != 63 {
+		t.Fatal("swarm eligibility")
+	}
+	for m, want := range called {
+		if lo, hi := m.AttackBand(); m.HitPoints != want[0] || m.MaxHitPoints != want[0] || lo != want[1] || hi != want[2] || challengeEngaged(m) {
+			t.Fatalf("%s called by a boss: HP %d/%d, attack %d-%d, %+v", m.Key, m.HitPoints, m.MaxHitPoints, lo, hi, m.Challenge)
+		}
 	}
 	pack[0].HitPoints = 37
 	g.grantSwarm(pack)
@@ -381,6 +401,12 @@ func TestCampaignSwarmGuardAndSummons(t *testing.T) {
 	ally.Challenge.Arm("cover", 2, g.config.GetTPS())
 	if g.directRecipient(ally, nil) != ally {
 		t.Fatal("a fallen guard intercepted another hit before removal")
+	}
+	// Last: the ally lands on a random tile and draws the enemies near it.
+	own := g.combat.spawnPartyAlly("masked_huntress", spellSummonOwnerPrefix+"test")
+	g.prepareCampaignMonsters()
+	if lo, hi := own.AttackBand(); own.MaxHitPoints != 800 || lo != 44 || hi != 66 {
+		t.Fatalf("the party's own summon changed: %d HP, %d-%d", own.MaxHitPoints, lo, hi)
 	}
 }
 
@@ -896,7 +922,7 @@ func TestCampaignTraits(t *testing.T) {
 			s.roll(s.ms[0], "")
 			return leap, s.strike(s.ms[0])
 		}, 140, 100},
-		{"sustained fire", "grandfather_clock", [][2]int{{3, 2}}, twice, 160, 100},
+		{"first strike", "grandfather_clock", [][2]int{{3, 2}}, twice, 160, 100},
 		{"deep toll bolt", "bell_wraith", [][2]int{{4, 2}}, func(s *campaignScene) (int, int) {
 			s.ms[0].Abilities.BellActions.TelegraphPercent = 0
 			return twice(s)

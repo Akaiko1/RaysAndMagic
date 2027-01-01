@@ -25,7 +25,7 @@ func TestValidateMonsterConfiguration_BossFlagPairs(t *testing.T) {
 		{"poison fully configured", MonsterDefinition{Abilities: Abilities{Poison: DoTAbility{Chance: 0.2, DurationSeconds: 15}}}, false},
 		{"boss-only behavior needs boss flag", MonsterDefinition{Abilities: Abilities{Summon: SummonAbility{Chance: 0.2, Monsters: []string{"rat"}}}}, true},
 		{"bare boss is valid", MonsterDefinition{Boss: true}, false},
-		{"elite is valid", MonsterDefinition{Elite: true}, false},
+		{"elite is valid", MonsterDefinition{Elite: true, Challenge: map[string]string{"first_strike": "fixed"}}, false},
 		{"boss and elite at once", MonsterDefinition{Boss: true, Elite: true}, true},
 		{"dormant boss (passive, no evade) is valid", MonsterDefinition{Boss: true, PassiveUntilQuest: "q"}, false},
 		{"evasive without cooldown", MonsterDefinition{Boss: true, PassiveUntilQuest: "q", EvadeRadiusTiles: 3}, true},

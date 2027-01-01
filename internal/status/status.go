@@ -135,8 +135,8 @@ func (c *DualClock) Refresh(frames, turns int) bool {
 	return RefreshDualRated(&c.Frames, &c.Turns, &c.Rate, frames, turns)
 }
 
-// ArmPair refreshes the clock to an RT span beside its own TB rounds (the
-// timer exceptions' pairs, a slow-dragged cooldown), never shortening it. The
+// ArmPair refreshes the clock to an RT span beside its own TB rounds (a
+// slow-dragged cooldown), never shortening it. The
 // span takes THE seconds-to-frames rule (config.SecondsToFrames).
 func (c *DualClock) ArmPair(seconds float64, rounds, tps int) bool {
 	pair := PairClock(seconds, rounds, tps)

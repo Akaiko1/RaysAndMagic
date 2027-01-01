@@ -18,7 +18,7 @@ const (
 	usedShot
 	usedPoison
 	usedHeal
-	usedSustained
+	usedFirstStrike
 	usedLock
 )
 

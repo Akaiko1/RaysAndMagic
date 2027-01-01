@@ -131,8 +131,8 @@ func (cs *CombatSystem) campaignBasic(m *monster.Monster3D, damage int, shot boo
 		pct = max(pct, t.Ambush)
 		a.ambush = false
 	}
-	if hasMove(m, "sustained_fire") && campaignFirst(m, usedSustained) {
-		pct = max(pct, t.Sustained)
+	if hasMove(m, "first_strike") && campaignFirst(m, usedFirstStrike) {
+		pct = max(pct, t.FirstStrike)
 	}
 	if shot {
 		if hasMove(m, "deep_toll") {

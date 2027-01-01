@@ -1449,7 +1449,7 @@ monsters:
 
   octopus:
     reflection_color: "#B4302B"
-    challenge: {sustained_fire: fixed}
+    challenge: {first_strike: fixed}
     name: "Octopus"
     level: 10
     max_hit_points: 330
@@ -2551,7 +2551,7 @@ monsters:
   # Floor 3 sentinel: fast, loud, and it WAKES THE WHOLE FLOOR when it rings.
   alarm_clock:
     reflection_color: "#B57A28"
-    challenge: {sustained_fire: fixed}
+    challenge: {first_strike: fixed}
     name: "Alarm Sentry"
     type: "automaton"
     level: 28
@@ -2575,7 +2575,7 @@ monsters:
   # Floor 3 heavy: the tower's old longcase clocks, pendulums swung like mauls.
   grandfather_clock:
     reflection_color: "#7A3B1A"
-    challenge: {sustained_fire: fixed}
+    challenge: {first_strike: fixed}
     name: "Grandfather Clock"
     type: "automaton"
     level: 30
@@ -2648,7 +2648,8 @@ monsters:
     size_class: small
     resistances: { air: 100, mind: 100 }
 
-  # Boss-only adds have independent encounter balance and dedicated sprite families.
+  # Boss-only adds have dedicated sprite families. Hard and Impossible give them
+  # the HP and attack of every called enemy and no moves.
   deathbound_mummy:
     challenge: {}
     type: "undead"
@@ -2716,7 +2717,7 @@ monsters:
     ranged_attack_range: 11
     abilities:
       resist_pierce: *boss_resist_pierce
-      trap_volley: {count: 20, radius_tiles: 15, interval_seconds: 10, interval_turns: 3, damage_percent: 48, riders: true}
+      trap_volley: {count: 20, radius_tiles: 15, interval_seconds: 9, damage_percent: 48, riders: true}
       ignite: {chance: 0.15, duration_seconds: 30}
       party_attacks:
         - {key: inferno, name: "Inferno", trigger: nova, delivery: spell, school: fire, chance: 0.22, damage_percent: 176, targets: all, riders: false, range_tiles: 7}
@@ -2842,7 +2843,7 @@ monsters:
   # ranged curve: armour and flat wards take most of a small hit. HP at 0.4 of
   # the curve, for it comes in pairs and has nowhere to hide from lightning.
   ship_turret:
-    challenge: {sustained_fire: fixed}
+    challenge: {first_strike: fixed}
     type: "automaton"
     name: "Ship Turret"
     level: 35

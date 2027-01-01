@@ -1442,15 +1442,6 @@ func (m *Monster3D) armSlowedCooldown(clock *status.DualClock, seconds float64) 
 	clock.ArmPair(seconds*m.SlowCadenceFactor(), config.CombatRounds(seconds), m.tps())
 }
 
-// ArmTrapVolleyCooldown starts both authored mode clocks. The rated pair keeps
-// elapsed cooldown spent in one mode spent after switching to the other.
-func (m *Monster3D) ArmTrapVolleyCooldown() {
-	if m == nil {
-		return
-	}
-	m.TrapVolleyCD.ArmPair(m.Abilities.TrapVolley.IntervalSeconds, m.Abilities.TrapVolley.IntervalTurns, m.tps())
-}
-
 // TickAbilityClocks spends one tick of the running mode on every ability
 // cooldown: RT each frame, TB once per monster turn, in or out of a fight.
 // The TB round of the hurt reactions and the judgment's decay starts with the

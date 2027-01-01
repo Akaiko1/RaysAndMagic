@@ -230,7 +230,7 @@ An elite's row is a decision after its opener, with the signature ready again.
 | Impossible Masked Hexer with a patient and two ranged targets | 25% heal, 45% Arc, 30% basic. No patient gives 60% Arc and 40% basic |
 | Elite Vengeful Ningyo with a patient | First swing 15% heal, 38.25% Follow Through, 21.25% signature, 25.5% basic. The second swing if still owed uses only the native heal and attack checks |
 | Impossible Green Dragon with two swings | First eligible breath roll 43%, second 33%. No extra roll for Surge |
-| Ship Turret | Four shots in a full turn-based action. Sustained Fire modifies one basic hit. No random promotion or extra attacks |
+| Ship Turret | Four shots in a full turn-based action. First Strike modifies one basic attack. No random promotion or extra attacks |
 | Impossible Bandit at contact | Both ranged moves are blocked. The ordinary action is a melee swing |
 
 Three ordinary wolves at three tiles each have a 25% Hard or 35%
@@ -292,7 +292,7 @@ The roster names the recipients. The live values come from the campaign section 
 | Reinforce | Native | Flat soak per hit x1.25 | Flat soak per hit x1.50 | Affects only the existing shield on a legal ally. No second shield. Separate them or interrupt. | 1 |
 | Mending | Native | First ally heal x1.25 | First ally heal x1.50 | First successful native heal per round on another independent regular. No larger self or boss heal. Interrupt or separate. | 2 |
 | Deep Toll | Native | Drain 135%, Whisper 110% | Drain 150%, Whisper 120% | Normal damage only on the drain and fallback bolt in a Bell Actions profile. Keep the original weights, healing fraction and shared warning. Resist Dark or dodge the mark. | 1 |
-| Sustained Fire | Native | First basic hit x1.35 | First basic hit x1.60 | One enhanced basic hit per round. Same number of attacks, control and true damage rolls. Interrupt the burst. | 4 |
+| First Strike | Native | First basic attack x1.35 | First basic attack x1.60 | One enhanced basic attack per round, spent on a dodge too. Same number of attacks, control and true damage rolls. Interrupt the burst. | 4 |
 | Lock On | Reaction | Next basic hit +35% | Next basic hit +60% | After a basic shot, mark the party tile. After a full round there in sight, enhance the next basic shot. Clear on movement or broken sight. Skip during a root or on a blink action. Once per round. | 5 |
 | Ground Break | Boss cast | One opener at 80% per hero | 80% per hero, repeat after 4 rounds | Physical hit on the party tile within 5 tiles after the mandatory summon. Step away. A repeat uses an action to warn and one to release. | 3 |
 
@@ -311,12 +311,14 @@ Keep hero Sacrifice intact.
 
 ## Regular enemies and Swarm
 
-Mobile enemies gain 20% HP and 10% attack damage on Hard or 35% HP and
-25% attack damage on Impossible, promoted and authored elites included.
+Enemies gain 20% HP and 10% attack damage on Hard or 35% HP and 25%
+attack damage on Impossible, elites and the ship's guns included.
 Round each end of the current encounter's damage band to the nearest
 integer, halves up. Keep the original damage when fighting for the party.
-Shields, separate true damage, stationary guns and summons retain their
-own rules. Bosses use the separate HP curve below.
+Shields and separate true damage retain their own rules. Enemies a boss
+calls, scripted waves included, gain the same HP and attack, but no moves
+and no rank. The party's own summons gain nothing. Bosses use the separate
+HP curve below.
 
 Use the largest HP bonus once. Two calm 50 HP goblins on Impossible
 keep 68 HP each because Swarm offers only 25%. With three the 50%
@@ -542,9 +544,9 @@ quest counts and respawn times.
 Each monster names its shared moves under `challenge` in
 [monsters](../assets/monsters.yaml): `fixed` for a trait or a native
 upgrade, `lead` or `support` for a move that joins the roll. Write
-`challenge: {}` for an enemy the difficulties leave alone. The loader
-refuses a missing entry, an unknown move and a move the monster cannot
-deliver. `reflection_color` is required exactly for the enemies that can
+`challenge: {}` for an enemy that gets none: on a map it keeps its Normal
+HP and attack as well. The loader refuses a missing entry, an elite without
+moves, an unknown move and a move the monster cannot deliver. `reflection_color` is required exactly for the enemies that can
 be promoted. Tuning lives in the `campaign` section of
 [balance](../assets/balance.yaml). Combat, inspection, the editor and
 save restoration read the same resolved results.

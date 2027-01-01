@@ -4,9 +4,9 @@ Start with the Forest. Each row explains an assignment
 against existing behavior. Use the [shared rules](campaign-bestiary.md)
 for move timing, chances, rank and pressure limits. Read Hard and
 Impossible independently. The columns describe moves before rank
-selection. Every enemy but bosses and the ship's guns receives +20% HP and
-+10% attack damage on Hard, +35% HP and +25% attack damage on Impossible. The largest
-HP bonus wins. Hard promotes about one in eight eligible level 5+
+selection. Every enemy but bosses receives +20% HP and
++10% attack damage on Hard, +35% HP and +25% attack damage on Impossible,
+those a boss calls included. The largest HP bonus wins. Hard promotes about one in eight eligible level 5+
 monsters and Impossible about one in five from level 1. The three authored elites are labeled. A boss HP value is at
 base level, before adventure scaling.
 
@@ -21,12 +21,12 @@ authored cells, before movement, visibility checks or aggro.
   for promotion, three have an authored elite flag and the fixed gun
   stays outside the promotion pool.
 - 15 are bosses. Four have quest spawns outside the static roster.
-- 18 stay outside the proposed changes. There are eight ambient actors,
+- 18 get no moves. There are eight ambient actors,
   four arena champions, two objectives, three summon-only templates and
   one Orc definition without a campaign placement in the sources checked.
 - Apply an assignment to independent enemies only. An ordinary Huntress
-  and a summoned Huntress share a definition. Only the former gets the
-  upgrade. Passive actors retain their existing hostility gates.
+  and a Huntress a boss calls share a definition. The called one gets the
+  HP and attack but no moves or rank. Passive actors retain their existing hostility gates.
 
 ## How to check the inventory
 
@@ -125,7 +125,7 @@ skeletons. A population total is separate from the size of one fight.
 | Thief Bug | culverts x28 | Swarm (25% HP per partner, cap 25%) / Venom (20% first roll) | Swarm (25% HP per partner, cap 50%) / Venom (27% first roll) | Twenty-eight banders with physical resistance and a long poison. Upgrade the initial roll, never extend its 27 seconds. Do not add another leaper to the culverts. |
 | Golden Thief Bug (boss) | culverts x1 | 1500 HP | 1800 HP | The valve gate, armor melt, Inferno and low-HP escape already shape this fight. Check the 300 HP escape point and Inferno exposure over a longer fight. |
 | Jellyfish | water x8 | Arc (115% primary, 45% secondary) | Arc (125% primary, 55% secondary) | Eight passive flyers with lightning at range 4. A second target fits the spell. No link, promotion or warning may provoke a neutral. |
-| Octopus | water x3 | Sustained Fire (First basic hit x1.35) | Sustained Fire (First basic hit x1.60) | Three units can already land four 17-23 hits per action. Strengthen only the first tentacle. Preserve the other three and the Air weakness. |
+| Octopus | water x3 | First Strike (First basic attack x1.35) | First Strike (First basic attack x1.60) | Three units can already land four 17-23 hits per action. Strengthen only the first tentacle. Preserve the other three and the Air weakness. |
 | Alien | water x6 | Arc (115% primary, 45% secondary) / Life Tap (120% damage, return 50%) | Arc (125% primary, 55% secondary) / Life Tap (140% damage, return 65%) | Six Dark shooters take 50% extra physical damage. A shielded hero can deny healing. Closing to melee denies the spell options. |
 | Alien Enforcer (boss) | water water_purge complete on entry | 7913 HP | 9495 HP | Quest boss with global aggro, double swings, stun, teleport and reinforcements. Measure additional stun exposure after enrage. Keep its escorts basic. |
 
@@ -154,7 +154,7 @@ skeletons. A population total is separate from the size of one fight.
 | Isis | pyramid_3 x7 | Arc (115% primary, 45% secondary) / Take Aim (220% shot) | Arc (125% primary, 55% secondary) / Take Aim (240% shot) | Seven lightning attackers at range 5. A charged shot rewards a planned response. Keep their existing dodge and Air resistance. |
 | Sekhat the Weigher (boss) | desert weigher_of_the_dunes accept | 10250 HP | 12300 HP | A quest spawn next to an entrance. Larger HP changes the cost of triggering Judgment at 7% and 5%. Compare both bands and preserve approach lanes. |
 | Ancient God of Death (boss) | pyramid_3 dragon_slayer complete | 6663 HP | 7995 HP | The quest boss already stuns, melts armor, blinks and summons mummies. Test -80 Light bursts against both absolute HP triggers after scaling. |
-| Black Dragon | pyramid_3 x1 / dragon_cliffs night after clear up to 5 / dragon_brood_mother summon | Surge (Dragon Breath 38% first roll) | Surge (Dragon Breath 43% first roll) | A placed Black Dragon in pyramid 3 and possible night dragons after clearing the cliffs. Its Fire breath can recur. A Brood Mother summon keeps base odds. |
+| Black Dragon | pyramid_3 x1 / dragon_cliffs night after clear up to 5 / dragon_brood_mother summon | Surge (Dragon Breath 38% first roll) | Surge (Dragon Breath 43% first roll) | A placed Black Dragon in pyramid 3 and possible night dragons after clearing the cliffs. Its Fire breath can recur. A Brood Mother summon gets the HP and attack and keeps base odds. |
 | Red Dragon | dragon_cliffs dragon_cliffs_ember_lair x1 | Surge (Dragon Breath 38% first roll) | Surge (Dragon Breath 43% first roll) | The Ember-Heart encounter adds a Dark breath with ignition. Keep the 30% ignition chance and its 30-second duration. |
 | Green Dragon | dragon_cliffs x6 / dragon_cliffs dragon_cliffs_bone_lair x1 | Surge (Dragon Breath 38% first roll) | Surge (Dragon Breath 43% first roll) | Six on the cliffs plus Bone-Maw. Earth breath is rolled even without a projectile. Fractional melee cadence and poison preclude a second roll boost. |
 | Gold Dragon | dragon_cliffs x3 | Surge (Dragon Breath 38% first roll) | Surge (Dragon Breath 43% first roll) | Three Air dragons. Extra attack frequency and a six-second stun already interact. Never raise the stun roll. |
@@ -198,18 +198,18 @@ skeletons. A population total is separate from the size of one fight.
 | --- | --- | --- | --- | --- |
 | Dust Slime | clock_tower_1 x18 / clock_tower_2 x16 | Swarm (25% HP per partner, cap 25%) / Entangle (70% exit hit) / Avenge (Next basic hit at 140%) | Swarm (25% HP per partner, cap 50%) / Entangle (110% exit hit) / Avenge (Next basic hit at 170%) | The workshop has 18 of these and no ranged allies. The same kit also works around Tomes on floor two. Keep 1.2-tile native contact. |
 | Possessed Tome | clock_tower_2 x5 / clock_tower_3 x24 | Take Aim (220% shot) / Lock On (Next basic hit +35%) | Take Aim (240% shot) / Lock On (Next basic hit +60%) | Its four-tile projectile comes from an oak staff. With 24 on the top floor, use the shared cap and never multiply the alarm's targets. |
-| Alarm Sentry | clock_tower_3 x11 | Sustained Fire (First basic hit x1.35) | Sustained Fire (First basic hit x1.60) | A sentry has two swings and can wake four others within 15 tiles once. Do not add cover or another rally. Count already engaged rooms as one fight. |
-| Grandfather Clock | clock_tower_2 x12 / clock_tower_3 x2 | Sustained Fire (First basic hit x1.35) | Sustained Fire (First basic hit x1.60) | Two 15% stun opportunities give 27.75% for at least one successful roll before defense. Keep that chance, contact reach and the number of hits. |
+| Alarm Sentry | clock_tower_3 x11 | First Strike (First basic attack x1.35) | First Strike (First basic attack x1.60) | A sentry has two swings and can wake four others within 15 tiles once. Do not add cover or another rally. Count already engaged rooms as one fight. |
+| Grandfather Clock | clock_tower_2 x12 / clock_tower_3 x2 | First Strike (First basic attack x1.35) | First Strike (First basic attack x1.60) | Two 15% stun opportunities give 27.75% for at least one successful roll before defense. Keep that chance, contact reach and the number of hits. |
 | Old Tally (boss) | clock_tower_3 x1 | 9000 HP | 10800 HP | A longer fight already allows more tolls and up to six chimes. Check the Air ring, occupied cells and the 2160 HP enrage point. |
-| Owed Chime | old_tally toll | Unchanged | Unchanged | An inert, destructible part of the toll. No mandatory opener, promotion or cover. |
+| Owed Chime | old_tally toll | +20% HP | +35% HP | An inert, destructible part of the toll. No mandatory opener, promotion or cover. |
 
 ## Oruun's ship
 
 | Monster | Sources | Hard | Impossible before rank | Why |
 | --- | --- | --- | --- | --- |
 | Ship Guard | oruun_ship x6 | Arc (115% primary, 45% secondary) / Lock On (Next basic hit +35%) | Arc (125% primary, 55% secondary) / Lock On (Next basic hit +60%) | Six Dark shooters keep shooting at contact and hit for 90-136. Moving clears the firing lock. Never assign a 240% aimed burst to this damage band. |
-| Ship Engineer | oruun_ship x3 / captain_oruun waves | Arc (115% primary, 45% secondary) / Lock On (Next basic hit +35%) | Arc (125% primary, 55% secondary) / Lock On (Next basic hit +60%) | Three independent engineers use the same point-blank delivery as Guards. The eight in the captain's scripted waves keep the base kit. |
-| Ship Turret | oruun_ship x4 / captain_oruun waves | Sustained Fire (First basic hit x1.35) | Sustained Fire (First basic hit x1.60) | Four emplacements on the map. Four 46-68 shots per action already average 228 before defense. Keep silence and the Air weakness. Exclude the captain's wave copies. |
+| Ship Engineer | oruun_ship x3 / captain_oruun waves | Arc (115% primary, 45% secondary) / Lock On (Next basic hit +35%) | Arc (125% primary, 55% secondary) / Lock On (Next basic hit +60%) | Three independent engineers use the same point-blank delivery as Guards. The eight in the captain's scripted waves get the HP and attack and keep the base kit. |
+| Ship Turret | oruun_ship x4 / captain_oruun waves | First Strike (First basic attack x1.35) | First Strike (First basic attack x1.60) | Four emplacements on the map. Four 46-68 shots per action already average 228 before defense. They take the regular HP and attack bonus but no rank. Keep silence and the Air weakness. The captain's wave copies get the same bonus without First Strike. |
 | Captain Oruun (boss) | oruun_ship x1 | 12000 HP | 14400 HP | Eight guns then eight engineers precede the captain's own spellbook and two shots. Increase the captain's HP alone. Preserve the order and counts of all waves. |
 
 ## Solstice Approach and chambers
@@ -243,8 +243,8 @@ skeletons. A population total is separate from the size of one fight.
 | --- | --- | --- | --- | --- |
 | Orc | No campaign spawn located | Unchanged | Unchanged | The double-striking Orc has no independent placement in the surveyed sources. The jungle and water maps resolve the letter o to different species. Do not assign the Forest Orc kit by name. |
 | Frost Elemental | summon_ice_elemental party summon | Unchanged | Unchanged | An eleven-tile ice attacker from a party spell. The player owns this summon. Never apply enemy difficulty. |
-| Deathbound Mummy | ancient_god_of_death summon | Unchanged | Unchanged | The God of Death calls it in pairs. Preserve the 30-second poison without increasing boss-wave pressure. |
-| Enforcer Alien | alien_enforcer summon | Unchanged | Unchanged | The Enforcer calls this reinforcement. It is distinct from both the boss and the six ordinary Aliens on Water. |
+| Deathbound Mummy | ancient_god_of_death summon | +20% HP, +10% attack damage | +35% HP, +25% attack damage | The God of Death calls it in pairs. It gets no moves. Preserve the 30-second poison. |
+| Enforcer Alien | alien_enforcer summon | +20% HP, +10% attack damage | +35% HP, +25% attack damage | The Enforcer calls this reinforcement. It gets no moves. It is distinct from both the boss and the six ordinary Aliens on Water. |
 | Hobbit Archer | arena duel | Unchanged | Unchanged | Archer champion. Keep arena tiers, weapons and duel cadence. |
 | Weapon Master | arena duel | Unchanged | Unchanged | Arms Master champion. Preserve the independent hand rules and duel tiers. |
 | Dark Elf Sorceress | arena duel | Unchanged | Unchanged | Sorcerer champion. Preserve the arena spell selection and tier. |

@@ -48,15 +48,15 @@ func (s *ChallengeState) Active(key string) bool { return s.Cooldowns[key].Activ
 
 var Signatures = config.EliteSignatures[:]
 
-// CampaignScaled enemies, elites among them, get the tier's HP and attack.
-// Bosses have an HP bonus of their own, the ship's stationary guns none.
-func (d MonsterDefinition) CampaignScaled() bool {
-	return len(d.Challenge) > 0 && !d.Boss && !d.Emplacement
-}
+// CampaignScaled enemies, elites and fixed guns among them, get the tier's HP
+// and attack. Bosses have an HP bonus of their own.
+func (d MonsterDefinition) CampaignScaled() bool { return len(d.Challenge) > 0 && !d.Boss }
 
 // CampaignRegular enemies can become elites at spawn. Authored elites already
-// hold their rank.
-func (d MonsterDefinition) CampaignRegular() bool { return d.CampaignScaled() && !d.Elite }
+// hold their rank, a fixed gun never takes one.
+func (d MonsterDefinition) CampaignRegular() bool {
+	return d.CampaignScaled() && !d.Elite && !d.Emplacement
+}
 
 // CampaignRank includes guaranteed ranks and the tier's promotion pool.
 // Use the current visit level for scaled adventures.
@@ -67,7 +67,7 @@ func (d MonsterDefinition) CampaignRank(t *config.ChallengeTier, level int) bool
 	if d.Elite {
 		return t.Rank.Authored
 	}
-	return level >= t.Rank.MinLevel
+	return d.CampaignRegular() && level >= t.Rank.MinLevel
 }
 
 // campaignUntouched: the campaign never prepares champions and wildlife.
@@ -79,6 +79,9 @@ func (d MonsterDefinition) checkChallenge() error {
 	}
 	if len(d.Challenge) > 0 && d.campaignUntouched() {
 		return fmt.Errorf("challenge: Hard and Impossible leave champions, wildlife, fish and caravans alone, remove it")
+	}
+	if d.Elite && len(d.Challenge) == 0 {
+		return fmt.Errorf("challenge: {} leaves an elite without the rank it holds on Impossible, name its moves or remove elite")
 	}
 	eligible := d.CampaignRegular()
 	if eligible != (d.ReflectionColor != "") {
@@ -103,7 +106,7 @@ func (d MonsterDefinition) checkChallenge() error {
 			valid = d.Boss && a.Summon.FirstGuaranteed && a.Enrage.DamageMult > 0
 		case "swarm":
 			valid = d.Banding
-		case "avenge", "sacrifice", "sustained_fire":
+		case "avenge", "sacrifice", "first_strike":
 		case "lock_on":
 			valid = d.HasProjectile()
 		case "ambush":

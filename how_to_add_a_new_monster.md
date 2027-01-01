@@ -212,14 +212,15 @@ by ability.
 ### Harder difficulties (`challenge`, `reflection_color`)
 
 `challenge` names the moves a monster gains on Hard and Impossible. Every
-ordinary enemy authors it, also an empty `challenge: {}` for one those
-difficulties leave alone. A boss may leave it out; champions, wildlife, fish
-and caravans must. Each entry is a move and how it is used: `fixed` for a trait or an
-upgrade of an ability it already has, `lead` or `support` for an attack that
-joins the roll with that weight. The moves, and what a monster needs for each
-(`split_shot` a projectile weapon, `rend` a melee attack), are in
-[the bestiary](docs/campaign-bestiary.md). An unknown move, or one the monster
-cannot use, fails the load.
+ordinary enemy authors it, also an empty `challenge: {}`: placed on a map, such
+an enemy keeps its Normal HP and attack and takes no rank, so `elite` refuses it.
+The copies a boss calls gain HP and attack either way. A boss may leave it out;
+champions, wildlife, fish and caravans must. Each entry is a move and how it is
+used: `fixed` for a trait or an upgrade of an ability it already has, `lead` or
+`support` for an attack that joins the roll with that weight. The moves, and
+what a monster needs for each (`split_shot` a projectile weapon, `rend` a melee
+attack), are in [the bestiary](docs/campaign-bestiary.md). An unknown move, or
+one the monster cannot use, fails the load.
 
 `reflection_color` is the main colour of the monster's art, `#RRGGBB`. The
 promoted elite of that kind shines in it. It goes with a `challenge` that is not
@@ -286,8 +287,9 @@ attack.
   20% of its max HP as true damage instead of the kill (the types in
   `combat.type_immunities` of `assets/balance.yaml` stay immune to
   disintegrate). Bind Undead, Charm and Dark Elf Binding never take a boss,
-  nor a monster with `speed: 0`. `elite: true` only classifies a strong
-  common monster (never with `boss`); an instakill erases it like any other.
+  nor a monster with `speed: 0`. `elite: true` marks a strong common
+  monster (never with `boss` or `emplacement`): on Impossible every one holds
+  the elite rank with its shield and cast. An instakill erases it like any other.
 - `type: "formless"` - a boss-only type (it fails the load without
   `boss: true`) that `bonus_vs: {formless: ...}` weapons and cards ask for.
   A boss does not have to be formless.
@@ -299,7 +301,7 @@ triggered by `nova`, `toll` or `judgment`:
 
 | Kind | Fields | Effect |
 |---|---|---|
-| `trap_volley` | `count`, `radius_tiles`, `interval_seconds`, `interval_turns`, `damage_percent` (each trap's hit, percent of the attack), `riders` | Sows fire traps around itself on a cadence; each new volley replaces the old field. |
+| `trap_volley` | `count`, `radius_tiles`, `interval_seconds` (whole rounds), `damage_percent` (each trap's hit, percent of the attack), `riders` | Sows fire traps around itself on a cadence; each new volley replaces the old field. |
 | `teleport` | `at_hp`, `chance` | At or below `at_hp` it may blink to a random tile. |
 | `summon` | `monsters` and either `chance` (optional `first_guaranteed`) or `cooldown_seconds` (whole rounds); optional `count` (default 1), `max` (0 = no cap) | Rallies adds picked from `monsters` (monster keys). Rolled: at most once a round at its attack, in that attack's place (in turn-based play the whole action), and at most once a round when a hero's attack takes HP off it, costing no attack - up to two rolls a round in either mode; damage over time, zones, traps and allies never roll. Timed: surely each time the timer runs out (the first right as the fight starts; kiting cannot stall it). Nothing is rolled or summoned at `max` live adds. Adds spawn about two tiles out, inside the boss's arena and in its sight (never behind a wall), at its auto-level; they give no XP but drop their own gold and loot (intended). |
 | `push` | `cooldown_seconds` (whole rounds) | Once its cooldown is over, the boss's next landed attack (on anyone, dodged or not) also shoves the party 1 tile toward the nearest lane of its current health phase; free, the boss still attacks, then the cooldown restarts. Only for the boss of a chamber with `lanes` (map load fails otherwise). |

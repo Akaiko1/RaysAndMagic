@@ -14,15 +14,15 @@ for each enemy's assignment.
 
 | Rule | Normal | Hard | Impossible |
 | --- | --- | --- | --- |
-| Enemies, elites included | Current | +20% HP, +10% attack damage | +35% HP, +25% attack damage |
+| Enemies: elites, the ship's guns and those a boss calls included | Current | +20% HP, +10% attack damage | +35% HP, +25% attack damage |
 | Promotions | None | About 1 in 8 from monster level 5 | About 1 in 5 from level 1, plus the three authored elites |
 | Bosses | Current | +25% HP, three open with Ground Break after summoning | +50% HP, the same three can repeat Ground Break |
 | A hero at 0 HP | Unconscious, out of reach of any harm | Unconscious, but blows, fields, poison and fire still take HP. Dead below -120 HP | As on Hard |
 | XP, gold, food, ordinary drops and respawn times | Current | Current | Current |
 
-Give both bonuses to every mobile campaign enemy, elites included: the
+Give both bonuses to every independent campaign enemy, elites included: the
 promoted ones on both difficulties and the authored three, which hold no rank
-on Hard. Scale both ends of the hostile attack band after adventure scaling,
+on Hard. An enemy a boss calls gets both too, without moves or rank. Scale both ends of the hostile attack band after adventure scaling,
 before skill multipliers, so an elite's casts grow with it. True damage and
 shields keep their own values. The strongest of regular, Swarm and rank HP
 bonuses wins: an elite's larger HP bonus replaces the regular one. Only

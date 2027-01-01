@@ -5,7 +5,6 @@ import (
 	"math"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	uitext "ugataima/assets/text"
 	"ugataima/internal/mathutil"
@@ -115,8 +114,11 @@ func (r Riders) Carried() bool { return r.On }
 func (r Riders) Authored() bool { return r.Set }
 
 // ScaleDamageBand is an authored damage band moved by ratio: at least 1, the
-// top never below the bottom.
+// top never below the bottom. No damage at all stays none.
 func ScaleDamageBand(lo, hi int, ratio float64) (int, int) {
+	if max(lo, hi) <= 0 {
+		return 0, 0
+	}
 	lo = max(1, int(math.Round(float64(lo)*ratio)))
 	return lo, max(lo, int(math.Round(float64(hi)*ratio)))
 }
@@ -154,12 +156,10 @@ type RearBlinkAbility struct {
 type TrapVolleyAbility struct {
 	Count       int     `yaml:"count"`
 	RadiusTiles float64 `yaml:"radius_tiles"`
-	// Timer exception: the interval is an authored RT/TB pair, not the
-	// 1 round = 3 s conversion.
-	IntervalSeconds float64 `yaml:"interval_seconds"` // RT cadence
-	IntervalTurns   int     `yaml:"interval_turns"`   // TB cadence
-	DamagePercent   int     `yaml:"damage_percent"`   // each trap's hit, percent of the attack
-	Riders          Riders  `yaml:"riders"`
+	// IntervalSeconds (whole rounds) is the time between two volleys.
+	IntervalSeconds int    `yaml:"interval_seconds"`
+	DamagePercent   int    `yaml:"damage_percent"` // each trap's hit, percent of the attack
+	Riders          Riders `yaml:"riders"`
 }
 
 // PounceAbility: from within range (beyond melee) the monster leaps to melee
@@ -333,13 +333,14 @@ func (d MonsterDefinition) abilityRows() []abilityRow {
 			present: set(a.TrapVolley),
 			problems: func() []string {
 				t := a.TrapVolley
-				return need(t.Count > 0 && t.RadiusTiles > 0 && t.DamagePercent > 0 && t.DamagePercent <= MaxAttackPercent && t.IntervalSeconds > 0 && t.IntervalTurns > 0 && t.Riders.Authored(),
-					"trap_volley needs positive count, radius_tiles, interval_seconds, interval_turns, damage_percent in 1..200 and riders: true or false")
+				return append(need(t.Count > 0 && t.RadiusTiles > 0 && t.DamagePercent > 0 && t.DamagePercent <= MaxAttackPercent && t.Riders.Authored(),
+					"trap_volley needs positive count, radius_tiles, damage_percent in 1..200 and riders: true or false"),
+					duration("trap_volley interval", t.IntervalSeconds)...)
 			},
 			lines: func() []EffectLine {
 				t := a.TrapVolley
 				return schoolLine(damagecalc.Fire.String(), uitext.Text("monster.ability.trap_volley",
-					t.Count, t.DamagePercent, t.RadiusTiles, config.DurationTextOf(config.NumberText(t.IntervalSeconds), strconv.Itoa(t.IntervalTurns), t.IntervalTurns == 1)))
+					t.Count, t.DamagePercent, t.RadiusTiles, config.DurationText(t.IntervalSeconds)))
 			},
 		},
 		{

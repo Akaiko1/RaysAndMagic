@@ -210,11 +210,13 @@ campaign:
   tether_pct: 70
   break_pct: 80
   break_rounds: 4
-  # Every enemy but bosses and the ship's guns gets regular_hp_pct and
-  # attack_pct, elites included. Extra HP uses the largest of regular, rank
-  # and Swarm. The attack bonus applies to hostile damage bands only, before
-  # skill power. rank.authored gives the enemies marked elite in monsters.yaml
-  # the full rank of that difficulty: its HP, shield and elite attack.
+  # Every enemy but bosses gets regular_hp_pct and attack_pct, elites, the
+  # ship's guns and those a boss calls included. Only a placed enemy with an
+  # empty challenge in monsters.yaml keeps its Normal stats. Extra HP uses the
+  # largest of regular, rank and Swarm. The attack bonus applies to hostile
+  # damage bands only, before skill power. rank.authored gives the enemies
+  # marked elite in monsters.yaml the full rank of that difficulty: its HP,
+  # shield and elite attack.
   hard:
     regular_hp_pct: 20
     attack_pct: 10
@@ -254,7 +256,7 @@ campaign:
     mending: 125
     drain: 135
     whisper: 110
-    sustained: 135
+    first_strike: 135
     lock_on: 135
   impossible:
     regular_hp_pct: 35
@@ -295,7 +297,7 @@ campaign:
     mending: 150
     drain: 150
     whisper: 120
-    sustained: 160
+    first_strike: 160
     lock_on: 160
   elite:
     recovery: 4

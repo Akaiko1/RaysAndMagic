@@ -313,7 +313,7 @@ func buildMobInfoRuntime(key string, def monster.MonsterDefinition, runtime *mon
 		addRow("Climb, jump, rest", "%gs, %gs, %gs", a.ClimbSeconds, a.JumpSeconds, a.RestSeconds)
 		addRow("Trees", "%s", strings.Join(a.TreeTiles, ", "))
 	}
-	out = appendCampaignAbilities(out, def)
+	out = appendCampaignAbilities(out, def, monster.MonsterConfig.CalledByBoss(key))
 
 	// Resistances: one line per school in the school's tint, sorted for a
 	// stable sheet.

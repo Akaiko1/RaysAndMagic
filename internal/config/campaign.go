@@ -132,7 +132,7 @@ type ChallengeTier struct {
 	Mending      int       `yaml:"mending"`
 	Drain        int       `yaml:"drain"`
 	Whisper      int       `yaml:"whisper"`
-	Sustained    int       `yaml:"sustained"`
+	FirstStrike  int       `yaml:"first_strike"`
 	LockOn       int       `yaml:"lock_on"`
 }
 

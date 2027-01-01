@@ -76,8 +76,8 @@ func traitEffect(d monster.MonsterDefinition, level config.Difficulty, id string
 		return uitext.Text("challenge.channel_detail", t.Channel)
 	case "ambush":
 		return uitext.Text("challenge.ambush_detail", t.Ambush)
-	case "sustained_fire":
-		return uitext.Text("challenge.sustained_detail", round, t.Sustained)
+	case "first_strike":
+		return uitext.Text("challenge.first_strike_detail", round, t.FirstStrike)
 	case "avenge":
 		return uitext.Text("challenge.avenge_detail", config.RoundsText(b.MarkRounds), t.Avenge, round)
 	case "lock_on":
