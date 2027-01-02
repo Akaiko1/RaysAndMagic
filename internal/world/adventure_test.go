@@ -24,12 +24,15 @@ func TestMapNoticeBuildingFootprint(t *testing.T) {
 		t.Fatal("loaded catalog accepted an unknown object")
 	}
 	for _, tc := range []struct {
-		dir string
-		end [2]int
+		dir  string
+		turn float64
+		end  [2]int
 	}{
-		{"e", [2]int{2, 1}}, {"s", [2]int{1, 2}},
-		{"w", [2]int{0, 1}}, {"n", [2]int{1, 0}},
+		{"e", 0, [2]int{2, 1}}, {"s", 0, [2]int{1, 2}},
+		{"w", 0, [2]int{0, 1}}, {"n", 0, [2]int{1, 0}},
+		{"e", 90, [2]int{1, 2}}, // turned on this map alone
 	} {
+		md.NPCSpawns[0].Turn = tc.turn
 		npc := func(string) *character.NPCData {
 			return &character.NPCData{GridSpanTiles: 2, GridSpanDir: tc.dir}
 		}
@@ -38,7 +41,7 @@ func TestMapNoticeBuildingFootprint(t *testing.T) {
 		}
 		for _, at := range [][2]int{{1, 1}, tc.end, {3, 1}} {
 			if md.NoticeTileError(at, tm, npc) == nil {
-				t.Fatalf("accepted %v for a building facing %s", at, tc.dir)
+				t.Fatalf("accepted %v for a building facing %s turned by %g", at, tc.dir, tc.turn)
 			}
 		}
 		if err := md.NoticeTileError([2]int{0, 0}, tm, npc); err != nil {

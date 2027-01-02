@@ -70,33 +70,36 @@ const (
 type npcPropShape struct {
 	shape, npcType string
 	use            propUse
+	// front is the side of the map an unturned model looks to (mapSides), "" for
+	// one that looks alike from all round.
+	front string
 }
 
 // npcPropShapes: the first of a type is its usual one.
 var npcPropShapes = []npcPropShape{
-	{"crates", NPCTypeLootCrate, propOpened},
-	{"campfire", NPCTypeLootCrate, propOpened},
-	{"petals", NPCTypeLootCrate, propGathered},
-	{"thieves_guild", NPCTypeThievesGuild, propOpened},
-	{NPCTypeSerpentPortal, NPCTypeSerpentPortal, propReusable},
-	{"stand", NPCTypeEncounter, propDevice},
-	{"pond_dishes", NPCTypeEncounter, propDevice},
-	{"furled_parasol", NPCTypeEncounter, propDevice},
-	{propShapeWideStand, NPCTypeEncounter, propDevice},
-	{propShapeReceiver, NPCTypeEncounter, propDevice},
-	{PropShapeShip, NPCTypeEncounter, propDevice},
-	{"power_switch", NPCTypeEncounter, propDevice},
-	{"reactor", NPCTypeEncounter, propDevice},
-	{"helm", NPCTypeEncounter, propDevice},
-	{"bunk", NPCTypeEncounter, propDevice},
-	{"war_table", NPCTypeEncounter, propDevice},
-	{"cargo", NPCTypeEncounter, propDevice},
-	{"drone_rack", NPCTypeEncounter, propDevice},
-	{"pylon", NPCTypeEncounter, propDevice},
-	{"capsule_armour", NPCTypeEncounter, propDevice},
-	{"capsule_sapling", NPCTypeEncounter, propDevice},
-	{PropShapeMonitors, NPCTypeEncounter, propDevice},
-	{"laser_gate", NPCTypeDoor, propDevice},
+	{"crates", NPCTypeLootCrate, propOpened, ""},
+	{"campfire", NPCTypeLootCrate, propOpened, ""},
+	{"petals", NPCTypeLootCrate, propGathered, ""},
+	{"thieves_guild", NPCTypeThievesGuild, propOpened, "n"},
+	{NPCTypeSerpentPortal, NPCTypeSerpentPortal, propReusable, "s"},
+	{"stand", NPCTypeEncounter, propDevice, ""},
+	{"pond_dishes", NPCTypeEncounter, propDevice, ""},
+	{"furled_parasol", NPCTypeEncounter, propDevice, ""},
+	{propShapeWideStand, NPCTypeEncounter, propDevice, ""},
+	{propShapeReceiver, NPCTypeEncounter, propDevice, ""},
+	{PropShapeShip, NPCTypeEncounter, propDevice, ""},
+	{"power_switch", NPCTypeEncounter, propDevice, "e"},
+	{"reactor", NPCTypeEncounter, propDevice, ""},
+	{"helm", NPCTypeEncounter, propDevice, "e"},
+	{"bunk", NPCTypeEncounter, propDevice, "e"},
+	{"war_table", NPCTypeEncounter, propDevice, ""},
+	{"cargo", NPCTypeEncounter, propDevice, "e"},
+	{"drone_rack", NPCTypeEncounter, propDevice, "e"},
+	{"pylon", NPCTypeEncounter, propDevice, ""},
+	{"capsule_armour", NPCTypeEncounter, propDevice, "e"},
+	{"capsule_sapling", NPCTypeEncounter, propDevice, ""},
+	{PropShapeMonitors, NPCTypeEncounter, propDevice, "e"},
+	{"laser_gate", NPCTypeDoor, propDevice, ""},
 }
 
 func npcPropShapeOf(shape string) npcPropShape {
@@ -186,6 +189,67 @@ func validateNPCPropModel(key string, npc *NPCData) error {
 		}
 	}
 	return nil
+}
+
+// Turnable reports whether a placement of the object can stand turned on its own,
+// and whether only by quarters, as the tiles of a building do. A door lies across
+// its doorway and a disguise leans on the tree beside it; a flat picture turns to
+// the party by itself.
+func (n *NPCData) Turnable() (ok, quarters bool) {
+	if n.GridSpanTiles >= 2 {
+		return true, true
+	}
+	return n.PropModel != nil && n.Type != NPCTypeDoor && (n.Site == nil || n.Site.Kind != SiteDisguise), false
+}
+
+// CheckTurn refuses a turn no placement of the object can stand in.
+func (n *NPCData) CheckTurn(degrees float64) error {
+	if degrees == 0 {
+		return nil
+	}
+	ok, quarters := n.Turnable()
+	switch {
+	case !ok && n.PropModel != nil:
+		return fmt.Errorf("what it stands by decides which way it faces")
+	case !ok:
+		return fmt.Errorf("only a 3D model or a building can be turned")
+	case quarters && math.Mod(degrees, 90) != 0:
+		return fmt.Errorf("a building turns by quarters: 90, 180 or 270")
+	}
+	return nil
+}
+
+// mapSides are the sides of a map in degrees clockwise from south.
+var mapSides = map[string]float64{"s": 0, "w": 90, "n": 180, "e": 270}
+
+// Front is where the object looks as its definition stands it, in degrees
+// clockwise from the south of the map, and whether its look tells one side from
+// another. A building that leans on a wall looks away from it instead.
+func (n *NPCData) Front() (degrees float64, told bool) {
+	if n.GridSpanTiles >= 2 {
+		return mapSides[n.GridSpanDir] + 90, true // one that runs east looks south
+	}
+	if n.PropModel == nil {
+		return 0, false
+	}
+	front := npcPropShapeOf(n.PropModel.Shape).front
+	return mapSides[front] + n.PropModel.YawDegrees, front != ""
+}
+
+// Reorient turns what the NPC's definition authors along its map's axes: the run
+// of a building's tiles by dir and the side a 3D model looks to by heading, in
+// radians clockwise from the east of the map. A door's heading counts from its
+// doorway, which the map has turned already.
+func (npc *NPC) Reorient(dir func(string) string, heading func(float64) float64) {
+	if npc.GridSpanTiles >= 2 {
+		npc.GridSpanDir = dir(npc.GridSpanDir)
+	}
+	if npc.PropModel != nil && !IsDoor(npc) {
+		turned := *npc.PropModel // the definition's own serves every placement
+		front := math.Pi/2 + mapSides[npcPropShapeOf(turned.Shape).front]*math.Pi/180
+		turned.YawDegrees = (heading(front+turned.Yaw()) - front) * 180 / math.Pi
+		npc.PropModel = &turned
+	}
 }
 
 // RGB zero is valid black; omission is not an authored color. Check presence

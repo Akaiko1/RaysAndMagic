@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"ugataima/internal/monster"
 )
@@ -18,7 +19,7 @@ const (
 	MapCellGeneral     = '$' // general decoration cell -> [tile:short_label]
 
 	MapDefMonster = "monster" // Explicit archetype, independent of biome letters.
-	MapDefNPC     = "npc"     // [npc:key]
+	MapDefNPC     = "npc"     // [npc:key], see NPCSpawnDefBody
 	MapDefStile   = "stile"   // [stile:key]
 	MapDefTile    = "tile"    // [tile:short_label]
 )
@@ -28,26 +29,44 @@ const (
 func FormatMapDef(tag, body string) string { return "[" + tag + ":" + body + "]" }
 
 // NPCSpawnDefBody composes an [npc:...] def body from a spawn: the NPC key,
-// plus "@tile" when the placement overrides the ground painted under it.
-// ParseNPCSpawnDefBody is its inverse; the loader and the map editor's save
-// path must both go through this pair so the syntax cannot drift.
+// plus "@tile" when the placement overrides the ground painted under it, plus
+// "^degrees" when it stands turned. ParseNPCSpawnDefBody is its inverse; the
+// loader and the map editor's save path must both go through this pair so the
+// syntax cannot drift.
 func NPCSpawnDefBody(spawn NPCSpawn) string {
-	if spawn.GroundTile == "" {
-		return spawn.NPCKey
+	body := spawn.NPCKey
+	if spawn.GroundTile != "" {
+		body += "@" + spawn.GroundTile
 	}
-	return spawn.NPCKey + "@" + spawn.GroundTile
+	if spawn.Turn != 0 {
+		body += "^" + strconv.FormatFloat(spawn.Turn, 'f', -1, 64)
+	}
+	return body
 }
 
-// ParseNPCSpawnDefBody splits an [npc:...] def body into the NPC key and the
-// optional per-placement ground-tile override ("key" or "key@tile"). ok is
-// false for a malformed body: an empty NPC key, or an '@' with nothing after it
-// (that reads as "no override" and would slip past the ground-tile validation).
-func ParseNPCSpawnDefBody(body string) (npcKey, groundTile string, ok bool) {
-	if i := strings.IndexByte(body, '@'); i >= 0 {
-		npcKey, groundTile = body[:i], body[i+1:]
-		return npcKey, groundTile, npcKey != "" && groundTile != ""
+// ParseNPCSpawnDefBody reads an [npc:...] def body into a spawn that has no cell
+// yet: "key", "key@tile", "key^degrees" or "key@tile^degrees". ok is false for a
+// malformed body, a turn of none or of a full circle included: it would be
+// written back as no turn.
+func ParseNPCSpawnDefBody(body string) (spawn NPCSpawn, ok bool) {
+	body, turn, turned := strings.Cut(body, "^")
+	if turned {
+		degrees, err := strconv.ParseFloat(turn, 64)
+		if err != nil || !(degrees > 0 && degrees < 360) {
+			return NPCSpawn{}, false
+		}
+		spawn.Turn = degrees
 	}
-	return body, "", body != ""
+	spawn.NPCKey, spawn.GroundTile, ok = splitSpawnGround(body)
+	return spawn, ok
+}
+
+// splitSpawnGround splits "key" or "key@tile". ok is false for an empty key, or
+// an '@' with nothing after it (that reads as "no override" and would slip past
+// the ground-tile validation).
+func splitSpawnGround(body string) (key, groundTile string, ok bool) {
+	key, groundTile, grounded := strings.Cut(body, "@")
+	return key, groundTile, key != "" && grounded == (groundTile != "")
 }
 
 // ParseMapDef splits a bracketed entity def into its tag and body. ok is false
@@ -85,6 +104,10 @@ type NPCSpawn struct {
 	// under the NPC ([npc:key@tile] in the map). Empty = the NPC definition's
 	// ground_tile, then the default floor.
 	GroundTile string
+	// Turn is how far this placement is turned from the way its definition
+	// stands, in degrees clockwise on the map, 0 up to 360 ([npc:key^90]).
+	// NPCData.CheckTurn says what can be.
+	Turn float64
 }
 
 // SpecialTileSpawn represents a special tile spawn point from the map
@@ -286,6 +309,22 @@ func (ml *MapLoader) ParseMap(mapPath string, raw []byte, npc NPCLookup) (*MapDa
 
 	mapData.RebuildFloors(GlobalTileManager, ml.biome, npc)
 
+	if npc != nil && GlobalTileManager != nil {
+		for i, spawn := range npcSpawns {
+			def := npc(spawn.NPCKey)
+			if def == nil {
+				continue
+			}
+			err := def.CheckTurn(spawn.Turn)
+			if err == nil {
+				err = mapData.BuildingGround(spawn, def, GlobalTileManager, npc, i)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("map %s: NPC %q at (%d,%d), turned by %g degrees: %w", mapPath, spawn.NPCKey, spawn.X, spawn.Y, spawn.Turn, err)
+			}
+		}
+	}
+
 	return mapData, nil
 }
 
@@ -400,7 +439,7 @@ func (ml *MapLoader) parseTileTokens(line string, lineY int) (string, []NPCSpawn
 			if monster.MonsterConfig == nil {
 				return "", nil, nil, nil, nil, fmt.Errorf("line %d: monster catalog is unavailable", lineY+1)
 			}
-			key, ground, valid := ParseNPCSpawnDefBody(body)
+			key, ground, valid := splitSpawnGround(body)
 			if !valid {
 				return "", nil, nil, nil, nil, fmt.Errorf("line %d: malformed monster definition", lineY+1)
 			}
@@ -420,12 +459,13 @@ func (ml *MapLoader) parseTileTokens(line string, lineY int) (string, []NPCSpawn
 
 			atIndex++
 		case MapDefNPC:
-			npcKey, groundTile, defOK := ParseNPCSpawnDefBody(body)
+			spawn, defOK := ParseNPCSpawnDefBody(body)
 			if !defOK {
-				return "", nil, nil, nil, nil, fmt.Errorf("line %d: malformed npc def %q (want [npc:key] or [npc:key@tile])", lineY+1, body)
+				return "", nil, nil, nil, nil, fmt.Errorf("line %d: malformed npc def %q (want [npc:key], [npc:key@tile] or either with ^degrees, above 0 and below 360)", lineY+1, body)
 			}
 			if atIndex < len(atPositions) {
-				npcSpawns = append(npcSpawns, NPCSpawn{X: atPositions[atIndex], Y: lineY, NPCKey: npcKey, GroundTile: groundTile})
+				spawn.X, spawn.Y = atPositions[atIndex], lineY
+				npcSpawns = append(npcSpawns, spawn)
 				atIndex++
 			}
 		case MapDefStile:

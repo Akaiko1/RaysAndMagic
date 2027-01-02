@@ -288,7 +288,7 @@ func (v *viewer) overlayPlaceObject(d *overlayDocument, tile [2]int) error {
 	if key != "" && d.npc(key) == nil {
 		return fmt.Errorf("Object %s has no definition in this draft's npcs.yaml", key)
 	}
-	if err := v.objectFits(d, key, -1, tile); err != nil {
+	if err := v.objectFits(d, world.NPCSpawn{X: tile[0], Y: tile[1], NPCKey: key}, -1); err != nil {
 		return err
 	}
 	d.checkpoint()
@@ -308,18 +308,23 @@ func (v *viewer) overlayPlaceObject(d *overlayDocument, tile [2]int) error {
 	return nil
 }
 
-// objectFits refuses a cell object key cannot stand on; i is its placement when
-// it moves, -1 when it is new.
-func (v *viewer) objectFits(d *overlayDocument, key string, i int, tile [2]int) error {
-	if !d.freeTileFor(i, tile[0], tile[1], v.tileManager) {
+// objectFits refuses a placement where its object cannot stand; i is its index
+// when it moves, -1 when it is new.
+func (v *viewer) objectFits(d *overlayDocument, spawn world.NPCSpawn, i int) error {
+	if !d.freeTileFor(i, spawn.X, spawn.Y, v.tileManager) {
 		return fmt.Errorf("Choose empty walkable ground")
 	}
-	return v.footprintFree(d.state.Data, d.state.Laid, key, tile[0], tile[1], d.npc)
+	return v.footprintFree(d.state.Data, d.state.Laid, spawn, d.npc, i)
 }
 
 // overlayMoveObject moves object i to another cell it can stand on.
 func (v *viewer) overlayMoveObject(d *overlayDocument, i int, tile [2]int) error {
-	if err := v.objectFits(d, d.state.Data.NPCSpawns[i].NPCKey, i, tile); err != nil {
+	moved := d.state.Data.NPCSpawns[i]
+	if moved.X == tile[0] && moved.Y == tile[1] {
+		return nil
+	}
+	moved.X, moved.Y = tile[0], tile[1]
+	if err := v.objectFits(d, moved, i); err != nil {
 		return err
 	}
 	d.checkpoint()

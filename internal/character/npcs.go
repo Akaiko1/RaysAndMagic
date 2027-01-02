@@ -14,7 +14,8 @@ const RenderLandmark = "landmark"
 func IsBuilding(category string, span int) bool { return category == RenderLandmark || span >= 2 }
 
 // BuildingTiles is the permanent footprint shared by placement checks and
-// collision. A stitched region can turn an authored east/south span west/north.
+// collision. A placement or a stitched region can turn an authored east/south
+// span west/north.
 func BuildingTiles(x, y int, category string, span int, dir string) iter.Seq[[2]int] {
 	return func(yield func([2]int) bool) {
 		if !IsBuilding(category, span) {
@@ -43,6 +44,25 @@ func BuildingTiles(x, y int, category string, span int, dir string) iter.Seq[[2]
 			}
 		}
 	}
+}
+
+// WallBehind is the step from a building's tiles, which run along dir, to the
+// complete wall it can lean on (wall_backed); ok is false without one.
+func WallBehind(tiles iter.Seq[[2]int], dir string, solid func(x, y int) bool) (step [2]int, ok bool) {
+	steps := [2][2]int{{0, -1}, {0, 1}}
+	if dir == "s" || dir == "n" {
+		steps = [2][2]int{{1, 0}, {-1, 0}}
+	}
+	for _, step := range steps {
+		ok = true
+		for t := range tiles {
+			ok = ok && solid(t[0]+step[0], t[1]+step[1])
+		}
+		if ok {
+			return step, true
+		}
+	}
+	return [2]int{}, false
 }
 
 // ActiveWard is derived from the same one-shot flag as the reward and save.
@@ -82,7 +102,7 @@ type NPC struct {
 	CrystalShimmer   *CrystalShimmer
 	FacadeModel      string
 	GridSpanTiles    int
-	GridSpanDir      string // span direction from the anchor tile: "e"|"s" (the slab runs along it)
+	GridSpanDir      string // span direction from the anchor tile: "e"|"s" as authored, also "w"|"n" once turned (the slab runs along it)
 	RenderCategory   string // render class (standee/animated/wall_mounted/landmark/scenery/door/invisible); required, validated at load
 	PromptVerb       string // interaction-hint verb override ("enter", ...); "" = derived from render_category
 	Transparent      bool

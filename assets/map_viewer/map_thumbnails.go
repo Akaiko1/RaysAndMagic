@@ -130,7 +130,7 @@ func (v *viewer) npcPictureAt(n *character.NPCData, spawns []world.NPCSpawn, at 
 	if n == nil {
 		return nil
 	}
-	if img := v.modelPicture(n); img != nil {
+	if img := v.modelPicture(n, at.Turn); img != nil {
 		return img
 	}
 	return v.tileSpriteThumbnail(npcSpriteAt(n, spawns, at))
@@ -150,10 +150,11 @@ func npcSpriteAt(n *character.NPCData, spawns []world.NPCSpawn, at world.NPCSpaw
 	return n.Site.Picture(n.Sprite, n.Site.PictureIndex(cells, at.X, at.Y))
 }
 
-// modelPicture is an object whose shape has no flat form (AlwaysSolid), nil for
-// any other. It follows every edit of the model and of the object's quest rows.
-func (v *viewer) modelPicture(n *character.NPCData) *ebiten.Image {
-	model := game.SampleModel(n, v.overlay.questDefs)
+// modelPicture is an object whose shape has no flat form (AlwaysSolid) as it
+// stands turned by so many degrees, nil for any other. It follows every edit of
+// the model and of the object's quest rows.
+func (v *viewer) modelPicture(n *character.NPCData, turn float64) *ebiten.Image {
+	model := game.SampleModel(n, turn, v.overlay.questDefs)
 	if model == (game.ModelSample{}) {
 		return nil
 	}

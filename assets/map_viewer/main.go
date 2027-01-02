@@ -577,6 +577,9 @@ func (v *viewer) Update() error {
 		if inpututil.IsKeyJustPressed(ebiten.KeyE) {
 			v.brush = brush{kind: brushEraser}
 		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+			v.rotateUnderPointer(shiftHeld())
+		}
 	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyRight) || inpututil.IsKeyJustPressed(ebiten.KeyD) {
@@ -866,7 +869,7 @@ func (v *viewer) drawMapHoverTooltip(screen *ebiten.Image, m mapInfo, lay layout
 	lines := []string{"TILE", fmt.Sprintf("Position: %d, %d", tileX, tileY)}
 	lines = append(lines, adventureHoverLines(m, tileX, tileY)...)
 	doing := "Drag it to another cell to move it."
-	if hangsOver(world.LoadedNPC(thingsAt(m.Data, tileX, tileY, world.LoadedNPC, -1).npc)) {
+	if hangsOver(world.LoadedNPC(m.Data.ThingsAt(tileX, tileY, world.LoadedNPC, -1).NPC.NPCKey)) {
 		doing = "Drag the object above it: this moves along."
 	} else if grabAt(&m, tileX, tileY).kind != dragQuest {
 		doing = "Drag away what stands on it first."
@@ -888,6 +891,7 @@ func (v *viewer) drawMapHoverTooltip(screen *ebiten.Image, m mapInfo, lay layout
 			if def.RenderCategory != "" {
 				lines = append(lines, "Render: "+def.RenderCategory)
 			}
+			lines = append(lines, v.rotationLines(m, npc, def)...)
 			if def.Description != "" {
 				lines = append(lines, "")
 				lines = append(lines, wrapTooltipLines(def.Description, 64)...)
@@ -1017,6 +1021,7 @@ type hoveredArt struct {
 	animated        bool
 	tile            *config.TileData
 	npc             *character.NPCData
+	turn            float64 // how the object stands turned here (world.NPCSpawn)
 }
 
 // artAtCursor reads a legend row or a map tile. Spawn markers win over the tile
@@ -1062,6 +1067,7 @@ func (v *viewer) artAtCursor(m mapInfo, lay layout) (art hoveredArt) {
 	}
 	for _, npc := range m.Data.NPCSpawns {
 		if npc.X == tileX && npc.Y == tileY && object(npc.NPCKey, npc.NPCKey) {
+			art.turn = npc.Turn
 			return art
 		}
 	}
@@ -1108,7 +1114,7 @@ func (v *viewer) drawShiftSpritePopup(screen *ebiten.Image, m mapInfo, lay layou
 		caption += ": " + art.tile.AbyssIn(v.currentBiome()).Name
 	} else if img = v.beamPicture(art.tile); img != nil {
 		caption = art.tile.Name
-	} else if img = v.modelPicture(art.npc); img == nil {
+	} else if img = v.modelPicture(art.npc, art.turn); img == nil {
 		if art.animated {
 			img = v.movingFrame(art.sprite)
 		} else if v.hasSprite(art.sprite) {
@@ -1518,6 +1524,7 @@ func (v *viewer) drawMapPanel(screen *ebiten.Image, m mapInfo, lay layout, npc f
 	v.abysses.DrawMap(clip, m.Data, m.Config.Biome, lay.originX, lay.originY, tileSize)
 	v.drawPlacements(clip, m, lay, npc)
 	v.drawOverlays(clip, m, lay.originX, lay.originY, tileSize, npc)
+	v.drawFronts(clip, m, lay, npc)
 }
 
 func (v *viewer) drawMapHeader(screen *ebiten.Image, m mapInfo, l layout) {
@@ -1588,6 +1595,9 @@ func drawTileThumb(screen *ebiten.Image, originX, originY, tileSize, tx, ty int,
 	}
 }
 
+// npcOutline marks the cell of an object.
+var npcOutline = color.RGBA{255, 220, 0, 255}
+
 func (v *viewer) drawOverlays(screen *ebiten.Image, m mapInfo, originX, originY, tileSize int, npc func(key string) *character.NPCData) {
 	drawAdventureOverlays(screen, m, originX, originY, tileSize)
 	// Start position
@@ -1597,7 +1607,7 @@ func (v *viewer) drawOverlays(screen *ebiten.Image, m mapInfo, originX, originY,
 
 	// NPCs - their picture (yellow outline), letter '@' fallback.
 	for _, spawn := range m.Data.NPCSpawns {
-		drawTileThumb(screen, originX, originY, tileSize, spawn.X, spawn.Y, v.npcPictureAt(npc(spawn.NPCKey), m.Data.NPCSpawns, spawn), color.RGBA{255, 220, 0, 255}, "@")
+		drawTileThumb(screen, originX, originY, tileSize, spawn.X, spawn.Y, v.npcPictureAt(npc(spawn.NPCKey), m.Data.NPCSpawns, spawn), npcOutline, "@")
 	}
 
 	// Monsters - map miniature (red outline), monster letter fallback.
@@ -1680,6 +1690,7 @@ func buildMapInfoLines(m mapInfo, currentBrush brush) []infoLine {
 	add("Cyan start   Red monsters")
 	add("Yellow NPCs   Letters keys")
 	add("Wheel zoom   RMB pan")
+	add("R rotates a 3D object")
 	return out
 }
 
@@ -2785,7 +2796,7 @@ func (v *viewer) applyBrush(m *mapInfo, tx, ty int) {
 	}
 	if err == nil {
 		at, ground := v.brushLeaves(biome)
-		err = v.cellKept(m.Data, m.Placed, tx, ty, at, ground)
+		err = v.cellKept(m.Data, m.Placed, tx, ty, at, ground, m.Data.ObjectPlacement([2]int{tx, ty})) // the brush replaces what stands here
 	}
 	if err != nil {
 		v.lastErr = err.Error()
@@ -2840,21 +2851,21 @@ func (v *viewer) applyBrush(m *mapInfo, tx, ty int) {
 }
 
 // brushLeaves is what a cell holds after the brush, and the ground there.
-func (v *viewer) brushLeaves(biome string) (at cellThings, ground world.TileType3D) {
+func (v *viewer) brushLeaves(biome string) (at world.CellThings, ground world.TileType3D) {
 	ground, _ = v.tileManager.BiomeFloor(biome)
 	b, t, ok := v.brush, ground, false
 	switch b.kind {
 	case brushTile:
-		at.start = b.letter == "+"
+		at.Start = b.letter == "+"
 		t, ok = v.tileManager.GetTileTypeFromLetterForBiome(b.letter, biome)
 	case brushGeneral:
 		t, ok = v.tileManager.GetTileTypeFromKey(b.tileKey)
 	case brushMonster:
-		at.monster = true
+		at.Monster = true
 	case brushNPC:
-		at.npc = b.npcKey
+		at.NPC.NPCKey = b.npcKey
 	case brushSpecialTile:
-		at.special = true
+		at.Special = true
 	}
 	if ok {
 		ground = t

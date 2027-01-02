@@ -300,14 +300,7 @@ func owXformNPC(orient string, npc *character.NPC) {
 	if orient == "" || orient == "none" {
 		return
 	}
-	if npc.GridSpanTiles >= 2 {
-		npc.GridSpanDir = owXformSpanDir(orient, npc.GridSpanDir)
-	}
-	if npc.PropModel != nil && !character.IsDoor(npc) {
-		turned := *npc.PropModel // the definition's own serves every map
-		turned.YawDegrees = owXformAngle(orient, turned.Yaw()) * 180 / math.Pi
-		npc.PropModel = &turned
-	}
+	npc.Reorient(func(dir string) string { return owXformSpanDir(orient, dir) }, func(heading float64) float64 { return owXformAngle(orient, heading) })
 }
 
 // SetOpenWorldConfig arms the manager to build the unified world during
@@ -856,9 +849,10 @@ func (wm *WorldManager) buildOpenWorld() error {
 		npcSpawns := make([]NPCSpawn, len(p.data.NPCSpawns))
 		for si, spawn := range p.data.NPCSpawns {
 			sx, sy := owXformTile(p.off.Orient, p.data.Width, p.data.Height, spawn.X, spawn.Y)
-			// GroundTile rides along: a per-placement ground override belongs to
-			// the placement, not the coordinates it lands on.
-			npcSpawns[si] = NPCSpawn{X: sx + p.off.X, Y: sy + p.off.Y, NPCKey: spawn.NPCKey, GroundTile: spawn.GroundTile}
+			// The rest of the placement (its ground, its turn) rides along: it
+			// belongs to the object, not to the coordinates it lands on.
+			spawn.X, spawn.Y = sx+p.off.X, sy+p.off.Y
+			npcSpawns[si] = spawn
 		}
 		npcCountBefore := len(merged.NPCs)
 		merged.loadNPCsFromMapData(npcSpawns)

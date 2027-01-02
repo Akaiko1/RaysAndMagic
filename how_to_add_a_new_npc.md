@@ -38,9 +38,10 @@ NPCs live in `assets/npcs.yaml` and are placed in maps. Read
   shapes). The sprite is still required: it is what the game draws with them off.
   `petals` is gathered up and gone, so it needs `hide_when_visited: true`; every
   other shape stays where it stands and refuses it.
-  `prop_model.yaw_degrees` turns the model on its own map; a map that
+  `prop_model.yaw_degrees` turns the model on every map it stands on; a map that
   `assets/open_world.yaml` places rotated turns it along. A door counts it from
-  its doorway.
+  its doorway. One placement is turned on its own by `^degrees` in the map file
+  ([Adding maps](docs/adding-maps.md)).
   The quest devices `stand`, `wide_stand` and `receiver` and the ship's fittings
   `power_switch`, `reactor`, `helm`, `bunk`, `war_table`, `cargo`, `drone_rack`,
   `pylon`, `capsule_armour`, `capsule_sapling`, `laser_gate` and `ship` have no

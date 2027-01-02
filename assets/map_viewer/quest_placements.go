@@ -215,27 +215,6 @@ func (v *viewer) adoptQuests(was, now []byte, writer *overlayDocument) {
 	v.loadOverlayCatalogs()
 }
 
-// cellThings is what the map file places on one cell; building is what takes it
-// from beside, by a footprint wider than its own cell.
-type cellThings struct {
-	npc, building           string
-	monster, special, start bool
-}
-
-// thingsAt lists what stands on a cell. Object except is on the move: its own
-// footprint is free (-1: none moves).
-func thingsAt(data *world.MapData, x, y int, npc world.NPCLookup, except int) cellThings {
-	out := cellThings{start: data.StartX == x && data.StartY == y}
-	if i := data.ObjectPlacement([2]int{x, y}); i >= 0 {
-		out.npc = data.NPCSpawns[i].NPCKey
-	} else if i := data.BuildingAt([2]int{x, y}, npc, except); i >= 0 {
-		out.building = data.NPCSpawns[i].NPCKey
-	}
-	out.monster = slices.ContainsFunc(data.MonsterSpawns, func(s world.MonsterSpawn) bool { return s.X == x && s.Y == y })
-	out.special = slices.ContainsFunc(data.SpecialTileSpawns, func(s world.SpecialTileSpawn) bool { return s.X == x && s.Y == y })
-	return out
-}
-
 // hangsOver reports an object that leaves its cell free below it: the warship.
 func hangsOver(n *character.NPCData) bool {
 	return n != nil && n.PropModel != nil && n.PropModel.Overhead()
@@ -252,7 +231,7 @@ func (v *viewer) placementFits(data *world.MapData, placed []questPlacement, i i
 	if !data.HasCell(x, y) {
 		return fmt.Errorf("choose a cell of the map")
 	}
-	if err := v.placementStands(placed[i], thingsAt(data, x, y, npc, -1), data.Tiles[y][x], npc); err != nil {
+	if err := v.placementStands(placed[i], data.ThingsAt(x, y, npc, -1), data.Tiles[y][x], npc); err != nil {
 		return err
 	}
 	return v.placementShares(placed, i, tile)
@@ -261,14 +240,14 @@ func (v *viewer) placementFits(data *world.MapData, placed []questPlacement, i i
 // placementStands refuses a cell with at on it and ground below that p cannot
 // stand on. A tile that is no beam may lie on any ground: it is there to change
 // it (a bridge over water).
-func (v *viewer) placementStands(p questPlacement, at cellThings, ground world.TileType3D, npc world.NPCLookup) error {
-	if p.Kind == placedTile && hangsOver(npc(at.npc)) {
-		at.npc = ""
+func (v *viewer) placementStands(p questPlacement, at world.CellThings, ground world.TileType3D, npc world.NPCLookup) error {
+	if p.Kind == placedTile && hangsOver(npc(at.NPC.NPCKey)) {
+		at.NPC = world.NPCSpawn{}
 	}
 	if p.spawns() {
-		at.monster = false
+		at.Monster = false
 	}
-	if at != (cellThings{}) {
+	if at != (world.CellThings{}) {
 		return fmt.Errorf("something stands on that cell already")
 	}
 	if (p.Kind != placedTile || v.tileDataByKey[p.Key].IsTeleporter()) && !v.tileManager.IsWalkable(ground) {
@@ -305,24 +284,24 @@ func carryBeam(placed []questPlacement, n *character.NPCData, from, to [2]int) [
 	return placed
 }
 
-// footprintFree refuses a cell for object key where its building would take one
-// of the cells beside it from a beam or from what a quest puts there.
-func (v *viewer) footprintFree(data *world.MapData, placed []questPlacement, key string, x, y int, npc world.NPCLookup) error {
-	n := npc(key)
+// footprintFree refuses a placement whose building could not stand whole, on the
+// map (BuildingGround) or beside what quests put there.
+func (v *viewer) footprintFree(data *world.MapData, placed []questPlacement, spawn world.NPCSpawn, npc world.NPCLookup, except int) error {
+	n := npc(spawn.NPCKey)
 	if n == nil {
 		return nil
 	}
-	for tile := range character.BuildingTiles(x, y, n.RenderCategory, n.GridSpanTiles, n.GridSpanDir) {
-		if tile == [2]int{x, y} {
+	if err := data.BuildingGround(spawn, n, v.tileManager, npc, except); err != nil {
+		return fmt.Errorf("Refused: %w", err)
+	}
+	for tile := range spawn.BuildingTiles(n) {
+		if tile == [2]int{spawn.X, spawn.Y} {
 			continue
 		}
 		for _, p := range placed {
 			if p.at(tile[0], tile[1]) {
 				return v.questKeeps(p, tile, npc)
 			}
-		}
-		if data.HasTeleporter(tile[0], tile[1], v.tileManager) {
-			return fmt.Errorf("Refused: it would stand on the beam at %d,%d", tile[0], tile[1])
 		}
 	}
 	return nil
@@ -335,14 +314,17 @@ func (v *viewer) questKeeps(p questPlacement, tile [2]int, npc world.NPCLookup) 
 
 // cellKept refuses a Maps edit that leaves at and ground on a cell where one of
 // placed, what quests put on the map after the edit, could not stand then, or
-// that puts a beam into a building or a building over a beam.
-func (v *viewer) cellKept(data *world.MapData, placed []questPlacement, x, y int, at cellThings, ground world.TileType3D) error {
-	if at.special {
-		if inside := thingsAt(data, x, y, world.LoadedNPC, -1).building; inside != "" {
+// that puts something into a building or a building where it cannot stand.
+// Object except leaves its cells in the same edit (-1: none does).
+func (v *viewer) cellKept(data *world.MapData, placed []questPlacement, x, y int, at world.CellThings, ground world.TileType3D, except int) error {
+	if at != (world.CellThings{}) || !v.tileManager.IsWalkable(ground) {
+		if inside := data.ThingsAt(x, y, world.LoadedNPC, except).Building; inside != "" {
 			return fmt.Errorf("Refused: %s stands on this cell", inside)
 		}
 	}
-	if err := v.footprintFree(data, placed, at.npc, x, y, world.LoadedNPC); err != nil {
+	object := at.NPC
+	object.X, object.Y = x, y
+	if err := v.footprintFree(data, placed, object, world.LoadedNPC, except); err != nil {
 		return err
 	}
 	for i, p := range placed {

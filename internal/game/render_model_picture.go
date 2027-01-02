@@ -26,13 +26,15 @@ type ModelSample struct {
 	filled           uint8 // the elements its rows bring to its bowls, a bit each
 }
 
-// SampleModel reads the picture of an object from its definition; defs are the
-// quests its rows belong to.
-func SampleModel(npc *character.NPCData, defs map[string]*quests.QuestDefinition) (s ModelSample) {
+// SampleModel reads the picture of an object from its definition and from how far
+// its placement is turned (world.NPCSpawn.Turn); defs are the quests its rows
+// belong to.
+func SampleModel(npc *character.NPCData, turn float64, defs map[string]*quests.QuestDefinition) (s ModelSample) {
 	if npc == nil || npc.PropModel == nil || !npc.PropModel.AlwaysSolid() {
 		return s
 	}
 	s = ModelSample{model: *npc.SitePropModel(), sizeClass: npc.SizeClass, panel: npc.QuestPanel}
+	s.model.YawDegrees += turn
 	if s.model.Screens() {
 		s.sprite = npc.Sprite
 	}

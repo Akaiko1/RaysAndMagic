@@ -29,8 +29,8 @@ func (g *MMGame) buildingPose(npc *character.NPC) (x, y, yaw float64, ok bool) {
 	cx, cy := TileCenter(npc.X, ts), TileCenter(npc.Y, ts)
 	dx, dy := g.buildingWallOffset(npc)
 	cx, cy = cx+dx, cy+dy
-	// w|n appear only at runtime, when the open-world stitcher rotates a
-	// placed map's authored e|s span (authoring stays e|s, see validation).
+	// w|n appear only at runtime, when a placement or the open world turns the
+	// authored e|s span (authoring stays e|s, see validation).
 	half := float64(npc.GridSpanTiles-1) / 2 * ts
 	switch npc.GridSpanDir {
 	case "e":
@@ -52,23 +52,10 @@ func (g *MMGame) buildingWallOffset(npc *character.NPC) (float64, float64) {
 		return 0, 0
 	}
 	ts := float64(g.config.GetTileSize())
-	directions := [][2]float64{{0, -1}, {0, 1}}
-	if npc.GridSpanDir == "s" || npc.GridSpanDir == "n" {
-		directions = [][2]float64{{1, 0}, {-1, 0}}
-	}
-	for _, d := range directions {
-		backed := true
-		for _, tile := range g.buildingFootprintTiles(npc) {
-			if !world.GlobalTileManager.IsSolid(g.world.GetTileAt(tile[0]+d[0]*ts, tile[1]+d[1]*ts)) {
-				backed = false
-				break
-			}
-		}
-		if backed {
-			return d[0] * ts / 2, d[1] * ts / 2
-		}
-	}
-	return 0, 0
+	step, _ := character.WallBehind(buildingTiles(npc, ts), npc.GridSpanDir, func(x, y int) bool {
+		return world.GlobalTileManager.IsSolid(g.world.GetTileAtGrid(x, y))
+	})
+	return float64(step[0]) * ts / 2, float64(step[1]) * ts / 2
 }
 
 // isBuilding is character.IsBuilding of a placed NPC. It is used with a Space
@@ -113,17 +100,6 @@ func cellClaim(mapKey string, tx, ty int) string {
 		}
 	}
 	return ""
-}
-
-// buildingFootprintTiles lists the world-space tile centers the span covers.
-func (g *MMGame) buildingFootprintTiles(npc *character.NPC) [][2]float64 {
-	ts := float64(g.config.GetTileSize())
-	out := make([][2]float64, 0, npc.GridSpanTiles)
-	for tile := range buildingTiles(npc, ts) {
-		x, y := TileCenterFromTile(tile[0], tile[1], ts)
-		out = append(out, [2]float64{x, y})
-	}
-	return out
 }
 
 // facadePart is what one painter entry draws of a grid-span facade: the view

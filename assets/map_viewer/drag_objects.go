@@ -125,14 +125,16 @@ func (v *viewer) dropAt(m *mapInfo, d dragState, tx, ty int, copy bool) bool {
 		biome = m.Config.Biome
 	}
 	floor, _ := v.tileManager.BiomeFloor(biome)
-	placed, at, ground := m.Placed, cellThings{npc: d.npc.NPCKey, monster: d.kind == dragMonster, special: d.kind == dragSpecial}, floor
+	placed, at, ground := m.Placed, world.CellThings{NPC: d.npc, Monster: d.kind == dragMonster, Special: d.kind == dragSpecial}, floor
+	moving := -1
 	if d.kind == dragNPC && !copy {
+		moving = m.Data.ObjectPlacement([2]int{d.fromX, d.fromY})
 		placed = carryBeam(placed, world.LoadedNPC(d.npc.NPCKey), [2]int{d.fromX, d.fromY}, [2]int{tx, ty})
 	}
 	if d.kind == dragTile {
 		ground = d.tile
 	}
-	if err := v.cellKept(m.Data, placed, tx, ty, at, ground); err != nil {
+	if err := v.cellKept(m.Data, placed, tx, ty, at, ground, moving); err != nil {
 		v.lastErr = err.Error()
 		return false
 	}

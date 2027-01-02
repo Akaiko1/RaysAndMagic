@@ -65,6 +65,7 @@ definitions in placeholder order; never put explanatory comments inside a grid.
 | `@` and `>[stile:key]` | Special tile placement |
 | `$` and `>[tile:short_label]` | Letterless general tile placement |
 | `>[npc:key@tile_key]` | NPC with a placement-specific ground tile |
+| `>[npc:key^90]`, `>[npc:key@tile_key^90]` | 3D object or building turned here by that many degrees, clockwise on the map, above 0 and below 360 |
 
 For example, this is a five-column grid with a shipped NPC:
 
@@ -75,6 +76,12 @@ For example, this is a five-column grid with a shipped NPC:
 .....
 .....
 ```
+
+A turn adds to the way the definition stands the object, and only this placement
+turns. A model takes any angle, a building 90, 180 or 270. Doors, the parasol that
+leans on its bamboo and flat pictures take none. All cells of a building lie on
+open ground of the map, turned or not, or the map does not load; no `arrival_tile`
+lies under one. In the editor, point at the object and press `R`.
 
 Replace the NPC key with one installed in your catalog (the merchant example is
 in the [NPC guide](../how_to_add_a_new_npc.md)). Use the editor's biome palette

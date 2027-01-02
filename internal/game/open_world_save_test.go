@@ -408,6 +408,11 @@ func TestOpenWorldTavernRegionScoping(t *testing.T) {
 	g, wm, cfg := bootOpenWorldGame(t, true)
 	// Expected: the taverns each source map authors.
 	authored := 0
+	type spot struct {
+		key  string
+		x, y int
+	}
+	turns := map[spot]float64{} // what the map turns an object by, in degrees
 	for _, r := range wm.OpenWorldRegions {
 		mc := wm.MapConfigs[r.MapKey]
 		md, err := world.NewMapLoaderWithBiome(cfg, mc.Biome).LoadMap("assets/" + mc.File)
@@ -416,6 +421,7 @@ func TestOpenWorldTavernRegionScoping(t *testing.T) {
 		}
 		want := 0
 		for _, spawn := range md.NPCSpawns {
+			turns[spot{r.MapKey, spawn.X, spawn.Y}] = spawn.Turn
 			npc, err := character.CreateNPCFromConfig(spawn.NPCKey, 0, 0)
 			if err == nil && npcIsTavern(npc) {
 				want++
@@ -460,7 +466,8 @@ func TestOpenWorldTavernRegionScoping(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s stands in no region", npc.Key)
 		}
-		authored, placed := world.LoadedNPC(npc.Key).PropModel.Yaw(), npc.PropModel.Yaw()
+		turn := turns[spot{key, int(x) / int(ts), int(y) / int(ts)}]
+		authored, placed := world.LoadedNPC(npc.Key).PropModel.Yaw()+turn*math.Pi/180, npc.PropModel.Yaw()
 		wantX, wantY := wm.ProjectWorldPos(key, x+math.Cos(authored)*ts, y+math.Sin(authored)*ts)
 		if math.Hypot(npc.X+math.Cos(placed)*ts-wantX, npc.Y+math.Sin(placed)*ts-wantY) > 1e-6 {
 			t.Errorf("%s on %s heads %.3f in the open world and %.3f on its map", npc.Key, key, placed, authored)

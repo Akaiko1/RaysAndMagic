@@ -378,7 +378,7 @@ func (d *overlayDocument) freeTile(x, y int, tm *world.TileManager) bool {
 // obstacle.
 func (d *overlayDocument) freeTileFor(i, x, y int, tm *world.TileManager) bool {
 	data := d.state.Data
-	return data.HasCell(x, y) && thingsAt(data, x, y, d.npc, i) == cellThings{} && tm.IsWalkable(data.Tiles[y][x]) &&
+	return data.HasCell(x, y) && data.ThingsAt(x, y, d.npc, i) == world.CellThings{} && tm.IsWalkable(data.Tiles[y][x]) &&
 		!slices.ContainsFunc(d.state.Laid, func(p questPlacement) bool { return p.at(x, y) })
 }
 

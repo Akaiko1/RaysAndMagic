@@ -79,7 +79,7 @@ func TestOverlayObjectInspectorOnEveryMap(t *testing.T) {
 			}
 			drawn := n.RenderCategory != "invisible"
 			check("Sprite", drawn && (n.PropModel == nil || n.PropModel.TakesSprite()))
-			if model := game.SampleModel(n, v.overlay.questDefs) != (game.ModelSample{}); (model || n.Sprite != "") != drawn {
+			if model := game.SampleModel(n, 0, v.overlay.questDefs) != (game.ModelSample{}); (model || n.Sprite != "") != drawn {
 				t.Fatalf("%s / %s is drawn %t, pictured by a model %t or by %q", m.Key, s.NPCKey, drawn, model, n.Sprite)
 			}
 			check("Guardian ward", d.wardAt(s.X, s.Y) >= 0)
@@ -682,7 +682,7 @@ func TestPalettePictures(t *testing.T) {
 			continue
 		}
 		if !def.PropModel.AlwaysSolid() {
-			if v.modelPicture(def) != nil {
+			if v.modelPicture(def, 0) != nil {
 				t.Errorf("%s has art of its own and is pictured by its model", key)
 			}
 			continue

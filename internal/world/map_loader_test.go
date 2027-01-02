@@ -489,19 +489,19 @@ func TestNPCSpawnDefBodyRoundTrip(t *testing.T) {
 	cases := []NPCSpawn{
 		{NPCKey: "chest_iron"},
 		{NPCKey: "chest_iron", GroundTile: "deep_water"},
+		{NPCKey: "chest_iron", GroundTile: "deep_water", Turn: 135},
 	}
 	for _, want := range cases {
 		body := NPCSpawnDefBody(want)
-		key, ground, ok := ParseNPCSpawnDefBody(body)
-		if !ok || key != want.NPCKey || ground != want.GroundTile {
-			t.Fatalf("round trip %q -> (%q, %q, ok=%v), want (%q, %q, ok=true)", body, key, ground, ok, want.NPCKey, want.GroundTile)
+		if got, ok := ParseNPCSpawnDefBody(body); !ok || got != want {
+			t.Fatalf("round trip %q -> (%+v, ok=%v), want %+v", body, got, ok, want)
 		}
 	}
 
 	// Malformed bodies are rejected, not silently read as "no override".
-	for _, bad := range []string{"", "chest_iron@", "@deep_water", "@"} {
-		if key, ground, ok := ParseNPCSpawnDefBody(bad); ok {
-			t.Errorf("malformed def %q parsed as (%q, %q)", bad, key, ground)
+	for _, bad := range []string{"", "chest_iron@", "@deep_water", "@", "chest_iron^", "chest_iron^360"} {
+		if got, ok := ParseNPCSpawnDefBody(bad); ok {
+			t.Errorf("malformed def %q parsed as %+v", bad, got)
 		}
 	}
 }
@@ -535,6 +535,17 @@ func TestMapLoader_NPCGroundOverride(t *testing.T) {
 		}
 		if _, err := NewMapLoaderWithBiome(nil, "forest").LoadMap(mapPath); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("ground %s: want %q, got %v", ground, want, err)
+		}
+	}
+	// A building lies whole on open ground, as the shipped maps' do.
+	gate := func(string) *character.NPCData { return &character.NPCData{GridSpanTiles: 2, GridSpanDir: "e"} }
+	for _, tc := range []struct{ name, turn, want string }{
+		{"building past the map", "^180", "past the edge"},
+		{"building in a wall", "^90", "blocks the way at 0,1"},
+	} {
+		_, err := NewMapLoaderWithBiome(nil, "forest").ParseMap(tc.name, []byte("@.  >[npc:gate"+tc.turn+"]\nT.\n"), gate)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got %v", tc.name, tc.want, err)
 		}
 	}
 }

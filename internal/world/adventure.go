@@ -57,6 +57,28 @@ func (md *MapData) HasTeleporter(x, y int, tm *TileManager) bool {
 	})
 }
 
+// CellThings is what the map file places on one cell; Building is what takes it
+// from beside, by a footprint wider than its own cell.
+type CellThings struct {
+	NPC                     NPCSpawn
+	Building                string
+	Monster, Special, Start bool
+}
+
+// ThingsAt lists what stands on a cell. Placement except is on the move: the
+// cells it takes now are free (-1: none moves).
+func (md *MapData) ThingsAt(x, y int, npc NPCLookup, except int) CellThings {
+	out := CellThings{Start: md.StartX == x && md.StartY == y}
+	if i := md.ObjectPlacement([2]int{x, y}); i >= 0 && i != except {
+		out.NPC = md.NPCSpawns[i]
+	} else if i := md.BuildingAt([2]int{x, y}, npc, except); i >= 0 {
+		out.Building = md.NPCSpawns[i].NPCKey
+	}
+	out.Monster = slices.ContainsFunc(md.MonsterSpawns, func(s MonsterSpawn) bool { return s.X == x && s.Y == y })
+	out.Special = slices.ContainsFunc(md.SpecialTileSpawns, func(s SpecialTileSpawn) bool { return s.X == x && s.Y == y })
+	return out
+}
+
 // BuildingAt is the placement whose building takes a cell, -1 when none does.
 // Placement except is not asked: an object on the move leaves its cells.
 func (md *MapData) BuildingAt(tile [2]int, npc NPCLookup, except int) int {
@@ -68,7 +90,7 @@ func (md *MapData) BuildingAt(tile [2]int, npc NPCLookup, except int) int {
 		if n == nil || i == except {
 			continue
 		}
-		for taken := range character.BuildingTiles(s.X, s.Y, n.RenderCategory, n.GridSpanTiles, n.GridSpanDir) {
+		for taken := range s.BuildingTiles(n) {
 			if taken == tile {
 				return i
 			}

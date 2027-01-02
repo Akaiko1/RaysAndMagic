@@ -80,7 +80,7 @@
 %..TT.......H.Hh.H.c.H.............WQQQQQQQQW....%
 %......HH..........................WWWWWWWWWW....%
 %.........T..HH......AA.............WWWWWWW......%
-%@Ac.............HH..............................%  >[npc:serpent_portal]
+%@Ac.............HH..............................%  >[npc:serpent_portal^180]
 %AAAAAAAAAA......AAAAAAAAAA......AA.SAAAAAA......%
 %.......@AAAA..AAAA@....@AAAAAAAAAA.S...@AAAAAAAA%  >[npc:highlands_mist_collector], [npc:highlands_traveler_cairn], [npc:highlands_traveler_cairn], [npc:highlands_traveler_cairn]
 %..HH........................c.....S.............%

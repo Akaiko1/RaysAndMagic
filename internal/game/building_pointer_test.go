@@ -240,3 +240,14 @@ func TestSolsticeEntranceWallPlacement(t *testing.T) {
 		}
 	}
 }
+
+// buildingFootprintTiles lists the world-space tile centers the span covers.
+func (g *MMGame) buildingFootprintTiles(npc *character.NPC) [][2]float64 {
+	ts := float64(g.config.GetTileSize())
+	out := make([][2]float64, 0, npc.GridSpanTiles)
+	for tile := range buildingTiles(npc, ts) {
+		x, y := TileCenterFromTile(tile[0], tile[1], ts)
+		out = append(out, [2]float64{x, y})
+	}
+	return out
+}

@@ -1067,7 +1067,27 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 			}
 		}
 	}
-	return v.objectSections(append(fields, overlayHeading("Placement"), ground))
+	fields = append(fields, overlayHeading("Placement"), ground)
+	if can, quarters := n.Turnable(); can || spawn.Turn != 0 {
+		turned := spawn
+		turn := overlaySignedFloat("Turn here (degrees)", &turned.Turn, "Turns this one clockwise on the map, on top of what its definition says; others of its kind stay. On the Maps page R does the same.", -360, 360)
+		if quarters {
+			turn.choices = []string{"0", "90", "180", "270"}
+		}
+		typed := turn.apply
+		turn.apply = func(value string) error {
+			if err := typed(value); err != nil {
+				return err
+			}
+			if err := v.turnFits(d.state.Data, d.state.Laid, &turned, d.npc, p.selected); err != nil {
+				return err
+			}
+			v.overlayRedefine(d, func() { d.state.Data.NPCSpawns[p.selected].Turn = turned.Turn })
+			return nil
+		}
+		fields = append(fields, turn)
+	}
+	return v.objectSections(fields)
 }
 
 func (v *viewer) overlayEncounterFields(d *overlayDocument, n *character.NPCData, edit func(func(*character.NPCData)) func()) []overlayField {

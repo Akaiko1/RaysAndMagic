@@ -144,6 +144,13 @@ Controls:
   nothing that would be in its way; a building counts with all the cells it
   covers
 - Hold Shift while releasing a drag to COPY instead of move (ghost turns green)
+- Point at a 3D object and press R to turn it where it stands, clockwise by 45
+  degrees (a building by 90), Shift+R to turn it back. The yellow arrow on its
+  cell shows which side it looks to, and the tooltip names it; an object that
+  looks alike from all round shows the arrow only under the pointer. A building
+  needs all its cells free on open ground, or the turn is refused. The map
+  file keeps the turn of each placement (`[npc:key^180]`), and Overlay types any
+  other angle under Placement
 - The start (+) cell takes floor only: paint + elsewhere before putting a tile
   or anything else there, since the file keeps one marker per cell
 - E to select the eraser quickly

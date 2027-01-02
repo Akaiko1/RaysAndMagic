@@ -38,8 +38,9 @@ type mapTransition struct {
 	breathingSeconds int    // timed protection granted on arrival, not held by a portal
 }
 
-// arrivalTileError checks a map-local arrival tile against its region and
-// terrain. A caller that pays before travelling asks it first.
+// arrivalTileError checks a map-local arrival tile against its region, its
+// terrain and the buildings that stand there. A caller that pays before
+// travelling asks it first.
 func (g *MMGame) arrivalTileError(mapKey string, tile [2]int) error {
 	wm, w := world.GlobalWorldManager, g.worldByKey(mapKey)
 	if wm == nil || w == nil {
@@ -48,6 +49,13 @@ func (g *MMGame) arrivalTileError(mapKey string, tile [2]int) error {
 	x, y := wm.ProjectTile(mapKey, tile[0], tile[1])
 	if !wm.LocalInBounds(mapKey, tile[0], tile[1]) || w.IsTileBlockingTerrainAt(x, y) {
 		return fmt.Errorf("invalid authored arrival tile")
+	}
+	for _, npc := range w.NPCs {
+		for taken := range buildingTiles(npc, float64(g.config.GetTileSize())) {
+			if taken == [2]int{x, y} {
+				return fmt.Errorf("the arrival tile lies inside %s", npc.Name)
+			}
+		}
 	}
 	return nil
 }

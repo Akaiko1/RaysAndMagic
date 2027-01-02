@@ -543,6 +543,7 @@ func (w *World3D) loadNPCsFromMapData(npcSpawns []NPCSpawn) {
 			fmt.Printf("Warning: Failed to create NPC %s: %v\n", spawn.NPCKey, err)
 			continue
 		}
+		spawn.turn(npc)
 
 		// Optional ground-tile override: paint a specific tile under the NPC
 		// instead of the default '.' (e.g. a portal-stream tile beneath an
