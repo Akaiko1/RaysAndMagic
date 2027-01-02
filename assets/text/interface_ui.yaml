@@ -276,7 +276,7 @@ banner.drop: "%s drop - %s"
 banner.drops: "%s drops - %s"
 
 # The High Scores tab of a difficulty without runs (ui_high_scores.go).
-ui.scores_empty: "No victories on %s yet. Win the campaign to record a run: experience, gold, party level and speed all count."
+ui.scores_empty: "No victories on %s yet. Win the campaign to record a run. Earn points from experience, gold, quests, bosses and time."
 
 # A new campaign's difficulty page (screen_difficulty.go). The numbers come
 # from balance.yaml campaign.
@@ -494,3 +494,18 @@ controls.quickload_keys: "Shift + F4"
 controls.quickload: "Load the quicksave"
 controls.save_menu_keys: "Esc > Save / Load"
 controls.save_menu: "Save slots; the %s is written on travel to another map (walking between regions does not count) and on each stash transfer"
+ui.score_xp: "Experience"
+ui.score_gold: "Gold earned"
+ui.score_quests: "Quests"
+ui.score_bosses: "Bosses"
+ui.score_time: "Time bonus"
+ui.score_total: "Final score"
+ui.score_estimate: "Estimated"
+ui.score_old: "Original score %s"
+ui.score_missing: "Not recorded"
+ui.score_next: "%s to %s"
+ui.score_top: "Highest rank"
+ui.score_xp_detail: "First clears %s XP / Extra %s XP"
+ui.score_legacy_detail: "XP estimated from recorded levels. Gold includes all income."
+ui.score_legacy_missing: "Quest and boss counts were not recorded."
+ui.score_partial: "Partial history from an older save."

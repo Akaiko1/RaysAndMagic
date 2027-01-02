@@ -375,6 +375,12 @@ type NPCEncounter struct {
 	QuestDescription string `yaml:"quest_description"` // Description shown in quest tab
 }
 
+// ComesOnce reports a fight that can only be fought once: its quest is logged or
+// its captives are freed a single time.
+func (e *NPCEncounter) ComesOnce() bool {
+	return e.QuestID != "" || e.Rewards != nil && e.Rewards.FreesCaptives
+}
+
 // EncounterMonster represents a monster in an encounter
 type EncounterMonster struct {
 	Type     string `yaml:"type"`
@@ -507,6 +513,9 @@ func validateLoadedNPCConfig(cfg *NPCConfig) error {
 					}
 				}
 			}
+		}
+		if npc != nil && npc.Encounter != nil && npc.Encounter.ComesOnce() && !npc.Encounter.FirstVisitOnly {
+			return fmt.Errorf("NPC %q: an encounter with a quest_id or frees_captives needs first_visit_only: true", key)
 		}
 		if npc != nil && npc.StockRefreshWeeks < 0 {
 			return fmt.Errorf("NPC %q: stock_refresh_weeks cannot be negative", key)

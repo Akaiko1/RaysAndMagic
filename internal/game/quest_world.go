@@ -472,6 +472,9 @@ func (g *MMGame) announceQuestCompletionWithMessage(q *quests.Quest, message str
 	if q == nil || q.Definition == nil {
 		return
 	}
+	if s := g.openScore(); s != nil {
+		s.complete(q.ID)
+	}
 	// THE completion hook: every path that completes a quest passes here, so
 	// its world changes land on all of them.
 	g.applyCompletedQuestTiles()
@@ -1654,7 +1657,7 @@ func (g *MMGame) validateQuestCatalogs(qm *quests.QuestManager) (err error) {
 						npcKey, it.Key, it.RequiresQuest)
 				}
 			}
-			if e := npc.Encounter; len(npc.Summons) > 0 || e != nil && (e.FirstVisitOnly || e.QuestID != "" || npc.HideWhenVisited) {
+			if e := npc.Encounter; len(npc.Summons) > 0 || e != nil && (e.FirstVisitOnly || npc.HideWhenVisited) {
 				for _, key := range sortedMapKeys(placed[npcKey]) {
 					if wm.MapConfigs[key].RebuildsRoster() {
 						return fmt.Errorf("NPC %q starts a fight that comes once, but map %q %s", npcKey, key, rosterRebuilt)

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image/color"
 	"strconv"
-	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	uitext "ugataima/assets/text"
@@ -79,11 +78,6 @@ func (l highScoresLayout) row(i int) layoutRect {
 
 // highScoreMedals tint the first three ranks; the rest go unmarked.
 var highScoreMedals = [...]color.RGBA{rarityGold, raritySilver, {196, 128, 72, 255}}
-
-// highScorePartTones colour the score parts in the bar and their swatches.
-var highScorePartTones = [...]color.RGBA{
-	buildsBarTones.primary[2], buildsBarTones.primary[1], buildsBarTones.primary[0], buildsBarTones.other[2],
-}
 
 // drawHighScoresOverlay is the High Scores screen, in game and on the title.
 func (ui *UISystem) drawHighScoresOverlay(screen *ebiten.Image) {
@@ -163,7 +157,23 @@ func (ui *UISystem) drawHighScoreRow(screen *ebiten.Image, r layoutRect, rank in
 	} else {
 		style.centered(screen, label, badge.x, badge.y, badge.w, badge.h, gameplayInk.muted)
 	}
-	x, right := badge.right()+10, r.right()-10
+	art := layoutRect{badge.right() + 4, r.y + 3, 34, 34}
+	ui.drawScoreMonster(screen, e.RankMonster, art, false)
+	if hover {
+		lines := []string{guildMonsterName(e.RankMonster)}
+		if hint := scoreNext(e); hint != "" {
+			lines = append(lines, hint)
+		}
+		if e.OriginalScore > 0 {
+			lines = append(lines, uitext.Text("ui.score_old", scoreNumber(e.OriginalScore)), uitext.Text("ui.score_legacy_detail"), uitext.Text("ui.score_legacy_missing"))
+		}
+		if e.Earnings.Estimated && e.OriginalScore == 0 {
+			lines = append(lines, uitext.Text("ui.score_partial"))
+		}
+		mx, my := uiCursorPosition()
+		ui.queueTooltip(lines, mx+12, my+8)
+	}
+	x, right := art.right()+6, r.right()-7
 	y1 := r.y + (r.h-2*uiTextCharHeight-2)/2
 	score := groupedInt(int64(e.Score))
 	style.right(screen, score, right, y1, rarityGold)
@@ -173,66 +183,35 @@ func (ui *UISystem) drawHighScoreRow(screen *ebiten.Image, r layoutRect, rank in
 	}
 	style.draw(screen, clipUIText(e.PlayerName, right-uiTextWidth(score)-12-x), x, y1, nameInk)
 	meta := fmt.Sprintf("Lv %d | %s | %s", e.AvgLevel, e.PlayTime, e.Date.Local().Format("2 Jan 2006"))
-	style.draw(screen, clipUIText(meta, right-x), x, y1+uiTextCharHeight+2, gameplayInk.muted)
+	font := activeUIFont()
+	if font.width(meta) > right-x {
+		font = font.smallCut()
+	}
+	style.drawIn(screen, font, meta, x, y1+uiTextCharHeight+2, gameplayInk.muted, 1)
+}
+
+func scoreBreakdownBox(d layoutRect) layoutRect {
+	top := d.y + 3*uiTextCharHeight + 14
+	return layoutRect{d.x, top, d.w, d.bottom() - 4*highScoresHeroH - top - 13}
 }
 
 // drawHighScoreDetail is the chosen run: who, the score and what earned it,
 // and the party with everything they wore.
 func (ui *UISystem) drawHighScoreDetail(screen *ebiten.Image, d layoutRect, rank int, e highscore.Entry) {
-	score := groupedInt(int64(e.Score))
+	score := scoreNumber(e.Score)
 	scoreW := 2*uiTextWidth(score) + 4
 	drawScaledMetalCenteredText(screen, score, d.right()-scoreW/2, d.y+uiTextCharHeight, 2, rarityGold)
-	nameW := d.w - scoreW - 12
+	nameW := d.w - scoreW - 10
 	drawUITextColored(screen, clipUIText(fmt.Sprintf("%s. %s", ordinal(rank+1), e.PlayerName), nameW), d.x, d.y, gameplayInk.heading)
-	when := fmt.Sprintf("%s | %s played", e.Date.Local().Format("2 Jan 2006"), e.PlayTime)
-	drawUITextColored(screen, clipUIText(when, nameW), d.x, d.y+uiTextCharHeight+4, gameplayInk.muted)
-
-	// What earned the score: a proportion bar, then one line per part.
-	y := d.y + 2*uiTextCharHeight + 16
-	drawFilledRect(screen, d.x, y, d.w, 1, gameplayInk.edge)
-	y += 8
-	parts := e.Parts()
-	values := [...]int{parts.Experience, parts.Gold, parts.Levels, parts.Speed}
-	total := max(1, parts.Total())
-	bar := layoutRect{d.x, y, d.w, 8}
-	drawFilledRect(screen, bar.x, bar.y, bar.w, bar.h, buildsBarTones.track)
-	x := bar.x
-	for i, v := range values {
-		segW := bar.w * v / total
-		drawFilledRect(screen, x, bar.y, segW, bar.h, highScorePartTones[i])
-		x += segW
+	drawUITextColored(screen, guildMonsterName(e.RankMonster), d.x, d.y+uiTextCharHeight+3, rarityGold)
+	if e.Earnings.Estimated {
+		drawRightUIText(screen, uitext.Text("ui.score_estimate"), d.right(), d.y+2*uiTextCharHeight+4, gameplayInk.muted)
 	}
-	y = bar.bottom() + 8
-	speed := "none"
-	if parts.Speed > 0 {
-		speed = "finished in " + e.PlayTime
-	} else if secs, ok := e.Seconds(); ok && secs >= highscore.SpeedBonusSeconds {
-		speed = fmt.Sprintf("none: over %d hours", highscore.SpeedBonusSeconds/int(time.Hour/time.Second))
-	}
-	lines := [...]struct{ label, basis string }{
-		{"Experience", fmt.Sprintf("%s XP x%d", groupedInt(int64(e.Experience)), highscore.PointsPerExperience)},
-		{"Gold earned", fmt.Sprintf("%s x%d", groupedInt(int64(e.Gold)), highscore.PointsPerGold)},
-		{"Party level", fmt.Sprintf("%d x%d", e.AvgLevel, highscore.PointsPerLevel)},
-		{"Speed bonus", speed},
-	}
-	labelW := 0
-	for _, line := range lines {
-		labelW = max(labelW, uiTextWidth(line.label))
-	}
-	labelW += 14 + 12
-	for i, line := range lines {
-		drawFilledRect(screen, d.x, y+(uiTextCharHeight-8)/2, 8, 8, highScorePartTones[i])
-		drawUITextColored(screen, line.label, d.x+14, y, gameplayInk.text)
-		points := groupedInt(int64(values[i]))
-		drawRightUIText(screen, points, d.right(), y, gameplayInk.heading)
-		drawUITextColored(screen, clipUIText(line.basis, d.w-labelW-uiTextWidth(points)-12), d.x+labelW, y, gameplayInk.muted)
-		y += uiTextCharHeight + 4
-	}
-
-	// The party, each hero with the gear they ended in.
-	y += 6
-	drawFilledRect(screen, d.x, y, d.w, 1, gameplayInk.edge)
-	y += 8
+	when := fmt.Sprintf("%s | %s", e.Date.Local().Format("2 Jan 2006"), e.PlayTime)
+	drawUITextColored(screen, when, d.x, d.y+2*uiTextCharHeight+5, gameplayInk.muted)
+	y := d.bottom() - 4*highScoresHeroH
+	ui.drawScoreLines(screen, scoreBreakdownBox(d), e, scoreRows(e))
+	drawFilledRect(screen, d.x, y-8, d.w, 1, gameplayInk.edge)
 	if len(e.Party) == 0 {
 		drawUITextColored(screen, clipUIText("This run was recorded before parties were kept.", d.w), d.x, y, gameplayInk.muted)
 		return

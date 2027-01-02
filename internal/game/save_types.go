@@ -518,6 +518,8 @@ type EncounterRewardSave struct {
 	Experience        int                       `json:"experience"`
 	CompletionMessage string                    `json:"completion_message,omitempty"`
 	QuestID           string                    `json:"quest_id,omitempty"`
+	Staged            bool                      `json:"staged,omitempty"`
+	Replay            bool                      `json:"replay,omitempty"`
 	TreasureChest     *TreasureChestRewardSave  `json:"treasure_chest,omitempty"`
 	TreasureChests    []TreasureChestRewardSave `json:"treasure_chests,omitempty"`
 }

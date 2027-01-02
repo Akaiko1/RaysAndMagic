@@ -521,8 +521,9 @@ func TestMapsTabKeepsObjectWardsIntact(t *testing.T) {
 	// The map's own file: every object's travel still lands there, judged by
 	// the game's boot with npcs.yaml as on disk. The campaign is this map as
 	// the default one, played split without open_world.yaml, with only the
-	// quests monsters wait on, none hidden. A link to that file is not the
-	// file: a write replaces the link and leaves the file as it was.
+	// quests monsters wait on and the score counts, none hidden. A link to that
+	// file is not the file: a write replaces the link and leaves the file as it
+	// was.
 	m.Key = "forest"
 	sandbox := t.TempDir()
 	authored, err := os.ReadFile(overlayNPCPath)
@@ -575,11 +576,19 @@ func TestMapsTabKeepsObjectWardsIntact(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(sandbox, overlayNPCPath), ferry, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Only the quests monsters wait on, as plain kill quests.
+	// Only the quests monsters wait on and the score counts, as plain kill quests.
 	gates := map[string]any{}
+	gate := func(id string) {
+		gates[id] = map[string]any{"name": "Gate", "type": "kill", "target_monster": monster.MonsterConfig.Monsters["goblin"].Name, "target_count": 1}
+	}
 	for _, def := range monster.MonsterConfig.Monsters {
 		if def.PassiveUntilQuest != "" {
-			gates[def.PassiveUntilQuest] = map[string]any{"name": "Gate", "type": "kill", "target_monster": monster.MonsterConfig.Monsters["goblin"].Name, "target_count": 1}
+			gate(def.PassiveUntilQuest)
+		}
+	}
+	for _, group := range config.Scoring().QuestGroups {
+		for _, id := range group.IDs {
+			gate(id)
 		}
 	}
 	questFile, err := yaml.Marshal(map[string]any{"quests": gates})

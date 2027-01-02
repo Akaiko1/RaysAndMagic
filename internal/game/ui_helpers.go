@@ -576,6 +576,19 @@ func drawImageScaled(dst, src *ebiten.Image, x, y, w, h int) {
 	uiDrawImageScaled(dst, src, float64(x), float64(y), float64(w), float64(h), nil)
 }
 
+// fittedRect is the largest rect of size's proportions inside box, centred.
+func fittedRect(box layoutRect, size image.Point) layoutRect {
+	k := min(float64(box.w)/float64(size.X), float64(box.h)/float64(size.Y))
+	w, h := int(math.Round(float64(size.X)*k)), int(math.Round(float64(size.Y)*k))
+	return layoutRect{box.x + (box.w-w)/2, box.y + (box.h-h)/2, w, h}
+}
+
+// drawImageFitted draws img whole, as large as box allows, in its middle.
+func drawImageFitted(dst, img *ebiten.Image, box layoutRect) {
+	r := fittedRect(box, img.Bounds().Size())
+	drawImageScaled(dst, img, r.x, r.y, r.w, r.h)
+}
+
 func (ui *UISystem) drawInterfaceIcon(screen *ebiten.Image, name string, x, y, w, h int) {
 	drawContentIcon(screen, ui.contentIcon(name), layoutRect{x, y, w, h}, nil)
 }

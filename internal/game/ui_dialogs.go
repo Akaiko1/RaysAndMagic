@@ -1955,11 +1955,6 @@ func (ui *UISystem) drawGameOverOverlay(screen *ebiten.Image) {
 	}
 }
 
-func drawVictoryMetric(screen *ebiten.Image, label, value string, x, y, w int) {
-	drawUITextColored(screen, label, x, y, color.RGBA{205, 198, 175, 255})
-	drawUITextColored(screen, value, x+w-uiTextWidth(value), y, rarityGold)
-}
-
 // drawVictoryOverlay draws the victory screen with the completed endgame story,
 // a stable score card, and the high-score name prompt.
 func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
@@ -1970,10 +1965,6 @@ func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
 
 	// Warm black veil over the frozen final battlefield.
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{24, 18, 2, 220})
-
-	scoreData := g.GetScoreData()
-	finalScore := highscore.Calculate(scoreData)
-	playTimeStr := highscore.FormatPlayTime(scoreData.PlayTime)
 
 	centerX := w / 2
 	titleY := h/2 - 285
@@ -1988,28 +1979,10 @@ func (ui *UISystem) drawVictoryOverlay(screen *ebiten.Image) {
 	drawCenteredTextWithShadow(screen, uitext.Text("ui.victory_deed"), centerX-300, titleY+67, 600, 18, color.RGBA{232, 224, 198, 255})
 	drawCenteredTextWithShadow(screen, uitext.Text("ui.victory_outcome"), centerX-220, titleY+87, 440, 18, color.RGBA{232, 224, 198, 255})
 
-	const panelW, panelH = 460, 250
-	panelX := centerX - panelW/2
+	const panelH = 250
+	panelW := min(692, w-32)
 	panelY := titleY + 116
-	ui.drawThemeFrame(screen, panelX, panelY, panelW, panelH)
-	drawMetalPlate(screen, panelX+14, panelY+14, panelW-28, 24, metalPlateBase(rarityGold))
-	drawCenteredTextWithShadow(screen, "RUN RECORD", panelX+14, panelY+14, panelW-28, 24, rarityGold)
-	drawCenteredTextWithShadow(screen, "FINAL SCORE", panelX, panelY+51, panelW, 18, color.RGBA{205, 198, 175, 255})
-	drawScaledMetalCenteredText(screen, fmt.Sprintf("%d", finalScore), centerX, panelY+84, 2.5, rarityGold)
-	drawFilledRect(screen, panelX+38, panelY+109, panelW-76, 1, color.RGBA{94, 70, 25, 255})
-
-	metricX := panelX + 48
-	metricW := panelW - 96
-	for i, metric := range [...]struct{ label, value string }{
-		{uitext.Text("ui.difficulty"), g.CampaignDifficulty().Name()},
-		{"Gold earned", fmt.Sprintf("%d", scoreData.Gold)},
-		{"Experience earned", fmt.Sprintf("%d", scoreData.TotalExperience)},
-		{"Average party level", fmt.Sprintf("%d", scoreData.AverageLevel)},
-		{"Completion time", playTimeStr},
-	} {
-		drawVictoryMetric(screen, metric.label, metric.value, metricX, panelY+120+i*23, metricW)
-	}
-
+	ui.drawVictoryScore(screen, layoutRect{centerX - panelW/2, panelY, panelW, panelH}, g.GetScoreData())
 	controlsY := panelY + panelH + 20
 	if !g.victoryScoreSaved {
 		drawCenteredTextWithShadow(screen, "RECORD THIS VICTORY", centerX-220, controlsY, 440, 18, rarityGold)
@@ -2167,7 +2140,7 @@ func (g *MMGame) payQuest(questID string, giver *character.NPC) (refusal string)
 	if quest := g.questManager.GetQuest(questID); quest != nil {
 		g.AddCombatMessage(uitext.Text("combat.quest_completed_received", quest.Definition.Name, questPurseSummary(*rewards)))
 	}
-	g.payQuestRewards(rewards, loot)
+	g.payQuestRewards(questID, rewards, loot)
 	if q := g.questManager.GetQuest(questID); q != nil && q.Definition.NextQuest != "" {
 		if g.questManager.GetQuest(q.Definition.NextQuest) == nil {
 			if err := g.activateQuest(q.Definition.NextQuest); err != nil {
@@ -2206,7 +2179,8 @@ func questItemRewards(rewards quests.QuestRewards) ([]items.Item, error) {
 // payQuestRewards hands a claimed quest's purse to the party, for a turn-in
 // and an encounter's auto-claim alike: gold, arena points, shared XP (Learning
 // and bench training apply), the materialized items and a promotion.
-func (g *MMGame) payQuestRewards(rewards *quests.QuestRewards, loot []items.Item) {
+func (g *MMGame) payQuestRewards(questID string, rewards *quests.QuestRewards, loot []items.Item) {
+	g.scorePurse(questID, rewards)
 	if p := questPromotion(*rewards); p != character.PromotionNone {
 		g.promoteEligibleMember(p, -1)
 	}

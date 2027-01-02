@@ -74,6 +74,7 @@ func (g *MMGame) applySave(wm *world.WorldManager, source *GameSave) error {
 	g.restoreSavedEffectPresentation(wm, save)
 	g.restoreStory(save) // before the journal: its reconciliation reads this save's reveals
 	g.restoreSavedQuests(save)
+	g.restoreCampaignScore(save)
 	g.syncBarriers()
 	g.refreshSites()
 	g.resyncLegacyStory(save)

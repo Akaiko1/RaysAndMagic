@@ -60,6 +60,13 @@ achievements:
     description: "Complete the main quest and win the game."
     icon: "icon_achievement_victory"
 
+  - key: elder_gold_dragon_rank
+    any_of: ["highest_campaign_rank"]
+    target: 1
+    name: "Elder Gold Dragon"
+    description: "Win a campaign with the highest monster rank. Campaigns begun before ranks existed do not count."
+    icon: "icon_achievement_elder_gold_dragon"
+
   # Normal or higher
   - key: normal_victory
     any_of: ["victories@normal"]

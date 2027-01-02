@@ -143,8 +143,8 @@ The load refuses these errands, which would leave a run stuck:
   switches (`adventure.controls`). No monster is placed on a map with
   `respawn_days` or `opening_owned`: it puts back only its own monsters, and one
   that comes once in a run would be lost. An NPC with `summons`, or with an
-  `encounter` that comes once (`quest_id`, `first_visit_only` or
-  `hide_when_visited`), does not stand on such a map either.
+  `encounter` that comes once (`first_visit_only` or `hide_when_visited`), does
+  not stand on such a map either.
 - `from` and `to` belong to a jump or a crossing; an `interact` objective takes
   neither.
 - `dormant_sprite` is the sprite of an NPC in the other half of the day than its

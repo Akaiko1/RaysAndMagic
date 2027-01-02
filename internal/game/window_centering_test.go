@@ -230,9 +230,9 @@ func TestHighScoresFitEveryFont(t *testing.T) {
 			if 2*uiTextCharHeight+2 > highScoresRowH {
 				t.Errorf("two lines need %dpx of a %dpx row", 2*uiTextCharHeight+2, highScoresRowH)
 			}
-			detail := 2*uiTextCharHeight + 16 + 8 + 8 + 8 + 4*(uiTextCharHeight+4) + 6 + 8 + 4*highScoresHeroH
-			if detail > l.detail.h {
-				t.Errorf("%v: the detail needs %dpx of %d", size, detail, l.detail.h)
+			box := scoreBreakdownBox(l.detail)
+			if pitch := (box.h - 12) / len(scoreLines{}); pitch < uiTextCharHeight {
+				t.Errorf("%v: each score line has %dpx for %dpx of text", size, pitch, uiTextCharHeight)
 			}
 			if rows := 2; highScoreGearCols*rows < len(items.DisplayEquipSlots) || rows*(highScoresGearSz+2) > highScoresHeroH {
 				t.Errorf("%d gear cells in two rows cannot hold %d worn slots in a %dpx hero row", highScoreGearCols*rows, len(items.DisplayEquipSlots), highScoresHeroH)

@@ -378,6 +378,7 @@ func rollCatalogItem(f config.CatalogFilter) (items.Item, bool) {
 // grantCrateLoot hands the rolled loot straight to the party.
 func (g *MMGame) grantCrateLoot(npc *character.NPC, loot []items.Item, gold, arenaPoints int) {
 	if len(loot) == 0 && gold <= 0 && arenaPoints <= 0 {
+		g.awardPropGold(npc, 0)
 		g.AddCombatMessage(uitext.Text("combat.the_holds_nothing_but_dust", npc.Name))
 		return
 	}
@@ -388,8 +389,8 @@ func (g *MMGame) grantCrateLoot(npc *character.NPC, loot []items.Item, gold, are
 		g.logLoot(uitext.Text("combat.found_item", it.CountedName()), []items.Item{it}, combatMessageGold)
 	}
 	g.announceLegendaryDrops(loot)
+	g.awardPropGold(npc, gold)
 	if gold > 0 {
-		g.awardGold(gold)
 		g.AddCombatMessage(uitext.Text("combat.found_gold", gold))
 	}
 	if arenaPoints > 0 {

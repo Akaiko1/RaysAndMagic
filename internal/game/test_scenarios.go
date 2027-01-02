@@ -402,7 +402,7 @@ func (g *MMGame) applyTestScenario(s TestScenario, bench *BenchCatalog) error {
 			continue
 		}
 		for m.Level < s.Level {
-			m.Experience += xpStepCost(m.Level)
+			m.Experience += m.NextLevelXP()
 			g.combat.checkLevelUp(m, false)
 		}
 		if s.AutoStats {

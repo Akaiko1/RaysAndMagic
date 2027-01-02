@@ -256,10 +256,15 @@ func TestCaptainOruunFromTheBeamToHisOwnFight(t *testing.T) {
 			}
 		}
 	})
+	before, captainXP := g.GetScoreData(), captain().Experience
 	strike(captain())
 	g.world.Monsters = nil
 	if g.checkVictory(); !g.gameVictory {
 		t.Fatal("the captain is dead and the game is not won")
+	}
+	finish := g.GetScoreData()
+	if finish.Bosses != before.Bosses+1 || finish.FirstXP != before.FirstXP+captainXP || finish.Gold != before.Gold {
+		t.Fatalf("victory must include the captain, excluding his uncollected bag: before %+v, after %+v", before, finish)
 	}
 	if pressKeys(gl.inputHandler, ebiten.KeyEscape); !g.gameVictory {
 		t.Fatal("Escape closed the victory screen before the ending was told")
@@ -273,6 +278,9 @@ func TestCaptainOruunFromTheBeamToHisOwnFight(t *testing.T) {
 	reload()
 	if g.checkVictory(); g.gameVictory {
 		t.Fatal("a reload shows the victory again")
+	}
+	if g.GetScoreData() != finish {
+		t.Fatal("the finished score changed on reload")
 	}
 }
 

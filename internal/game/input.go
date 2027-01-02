@@ -450,7 +450,7 @@ func (g *MMGame) startNewGameWithParty(party *character.Party) {
 
 	// Drop the previous run's per-map return positions so a fresh party enters
 	// each map at its '+' start, not where the old party last stood.
-	g.adventure = AdventureState{}
+	g.adventure = AdventureState{Score: &campaignScore{}}
 	g.arenaBarrierMessageAfter = 0
 	g.syncAdventureArenaBounds()
 	g.mapReturnPoses = make(map[string]MapPose)
@@ -576,15 +576,12 @@ func (ih *InputHandler) saveVictoryScore() {
 	}
 
 	scoreData := ih.game.GetScoreData()
-	finalScore := highscore.Calculate(scoreData)
 	playTimeStr := highscore.FormatPlayTime(scoreData.PlayTime)
 
 	entry := highscore.Entry{
 		PlayerName:  name,
-		Difficulty:  ih.game.CampaignDifficulty(),
-		Score:       finalScore,
 		Gold:        scoreData.Gold,
-		Experience:  scoreData.TotalExperience,
+		Experience:  scoreData.FirstXP + scoreData.RepeatXP,
 		AvgLevel:    scoreData.AverageLevel,
 		PlayTime:    playTimeStr,
 		PlaySeconds: int(scoreData.PlayTime.Seconds()),
@@ -592,6 +589,7 @@ func (ih *InputHandler) saveVictoryScore() {
 		Party:       ih.game.highScoreParty(),
 	}
 
+	entry.Record(scoreData)
 	scores, err := highscore.Load()
 	if err != nil {
 		ih.game.AddCombatMessage(uitext.Text("combat.could_not_read_high_scores", err.Error()))
@@ -2954,9 +2952,7 @@ func (ih *InputHandler) handleQuestPropInteract(questID string, words *character
 	}
 	if words.LootTable != "" {
 		loot, gold := rollWeightedLootTable(words.LootTable)
-		if gold > 0 {
-			g.awardGold(gold)
-		}
+		g.awardPropGold(npc, gold)
 		for _, it := range loot {
 			g.party.AddItem(it)
 		}
@@ -3127,7 +3123,7 @@ func (ih *InputHandler) summonDragonFromStatue(npc *character.NPC, summonIdx int
 	// The authored quest source lets encounter-only kill quests reject ordinary
 	// monsters with the same display name.
 	m.IsEncounterMonster = true
-	m.EncounterRewards = &monster.EncounterRewards{QuestID: s.QuestID}
+	m.EncounterRewards = &monster.EncounterRewards{QuestID: s.QuestID, Staged: true}
 	g.registerSpawnedMonster(m)
 
 	// Mark spent (hide_when_visited makes it vanish from render + interaction).
@@ -3159,13 +3155,14 @@ func (ih *InputHandler) startEncounter() {
 	if enc.Rewards != nil {
 		*rewards = *enc.Rewards
 	}
-	rewards.QuestID = enc.QuestID
+	rewards.QuestID, rewards.Staged = enc.QuestID, true
 	foes := ih.encounterFoes(npc, rewards)
 	if len(foes) == 0 {
 		ih.game.AddCombatMessage(uitext.Text("combat.there_is_no_open_ground_for", monster.MonsterNameOf(enc.Monsters[0].Type)))
 		return
 	}
 	npc.Visited = true
+	rewards.Replay = !ih.game.firstFight(npc)
 
 	if enc.QuestID != "" && quests.GlobalQuestManager != nil {
 		quests.GlobalQuestManager.CreateEncounterQuest(enc.QuestID, enc.QuestName, enc.QuestDescription, rewards.Gold, rewards.Experience)

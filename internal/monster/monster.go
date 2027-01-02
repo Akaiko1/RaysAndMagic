@@ -73,6 +73,8 @@ type EncounterRewards struct {
 	TreasureChests    []TreasureChestReward `yaml:"treasure_chests,omitempty"` // Optional chests spawned when encounter is completed
 	QuestID           string                `yaml:"-"`                         // Quest ID linked to this encounter (set at runtime, not from YAML)
 	FreesCaptives     bool                  `yaml:"frees_captives,omitempty"`  // On clear, move the party's imprisoned heroes into the reserve roster
+	Staged            bool                  `yaml:"-"`                         // An NPC or a statue started this fight; its foes are no part of the map's population
+	Replay            bool                  `yaml:"-"`                         // The same NPC has started a fight before
 }
 
 // TreasureChestReward describes a chest spawned after an encounter is cleared.

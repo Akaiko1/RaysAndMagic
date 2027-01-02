@@ -48,6 +48,41 @@ func attachTestProfile(t *testing.T, g *MMGame) {
 	})
 }
 
+func completeRankedCampaign(g *MMGame) {
+	g.sessionStartTime = time.Now().Add(-3 * time.Hour)
+	s := g.scoreLedger()
+	s.FirstXP, s.Gold = 650000, 150000
+	for _, group := range config.Scoring().QuestGroups {
+		for _, id := range group.IDs {
+			s.complete(id)
+		}
+	}
+	for key, def := range monster.MonsterConfig.Monsters {
+		if def.Boss {
+			s.boss(key)
+		}
+	}
+	g.questManager = quests.NewQuestManager(&quests.QuestConfig{Quests: map[string]*quests.QuestDefinition{
+		"finale": {Type: quests.QuestTypeKill, TargetCount: 1, IsStartingQuest: true, Victory: true},
+	}})
+	g.questManager.InitializeStartingQuests()
+	g.questManager.MarkCompleted("finale")
+	g.checkVictory()
+}
+
+func TestCampaignScoreRankNeedsConfirmedVictory(t *testing.T) {
+	for _, d := range []config.Difficulty{config.Hard, config.Impossible} {
+		g := newDisplayedModalHarness(t, 1024, 768).g
+		attachTestProfile(t, g)
+		g.Difficulty = d
+		g.scoreLedger().Estimated = d == config.Impossible
+		completeRankedCampaign(g)
+		if _, unlocked := g.playerProfile.Data.Unlocked["elder_gold_dragon_rank"]; unlocked || !g.gameVictory {
+			t.Fatalf("invalid highest rank award on %s", d)
+		}
+	}
+}
+
 func TestShippedAchievementProductionEvents(t *testing.T) {
 	cases := []struct {
 		name, key string
@@ -74,6 +109,10 @@ func TestShippedAchievementProductionEvents(t *testing.T) {
 		{"archmage", "archmage", func(g *MMGame) { g.applyArchmagePromotion(0) }},
 		{"lich", "lichdom", func(g *MMGame) { g.applyLichPromotion(0) }},
 		{"victory", "victory", func(g *MMGame) { g.gameVictory = true; g.updatePlayerProfile(time.Now()) }},
+		{"highest campaign rank", "elder_gold_dragon_rank", func(g *MMGame) {
+			g.Difficulty = config.Impossible
+			completeRankedCampaign(g)
+		}},
 	}
 	// Every shipped achievement is earned through a real event here; those of one
 	// difficulty in TestDifficultyAchievementsCountUpward.

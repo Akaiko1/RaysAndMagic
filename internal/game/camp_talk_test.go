@@ -259,7 +259,7 @@ func TestCampTalkEventsWaitAndCastTheirHero(t *testing.T) {
 	// A level: the hero who rose is the one praised.
 	g.resetCampTalk()
 	lysander := hero(t, g, "lysander")
-	lysander.Experience = xpStepCost(lysander.Level)
+	lysander.Experience = lysander.NextLevelXP()
 	g.combat.checkLevelUp(lysander, true)
 	cast = g.campTalkForRest(rest)
 	if cast == nil || cast.scene.ID != "level_up_noticed" || cast.heroes["a"] != lysander || cast.heroes["b"] == lysander {

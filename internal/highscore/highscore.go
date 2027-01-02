@@ -27,16 +27,21 @@ const (
 // Entry is a single high-score record. Party, PlaySeconds and Difficulty
 // arrived later; older records load without them, as Normal runs.
 type Entry struct {
-	PlayerName  string            `json:"player_name"`
-	Difficulty  config.Difficulty `json:"difficulty,omitempty"`
-	Score       int               `json:"score"`
-	Gold        int               `json:"gold"`
-	Experience  int               `json:"experience"`
-	AvgLevel    int               `json:"avg_level"`
-	PlayTime    string            `json:"play_time"`
-	PlaySeconds int               `json:"play_seconds,omitempty"`
-	Date        time.Time         `json:"date"`
-	Party       []Hero            `json:"party,omitempty"`
+	Version       int               `json:"score_version"`
+	OriginalScore int               `json:"original_score,omitempty"`
+	Earnings      Earnings          `json:"earned"`
+	Breakdown     Parts             `json:"breakdown"`
+	RankMonster   string            `json:"rank_monster"`
+	PlayerName    string            `json:"player_name"`
+	Difficulty    config.Difficulty `json:"difficulty,omitempty"`
+	Score         int               `json:"score"`
+	Gold          int               `json:"gold"`
+	Experience    int               `json:"experience"`
+	AvgLevel      int               `json:"avg_level"`
+	PlayTime      string            `json:"play_time"`
+	PlaySeconds   int               `json:"play_seconds,omitempty"`
+	Date          time.Time         `json:"date"`
+	Party         []Hero            `json:"party,omitempty"`
 }
 
 // Hero is one party member as the run ended: who, and what they wore.
@@ -67,63 +72,25 @@ func (b *Board) span(d config.Difficulty) (from, to int) {
 	return from, to
 }
 
-// arrange puts Entries in the board's order; equal runs keep theirs.
-func (b *Board) arrange() {
-	slices.SortStableFunc(b.Entries, func(x, y Entry) int {
-		return cmp.Or(cmp.Compare(x.Difficulty.Order(), y.Difficulty.Order()), cmp.Compare(y.Score, x.Score))
-	})
-}
-
-// ScoreData is the per-run input used to compute a final score.
-type ScoreData struct {
-	TotalExperience int
-	Gold            int
-	AverageLevel    int
-	PlayTime        time.Duration
-}
-
-// Score points per unit, and the play-time bonus tiers: each second under a
-// tier's limit earns its rate.
-const (
-	PointsPerExperience = 10
-	PointsPerGold       = 5
-	PointsPerLevel      = 1000
-	SpeedBonusSeconds   = 7200
-	SpeedBonusRate      = 5
-	FastBonusSeconds    = 3600
-	FastBonusRate       = 10
-)
-
-// Parts is a score split by what earned it.
-type Parts struct {
-	Experience, Gold, Levels, Speed int
-}
-
-// Total is the final score.
-func (p Parts) Total() int { return p.Experience + p.Gold + p.Levels + p.Speed }
-
-// Score splits a run's score:
-//
-//	experience*10 + gold*5 + avgLevel*1000, plus a speed bonus of
-//	max(0, 7200 - secondsPlayed)*5 + max(0, 3600 - secondsPlayed)*10
-//	(two tiers: one for finishing under 2h, another under 1h).
-func Score(d ScoreData) Parts {
-	p := Parts{
-		Experience: d.TotalExperience * PointsPerExperience,
-		Gold:       d.Gold * PointsPerGold,
-		Levels:     d.AverageLevel * PointsPerLevel,
+// A faster finish breaks a tie. Missing historical times come last.
+func compareRuns(x, y Entry) int {
+	if order := cmp.Or(cmp.Compare(x.Difficulty.Order(), y.Difficulty.Order()), cmp.Compare(y.Score, x.Score)); order != 0 {
+		return order
 	}
-	if secs := int(d.PlayTime.Seconds()); secs < SpeedBonusSeconds {
-		p.Speed += (SpeedBonusSeconds - secs) * SpeedBonusRate
-		if secs < FastBonusSeconds {
-			p.Speed += (FastBonusSeconds - secs) * FastBonusRate
+	a, knownA := x.Seconds()
+	b, knownB := y.Seconds()
+	if knownA != knownB {
+		if knownA {
+			return -1
 		}
+		return 1
 	}
-	return p
+	return cmp.Compare(a, b)
 }
 
-// Calculate returns the final score for a run.
-func Calculate(d ScoreData) int { return Score(d).Total() }
+func (b *Board) arrange() {
+	slices.SortStableFunc(b.Entries, compareRuns)
+}
 
 // Seconds is the run's play time: PlaySeconds, or an older record's formatted
 // time; false when neither reads.
@@ -134,14 +101,7 @@ func (e Entry) Seconds() (int, bool) {
 	return parsePlayTime(e.PlayTime)
 }
 
-// Parts splits the stored score into what earned it. The speed bonus is what
-// the score holds beyond the other parts: older records were scored under
-// earlier speed tiers, so it is never recomputed.
-func (e Entry) Parts() Parts {
-	p := Score(ScoreData{TotalExperience: e.Experience, Gold: e.Gold, AverageLevel: e.AvgLevel})
-	p.Speed = max(0, e.Score-p.Experience-p.Gold-p.Levels)
-	return p
-}
+func (e Entry) Parts() Parts { return e.Breakdown }
 
 // parsePlayTime reads FormatPlayTime's "HH:MM:SS" or "MM:SS".
 func parsePlayTime(s string) (int, bool) {
@@ -189,7 +149,33 @@ func Load() (*Board, error) {
 	if err := json.Unmarshal(data, &b); err != nil {
 		return nil, err
 	}
+	converted := false
+	for i := range b.Entries {
+		e := &b.Entries[i]
+		switch e.Version {
+		case 0:
+			e.migrate()
+			converted = true
+		case Version:
+		default:
+			return nil, fmt.Errorf("unknown score version %d", e.Version)
+		}
+	}
 	b.arrange()
+	if converted {
+		// Preserve the exact original bytes, including fields outside this build.
+		backup := path() + ".pre-v2"
+		if _, err := os.Stat(backup); os.IsNotExist(err) {
+			if err := storage.WriteFileAtomic(backup, data, 0600); err != nil {
+				return nil, err
+			}
+		} else if err != nil {
+			return nil, err
+		}
+		if err := Save(&b); err != nil {
+			return nil, err
+		}
+	}
 	return &b, nil
 }
 
@@ -228,13 +214,13 @@ func LoadCached() (*Board, error) {
 	return cached.board, cached.err
 }
 
-// Add files entry among its difficulty's runs by score (below equal scores
+// Add files entry among its difficulty's runs by score (below equal runs
 // already kept), trims those runs to the top MaxKeep and returns entry's rank
 // among them, -1 when it fell off.
 func Add(b *Board, entry Entry) int {
 	b.arrange()
 	from, to := b.span(entry.Difficulty)
-	rank := sort.Search(to-from, func(i int) bool { return b.Entries[from+i].Score < entry.Score })
+	rank := sort.Search(to-from, func(i int) bool { return compareRuns(entry, b.Entries[from+i]) < 0 })
 	b.Entries = slices.Insert(b.Entries, from+rank, entry)
 	if to++; to-from > MaxKeep {
 		b.Entries = slices.Delete(b.Entries, from+MaxKeep, to)

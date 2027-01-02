@@ -43,7 +43,7 @@ func TestRareProgressionEveryClassThroughXPAndSave(t *testing.T) {
 							g.party.Captive = []*character.MMCharacter{c}
 						}
 					}
-					c.Level, c.Experience = level-1, xpStepCost(level-1)
+					c.Level, c.Experience = level-1, character.XPStepCost(level-1)
 					g.combat.checkLevelUp(c, false)
 					if c.Level != level {
 						t.Fatalf("XP reached level %d instead of %d", c.Level, level)

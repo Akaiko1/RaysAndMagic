@@ -20,6 +20,7 @@ import (
 	"ugataima/internal/collision"
 	"ugataima/internal/config"
 	"ugataima/internal/graphics"
+	"ugataima/internal/highscore"
 	"ugataima/internal/items"
 	"ugataima/internal/mathutil"
 	"ugataima/internal/monster"
@@ -901,6 +902,7 @@ type MMGame struct {
 	gameVictory           bool
 	victoryAcknowledged   bool
 	victoryTime           time.Time
+	victoryPresentedAt    int64
 	sessionStartTime      time.Time
 	totalGoldEarned       int
 	totalExperienceEarned int
@@ -1910,6 +1912,7 @@ func loadPNGAsEbiten(path string) (*ebiten.Image, error) {
 }
 
 func (g *MMGame) Update() error {
+	g.tickScoreClock(time.Now())
 	if err := g.gameLoop.Update(); err != nil {
 		return err
 	}
@@ -1919,6 +1922,9 @@ func (g *MMGame) Update() error {
 	}
 	g.checkGameOver()
 	g.checkVictory()
+	if g.gameVictory && g.victoryPresentedAt < 0 && g.victoryPanelUp() {
+		g.victoryPresentedAt = g.uiFrameCount
+	}
 	return nil
 }
 
@@ -2250,6 +2256,12 @@ func (g *MMGame) checkVictory() {
 		g.enterPostVictoryFreeMode()
 		g.gameVictory = true
 		g.victoryTime = time.Now()
+		d := g.GetScoreData()
+		g.scoreLedger().Finish = &d
+		g.victoryPresentedAt = -1 // wait for the last story page to close
+		if _, next := config.Scoring().Rank(highscore.Calculate(d)); next.Monster == "" && !d.Estimated {
+			g.profileAdd("highest_campaign_rank", 1)
+		}
 		g.fireStoryTrigger(storyOnVictory, "", false)
 		// The victory screen holds the world loop, so its flush cannot run.
 		g.flushClassicSaves()

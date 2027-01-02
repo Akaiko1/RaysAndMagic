@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	uitext "ugataima/assets/text"
+	"ugataima/internal/character"
 	"ugataima/internal/config"
 	"ugataima/internal/monster"
 	"ugataima/internal/spells"
@@ -18,6 +19,7 @@ import (
 // AdventureState owns opening-specific controls, cadence and grants. The normal
 // world snapshot owns monsters, NPC stock, containers and return poses.
 type AdventureState struct {
+	Score          *campaignScore             `json:"campaign_score,omitempty"`
 	ShownNotices   []mapNoticeRef             `json:"shown_notices,omitempty"`
 	PendingNotices []mapNoticeRef             `json:"pending_notices,omitempty"`
 	Visits         map[string]*AdventureVisit `json:"visits,omitempty"`
@@ -349,7 +351,7 @@ func AdventureCurve(s config.AdventureScalingConfig, boss bool, level int) (hp, 
 // adventureExperience is a percent of the next level's cost for a hero of the
 // party's level, the visit level less its bonus.
 func adventureExperience(s config.AdventureScalingConfig, boss bool, level int) int {
-	return xpStepCost(max(1, level-s.VisitLevelBonus)) * s.Side(boss).ExperienceLevelPercent / 100
+	return character.XPStepCost(max(1, level-s.VisitLevelBonus)) * s.Side(boss).ExperienceLevelPercent / 100
 }
 
 // AdventureScaledStats is an authored monster moved to an adventure level by

@@ -119,10 +119,7 @@ func (ui *UISystem) drawIdentifyMonster(screen *ebiten.Image) {
 		if sprite, _ := g.gameLoop.renderer.getMonsterSprite(m); sprite != nil {
 			r := g.gameLoop.renderer
 			sprite = r.metalSpriteFrame(sprite, r.mobMetal(m.Key, m.Challenge.Promoted), false)
-			b := sprite.Bounds()
-			scale := min(float64(portrait.w-24)/float64(b.Dx()), float64(portrait.h-24)/float64(b.Dy()))
-			w, h := int(float64(b.Dx())*scale), int(float64(b.Dy())*scale)
-			drawImageScaled(screen, sprite, portrait.x+(portrait.w-w)/2, portrait.y+(portrait.h-h)/2, w, h)
+			drawImageFitted(screen, sprite, portrait.inset(12))
 		}
 	}
 	area := layoutRect{portrait.right() + 24, portrait.y, p.right() - portrait.right() - 56, portrait.h}

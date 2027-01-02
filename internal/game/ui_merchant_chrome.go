@@ -73,11 +73,7 @@ func (ui *UISystem) drawMerchantDisplay(screen *ebiten.Image, panel layoutRect) 
 	if npc := ui.game.dialogNPC; npc != nil && character.NPCConfigInstance != nil && ui.game.sprites != nil {
 		if def, ok := character.NPCConfigInstance.GetNPCData(npc.Key); ok && def != nil && def.ShopDisplay != "" {
 			if sprite := ui.game.sprites.GetSprite(def.ShopDisplay); sprite != nil {
-				r := merchantDisplayRect(panel)
-				b := sprite.Bounds()
-				s := min(float64(r.w)/float64(b.Dx()), float64(r.h)/float64(b.Dy()))
-				w, h := int(float64(b.Dx())*s), int(float64(b.Dy())*s)
-				drawImageScaled(screen, sprite, r.x+(r.w-w)/2, r.y+(r.h-h)/2, w, h)
+				drawImageFitted(screen, sprite, merchantDisplayRect(panel))
 			}
 		}
 	}

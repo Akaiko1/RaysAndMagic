@@ -175,7 +175,7 @@ characters:
   starting_items: [leather_armor, health_potion, revival_potion, magic_ring, world_map]
 
   # --- Level progression pacing (documentation; knobs live in
-  # internal/game/balance.go: XPRequiredPerLevel=100, XPQuadPerLevel=8) ---
+  # internal/character/experience.go: XPRequiredPerLevel=100, XPQuadPerLevel=8) ---
   # XP to advance FROM level L = max(100*L, 8*L*L): linear through L12
   # (classic curve, untouched), quadratic from L13 up.
   # Why: monster XP grows with L^2 (targets in docs/monster-design.md), so a

@@ -1076,7 +1076,11 @@ func (v *viewer) overlayEncounterFields(d *overlayDocument, n *character.NPCData
 		}))}
 	}
 	e := n.Encounter
-	out := []overlayField{overlayBool("Offer only once", &e.FirstVisitOnly, "The fight is offered once: the object counts as used as soon as the fight starts, win or lose."), overlayString("Quest log ID", &e.QuestID, "Unique save identity for this fight."), overlayString("Quest log title", &e.QuestName, "Name in the quest log."), overlayString("Quest log description", &e.QuestDescription, "Objective text in the quest log."), overlayString("Fight announcement", &e.StartMessage, "Message when the fight begins.")}
+	once := overlayBool("Offer only once", &e.FirstVisitOnly, "The fight is offered once: the object counts as used as soon as the fight starts, win or lose.")
+	if e.FirstVisitOnly && e.ComesOnce() {
+		once = overlayInfo(once.label, "Yes", "A fight with a quest log ID or captured heroes is always offered once: the object counts as used as soon as the fight starts, win or lose.")
+	}
+	out := []overlayField{once, overlayString("Quest log ID", &e.QuestID, "Unique save identity for this fight."), overlayString("Quest log title", &e.QuestName, "Name in the quest log."), overlayString("Quest log description", &e.QuestDescription, "Objective text in the quest log."), overlayString("Fight announcement", &e.StartMessage, "Message when the fight begins.")}
 	keys := v.overlayEncounterMonsters()
 	for i, m := range e.Monsters {
 		if m == nil {

@@ -740,7 +740,7 @@ func (gl *GameLoop) awardEncounterRewards(rewards *monster.EncounterRewards) {
 				"Quest Completed: Received "+questRewardSummary(questRewards.Gold, questRewards.ArenaPoints, questRewards.Experience)+"!",
 			)
 
-			gl.game.payQuestRewards(questRewards, loot)
+			gl.game.payQuestRewards(rewards.QuestID, questRewards, loot)
 			gl.game.addTreasureChestsFromRewards(rewards)
 			gl.freeCaptivesFromRewards(rewards)
 			return // Quest handled rewards, don't double-award

@@ -3821,6 +3821,7 @@ func (cs *CombatSystem) awardExperienceAndGold(monster *monsterPkg.Monster3D) in
 
 	recipient.recordProfileKill(monster)
 	xpAwarded := cs.killExperience(monster)
+	baseGold := cs.game.scoreKill(monster, xpAwarded)
 	reportedXP := recipient.adventureKillExperience(monster, xpAwarded).total
 
 	// Each living hero - active, reserve, or captive - gets the per-member share.
@@ -3847,7 +3848,11 @@ func (cs *CombatSystem) awardExperienceAndGold(monster *monsterPkg.Monster3D) in
 	// Drop gold/items into a loot bag on the ground (fixed size from config, not
 	// scaled by the monster).
 	if monster.Gold > 0 || len(drops) > 0 {
+		before := len(recipient.groundContainers)
 		cs.game.addMonsterLootDrop(monster, drops, recipient.killGold(monster))
+		if len(recipient.groundContainers) > before && baseGold > 0 {
+			recipient.scoreLedger().tagDrop(&recipient.groundContainers[before], baseGold)
+		}
 	}
 
 	return reportedXP
@@ -3936,11 +3941,11 @@ func (cs *CombatSystem) updateQuestProgress(monster *monsterPkg.Monster3D) {
 // with "reached level N" for heroes the player can't see (their stat points and
 // owed class choices still bank for when they're swapped in).
 func (cs *CombatSystem) checkLevelUp(character *character.MMCharacter, announce bool) {
-	// Level progression: xpStepCost(currentLevel) experience per level - linear
+	// Level progression: NextLevelXP experience per level - linear
 	// early, quadratic from L13 so high-level farming doesn't run away. Loop
 	// handles multiple level-ups from a single XP gain.
 	for {
-		requiredExp := xpStepCost(character.Level)
+		requiredExp := character.NextLevelXP()
 
 		if character.Experience >= requiredExp {
 			oldLevel := character.Level
@@ -4620,6 +4625,7 @@ func (cs *CombatSystem) awardExperienceOnly(monster *monsterPkg.Monster3D) {
 	// The kill's own XP rule and share (awardExperienceAndGold), without the
 	// gold and loot.
 	if xp := cs.killExperience(monster); xp > 0 {
+		cs.game.scoreKill(monster, xp)
 		recipient.grantMonsterXP(monster, recipient.xpShare(xp))
 	}
 }

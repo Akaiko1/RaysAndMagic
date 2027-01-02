@@ -18,3 +18,6 @@ var SkillsYAML []byte
 
 //go:embed dialogue_portraits.yaml
 var DialoguePortraitsYAML []byte
+
+//go:embed scoring.yaml
+var ScoringYAML []byte

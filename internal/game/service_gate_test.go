@@ -1430,6 +1430,9 @@ func shippedQuestProps(t *testing.T) map[string]*character.NPCDialogueChoice {
 // one-shot, and the credit lands on the quest's own interact tag.
 func TestQuestPropInteractionsAreOneShotAndGated(t *testing.T) {
 	bootQuestGiverTest(t) // loads the shipped catalog
+	if _, err := config.LoadLootTables("../../assets/loots.yaml"); err != nil {
+		t.Fatal(err)
+	}
 	for action, choice := range shippedQuestProps(t) {
 		words := choice.Prop
 		if words.Token != "" {
@@ -1466,8 +1469,12 @@ func TestQuestPropInteractionsAreOneShotAndGated(t *testing.T) {
 			if err := g.questManager.ActivateQuest(qid); err != nil {
 				t.Fatalf("activate: %v", err)
 			}
+			purse := g.party.Gold
 			g.dialogNPC = prop
 			ih.handleQuestPropInteract(qid, words)
+			if paid := g.party.Gold - purse; g.scoreLedger().Gold != paid || words.LootTable != "" && paid == 0 {
+				t.Fatalf("prop gold in score %d, received %d", g.scoreLedger().Gold, paid)
+			}
 			q := g.questManager.GetQuest(qid)
 			if q.CurrentCount != 1 {
 				t.Fatalf("progress = %d, want 1", q.CurrentCount)

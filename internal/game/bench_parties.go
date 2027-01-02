@@ -226,7 +226,7 @@ func (g *MMGame) buildBenchMember(data BenchMember, build BenchBuild, level int,
 		m.ApplyRace(data.Race, g.config)
 	}
 	for m.Level < level {
-		m.Experience += xpStepCost(m.Level)
+		m.Experience += m.NextLevelXP()
 		g.combat.checkLevelUp(m, false)
 	}
 	autoDistributeStatPoints(m, autoClassStats(m.Class, g.config), g.config)

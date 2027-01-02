@@ -48,6 +48,7 @@ Ask what should happen to the survivors when the phase changes.
 ## Day/night packs
 
 Each entry in `day_night.packs` names a `map` and the monsters for each phase.
+A map has one entry.
 The shipped forest pack is a complete example:
 
 ```yaml
@@ -74,6 +75,7 @@ Fields:
   pack needs at least one phase.
 - `day_monsters` / `night_monsters`: a list for a mixed phase (for example
   grunts plus an elite). A phase uses the short form or the list, never both.
+  A monster stands in one member of a phase, as itself or as a replacement.
   Each member has `monster` and `count` (at least 1), and optionally:
   - `quest_progress: true`: kills advance kill quests. Without it, pack
     members are ignored by kill quests.

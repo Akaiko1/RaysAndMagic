@@ -67,6 +67,8 @@ func encounterRewardsFromSave(save *EncounterRewardSave) *monster.EncounterRewar
 		Experience:        save.Experience,
 		CompletionMessage: save.CompletionMessage,
 		QuestID:           save.QuestID,
+		Staged:            save.Staged,
+		Replay:            save.Replay,
 		TreasureChest:     treasureChestRewardFromSave(save.TreasureChest),
 	}
 	if encounter := character.NPCConfigInstance.EncounterByQuestID(save.QuestID); encounter != nil && encounter.Rewards != nil {
@@ -297,6 +299,8 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 					Experience:        rewards.Experience,
 					CompletionMessage: rewards.CompletionMessage,
 					QuestID:           rewards.QuestID,
+					Staged:            rewards.Staged,
+					Replay:            rewards.Replay,
 				}
 				if rewards.TreasureChest != nil {
 					saveEntry.EncounterRewards.TreasureChest = treasureChestRewardToSave(rewards.TreasureChest)

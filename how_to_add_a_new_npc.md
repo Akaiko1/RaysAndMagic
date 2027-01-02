@@ -167,6 +167,8 @@ Notes on encounters:
   `[count_min, count_max]`, both at least 1). It needs a group, and only monsters
   that fight: no animal, caravan, fish, idol or arena champion. The encounter
   `type` (e.g. `bandit_camp`) is just a label - it is not branched on in code.
+- A fight with a `quest_id` or with `frees_captives` is fought once: it needs
+  `first_visit_only: true`, or the game does not start.
 - `rewards` may also carry a `treasure_chest` (same shape as map encounters,
   see below) that spawns when the encounter is cleared.
 

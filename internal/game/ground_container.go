@@ -629,6 +629,7 @@ func (g *MMGame) pickupGroundContainerAt(index int) {
 	}
 	defaults := groundContainerDefaults[c.Kind]
 
+	g.scorePickup(&c)
 	if len(c.Items) == 0 && c.Gold <= 0 {
 		if defaults.emptyMessage != "" {
 			g.AddCombatMessage(defaults.emptyMessage)

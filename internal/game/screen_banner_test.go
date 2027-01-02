@@ -1262,7 +1262,7 @@ func TestLegendaryLootHandedToThePartyIsAnnounced(t *testing.T) {
 			case "crate":
 				g.grantCrateLoot(&character.NPC{Name: "Crate"}, []items.Item{relic}, 0, 0)
 			case "quest purse":
-				g.payQuestRewards(&quests.QuestRewards{}, []items.Item{relic})
+				g.payQuestRewards("", &quests.QuestRewards{}, []items.Item{relic})
 			}
 			g.tickScreenBanners()
 			if b := g.currentScreenBanner(); b == nil || b.kind != bannerLegendaryDrop || !strings.Contains(b.text, relic.Name) {

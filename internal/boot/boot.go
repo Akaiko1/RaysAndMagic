@@ -34,6 +34,9 @@ func LoadGameData() (*config.Config, *monster.MonsterYAMLConfig) {
 	if err := config.LoadBalance(config.BalancePath); err != nil {
 		log.Fatalf("Balance: %v", err)
 	}
+	if err := config.LoadScoring(config.ScoringPath); err != nil {
+		log.Fatalf("Scoring: %v", err)
+	}
 	if err := config.LoadSkills(config.SkillsPath); err != nil {
 		log.Fatalf("Skills: %v", err)
 	}

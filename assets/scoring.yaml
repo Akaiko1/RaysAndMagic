@@ -1,0 +1,39 @@
+# Campaign scoring. Each band adds points up to its own capacity.
+party_shares: 4
+first_xp: {capacity: 650000, points: 13000}
+extra_xp:
+  - {capacity: 654000, points: 1500}
+  - {capacity: 432960, points: 500}
+gold:
+  - {capacity: 75000, points: 7500}
+  - {capacity: 75000, points: 2500}
+boss_points: 2000
+quest_groups:
+  - points: 500
+    ids: [solstice_fire_commission, solstice_water_commission, solstice_earth_commission, solstice_air_commission, toll_of_blades, old_tally, lake_spiders]
+  - points: 750
+    ids: [solstice_survey, solstice_expedition, solstice_schedule, solstice_connection, main_tower_letter, goblin_hunt, wolf_pack, weigher_of_the_dunes, dragon_cliffs_troll_cull, silent_bells, stolen_water_seal, feathers_false_oath, fivefold_web, dragon_cliffs_ember_rites, archive_missing_volumes, pit_standing, dragon_statuettes, unbroken_mountain, unbroken_desert, shipwreck_bandits, dragon_cliffs_bone_lair, dragon_cliffs_ember_lair]
+  - points: 1000
+    ids: [solstice_records, solstice_anchors, culverts_valves, castle_armory, forest_wolf_cull, dragon_slayer, shrine_lamps, broodmother_nests, water_purge, unbroken_jungle]
+# Full bonus through the first milestone, then linear to zero.
+time:
+  - {minutes: 180, points: 15000}
+  - {minutes: 240, points: 10000}
+  - {minutes: 360, points: 5000}
+time_limit_minutes: 480
+percent: {normal: 100, hard: 125, impossible: 150}
+metal_ranks: 3
+starting_rank: goblin
+ranks:
+  - {minimum: 25000, monster: bandit}
+  - {minimum: 35000, monster: troll}
+  - {minimum: 45000, monster: minotaur}
+  - {minimum: 55000, monster: lich_king}
+  - {minimum: 65000, monster: bell_wraith}
+  - {minimum: 75000, monster: orc_hero_boss}
+  - {minimum: 85000, monster: sakura_jorogumo}
+  - {minimum: 95000, monster: elder_dragon}
+  - {minimum: 100000, monster: dragon_brood_mother}
+  - {minimum: 110000, monster: ancient_god_of_death}
+  - {minimum: 120000, monster: captain_oruun}
+  - {minimum: 130000, monster: elder_dragon_gold}

@@ -82,7 +82,7 @@ func (g *MMGame) npcHasPendingChainStep(npc *character.NPC, justFinished string)
 }
 
 // npcDialogueState computes an NPC's dialogue state from its linked quest and the
-// Visited flag (set when an encounter is cleared or a quest is turned in).
+// Visited flag (set when its fight begins, its prop is used or its quest is paid).
 func (g *MMGame) npcDialogueState(npc *character.NPC) npcDialogState {
 	if npc == nil {
 		return npcStateConcluded

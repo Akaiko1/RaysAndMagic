@@ -530,7 +530,10 @@ func (d DayNightConfig) Validate() error {
 	if err := d.Weather.validate(d.HalfCycleSeconds); err != nil {
 		return err
 	}
-	for _, pack := range d.Packs {
+	for i, pack := range d.Packs {
+		if slices.ContainsFunc(d.Packs[:i], func(p DayNightPackConfig) bool { return p.Map == pack.Map }) {
+			return fmt.Errorf("day_night pack %q: a map has one pack, name its day and night monsters in one entry", pack.Map)
+		}
 		if v := pack.MinPlayerDistTiles; v != nil && (!(*v > 0) || math.IsInf(*v, 0)) {
 			return fmt.Errorf("day_night pack %q: min_player_dist_tiles must be positive", pack.Map)
 		}
@@ -543,7 +546,9 @@ func (d DayNightConfig) Validate() error {
 
 // validatePhases refuses a phase that would spawn nothing or ignore what it
 // lists: each authored phase names its monsters one way, every member with a
-// count of at least 1, and the pack has at least one phase.
+// count of at least 1, and the pack has at least one phase. A species belongs to
+// one member of a phase, as itself or as a replacement, so that a fallen monster
+// tells which member it came from.
 func (p DayNightPackConfig) validatePhases() error {
 	spawns := false
 	for _, night := range []bool{false, true} {
@@ -562,8 +567,13 @@ func (p DayNightPackConfig) validatePhases() error {
 				return fmt.Errorf("every %s_monsters entry needs a monster and a count of at least 1", phase)
 			}
 		}
+		listed := map[string]bool{}
 		for _, member := range p.PhaseMembers(night) {
 			spawns = true
+			if listed[member.Monster] {
+				return fmt.Errorf("%s lists %s twice: a monster stands in one entry, as itself or as a replacement", phase, member.Monster)
+			}
+			listed[member.Monster] = true
 			if member.MinPartyLevel < 0 {
 				return fmt.Errorf("%s min_party_level must not be negative", phase)
 			}
@@ -571,13 +581,12 @@ func (p DayNightPackConfig) validatePhases() error {
 				return fmt.Errorf("choose replacement or replacements for %s", phase)
 			}
 			total := 0.0
-			seen := map[string]bool{member.Monster: true}
 			for _, r := range member.Variants() {
 				total += r.Chance
-				if r.Monster == "" || seen[r.Monster] || r.MinPartyLevel < 1 || r.Chance <= 0 || !IsProbability(r.Chance) || total > 1+1e-12 {
-					return fmt.Errorf("invalid %s replacement", phase)
+				if r.Monster == "" || listed[r.Monster] || r.MinPartyLevel < 1 || r.Chance <= 0 || !IsProbability(r.Chance) || total > 1+1e-12 {
+					return fmt.Errorf("invalid %s replacement %s: it needs a monster of no other %s entry, a min_party_level of at least 1 and a chance up to 1 together with the others", phase, r.Monster, phase)
 				}
-				seen[r.Monster] = true
+				listed[r.Monster] = true
 			}
 		}
 	}

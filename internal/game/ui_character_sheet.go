@@ -62,7 +62,7 @@ func (g *MMGame) characterSheetOf(member *character.MMCharacter) characterSheet 
 		{text: uitext.Text("ui.sheet_health", member.HitPoints, member.MaxHitPoints)},
 		{text: uitext.Text("ui.sheet_spell_points", member.SpellPoints, member.MaxSpellPoints)},
 		// Experience is the remainder toward the next level; show its target.
-		{text: uitext.Text("ui.sheet_xp", member.Experience, xpStepCost(member.Level))},
+		{text: uitext.Text("ui.sheet_xp", member.Experience, member.NextLevelXP())},
 		{text: uitext.Text("ui.sheet_status", status)},
 	}
 	for _, school := range character.AllMagicSchools {
