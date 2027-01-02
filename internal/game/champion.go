@@ -933,6 +933,8 @@ func (cs *CombatSystem) championCastSpell(m *monster.Monster3D, ch *character.MM
 	case def.StunRadiusTiles > 0:
 		if target.foe == nil && !m.IsPartyControlled() {
 			cs.recordMonsterPartyAttack(m)
+		} else {
+			cs.recordMonsterAttack(m)
 		}
 		radius := def.StunRadiusTiles * float64(cs.game.config.GetTileSize())
 		for _, foe := range cs.game.world.Monsters {

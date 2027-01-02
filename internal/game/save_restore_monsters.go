@@ -217,6 +217,7 @@ func (g *MMGame) restoreSavedMonsters(wm *world.WorldManager, save *GameSave) *m
 				m.TurnBasedStepCarry = ms.TurnBasedStepCarry
 				m.Jammed = ms.Jammed
 				m.AttackCDFrames, m.OffHandCDFrames = max(0, ms.AttackCDFrames), max(0, ms.OffHandCDFrames)
+				m.AttackCount = ms.AttackCount
 				m.HourMarks = ms.HourMarks
 				m.BossCD = restoreClock(ms.BossCD, ms.LegacyBossCD)
 				m.NovaRollCD = restoreClock(ms.NovaRollCD, ms.LegacyInfernoCD)

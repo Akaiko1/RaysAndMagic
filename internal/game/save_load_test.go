@@ -418,6 +418,7 @@ func TestSaveLoad_PersistsDualClockExchangeRates(t *testing.T) {
 	mob.Jammed = true                                                      // a jam has landed: a reload must not allow another before the delayed attack
 	mob.AttackCDFrames, mob.OffHandCDFrames = 97, 33                       // the real-time attack clocks, a jam's delay included
 	mob.HourMarks = 11                                                     // Minute Hand hits toward the hour: a reload must not reset them
+	mob.AttackCount = 12                                                   // its one roll to flee is spent: a reload must not offer it again
 	game.openerCooldown = status.DualClock{Frames: 7, Turns: 1, Rate: 360} // a fight just ended: no opener on reload
 	game.partyMoveClock = status.DualClock{Frames: 9, Turns: 1, Rate: 360} // the party just moved: no held ground on reload
 	worldSave.Monsters = []*monster.Monster3D{mob}
@@ -463,8 +464,8 @@ func TestSaveLoad_PersistsDualClockExchangeRates(t *testing.T) {
 	}
 
 	loadedMob := worldLoad.Monsters[0]
-	if loadedMob.TurnBasedSwingCarry != 0.25 || loadedMob.TurnBasedStepCarry != -0.25 || !loadedMob.Jammed || loadedMob.HourMarks != 11 {
-		t.Errorf("TB carries = swing %v / step %v, jammed %v, hour marks %d after reload, want 0.25 / -0.25, true, 11", loadedMob.TurnBasedSwingCarry, loadedMob.TurnBasedStepCarry, loadedMob.Jammed, loadedMob.HourMarks)
+	if loadedMob.TurnBasedSwingCarry != 0.25 || loadedMob.TurnBasedStepCarry != -0.25 || !loadedMob.Jammed || loadedMob.HourMarks != 11 || loadedMob.AttackCount != 12 {
+		t.Errorf("TB carries = swing %v / step %v, jammed %v, hour marks %d, attacks %d after reload, want 0.25 / -0.25, true, 11, 12", loadedMob.TurnBasedSwingCarry, loadedMob.TurnBasedStepCarry, loadedMob.Jammed, loadedMob.HourMarks, loadedMob.AttackCount)
 	}
 	if loadedMob.AttackCDFrames != 97 || loadedMob.OffHandCDFrames != 33 {
 		t.Errorf("attack clocks after reload = %d / %d, want 97 / 33 (a reload must not reset a delayed attack)", loadedMob.AttackCDFrames, loadedMob.OffHandCDFrames)

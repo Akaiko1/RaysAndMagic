@@ -439,6 +439,7 @@ type MonsterSave struct {
 	Jammed              bool                                   `json:"jammed,omitempty"`                            // a jam already landed; more hits add nothing until the delayed attack
 	AttackCDFrames      int                                    `json:"attack_cd_frames,omitempty" ticks:"frames"`   // real-time attack cooldown, a jam's delay included
 	OffHandCDFrames     int                                    `json:"off_hand_cd_frames,omitempty" ticks:"frames"` // a champion's off-hand cooldown
+	AttackCount         int                                    `json:"attack_count,omitempty"`                      // real-time attacks of its life (losesNerve): a reload must not offer the one roll to run again
 	HourMarks           int                                    `json:"hour_marks,omitempty"`                        // Minute Hand hits toward the hour strike
 	BossCD              *status.DualClock                      `json:"boss_blink_cd,omitempty"`
 	NovaRollCD          *status.DualClock                      `json:"inferno_roll_cd,omitempty"`           // key kept from the inferno-only days

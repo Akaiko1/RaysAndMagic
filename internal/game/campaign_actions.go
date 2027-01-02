@@ -100,7 +100,7 @@ func (cs *CombatSystem) challengeApproach(m *monster.Monster3D, turn bool) bool 
 		return false
 	}
 	m.Challenge.Used |= usedDecision
-	return cs.monsterActionScope(m, nil, func() bool {
+	return cs.monsterAttackAction(m, nil, func() bool {
 		if !cs.rollChallenge(m, true) {
 			return false
 		}

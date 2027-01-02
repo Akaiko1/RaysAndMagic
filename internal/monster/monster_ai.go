@@ -456,7 +456,7 @@ func (m *Monster3D) BeginPlayerEngagement() {
 
 // JoinPlayerFight answers a provocation - a hit, an alarm, a rally, a hostile
 // spell: it starts the engagement unless the monster already fights the party,
-// so a second provocation never restarts its alert state, attack count or path.
+// so a second provocation never restarts its alert state or path.
 func (m *Monster3D) JoinPlayerFight() {
 	if m != nil && !m.IsEngagingPlayer {
 		m.BeginPlayerEngagement()
@@ -480,7 +480,6 @@ func (m *Monster3D) BeginCombatEngagement() {
 	m.ReturningHome = false
 	m.State = StateAlert
 	m.StateTimer = 0
-	m.AttackCount = 0
 }
 
 // EndPlayerEngagement cancels active pursuit while retaining hostility memory.
@@ -499,7 +498,6 @@ func (m *Monster3D) EndPlayerEngagement() {
 	m.Telegraph.Cancel()
 	m.State = StateIdle
 	m.StateTimer = 0
-	m.AttackCount = 0
 }
 
 // StandDownFromCombat clears a stale hostile state while preserving an already
@@ -517,7 +515,6 @@ func (m *Monster3D) StandDownFromCombat() {
 		m.ResetPathfinding()
 		m.State = StateIdle
 		m.StateTimer = 0
-		m.AttackCount = 0
 	}
 }
 
@@ -2006,29 +2003,37 @@ func (m *Monster3D) updateAttacking(collisionChecker CollisionChecker, playerX, 
 	}
 
 	// Attack delay from config
-	if m.StateTimer >= m.AttackCooldownFrames() {
-		// Increment attack counter
-		m.AttackCount++
-
-		// After enough consecutive attacks, roll the configured chance to flee
-		ai := m.ai()
-		fleeAfter := ai.FleeAfterAttacks
-		fleeChance := ai.FleeAfterAttacksChance
-		if !m.IsBoss() && !m.Emplacement && m.AttackCount >= fleeAfter && rand.Float64() < fleeChance {
-			// Start fleeing
-			m.State = StateFleeing
-			m.StateTimer = 0
-			m.IsEngagingPlayer = false // Disengage from player
-			m.AttackCount = 0          // Reset attack counter
-
-			// Flee in random direction
-			m.Direction = rand.Float64() * 2 * math.Pi
-		} else {
-			// Continue engagement cycle
-			m.State = StateAlert
-			m.StateTimer = 0
-		}
+	if m.StateTimer < m.AttackCooldownFrames() {
+		return
 	}
+	m.StateTimer = 0
+	if m.losesNerve() {
+		m.State = StateFleeing
+		m.IsEngagingPlayer = false
+		m.Direction = rand.Float64() * 2 * math.Pi
+		return
+	}
+	m.State = StateAlert
+}
+
+// CountAttack counts a real-time attack the monster has made, up to the one
+// losesNerve waits for.
+func (m *Monster3D) CountAttack() {
+	if m.AttackCount < m.ai().FleeAfterAttacks {
+		m.AttackCount++
+	}
+}
+
+// losesNerve makes the one roll of a monster's life to run from the fight, as
+// the pause after its attack number ai.flee_after_attacks ends. The roll steps
+// the count past that number, so it never comes again. Under its own telegraph
+// the monster stands until the strike lands and rolls after it.
+func (m *Monster3D) losesNerve() bool {
+	if m.AttackCount != m.ai().FleeAfterAttacks || m.standsToTelegraph() {
+		return false
+	}
+	m.AttackCount++
+	return !m.IsBoss() && !m.Emplacement && rand.Float64() < m.ai().FleeAfterAttacksChance
 }
 
 // fleeDurationFrames is the flee span in frames. Timer exception: a TB

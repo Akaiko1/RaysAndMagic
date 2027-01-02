@@ -247,6 +247,7 @@ func (g *MMGame) buildSave(wm *world.WorldManager) GameSave {
 				Jammed:                  mon.Jammed,
 				AttackCDFrames:          mon.AttackCDFrames,
 				OffHandCDFrames:         mon.OffHandCDFrames,
+				AttackCount:             mon.AttackCount,
 				HourMarks:               mon.HourMarks,
 				BossCD:                  mon.BossCD.Saved(),
 				NovaRollCD:              mon.NovaRollCD.Saved(),

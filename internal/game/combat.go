@@ -4466,7 +4466,7 @@ func (cs *CombatSystem) strikeMonsterFor(
 	weaponDef *config.WeaponDefinitionConfig,
 	isRanged bool,
 ) {
-	attacker.Challenge.EndReserve()
+	cs.recordMonsterAttack(attacker)
 	packet := singleMonsterDamagePacket(hit.Parts, hit.DamageType, 0)
 	if cs.strikeMonsterPacketFor(attacker, target, packet, weaponDef, isRanged, hit.GrazesDodge, true, hit.Critical) && hit.ElementalAttack {
 		cs.game.addMonsterElementalAttackFX(target, hit.DamageType)

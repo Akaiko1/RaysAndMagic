@@ -44,8 +44,10 @@ ai:
   disengage_distance_multiplier: 2.0   # lose engagement at detection x this (hysteresis)
   attack_enter_range_fraction: 0.9     # enter attack at <= range x this (exit at > range)
 
-  # Flee cycle: after N consecutive attacks, roll the chance to flee
-  flee_after_attacks: 5
+  # Real time only: after its Nth attack a monster rolls this chance once to run
+  # for flee_seconds. Fled or not, it never rolls again. Bosses and fixed guns
+  # never run.
+  flee_after_attacks: 10
   flee_after_attacks_chance: 0.5
 
   # Escort distance a party ally holds when it has no enemy to hunt.

@@ -34,6 +34,7 @@ type monsterActionObservation struct {
 	foe                                                 *monster.Monster3D // the action's monster target; nil = the party
 	partyAttack                                         bool
 	actorShot                                           bool // it loosed a shot at a creature
+	attacked                                            bool // it struck, shot or cast at somebody, a miss too
 	begun                                               bool // partyCut and predicted are taken
 	partyCut                                            int  // the cut on the action's damage to the party (partyActionCut)
 	predicted                                           int  // a prediction's share of it
@@ -57,6 +58,19 @@ func (cs *CombatSystem) monsterActionScope(m, foe *monster.Monster3D, run func()
 		return run()
 	}
 	return cs.runMonsterAction(&monsterActionObservation{actor: m, foe: foe}, run)
+}
+
+// monsterAttackAction is a monster action that takes the place of m's ordinary
+// attack: a committed attack, or a move made on the way to the party. In real
+// time one that attacked somebody counts toward the roll to run (losesNerve).
+func (cs *CombatSystem) monsterAttackAction(m, foe *monster.Monster3D, run func() bool) bool {
+	return cs.monsterActionScope(m, foe, func() bool {
+		spent := run()
+		if spent && !cs.game.turnBasedMode && cs.monsterAction.attacked {
+			m.CountAttack()
+		}
+		return spent
+	})
 }
 
 // runMonsterAction runs one part of action a. Whatever lands part by part (a
@@ -92,23 +106,33 @@ func (cs *CombatSystem) runMonsterAction(a *monsterActionObservation, run func()
 	return spent
 }
 
+// recordMonsterAttack marks the action in which m attacks anybody, a miss too, and
+// returns it; nil outside an action of its own. An elite's opening shield ends
+// with it.
+func (cs *CombatSystem) recordMonsterAttack(m *monster.Monster3D) *monsterActionObservation {
+	action := cs.monsterAction
+	if action == nil || action.actor != m {
+		return nil
+	}
+	action.attacked = true
+	m.Challenge.EndReserve()
+	return action
+}
+
 // recordMonsterLaunch marks the action in which m looses a shot or a spell, at the
-// party or at a creature by its owner. An elite's opening shield ends with it.
+// party or at a creature by its owner.
 func (cs *CombatSystem) recordMonsterLaunch(m *monster.Monster3D, owner ProjectileOwner) {
 	if owner == ProjectileOwnerMonster {
 		cs.recordMonsterPartyAttack(m)
-	} else if action := cs.monsterAction; action != nil && action.actor == m {
+	} else if action := cs.recordMonsterAttack(m); action != nil {
 		action.actorShot = true
-		m.Challenge.EndReserve()
 	}
 }
 
-// recordMonsterPartyAttack marks the action in which m attacks the party, a miss
-// too. An elite's opening shield ends with it.
+// recordMonsterPartyAttack marks the action in which m attacks the party.
 func (cs *CombatSystem) recordMonsterPartyAttack(m *monster.Monster3D) {
-	if action := cs.monsterAction; action != nil && action.actor == m {
+	if action := cs.recordMonsterAttack(m); action != nil {
 		action.partyAttack = true
-		m.Challenge.EndReserve()
 	}
 }
 
@@ -166,10 +190,13 @@ func (cs *CombatSystem) commitMonsterAttack(m *monster.Monster3D, target monster
 		return false
 	}
 	// Observe actual delivery across all hands/hits, including replacement
-	// spells. A mixed support/attack action earns only one reaction.
-	return cs.monsterActionScope(m, target.foe, func() bool {
-		return cs.deliverCommittedAttack(m, target, cadence, actionReady)
-	})
+	// spells. A mixed support/attack action earns only one reaction. A champion's
+	// off hand alone is no attack of its own.
+	action := cs.monsterAttackAction
+	if !actionReady {
+		action = cs.monsterActionScope
+	}
+	return action(m, target.foe, func() bool { return cs.deliverCommittedAttack(m, target, cadence, actionReady) })
 }
 
 // attackOutlivedPause rechecks a windup after Classic frames ran: either side

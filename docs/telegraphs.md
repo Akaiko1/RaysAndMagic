@@ -30,6 +30,24 @@ The fraction is saved with the game and survives a switch between the modes.
 There are two exceptions in TB. Champions always make 2 swings. A monster slower
 than one swing per action still makes one: today that is the Bronze Gatekeeper.
 
+### Running from a fight
+
+In RT an ordinary monster may run once in its life. It rolls a 50% chance at the
+end of the first full pause after its tenth attack. If the party steps out of its
+reach during that pause, the roll waits for the next one. If the roll comes up, it
+runs for 7 seconds and then comes back, as long as the party is still near.
+Whatever the roll says, it never runs again. The count goes on through a new fight
+and through a saved game.
+
+An attack counts when it strikes, shoots or casts at somebody, hit or miss; a
+champion's two hands count as one. What a monster does for itself or its own side
+(a heal, a stone skin, a Hunting Cry), the mark of a telegraph and the strike under
+it do not count.
+
+A monster under its own telegraph makes no roll, so the strike always comes.
+Bosses and fixed guns never run. In TB there is no roll at all. Fear spells are
+a separate rule and work in both modes.
+
 ## What a telegraph costs
 
 | Step | RT | TB |
@@ -108,6 +126,7 @@ ordinary swing in the same turn.
 | Length of a monster's warning | `combat.telegraph_seconds` in `assets/balance.yaml` |
 | Lanes and zones of a map | `warning_seconds` in `assets/map_configs.yaml`, [environment_effects.go](../internal/game/environment_effects.go) |
 | Summon roll of a boss | `runBossSpecials` in [boss.go](../internal/game/boss.go) |
+| Running from a fight | `ai.flee_after_attacks`, `ai.flee_after_attacks_chance` and `ai.flee_seconds` in `assets/balance.yaml`, `losesNerve` in [monster_ai.go](../internal/monster/monster_ai.go) |
 | Swings per action and the fraction | [turn_based_cadence.go](../internal/monster/turn_based_cadence.go) |
 | Turns of an own telegraph | `runTelegraphedAction` and `tickMonsterTelegraphs` in [monster_telegraphs.go](../internal/game/monster_telegraphs.go) |
 | Turns of a campaign telegraph | `runChallengeCast` and `campaignOpeners` in [campaign_pressure.go](../internal/game/campaign_pressure.go) |

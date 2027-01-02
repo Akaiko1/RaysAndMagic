@@ -377,7 +377,7 @@ type Monster3D struct {
 	Speed        float64 // the one movement speed: RT pixels per 60 Hz frame, TB steps per action (turn_based_cadence.go)
 	Direction    float64
 	StateTimer   int
-	AttackCount  int // Number of attacks made in current engagement
+	AttackCount  int // real-time attacks of its life, up to the roll to run and one past it (losesNerve); persisted
 
 	// Presentation policy from YAML, restored from the definition rather than saved.
 	AnimateWhenIdle bool
@@ -1647,12 +1647,17 @@ func (m *Monster3D) IsStationary() bool {
 	return m.Speed <= 0
 }
 
+// standsToTelegraph: it has announced a strike that has not landed yet.
+func (m *Monster3D) standsToTelegraph() bool {
+	return m.Telegraph.Warning.Active() || m.Challenge.Casting
+}
+
 // MovementHeld is the shared non-random movement gate. Whoever has announced an
 // attack, a marked strike of its own or a campaign move, stands until it lands.
 // Slow percentages below 100 are applied by RT speed or one TB roll per
 // attempted movement action.
 func (m *Monster3D) MovementHeld(turnBased bool) bool {
-	if m == nil || !m.IsAlive() || m.IsStationary() || m.Telegraph.Warning.Active() || m.Challenge.Casting {
+	if m == nil || !m.IsAlive() || m.IsStationary() || m.standsToTelegraph() {
 		return true
 	}
 	// Charm may wander on the ground, but cannot hand an unfinished canopy
