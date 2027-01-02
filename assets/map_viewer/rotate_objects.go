@@ -95,7 +95,7 @@ func (v *viewer) rotationLines(m mapInfo, spawn world.NPCSpawn, n *character.NPC
 		}
 		lines = append(lines, text)
 	} else if spawn.Turn != 0 {
-		lines = append(lines, fmt.Sprintf("Turned: %g degrees", spawn.Turn))
+		lines = append(lines, fmt.Sprintf("Rotated: %g degrees", spawn.Turn))
 	}
 	if !v.wallPageOpen() {
 		lines = append(lines, "R rotates it, Shift+R rotates it back.")

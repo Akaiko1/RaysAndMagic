@@ -1070,7 +1070,7 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 	fields = append(fields, overlayHeading("Placement"), ground)
 	if can, quarters := n.Turnable(); can || spawn.Turn != 0 {
 		turned := spawn
-		turn := overlaySignedFloat("Turn here (degrees)", &turned.Turn, "Turns this one clockwise on the map, on top of what its definition says; others of its kind stay. On the Maps page R does the same.", -360, 360)
+		turn := overlaySignedFloat("Rotation on this tile (degrees)", &turned.Turn, "Rotates only this object, clockwise from the way it stands at 0. Others of its kind stay as they are. On the Maps page R does the same.", -360, 360)
 		if quarters {
 			turn.choices = []string{"0", "90", "180", "270"}
 		}
