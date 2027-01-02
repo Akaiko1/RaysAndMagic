@@ -740,6 +740,10 @@ func (ui *UISystem) drawNPCDialog(screen *ebiten.Image) {
 		return
 	}
 	kind := ui.game.npcDialogKindFor(ui.game.dialogNPC)
+	if kind == dialogKindSerpentPortal {
+		ui.drawSerpentPortal(screen)
+		return
+	}
 	defer ui.useMetal(dialogMetal(kind))()
 	ui.registerDisplayedModalMouse((*InputHandler).handleDialogMouseInput, modalLayerDialog, modalLayerSkillTrainer)
 

@@ -725,10 +725,12 @@ func (v *viewer) overlayObjectFields(d *overlayDocument) []overlayField {
 		}
 		g := n.Dialogue
 		add(overlayHeading("Dialogue"), overlayString("Greeting", &g.Greeting, "Text shown when the dialog opens."))
-		if len(g.Choices) > 0 || g.ChoicePrompt != "" || n.DoorBehavior == character.NPCDoorBehaviorLocked || len(n.Summons) > 0 {
+		if n.Type == character.NPCTypeSerpentPortal {
+			add(overlayString("Line above the input", &g.ChoicePrompt, "Tells the player to type a destination. The portal needs it and a greeting."))
+		} else if len(g.Choices) > 0 || g.ChoicePrompt != "" || n.DoorBehavior == character.NPCDoorBehaviorLocked || len(n.Summons) > 0 {
 			add(overlayString("Question before actions", &g.ChoicePrompt, "Optional line above the action list."))
 		}
-		if g.VisitedMessage != "" || (!n.HideWhenVisited && (len(g.Choices) > 0 || n.Encounter != nil)) {
+		if g.VisitedMessage != "" || (!n.HideWhenVisited && n.Type != character.NPCTypeSerpentPortal && (len(g.Choices) > 0 || n.Encounter != nil)) {
 			add(overlayString("Message after use", &g.VisitedMessage, "Shown once the object has been used."))
 		}
 		if len(ownQuests) > 0 || n.QuestPanel != "" || g.ActiveMessage != "" {

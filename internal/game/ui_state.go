@@ -51,6 +51,8 @@ func (g *MMGame) closeMainMenu() {
 // double-click identity beneath it. Modal priority and redraw gating remain in
 // topModalLayerFor/topModalSnapshot; this owner only controls its own lifetime.
 type dialogState struct {
+	portalInput          string
+	portalError          string
 	portraitTime         float64
 	speech               dialogueSpeech
 	guildLedger          [3][]guildLedgerEntry
@@ -90,6 +92,9 @@ func (g *MMGame) beginConversation(npc *character.NPC) {
 	g.closeConversation()
 	g.dialogNPC = npc
 	g.dialogActive = npc != nil
+	if npc != nil && npc.Type == character.NPCTypeSerpentPortal {
+		g.playSound(soundSerpentPortal)
+	}
 	g.panelInputCooldown = g.inputStaggerFrames()
 	g.switchDialogTab(0)
 	if npc != nil && npc.Guild != nil {

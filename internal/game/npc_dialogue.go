@@ -399,6 +399,8 @@ func (g *MMGame) dialogueLayout(npc *character.NPC, dialogWidth, dialogHeight in
 func npcDialogLayout(g *MMGame) layoutRect {
 	width, height := npcDialogWidth, npcDialogHeight
 	switch kind := g.npcDialogKindFor(g.dialogNPC); {
+	case kind == dialogKindSerpentPortal:
+		return layoutIllustratedChoice(g.config.GetScreenWidth(), g.config.GetScreenHeight()).panel
 	case kind == dialogKindThievesGuild:
 		width, height = min(1000, g.config.GetScreenWidth()-48), min(760, g.config.GetScreenHeight()-64)
 		if !g.party.ThievesGuildMember {
@@ -457,6 +459,7 @@ const (
 	dialogKindBuffService
 	dialogKindTavern
 	dialogKindThievesGuild
+	dialogKindSerpentPortal
 	dialogKindReceiver
 	dialogKindPlates
 )
@@ -485,6 +488,8 @@ func (k npcDialogKind) String() string {
 		return "tavern"
 	case dialogKindThievesGuild:
 		return "thieves guild"
+	case dialogKindSerpentPortal:
+		return "serpent portal"
 	case dialogKindReceiver:
 		return "receiver"
 	case dialogKindPlates:
@@ -755,6 +760,8 @@ func npcDialogKindUngated(npc *character.NPC) npcDialogKind {
 		return dialogKindReceiver
 	case npc.QuestPanel == character.QuestPanelPlates:
 		return dialogKindPlates
+	case npc.Type == character.NPCTypeSerpentPortal:
+		return dialogKindSerpentPortal
 	case npc.Type == character.NPCTypeThievesGuild:
 		return dialogKindThievesGuild
 	case lockedDoorClosed(npc):

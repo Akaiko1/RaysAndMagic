@@ -275,7 +275,7 @@ func (c *MapConfigs) ValidateAdventures() error {
 			for _, day := range s.Days {
 				for _, dest := range day {
 					d, ok := c.Maps[dest]
-					if !ok || dest == key || d.Adventure == nil || !d.Adventure.OpeningOwned {
+					if !ok || dest == key || !d.OwnsOpenings() {
 						return fail("schedule destination is not an opening-owned map: " + dest)
 					}
 				}

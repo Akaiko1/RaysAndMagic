@@ -285,6 +285,8 @@ func buildPropModel(key propModelKey) *propModel {
 		return buildPondDishes(key)
 	case "furled_parasol":
 		return buildFurledParasol(key)
+	case character.NPCTypeSerpentPortal:
+		return buildSerpentPortal(key)
 	case "thieves_guild":
 		return buildGuildModel(key)
 	case "petals":

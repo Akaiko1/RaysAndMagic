@@ -6,12 +6,28 @@ package main
 //include ship_fittings.kageinc
 //include tally.kageinc
 //include garden_materials.kageinc
+//include serpent.kageinc
+
+const (
+	fitPortalPaint = 31
+	fitPortalPool = 32
+)
 
 // shipMaterial paints the materials from worldHull on; wide is how far one pixel
 // reaches along each coordinate.
 func shipMaterial(mat float, p vec2, color, custom vec4, wide vec2) vec4 {
 	if mat == worldFitting || mat == worldFoliage {
 		look := floor(color.b*.5)
+		if look == fitPortalPaint || look == fitPortalPool {
+			own := color-2*floor(color*.5)-.5
+			if look == fitPortalPool {
+				return vec4(portalVortex(p,Time)*own.a,own.a)
+			}
+			art := tallyPaint(p*512.)
+			light := custom.xy/custom.z
+			albedo := mix(vec3(.32,.28,.21),art.rgb,smoothstep(.2,.95,art.a))
+			return vec4((albedo*(.8+.44*light.x)+.28*light.y)*own.rgb*own.a,own.a)
+		}
 		if look >= fitBellMetal && look <= fitBellPaint {
 			return tallyFitting(p, color, custom.x/custom.z, custom.y/custom.z, wide)
 		}

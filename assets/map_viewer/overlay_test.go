@@ -1463,10 +1463,10 @@ func TestOverlayMoveCarriesPlacementGround(t *testing.T) {
 
 // A draft's Default ground is what its placements stand on before npcs.yaml
 // is saved: inheriting placements follow each change and its undo, an override
-// keeps its own ground, validation judges a transfer receiver, a Jump endpoint
-// and an arrival from another map's object on that ground, deleting another
-// object keeps it, and the saved map reloads with it from disk. A draft whose
-// placed definition changed on disk since it opened is not saved.
+// keeps its own ground, validation judges a transfer receiver and a Jump endpoint
+// on that ground, deleting another object keeps it, and the saved map reloads
+// with it from disk. An arrival on another map is judged on that map's file. A
+// draft whose placed definition changed on disk since it opened is not saved.
 func TestOverlayDefaultGroundFollowsTheDraft(t *testing.T) {
 	v := overlayTestViewer(t)
 	overlaySandbox(t, v)
@@ -1541,7 +1541,6 @@ func TestOverlayDefaultGroundFollowsTheDraft(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	publish("test_ferry", testFerry(t, "Cross.", d.key, launch)) // lands on the first placement
 	a.JumpLinks = append(a.JumpLinks, [4]int{launch[0], launch[1], landing[0], landing[1]})
 	transfer := d.addEffect(config.EffectTransfer, [4]int{plate[0], plate[1], plate[0], plate[1]})
 	a.Effects[transfer].Destination = receiver
@@ -1572,12 +1571,7 @@ func TestOverlayDefaultGroundFollowsTheDraft(t *testing.T) {
 	if err := v.validateOverlay(d); err == nil || !strings.Contains(err.Error(), "jump endpoint") || !strings.Contains(err.Error(), "must be walkable") {
 		t.Fatalf("Jump endpoint on the draft's gap: %v", err)
 	}
-	jumps := a.JumpLinks
-	a.JumpLinks = jumps[:len(jumps)-1]
-	if _, err := v.planOverlaySave(d); err == nil || !strings.Contains(err.Error(), `NPC "test_ferry" row "Cross." arrival_tile`) {
-		t.Fatalf("arrival from another map on the draft's gap: %v", err)
-	}
-	a.JumpLinks, a.Effects[transfer].Destination = jumps, receiver
+	a.Effects[transfer].Destination = receiver
 	d.history(false)
 	ground(plain)
 

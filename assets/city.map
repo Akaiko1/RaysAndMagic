@@ -8,7 +8,7 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %AABBBCC....GGGGG.....DDDEEE@.%  >[npc:barrel_green]
 %A....C.......@.........D...E.%  >[npc:city_exit]
-%.............................%
+%..@..........................%  >[npc:serpent_portal]
 %.MMM....PPP.......SSS...RRR..%
 %..@......@.........@.....@...%  >[npc:city_weapon_shop], [npc:city_potion_shop], [npc:city_spell_shop], [npc:city_mastery_trainer]
 %.............................%

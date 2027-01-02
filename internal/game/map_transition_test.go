@@ -78,7 +78,7 @@ func TestTravelEntryPointsCommitFinalArrival(t *testing.T) {
 					key = "water"
 					g.world.Tiles[10][8] = world.TileDeepWater
 					g.waterBreathingActive = true
-					want.X, want.Y = 25.5*ts, 25.5*ts
+					want.X, want.Y = 20.5*ts, 20.5*ts // the middle of the fixture's 40x40 sea
 					ih.checkDeepWater()
 					if g.underwaterReturnMap != "forest" {
 						t.Fatal("dive lost the surface map")

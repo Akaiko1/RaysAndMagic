@@ -16,6 +16,19 @@ func (v *viewer) mapKeys() []string {
 	}
 	return keys
 }
+
+// gateMapKeys are the maps an enter_map row may lead to: a map that owns its
+// openings is entered by its schedule alone.
+func (v *viewer) gateMapKeys() []string {
+	var keys []string
+	for _, m := range v.maps {
+		if !m.Config.OwnsOpenings() {
+			keys = append(keys, m.Key)
+		}
+	}
+	return keys
+}
+
 func (v *viewer) objectiveFields(d *overlayDocument, q *quests.QuestDefinition) []overlayField {
 	out := []overlayField{overlayInfo("Quest", q.Name, "Changes apply to all givers of this quest.")}
 	kind := overlayString("Goal", (*string)(&q.Type), "Changing the goal replaces its targets and conditions.", string(quests.QuestTypeKill), string(quests.QuestTypeInteract), string(quests.QuestTypeCollect))

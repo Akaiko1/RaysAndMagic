@@ -401,7 +401,7 @@ func (v *viewer) overlayFields(d *overlayDocument) []overlayField {
 			fields = append(fields, overlayString("Required quest", &s.RequiresQuest, "The entrance opens once this quest is done.", v.overlayGateQuests(s.RequiresQuest)...), overlayString("Required spell", &s.RequiresSpell, "A party member must know this spell. A Jump device also works.", v.overlayCatalog("spells")...), overlayString("Alternative technique", &s.AlternativeTechnique, "Optional technique accepted instead of the spell.", techniques...))
 			maps := []string{}
 			for _, m := range v.maps {
-				if m.Key != d.key && m.Config != nil && m.Config.Adventure != nil && m.Config.Adventure.OpeningOwned {
+				if m.Key != d.key && m.Config.OwnsOpenings() {
 					maps = append(maps, m.Key)
 				}
 			}

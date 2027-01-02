@@ -1328,12 +1328,16 @@ func placedBossesWake(wm *world.WorldManager, reach questReach) error {
 
 // travelRowError is why a row that takes the party to another map can never do
 // it: no such map, or a schedule that is not kept where its NPC stands.
+// Nor may it walk past a schedule: a map that owns its openings is entered by
+// one alone.
 func travelRowError(wm *world.WorldManager, stands map[string]int, c *character.NPCDialogueChoice) error {
 	mc := wm.MapConfigs[c.Map]
 	switch {
 	case c.Action != "enter_map" && c.Action != "enter_schedule":
 	case mc == nil:
 		return fmt.Errorf("%s row names unknown map %q", c.Action, c.Map)
+	case c.Action == "enter_map" && mc.OwnsOpenings():
+		return fmt.Errorf("enter_map row names map %q, which opens only by a schedule (enter_schedule)", c.Map)
 	case c.Action == "enter_map":
 	case mc.Adventure == nil || mc.Adventure.Schedule == nil:
 		return fmt.Errorf("enter_schedule row names map %q, which has no adventure schedule", c.Map)

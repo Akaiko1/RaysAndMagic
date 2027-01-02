@@ -607,7 +607,7 @@ func (wm *WorldManager) IsValidMap(mapKey string) bool {
 // FreshAdventureMap prepares a replacement without discarding the live visit.
 func (wm *WorldManager) FreshAdventureMap(key string) (*World3D, error) {
 	mc := wm.MapConfigs[key]
-	if mc == nil || mc.Adventure == nil || !mc.Adventure.OpeningOwned {
+	if !mc.OwnsOpenings() {
 		return nil, fmt.Errorf("map %q does not own openings", key)
 	}
 	return wm.loadSingleMap(key, mc)

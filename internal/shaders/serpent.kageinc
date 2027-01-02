@@ -1,0 +1,67 @@
+// The serpent portal's pool and its veil. A program that includes this includes
+// weapon_noise.kageinc too.
+//include basics.kageinc
+func gateSq(v float) float{return v*v}
+func gateHaze(x float) float{return 1/(1+x*x)}
+func gateCloud(p vec2) float {
+	a:=fxNoise(p)
+	p=turn(.74)*p*2.13+3.73
+	a+=.52*fxNoise(p)
+	p=turn(.74)*p*2.13+1.1
+	return (a+.26*fxNoise(p)+.13*fxNoise(turn(.74)*p*2.1))*.524
+}
+func gateSparkle(p vec2,r float) float {
+	q:=abs(p)/r
+	return 1.6*gateHaze(length(q)*12)+.88*gateHaze((q.x+q.y+q.x*q.y*15)*2.6)
+}
+func gateCinders(p vec2,scale,t float) float {
+	q:=p*scale
+	cell:=floor(q)
+	h:=fxHash(cell)
+	d:=fract(q)-.17-.66*vec2(fxHash(cell+34),fxHash(cell-7))
+	pulse:=.5+.5*cos(t*(1+floor(h*3))+h*128)
+	return smoothstep(.61,.94,h)*(.24+pulse*.95)*gateSparkle(d,.05+.13*gateSq(h))
+}
+func gateCurrent(p vec2,r,a,t float) vec3{
+	// Twist the veil more strongly close to the vanishing point.
+	q:=p
+	q+=.023*vec2(cos(t),sin(t*2))*gateSq(1-r)
+	u:=length(q)
+	omega:=3.8*log(.13+u)+.65*sin(3*u+t)
+	b:=turn(omega-t)*q
+	c:=turn(.73*omega-2*t)*q
+	vapor:=gateCloud(b*3.75+2.3)
+	folds:=gateCloud(c*4.8+vec2(7.6,-3.3)+vapor*.9)
+	stream:=gateCloud(b*vec2(8,12)+vec2(vapor,folds)*1.77)
+	lift:=smoothstep(.04,.67,u)
+	lace:=abs(stream-.53)
+	light:=smoothstep(.28,.85,folds+vapor*.38-.18)
+	energy:=.25+.75*light
+	cloudbody:=.22+.78*smoothstep(.31,.80,stream)
+	core:=smoothstep(.08,.38,u)
+	col:=vec3(.009,.016,.071)
+	col+=mix(vec3(.23,.058,.58),vec3(.025,.24,.68),light)*(.18+cloudbody*1.65)*core
+	col+=vec3(.014,.075,.17)*lift
+	col+=vec3(.08,.63,.98)*energy*(gateHaze(lace*23)*.82+gateHaze(lace*8)*.37)*lift
+	col+=vec3(.35,.84,1)*gateHaze((folds-.39)*36)*gateSq(cloudbody)*lift
+	// The throat has a bright lip that spirals down into black.
+	arm:=.5+.5*sin(3*(a+omega-t)+3.6*(vapor-.5)+.9*stream)
+	col+=vec3(.08,.54,.94)*energy*(.14+.82*gateSq(gateSq(arm)))*smoothstep(.045,.16,u)
+	col*=.33+.67*smoothstep(.035,.21,u)
+	shimmer:=.5+.5*cos(5*a+2*t+11*folds)
+	d:=r-.999+.046*(vapor-.5)
+	col+=vec3(.05,.58,1)*gateHaze(d*6)*(.36+shimmer)
+	col+=vec3(.32,.95,1)*gateHaze(d*26)*(.69+shimmer*.63)
+	col+=vec3(.9,1,1)*gateHaze(d*104)
+	col+=vec3(.8,.94,1)*(gateCinders(turn(-t)*p,12,t)+.67*gateCinders(b,20,t))*1.18
+	col*=vec3(.31,.55,.90)*(.42+.47*light)
+	col+=vec3(.01,.19,.61)*gateHaze(r*2.3)
+	col+=vec3(.19,.73,1)*gateHaze(u*4.75)
+	col+=vec3(.86,1,1)*gateHaze(u*13.)
+	return col
+}
+
+// One eight-second current for the pool on the arch and its speaking portrait.
+func portalVortex(q vec2, seconds float) vec3 {
+	return gateCurrent(q,length(q),atan2(q.y,q.x+.000001),seconds*.785398163)
+}

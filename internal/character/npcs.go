@@ -155,6 +155,7 @@ const (
 	NPCTypeHarvest       = "alchemy_harvest"
 	NPCTypeDoor          = "door" // a doorway; door_behavior chooses its mechanics
 	NPCTypeThievesGuild  = "thieves_guild"
+	NPCTypeSerpentPortal = "serpent_portal"
 
 	// NPCDoorBehaviorLocked is a persisted door opened by a matching key or a
 	// stat check. NPCDoorBehaviorChampionPortcullis opens while no arena champion
@@ -175,14 +176,15 @@ var ValidNPCTypes = map[string]bool{
 	NPCTypeEncounter: true, NPCTypeQuestGiver: true, NPCTypeMerchant: true,
 	NPCTypeSpellTrader: true, NPCTypeSkillTrainer: true, NPCTypeCardCollector: true,
 	NPCTypeLootCrate: true, NPCTypeSpellLectern: true, NPCTypeDoor: true,
-	NPCTypeThievesGuild: true,
+	NPCTypeThievesGuild:  true,
+	NPCTypeSerpentPortal: true,
 }
 
 // NPCTypeOrder is the canonical editor palette section order for NPC types:
 // people you deal with first, props after, the encounter catch-all last.
 var NPCTypeOrder = []string{
 	NPCTypeQuestGiver, NPCTypeMerchant, NPCTypeSpellTrader, NPCTypeSkillTrainer,
-	NPCTypeCardCollector, NPCTypeThievesGuild, NPCTypeSpellLectern, NPCTypeLootCrate, NPCTypeDoor, NPCTypeEncounter,
+	NPCTypeCardCollector, NPCTypeThievesGuild, NPCTypeSerpentPortal, NPCTypeSpellLectern, NPCTypeLootCrate, NPCTypeDoor, NPCTypeEncounter,
 }
 
 // IsDoor reports whether an NPC participates in the authored door behavior

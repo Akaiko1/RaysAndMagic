@@ -1,0 +1,22 @@
+//kage:unit pixels
+package main
+
+//include weapon_noise.kageinc
+//include serpent.kageinc
+
+var Time float
+var Pool vec3 // the pool on the picture: its middle and its radius, in shares of the canvas
+
+func Fragment(dst vec4, src vec2, color vec4) vec4 {
+	uv := (src-imageSrc0Origin())/imageSrc0Size()
+	q := (uv-Pool.xy)/Pool.z
+	r := length(q)
+	if r <= .94 {
+		return vec4(portalVortex(q,Time),1)
+	}
+	art := imageSrc0At(src)
+	if r < 1. {
+		return mix(vec4(portalVortex(q,Time),1),art,smoothstep(.94,1.,r))
+	}
+	return art
+}

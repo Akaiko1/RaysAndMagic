@@ -52,6 +52,11 @@ kept for provenance.
 - 3 dark magic spells by qubodup: https://opengameart.org/content/3-dark-magic-spells
   - fout-01.flac and fout-02.flac
 
+## Original voice effects
+
+- `audio/world/serpent_portal.ogg`: "Where to?" Original local formant
+  synthesis, with filtered breath noise and short echoes. No voice samples.
+
 ## World and progression
 
 - 100 CC0 SFX by rubberduck: https://opengameart.org/content/100-cc0-sfx

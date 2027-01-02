@@ -2499,11 +2499,17 @@ func (m *MapConfig) WholeMapClear() *MapClearEncounterConfig {
 	return m.ClearEncounter
 }
 
+// OwnsOpenings reports a map that a schedule opens afresh for every visit, and
+// that nothing else may enter.
+func (m *MapConfig) OwnsOpenings() bool {
+	return m != nil && m.Adventure != nil && m.Adventure.OpeningOwned
+}
+
 // RebuildsRoster reports a map whose monsters are all put back as the map file has
 // them, every respawn_days days or for every opening: one that comes only once in
 // a run would be lost there.
 func (m *MapConfig) RebuildsRoster() bool {
-	return m != nil && (m.RespawnDays > 0 || m.Adventure != nil && m.Adventure.OpeningOwned)
+	return m != nil && (m.RespawnDays > 0 || m.OwnsOpenings())
 }
 
 // Path is where the game reads the map's grid: under assets/, as authored and

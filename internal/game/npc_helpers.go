@@ -334,6 +334,9 @@ func (g *MMGame) dialogueRowsDrawableFor(npcKey string, data *character.NPCData,
 		return nil
 	}
 	drawn := func(c *character.NPCDialogueChoice, atRoot bool) bool {
+		if kind == dialogKindSerpentPortal {
+			return atRoot && c.Action == "enter_map"
+		}
 		return kind.questPanel() && atRoot && c.Prop != nil // the device is these rows
 	}
 	var offender error

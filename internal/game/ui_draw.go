@@ -108,6 +108,17 @@ func uiPixelRect(dst *ebiten.Image, r image.Rectangle) image.Rectangle {
 	return scaleRect(r, uiScaleOf(dst))
 }
 
+// drawArtShader stretches art over box through a shader.
+func drawArtShader(dst, art *ebiten.Image, box layoutRect, program string, uniforms map[string]any) {
+	size := art.Bounds().Size()
+	area := uiPixelRect(dst, image.Rect(box.x, box.y, box.right(), box.bottom()))
+	op := ebiten.DrawRectShaderOptions{Uniforms: uniforms}
+	op.Images[0] = art
+	op.GeoM.Scale(float64(area.Dx())/float64(size.X), float64(area.Dy())/float64(size.Y))
+	op.GeoM.Translate(float64(area.Min.X), float64(area.Min.Y))
+	dst.DrawRectShader(size.X, size.Y, shaderProgram(program), &op)
+}
+
 // uiPixels is a UI-unit extent in pixels at scale s, never short of the
 // unit's last partial pixel.
 func uiPixels(units int, s float64) int {

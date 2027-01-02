@@ -2,7 +2,6 @@ package game
 
 import (
 	"fmt"
-	"image"
 	"math"
 	"os"
 
@@ -216,19 +215,13 @@ func (ui *UISystem) drawDialoguePortrait(dst *ebiten.Image, box layoutRect, key 
 	if art == nil {
 		return
 	}
-	area := uiPixelRect(dst, image.Rect(box.x, box.y, box.right(), box.bottom()))
-	var op ebiten.DrawRectShaderOptions
-	op.Images[0] = art
-	size := art.Bounds().Size()
-	op.GeoM.Scale(float64(area.Dx())/float64(size.X), float64(area.Dy())/float64(size.Y))
-	op.GeoM.Translate(float64(area.Min.X), float64(area.Min.Y))
 	marker := func(v []float32) []float32 {
 		if len(v) == 0 {
 			return []float32{0, 0, 0, 0}
 		}
 		return v
 	}
-	op.Uniforms = map[string]any{
+	uniforms := map[string]any{
 		"Petals": marker(p.Petals), "Lamp": marker(p.Lamp), "Water": marker(p.Water),
 		"Stars": marker(p.Stars), "Leaves": marker(p.Leaves),
 		"Motion": []float32{round, jaw, float32(seconds)},
@@ -240,15 +233,15 @@ func (ui *UISystem) drawDialoguePortrait(dst *ebiten.Image, box layoutRect, key 
 		for i, strip := range p.Clouds {
 			copy(sky[i*4:], strip)
 		}
-		op.Uniforms["Clouds"] = sky[:]
-		op.Uniforms["Drift"] = p.Drift
+		uniforms["Clouds"] = sky[:]
+		uniforms["Drift"] = p.Drift
 	}
 	if m := p.Mouth; m != nil {
-		op.Uniforms["Shape"] = []float32{m.Span[0], m.Span[1], m.Upper, float32(boolInt(m.Beak))}
-		op.Uniforms["Seam"] = m.Seam
-		op.Uniforms["Opening"] = m.Open
-		op.Uniforms["Tilt"] = p.Tilt
-		op.Uniforms["Eyes"] = p.eyes(seconds)
+		uniforms["Shape"] = []float32{m.Span[0], m.Span[1], m.Upper, float32(boolInt(m.Beak))}
+		uniforms["Seam"] = m.Seam
+		uniforms["Opening"] = m.Open
+		uniforms["Tilt"] = p.Tilt
+		uniforms["Eyes"] = p.eyes(seconds)
 	}
-	dst.DrawRectShader(size.X, size.Y, shaderProgram("dialogue_portrait.kage"), &op)
+	drawArtShader(dst, art, box, "dialogue_portrait.kage", uniforms)
 }

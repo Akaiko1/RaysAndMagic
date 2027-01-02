@@ -7,9 +7,10 @@ NPCs live in `assets/npcs.yaml` and are placed in maps. Read
 ## Overview
 - Placement uses `@` in the map grid plus a trailing `>[npc:key]` definition on the same line.
 - NPC sprites are looked up by name (no `.png` suffix).
-- NPC types supported: `spell_trader`, `merchant`, `encounter`, `quest_giver`
-  (dialogue with `give_quest`/`turn_in_quest` choices), `skill_trainer`,
-  `card_collector`, `spell_lectern`, `loot_crate`, and `door`.
+- NPC types supported: `quest_giver` (dialogue with `give_quest`/`turn_in_quest`
+  choices), `merchant`, `spell_trader`, `skill_trainer`, `card_collector`,
+  `thieves_guild`, `serpent_portal` (the player types a keyword, each keyword is
+  an `enter_map` choice), `spell_lectern`, `loot_crate`, `door` and `encounter`.
   The canonical list is `NPCTypeOrder` in `internal/character/npcs.go`.
 
 ### Render category and size

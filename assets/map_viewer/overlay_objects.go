@@ -450,15 +450,20 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 	}
 	path := slices.Clone(p.choicePath)
 	out := []overlayField{overlayNavigate("Back to object", n.Name, "Edit the object, its conditions and other actions.", func() { v.overlaySelect("object", p.selected) }), overlayInfo("Action", c.Action, "Triggered when the player selects this dialogue option."), overlayString("Choice text", &c.Text, "Clickable text in the game's dialogue.")}
+	portal := n.Type == character.NPCTypeSerpentPortal
+	if portal {
+		out[1].help = "Happens when the player types the keyword."
+		out[2] = overlayString("Keyword", &c.Text, "Exact destination phrase. Letter case does not matter.")
+	}
 	// On the page only to be cleared: a condition a receiver's row may not have,
 	// and a quest_step on a quest row, which never opens the way to a quest.
 	receiverRow := n.QuestPanel == character.QuestPanelReceiver && c.Prop != nil
 	questRow := c.Prop != nil || c.Action == "give_quest" || c.Action == "turn_in_quest"
 	var conditions []overlayField
-	if !receiverRow || c.RequiresQuest != "" {
+	if !portal && !receiverRow || c.RequiresQuest != "" {
 		conditions = append(conditions, overlayString("Requires completed quest", &c.RequiresQuest, "Optional: shown only after this quest is finished and its rewards claimed.", v.overlayGateQuests("", c.RequiresQuest)...))
 	}
-	if !questRow || c.QuestStep != "" {
+	if !portal && !questRow || c.QuestStep != "" {
 		conditions = append(conditions, overlayString("Show only during quest", &c.QuestStep, "Optional, for talk: shown while this object is on that quest, the first of its own that is not yet paid out. A quest never starts or moves on by a row shown this way alone.", overlayOwnQuests(n)...))
 	}
 	if len(conditions) > 0 {
@@ -481,9 +486,16 @@ func (v *viewer) overlayChoiceFields(d *overlayDocument) []overlayField {
 			out = append(out, f)
 		}
 	case "enter_map":
-		out = append(out, overlayString("Destination map", &c.Map, "Travel to a map or an open-world region.", v.mapKeys()...))
+		out = append(out, overlayString("Destination map", &c.Map, "Travel to a map or an open-world region.", v.gateMapKeys()...))
+		if portal && (game.PortalDive(c) || c.DurationSeconds != 0) {
+			out = append(out, overlayInt("Breathing (seconds)", &c.DurationSeconds, "For dives only. Set to zero for other destinations."))
+		}
 		if c.ArrivalTile == nil {
-			out = append(out, overlayAction("Set arrival position", "Without an override, use the destination's entry point or return pose.", func() { d.checkpoint(); overlayChoiceAt(d.editNPC(key), path).ArrivalTile = &[2]int{} }))
+			arrival := "Without an override, use the destination's entry point or return pose."
+			if portal {
+				arrival = "Without an override, a word leads where Town Portal arrives on that map, and a dive to the middle of the sea."
+			}
+			out = append(out, overlayAction("Set arrival position", arrival, func() { d.checkpoint(); overlayChoiceAt(d.editNPC(key), path).ArrivalTile = &[2]int{} }))
 		} else {
 			out = append(out, overlayInt("Arrival column", &c.ArrivalTile[0], "Coordinates local to the destination map."), overlayInt("Arrival row", &c.ArrivalTile[1], "Must be walkable and in bounds."), overlayAction("Use default arrival", "Remove the explicit arrival override.", func() { d.checkpoint(); overlayChoiceAt(d.editNPC(key), path).ArrivalTile = nil }))
 		}

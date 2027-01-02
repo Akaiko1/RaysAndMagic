@@ -324,6 +324,12 @@ sounds:
     volume: 0.71
     cooldown_ms: 180
     max_instances: 1
+  serpent_portal:
+    files: [audio/world/serpent_portal.ogg]
+    bus: sfx
+    volume: 0.72
+    cooldown_ms: 350
+    max_instances: 1
   chest_open:
     files: [audio/world/chest_open_01.ogg]
     bus: sfx

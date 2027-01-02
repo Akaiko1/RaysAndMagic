@@ -28,13 +28,14 @@ const underwaterMapKey = "water"
 const underwaterBuffID = "water_breathing"
 
 type mapTransition struct {
-	arrivalTile    *[2]int
-	adventureWorld *world.World3D
-	adventureVisit *AdventureVisit
-	mapKey         string
-	arrival        mapArrivalKind
-	pose           MapPose
-	portalBuff     string // the buff the portal keeps on the party over there
+	arrivalTile      *[2]int
+	adventureWorld   *world.World3D
+	adventureVisit   *AdventureVisit
+	mapKey           string
+	arrival          mapArrivalKind
+	pose             MapPose
+	portalBuff       string // the buff the portal keeps on the party over there
+	breathingSeconds int    // timed protection granted on arrival, not held by a portal
 }
 
 // arrivalTileError checks a map-local arrival tile against its region and
@@ -94,6 +95,13 @@ func (g *MMGame) validateNPCArrivalTiles() error {
 	if character.NPCConfigInstance == nil || world.GlobalWorldManager == nil {
 		return nil
 	}
+	for key, data := range character.NPCConfigInstance.NPCs {
+		if data != nil && data.Type == character.NPCTypeSerpentPortal {
+			if err := g.validateSerpentPortal(data); err != nil {
+				return npcFileError(fmt.Errorf("NPC %q: %w", key, err))
+			}
+		}
+	}
 	return WalkArrivalRows(character.NPCConfigInstance.NPCs, func(key string, c *character.NPCDialogueChoice) error {
 		if err := g.arrivalTileError(c.Map, *c.ArrivalTile); err != nil {
 			return npcFileError(fmt.Errorf("NPC %q row %q arrival_tile %v on %q: %w", key, c.Text, *c.ArrivalTile, c.Map, err))
@@ -135,7 +143,8 @@ func (g *MMGame) transitionToMap(request mapTransition) error {
 	if g.worldByKey(request.mapKey) == nil {
 		return fmt.Errorf("destination map is not loaded: %s", request.mapKey)
 	}
-	if request.mapKey == underwaterMapKey && request.portalBuff != underwaterBuffID && !g.passageOn(underwaterMapKey).breathe {
+	timedDive := request.mapKey == underwaterMapKey && request.arrival == mapArrivalUnderwater && request.breathingSeconds > 0
+	if request.mapKey == underwaterMapKey && !timedDive && request.portalBuff != underwaterBuffID && !g.passageOn(underwaterMapKey).breathe {
 		return fmt.Errorf("%s", uitext.Text("advanced.beacon_requires_water_breathing"))
 	}
 	if request.arrivalTile != nil {
@@ -163,6 +172,9 @@ func (g *MMGame) transitionToMap(request mapTransition) error {
 	// The portal's buffs are settled before the arrival picks a place and saves.
 	g.holdPortalBuff(request.portalBuff, request.mapKey)
 	g.leavePortalBuff()
+	if timedDive && g.waterBreathingClock.Frames < request.breathingSeconds*g.config.GetTPS() {
+		g.grantTimedBuffSeconds(underwaterBuffID, request.breathingSeconds)
+	}
 	g.syncWorldPassage()
 	if request.adventureVisit != nil {
 		g.commitAdventureVisit(request.mapKey, request.adventureVisit)

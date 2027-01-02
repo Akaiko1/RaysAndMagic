@@ -7,6 +7,7 @@ legend_icons:
   objects: atlas_chest
 prop_shapes:
   thieves_guild: atlas_npc_thieves_guild
+  serpent_portal: atlas_npc_serpent_portal
   campfire: atlas_campfire
   crates: atlas_crates
   petals: atlas_npc_sakura_collectible_leaves
@@ -28,6 +29,7 @@ prop_shapes:
   monitors: atlas_shrine
 npc_types:
   thieves_guild: atlas_npc_thieves_guild
+  serpent_portal: atlas_npc_serpent_portal
   loot_crate: atlas_chest
   spell_lectern: atlas_book
   door: atlas_portal
@@ -356,6 +358,7 @@ npcs:
   tavern: atlas_npc_tavern
   tengu_exile_kuroha: atlas_npc_tengu_exile_kuroha
   thieves_guild: atlas_npc_thieves_guild
+  serpent_portal: atlas_npc_serpent_portal
   tower_envoy: atlas_npc_tower_envoy
   wooden_door: atlas_npc_wooden_door
 

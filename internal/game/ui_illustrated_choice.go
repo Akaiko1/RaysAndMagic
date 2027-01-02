@@ -137,6 +137,10 @@ func (choice illustratedChoice) preview(sprites *graphics.SpriteManager) func(*e
 }
 
 func (ui *UISystem) drawIllustratedChoice(screen *ebiten.Image, choice illustratedChoice, live bool, resolve func(bool)) {
+	ui.drawChoiceWindow(screen, choice, live, resolve, nil)
+}
+
+func (ui *UISystem) drawChoiceWindow(screen *ebiten.Image, choice illustratedChoice, live bool, resolve func(bool), content func(choiceLayout)) {
 	defer ui.useMetal(frameGold)()
 	bounds := uiBounds(screen)
 	w, h := bounds.Dx(), bounds.Dy()
@@ -145,7 +149,9 @@ func (ui *UISystem) drawIllustratedChoice(screen *ebiten.Image, choice illustrat
 	quote, lines := choice.lines(activeUIFont(), l.body.w)
 	drawFilledRect(screen, 0, 0, w, h, color.RGBA{0, 0, 0, 162})
 	drawFilledRect(screen, p.x, p.y, p.w, p.h, choiceInk)
-	if img := ui.game.sprites.GetSprite(choice.illustration); img != nil {
+	if content != nil {
+		content(l)
+	} else if img := ui.game.sprites.GetSprite(choice.illustration); img != nil {
 		drawChoicePlate(screen, img, l.art)
 	}
 	ui.drawFrameArt(screen, frameGold, panelFrame, p, ebiten.ColorScale{})

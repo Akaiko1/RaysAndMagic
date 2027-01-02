@@ -1490,9 +1490,7 @@ func (ih *InputHandler) checkDeepWater() {
 
 	// If Water Breathing is active, teleport to underwater map center
 	if ih.game.waterBreathingActive {
-		// Teleport to center of water map. The game owns arrival and autosave.
-		centerX, centerY := TileCenterFromTile(25, 25, tileSize)
-		if err := ih.game.transitionToMap(mapTransition{mapKey: underwaterMapKey, arrival: mapArrivalUnderwater, pose: MapPose{X: centerX, Y: centerY, Angle: ih.game.camera.Angle}}); err != nil {
+		if err := ih.game.transitionToMap(ih.game.diveRequest()); err != nil {
 			ih.game.AddCombatMessage(uitext.Text("combat.cannot_enter_the_depths", err.Error()))
 			return
 		}
@@ -1895,6 +1893,10 @@ func (ih *InputHandler) openNPCInteraction(npc *character.NPC) {
 
 // handleDialogInput handles input when in dialog mode
 func (ih *InputHandler) handleDialogInput() {
+	if ih.game.npcDialogKindFor(ih.game.dialogNPC) == dialogKindSerpentPortal {
+		ih.handleSerpentPortalInput()
+		return
+	}
 	// ESC is handled at the top-level input dispatcher (sees the
 	// skillTrainerPopup flag and peels off the popup before the dialog).
 

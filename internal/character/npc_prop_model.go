@@ -45,7 +45,10 @@ func (p *NPCPropModel) Screens() bool { return p.Shape == PropShapeMonitors }
 func (p *NPCPropModel) TakesSprite() bool { return !p.AlwaysSolid() || p.Screens() }
 
 // UsedUp: using the prop once changes it for good, over UseSeconds.
-func (p *NPCPropModel) UsedUp() bool { return npcPropShapeOf(p.Shape).use != propDevice }
+func (p *NPCPropModel) UsedUp() bool {
+	use := npcPropShapeOf(p.Shape).use
+	return use == propOpened || use == propGathered
+}
 
 // Gathered: using the prop takes it away, so its NPC hides once visited.
 func (p *NPCPropModel) Gathered() bool { return npcPropShapeOf(p.Shape).use == propGathered }
@@ -59,6 +62,7 @@ type propUse int
 const (
 	propOpened   propUse = iota // it stays as it was left: open boxes, a burnt-out fire
 	propGathered                // it is taken away
+	propReusable                // it keeps its flat form and can be used again
 	propDevice                  // nothing: a device is not spent, and it has no flat form
 )
 
@@ -74,6 +78,7 @@ var npcPropShapes = []npcPropShape{
 	{"campfire", NPCTypeLootCrate, propOpened},
 	{"petals", NPCTypeLootCrate, propGathered},
 	{"thieves_guild", NPCTypeThievesGuild, propOpened},
+	{NPCTypeSerpentPortal, NPCTypeSerpentPortal, propReusable},
 	{"stand", NPCTypeEncounter, propDevice},
 	{"pond_dishes", NPCTypeEncounter, propDevice},
 	{"furled_parasol", NPCTypeEncounter, propDevice},

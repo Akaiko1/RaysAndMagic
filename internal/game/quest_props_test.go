@@ -322,6 +322,7 @@ func TestQuestPropsWorldValidation(t *testing.T) {
 			monster.MonsterConfig.Monsters[key] = d
 		}
 	}
+	tower, bell := other(&dialogue("clock_tower_entrance").Choices[0].Map, "highlands"), other(&dialogue("serpent_portal").Choices[2].Map, "highlands")
 	sun, moon := dialogue("solstice_schedule_day_reading"), dialogue("solstice_schedule_night_reading")
 	readings := func(onSun, onMoon []*character.NPCDialogueChoice) func() {
 		return func() { sun.Choices, moon.Choices, onSun, onMoon = onSun, onMoon, sun.Choices, moon.Choices }
@@ -447,7 +448,7 @@ func TestQuestPropsWorldValidation(t *testing.T) {
 		{"a hunt behind a beam that only receives", func() { boarding.AutoActivate, still = still, boarding.AutoActivate }, "which the party cannot enter"},
 		{"a foe in the pyramid's wall", func() { hunted.OnAcceptSpawns[0], walled = walled, hunted.OnAcceptSpawns[0] }, "stands inside \"pyramid_entrance\""},
 		{"a foe in a chamber every opening lays afresh", func() { hunted.OnAcceptSpawns[0], fresh = fresh, hunted.OnAcceptSpawns[0] }, "puts back its own monsters alone"},
-		{"hunts on floors that lead only to each other", other(&dialogue("clock_tower_entrance").Choices[0].Map, "highlands"), "which the party cannot enter"},
+		{"hunts on floors that lead only to each other", func() { tower(); bell() }, "which the party cannot enter"},
 		{"an island no ship sails to", other(&dialogue("seabright_gate").Choices[1].Map, "city"), "waits for quest \"castle_armory\""},
 		{"a hunt on a map no way leads to", func() {
 			triad.OnCompleteTiles, noTiles = noTiles, triad.OnCompleteTiles

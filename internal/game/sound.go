@@ -20,6 +20,7 @@ const (
 	soundDoorOpen
 	soundDoorLocked
 	soundChestOpen
+	soundSerpentPortal
 	soundCoins
 	soundFlaskThrow
 	soundFlaskBurst
@@ -37,6 +38,7 @@ var gameplaySoundCatalogKeys = [gameplaySoundCount]string{
 	"door_open",
 	"door_locked",
 	"chest_open",
+	"serpent_portal",
 	"coins",
 	"flask_throw",
 	"flask_burst",

@@ -10,6 +10,7 @@ import (
 
 	"ugataima/internal/character"
 	"ugataima/internal/config"
+	"ugataima/internal/graphics"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"gopkg.in/yaml.v3"
@@ -240,6 +241,7 @@ func TestFarModelsNumberTheirPartsAsNear(t *testing.T) {
 // the guild's door jamb under faces behind them.
 func TestPropModelFacesPaintFarToNear(t *testing.T) {
 	g := crateTestGame(t)
+	g.sprites = graphics.NewSpriteManager() // the portal wears its picture
 	setTestWorldManager(t, nil)
 	g.renderHelper = NewRenderingHelper(g)
 	g.camera.ViewDist = 1024

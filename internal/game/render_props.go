@@ -591,6 +591,9 @@ func (r *Renderer) queueModel(owner modelOwner, pose propPose, placement modelPl
 		m.changedProps++
 	}
 	m.propJobs = append(m.propJobs, propProjectionJob{modelOwner: owner, key: key, canCull: canCull})
+	if npc := owner.npc; npc != nil && npc.Type == character.NPCTypeSerpentPortal {
+		m.propJobs[i].paint = r.game.sprites.GetSprite(normalizedAuthoredSpriteName(npc.Sprite))
+	}
 	return &m.propJobs[i]
 }
 

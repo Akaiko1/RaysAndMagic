@@ -771,6 +771,14 @@ func TestMapsTabKeepsObjectWardsIntact(t *testing.T) {
 	if err := v.saveCurrentMap(); err == nil || !strings.Contains(err.Error(), "settings changed on disk") {
 		t.Fatalf("own file saved over settings changed on disk: %v", err)
 	}
+	// Nothing may lead into a chamber but its schedule, so the ferry stays home.
+	catalog["test_ferry"].Dialogue = &character.NPCDialogue{Greeting: "No crossing."}
+	if ferry, err = yaml.Marshal(character.NPCConfig{NPCs: catalog}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlayNPCPath, ferry, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	settings("    adventure:\n      opening_owned: true\n      element: fire\n      jump_links:\n        - [0, 4, 2, 4]\n", true)
 	m.Data.Tiles[4][2] = tree
 	if err := v.saveCurrentMap(); err == nil || !strings.Contains(err.Error(), "jump endpoint (2,4) must be walkable") {

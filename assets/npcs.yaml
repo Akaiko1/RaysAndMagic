@@ -211,6 +211,28 @@ npcs:
       yaw_degrees: 0
       use_seconds: 1.1
 
+  serpent_portal:
+    biomes: [city, elf_city, nomad_city, japanese_castle, highlands, dragon_cliffs]
+    name: "Serpent Portal"
+    description: "Two serpents guard a pool of blue fire."
+    type: serpent_portal
+    sprite: serpent_portal
+    render_category: scenery
+    no_spin: true
+    size_class: full_tile
+    prompt_verb: enter
+    prop_model: {shape: serpent_portal, body: [89, 100, 119], trim: [202, 155, 68], yaw_degrees: 0}
+    dialogue:
+      greeting: "Where to?"
+      choice_prompt: "Type your destination."
+      # Town names come from the campaign's Town Portal destinations.
+      choices:
+        - {text: Thieves, action: enter_map, map: deep_jungle, arrival_tile: [48, 2]}
+        - {text: Solstice, action: enter_map, map: deep_jungle, arrival_tile: [47, 28]}
+        - {text: The Bell, action: enter_map, map: clock_tower_3}
+        - {text: Deep Sand, action: enter_map, map: pyramid_3}
+        - {text: Deep Dive, action: enter_map, map: water, duration_seconds: 600}
+
   thieves_guild:
     biomes: [forest, desert, highlands, dragon_cliffs, jungle, japanese_castle, sakura_garden]
     name: "Thieves' Guild"

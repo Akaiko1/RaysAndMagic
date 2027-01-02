@@ -72,9 +72,10 @@ type FxItem struct {
 	impact cardImpact
 	onHero bool
 	// Charged variants are separate catalog entries; normal attacks stay comparable.
-	charged bool
-	beacon  beaconAction
-	abyss   *config.Abyss
+	charged      bool
+	beacon       beaconAction
+	abyss        *config.Abyss
+	portalSprite string // animated object in place of a speaking portrait
 	// greeting is what a painted speaker reads out.
 	greeting  string
 	source    *config.ItemDefinitionConfig
@@ -369,6 +370,11 @@ func (p *FxPreview) Items() []FxItem {
 		m.Stun.Refresh(g.framesForSeconds(statusStageSeconds), statusStageTurns)
 	})
 	if catalog := character.NPCConfigInstance; catalog != nil {
+		for _, key := range sortedMapKeys(catalog.NPCs) {
+			if n := catalog.NPCs[key]; n != nil && n.Type == character.NPCTypeSerpentPortal {
+				out = append(out, FxItem{Kind: FxDialogue, Key: key, Label: n.Name, portalSprite: n.Sprite})
+			}
+		}
 		for _, key := range sortedMapKeys(dialogueMotion.Portraits) {
 			if npc := catalog.NPCs[key]; npc != nil && npc.Dialogue != nil {
 				out = append(out, FxItem{Kind: FxDialogue, Key: key, Label: npc.Name, greeting: npc.Dialogue.Greeting})
@@ -426,7 +432,9 @@ func (p *FxPreview) Select(item FxItem) {
 	holes := &p.g.gameLoop.renderer.abysses
 	holes.clear()
 	if item.Kind == FxDialogue {
-		p.speech = dialogueMotion.Portraits[item.Key].Pace.track([]string{item.greeting}, 0, 1)
+		if item.portalSprite == "" {
+			p.speech = dialogueMotion.Portraits[item.Key].Pace.track([]string{item.greeting}, 0, 1)
+		}
 		return
 	}
 	if item.Kind == FxAbyss {
@@ -953,6 +961,10 @@ func (p *FxPreview) Scene() *ebiten.Image {
 		// Alternate speaking and listening on the same clock as the dialog.
 		ui := p.g.gameLoop.ui
 		t := float64(p.tick) / float64(p.g.tickRate())
+		if p.sel.portalSprite != "" {
+			ui.drawPortalPlate(p.scene, layoutRect{0, 0, cw, ch}, p.sel.portalSprite, t)
+			return p.scene
+		}
 		var jaw, round float32
 		if n := len(p.speech.letters); n > 0 {
 			jaw, round = p.speech.voice(math.Mod(t, p.speech.letters[n-1]+1))
