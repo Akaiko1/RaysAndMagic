@@ -71,9 +71,12 @@ Pixel sizes for every kind of art are listed in
 
 New detailed weapon/spell icons are 128x128; preserve existing 64x64 legacy
 icons. Generate item, weapon, spell, and trap artwork without a baked-in frame,
-on a uniform opaque black background, with the complete silhouette inside safe
-margins. The engine supplies the frame and its rarity or school tint. Register
-only unframed sources in [icon_frames.yaml](../assets/icon_frames.yaml).
+on a uniform opaque black background, with the complete silhouette centered and
+at least 6 pixels (at 128x128) clear of every edge. Cut a sheet of icons by the
+outline of each object: an even grid keeps the drift of the sheet, and an object
+that touches the frame looks cropped. The engine supplies the frame and its
+rarity or school tint. Register only unframed sources in
+[icon_frames.yaml](../assets/icon_frames.yaml).
 Use the `spell` style for spells, `trap` for traps and `technique` for
 techniques and the Monster Lore pages. Each entry in `spell_corners.schools`,
 `trap_corners.traps` or `technique_corners.books` maps a school, a trap key or
