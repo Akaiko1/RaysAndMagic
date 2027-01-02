@@ -951,9 +951,10 @@ func (g *MMGame) turnBasedBlockedMeleeApproachGoalTiles(m *monster.Monster3D, ta
 	return m.MeleeApproachRingGoals(g.collisionSystem, targetX, targetY)
 }
 
-// moveMonsterOffAttackTargetTileTB repairs an attacker that starts a turn on
-// its target's tile. It is a recovery path only; normal movement already
-// selects surrounding attack posts before this can happen.
+// moveMonsterOffAttackTargetTileTB steps an attacker that starts a turn on its
+// target's tile off it: onto a free neighbour, or with all of them taken toward
+// the tiles turnBasedApproachGoals queues on. It is a recovery path only; normal
+// movement already selects surrounding attack posts before this can happen.
 func (gl *GameLoop) moveMonsterOffAttackTargetTileTB(m *monster.Monster3D, targetX, targetY, tileSize float64) bool {
 	if m == nil || gl == nil || gl.game == nil || gl.game.collisionSystem == nil || tileSize <= 0 {
 		return false
@@ -968,7 +969,12 @@ func (gl *GameLoop) moveMonsterOffAttackTargetTileTB(m *monster.Monster3D, targe
 			return true
 		}
 	}
-	return false
+	// Every neighbour is taken: walk out through them like any other approach.
+	goals := gl.game.turnBasedApproachGoals(m, targetX, targetY)
+	if len(goals) == 0 && m.HasRangedAttack() { // no free firing lane
+		goals = gl.game.turnBasedBlockedMeleeApproachGoalTiles(m, targetX, targetY)
+	}
+	return gl.moveMonsterAlongTBGoals(m, goals, tileSize)
 }
 
 func uniqueTileGoals(goals []monster.TileCoord) []monster.TileCoord {

@@ -217,44 +217,62 @@ func TestMonsterMoveTurnBased_HoldsWhenNoPathExists(t *testing.T) {
 	}
 }
 
-// When every adjacent attack post is occupied, the fallback still has to use
-// A*: a wall in the direct lane must make the monster route sideways toward the
-// free outer ring, rather than hold or take an unchecked greedy step.
+// When every adjacent attack post is occupied, the monster walks by A* to the
+// free outer ring: round a wall in the direct lane from outside, and off the
+// target's own tile through the attackers around it.
 func TestMonsterMoveTurnBased_RoutesToOuterRingWhenAttackPostsAreBlocked(t *testing.T) {
 	cfg := loadTestConfig(t)
 	tile := float64(cfg.GetTileSize())
-	w := newTestWorldSized(cfg, 12, 12)
-	w.Tiles[2][5] = world.TileWall
-	g := newTestGame(cfg, w)
-	g.combat = NewCombatSystem(g)
-	g.camera.X, g.camera.Y = TileCenterFromTile(5, 5, tile)
-	g.collisionSystem.UpdateEntity("player", g.camera.X, g.camera.Y)
-
-	mx, my := TileCenterFromTile(5, 1, tile)
-	mob := monsterPkg.NewMonster3DFromConfig(mx, my, "goblin", cfg)
-	mob.ID = "blocked_posts_mob"
-	mob.WasAttacked, mob.IsEngagingPlayer = true, true
-	w.Monsters = []*monsterPkg.Monster3D{mob}
-	w.RegisterMonstersWithCollisionSystem(g.collisionSystem)
-
-	for _, c := range [8][2]int{
-		{6, 5}, {4, 5}, {5, 6}, {5, 4},
-		{6, 6}, {6, 4}, {4, 6}, {4, 4},
+	for _, tc := range []struct {
+		name  string
+		start [2]int
+		moves int
+		ring  int // how far from the target it then stands
+	}{
+		{"from outside", [2]int{5, 1}, 1, 4},
+		{"from the target's tile", [2]int{5, 5}, 2, 2},
 	} {
-		x, y := TileCenterFromTile(c[0], c[1], tile)
-		g.collisionSystem.RegisterEntity(collision.NewEntity(
-			"blocked_attack_post_"+string(rune('a'+len(g.collisionSystem.GetAllEntities()))),
-			x, y, 32, 32, collision.CollisionTypeMonsterEngaged, true,
-		))
-	}
+		t.Run(tc.name, func(t *testing.T) {
+			w := newTestWorldSized(cfg, 12, 12)
+			w.Tiles[2][5] = world.TileWall
+			g := newTestGame(cfg, w)
+			g.combat = NewCombatSystem(g)
+			g.camera.X, g.camera.Y = TileCenterFromTile(5, 5, tile)
+			g.collisionSystem.UpdateEntity("player", g.camera.X, g.camera.Y)
 
-	(&GameLoop{game: g}).monsterMoveTurnBased(mob)
-	end := [2]int{int(mob.X / tile), int(mob.Y / tile)}
-	if end == [2]int{5, 1} {
-		t.Fatal("mob held instead of routing to a reachable outer ring")
-	}
-	if end == [2]int{5, 2} {
-		t.Fatal("mob entered the wall in the blocked direct lane")
+			mx, my := TileCenterFromTile(tc.start[0], tc.start[1], tile)
+			mob := monsterPkg.NewMonster3DFromConfig(mx, my, "goblin", cfg)
+			mob.ID = "blocked_posts_mob"
+			mob.WasAttacked, mob.IsEngagingPlayer = true, true
+			w.Monsters = []*monsterPkg.Monster3D{mob}
+			w.RegisterMonstersWithCollisionSystem(g.collisionSystem)
+
+			for i, c := range [8][2]int{
+				{6, 5}, {4, 5}, {5, 6}, {5, 4},
+				{6, 6}, {6, 4}, {4, 6}, {4, 4},
+			} {
+				x, y := TileCenterFromTile(c[0], c[1], tile)
+				g.collisionSystem.RegisterEntity(collision.NewEntity(
+					"blocked_attack_post_"+string(rune('a'+i)),
+					x, y, 32, 32, collision.CollisionTypeMonsterEngaged, false, // held, not solid, as in play
+				))
+			}
+
+			at := func() [2]int { return [2]int{TileIndex(mob.X, tile), TileIndex(mob.Y, tile)} }
+			for range tc.moves {
+				before := at()
+				(&GameLoop{game: g}).monsterMoveTurnBased(mob)
+				if at() == before {
+					t.Fatalf("mob held at %v instead of routing to a reachable outer ring", before)
+				}
+				if at() == [2]int{5, 2} {
+					t.Fatal("mob entered the wall in the blocked direct lane")
+				}
+			}
+			if d := max(absInt(at()[0]-5), absInt(at()[1]-5)); d != tc.ring {
+				t.Fatalf("mob stands at %v, want ring %d around the target", at(), tc.ring)
+			}
+		})
 	}
 }
 
